@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { test, expect } from '@playwright/test'
 import { copyFile, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -22,7 +23,7 @@ async function waitForWorkbook(page: Page): Promise<void> {
 
 test.describe('sheets: Insert → Screenshot', () => {
   test('captures a screen source and saves it into the workbook', async () => {
-    const scratch = await mkdtemp(join(tmpdir(), 'genoffice-screenshot-e2e-'))
+    const scratch = await mkdtemp(join(tmpdir(), 'nawa-screenshot-e2e-'))
     const workbook = join(scratch, 'screenshot.xlsx')
     await copyFile(FIXTURE, workbook)
 

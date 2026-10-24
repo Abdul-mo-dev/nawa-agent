@@ -1,4 +1,5 @@
-import { defineStrings } from '@genoffice/i18n'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { defineStrings } from '@nawa/i18n'
 
 const en = {
   ribbonTableStyleOptions: 'Table Style Options',

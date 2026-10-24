@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Presenter-view multi-screen show, extracted from slides-main.ts: audience
  * window on the external display + presenter->audience state forwarding.
@@ -6,7 +7,7 @@
  * get-transition…) works naturally, and it sees the in-memory document
  * (including unsaved changes) without re-reading from disk.
  */
-import { rendererUrl } from '@genoffice/electron-utils'
+import { rendererUrl } from '@nawa/electron-utils'
 import { BrowserWindow, ipcMain, screen } from 'electron'
 import type { WebContents } from 'electron'
 import type { AudienceNavAction, ShowInkEvent, ShowSyncState } from '../shared/ipc'

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Review > Protect Sheet / Unprotect Sheet (Excel's dialogs): an optional
  * password plus the list of actions that stay allowed while protected, or
@@ -10,7 +11,7 @@ import {
   SHEET_PROTECTION_PERMISSIONS,
   type SheetProtectionAllow,
   type SheetProtectionPermission,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-protection'
+} from '@nawa/xlsx-gateway/gateway/xlsx-protection'
 
 import { useI18n, type StringKey } from './i18n/locale'
 import { useModalDialog } from './modal-dialog'

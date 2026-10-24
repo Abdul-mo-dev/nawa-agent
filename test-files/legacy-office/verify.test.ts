@@ -1,11 +1,12 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import JSZip from 'jszip'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { importLegacyOffice, findLibreOffice } from '@genoffice/electron-utils/legacy-office'
-import { parseDocx, saveDocx, type SaveBlock } from '@genoffice/docx-engine'
-import { openPptx, getSlideNotes, savePptxToFile, commitSaved } from '@genoffice/pptx-engine'
+import { importLegacyOffice, findLibreOffice } from '@nawa/electron-utils/legacy-office'
+import { parseDocx, saveDocx, type SaveBlock } from '@nawa/docx-engine'
+import { openPptx, getSlideNotes, savePptxToFile, commitSaved } from '@nawa/pptx-engine'
 
 const directory = import.meta.dirname
 const editedDirectory = join(directory, 'edited')

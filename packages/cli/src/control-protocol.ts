@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Wire format between the Nawa CLI and the running Nawa shell.
  *
@@ -58,7 +59,7 @@ export type ControlReply =
   { ok: true; result: Record<string, unknown> } | { ok: false; error: ControlError }
 
 /**
- * What a renderer answers to `window.__genofficeControl(req)`; `not_ready`
+ * What a renderer answers to `window.__nawaControl(req)`; `not_ready`
  * means the document has not finished loading and the shell should ask again.
  */
 export type RendererControlRequest = { cmd: 'goto'; target: ControlTarget } | { cmd: 'selection' }

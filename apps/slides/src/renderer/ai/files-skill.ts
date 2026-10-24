@@ -1,4 +1,5 @@
-import type { AgentSkill } from '@genoffice/agent-core'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { AgentSkill } from '@nawa/agent-core'
 import type { AttachmentMeta } from '../../shared/ipc'
 import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
 import { t } from '../i18n/locale'

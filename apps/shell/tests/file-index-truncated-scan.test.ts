@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,7 +16,7 @@ afterEach(() => {
 
 describe('FileIndexer with a budget-capped scan', () => {
   it('keeps indexed entries the capped walk never reached', async () => {
-    const storeDir = mkdtempSync(join(tmpdir(), 'genoffice-indexer-db-'))
+    const storeDir = mkdtempSync(join(tmpdir(), 'nawa-indexer-db-'))
     const store = new FileIndexStore(join(storeDir, 'index.db'))
     try {
       const unreached = join(storeDir, 'deep', 'notes.md')

@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import {
   applySectionStartType,
   sectionFromSectPr,
   type SaveBlock,
   type SaveOptions,
   type SectionInfo,
-} from '@genoffice/docx-engine'
+} from '@nawa/docx-engine'
 import type { OpenDocument } from './docx'
 
 import type {

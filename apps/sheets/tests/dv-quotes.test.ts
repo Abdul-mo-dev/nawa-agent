@@ -1,6 +1,7 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 
-import { applyDvRules } from '@genoffice/xlsx-gateway/gateway/xlsx-dv'
+import { applyDvRules } from '@nawa/xlsx-gateway/gateway/xlsx-dv'
 import { toUniverDvRule } from '../src/renderer/univer-sync'
 
 const SHEET =

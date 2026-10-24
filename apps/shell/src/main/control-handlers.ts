@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { existsSync } from 'node:fs'
 import type { WebContents } from 'electron'
 import type {
@@ -6,10 +7,10 @@ import type {
   ControlTarget,
   RendererControlReply,
   RendererControlRequest,
-} from '@genoffice/cli/control-protocol'
+} from '@nawa/cli/control-protocol'
 import type { TabKind } from '../shared/tabs-api'
-import { officeImportTarget } from '@genoffice/file-formats'
-import { CONTROL_IMPORT_READY_MS } from '@genoffice/cli/control-protocol'
+import { officeImportTarget } from '@nawa/file-formats'
+import { CONTROL_IMPORT_READY_MS } from '@nawa/cli/control-protocol'
 
 export interface ControlHost {
   reveal(): void
@@ -29,7 +30,7 @@ const TARGET_KIND_BY_TAB: Partial<Record<TabKind, ControlTarget['kind']>> = {
 
 /**
  * Runs one CLI control request against the open tabs. Renderers register
- * `window.__genofficeControl`; the shell evaluates it through the debugger
+ * `window.__nawaControl`; the shell evaluates it through the debugger
  * channel, so no preload surface grows and an unloaded document simply
  * answers `not_ready` until its file is in.
  */
@@ -115,7 +116,7 @@ async function evaluateControl(
 ): Promise<RendererControlReply> {
   if (wc.isDestroyed() || wc.isLoading()) return { status: 'not_ready' }
   const script = `(async () => {
-    const handler = window.__genofficeControl
+    const handler = window.__nawaControl
     if (typeof handler !== 'function') return { status: 'not_ready' }
     try {
       return await handler(${JSON.stringify(request)})

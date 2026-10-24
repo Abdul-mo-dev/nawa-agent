@@ -1,3 +1,4 @@
+// Modified for Nawa: remove hosted-service integrations.
 /// Hard cap on journaled cell edits (and recalculated formula cached
 /// values) carried inline in one save request. Bulk actions — pasting,
 /// sorting, or moving a large range — journal every affected cell, so this
@@ -102,8 +103,6 @@ export const IPC_CHANNELS = {
   aiStream: 'ai:stream',
   aiStreamCancel: 'ai:stream-cancel',
   aiStreamChunk: 'ai:stream-chunk',
-  aiGskStatus: 'ai:gsk-status',
-  aiGskLogin: 'ai:gsk-login',
   aiImageSearch: 'ai:image-search',
   aiFetchImage: 'ai:fetch-image',
   // sheets: prefix — slides' ai:generate-image only registers once a slides view exists

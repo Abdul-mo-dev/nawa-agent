@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -6,7 +7,7 @@ import {
   setSystemShortDate,
   shortDateNumFmtId,
   shortDatePatternForSystemLocale,
-} from '@genoffice/xlsx-gateway/shared/short-date'
+} from '@nawa/xlsx-gateway/shared/short-date'
 
 describe('shortDatePatternForSystemLocale', () => {
   it.each([

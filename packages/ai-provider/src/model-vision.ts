@@ -1,8 +1,8 @@
+// Modified for Nawa: remove hosted-service integrations.
 import type { AiProviderId } from './types'
 
 /** Browser-safe defaults shared by the endpoint registry and per-model policies. */
 export const AI_PROVIDER_VISION: Record<AiProviderId, boolean> = {
-  genspark: true,
   codex: true,
   anthropic: true,
   gemini: true,

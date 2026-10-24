@@ -1,4 +1,5 @@
-import type { NoteInfo } from '@genoffice/docx-engine'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { NoteInfo } from '@nawa/docx-engine'
 import { noteMarkText } from '../note-format'
 import { useI18n } from '../i18n/locale'
 

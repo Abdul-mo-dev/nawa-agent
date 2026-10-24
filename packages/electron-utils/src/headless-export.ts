@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Argv parsing and the stdout envelope for the headless export entry:
  *
@@ -9,7 +10,7 @@
  * gives the external `Nawa` CLI one place to read the contract from.
  *
  * The renderer-side waiting helpers at the bottom live here too (imported as
- * `@genoffice/electron-utils/headless-export`, never through the package root,
+ * `@nawa/electron-utils/headless-export`, never through the package root,
  * which pulls in node: builtins) so every editor module reports the same way.
  */
 

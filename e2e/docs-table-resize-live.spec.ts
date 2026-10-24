@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Dragging a column border previews the new grid while the mouse is still
  * down: the dragged cell widens and the text reflows before mouseup, for
@@ -47,7 +48,7 @@ async function docx(): Promise<Buffer> {
 
 test('column border drag previews the width before mouseup', async () => {
   test.setTimeout(150_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-col-resize-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'nawa-e2e-col-resize-')))
   const docPath = join(dir, 'tables.docx')
   writeFileSync(docPath, await docx())
   const launched = await launchShell({

@@ -1,4 +1,5 @@
-/** bidi-js has no types (pptx-render sources compile into this project via the @genoffice/ui source export; its local shim does not come along) */
+// Modified for Nawa: product branding and upgrade compatibility.
+/** bidi-js has no types (pptx-render sources compile into this project via the @nawa/ui source export; its local shim does not come along) */
 declare module 'bidi-js' {
   interface BidiApi {
     getEmbeddingLevels(

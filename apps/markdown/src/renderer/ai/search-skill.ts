@@ -1,4 +1,5 @@
-import type { AgentSkill } from '@genoffice/agent-core'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { AgentSkill } from '@nawa/agent-core'
 import { t } from '../i18n/locale'
 
 const SEARCH_SYSTEM_PROMPT = `## Web search

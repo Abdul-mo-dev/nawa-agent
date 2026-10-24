@@ -1,7 +1,8 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { act, createElement, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { defaultAiSettings } from '@genoffice/ai-provider'
+import { defaultAiSettings } from '@nawa/ai-provider'
 
 vi.mock('@tiptap/react', async () => {
   const react = await import('react')

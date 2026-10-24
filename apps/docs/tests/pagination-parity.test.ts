@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * High-fidelity pagination F2 — assertion runner (line-level page splitting + Word
  * pagination constraints + table row-level page breaking)
@@ -19,8 +20,8 @@ import { describe, expect, it, beforeAll } from 'vitest'
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseDocx } from '@genoffice/docx-engine'
-import { readSections } from '@genoffice/docx-engine'
+import { parseDocx } from '@nawa/docx-engine'
+import { readSections } from '@nawa/docx-engine'
 import {
   computeSectionedSlicesF2,
   sectionColGeom,
@@ -35,7 +36,7 @@ import {
   resolveNoteStyle,
 } from '../src/renderer/line-metrics'
 import { loBaselineMetrics } from './helpers/lo-fonts'
-import type { ParsedDoc, DocGrid, ParaFormat, StyleDisplay } from '@genoffice/docx-engine'
+import type { ParsedDoc, DocGrid, ParaFormat, StyleDisplay } from '@nawa/docx-engine'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)

@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Context menu — fixed positioning, kept within the viewport; closes on any click/Escape/scroll.
  * Items that are null render as separators; items with `sub` open a one-level flyout on hover.
  */
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useEscOverlay } from '../esc-overlay'
-import { platformShortcuts } from '@genoffice/i18n'
+import { platformShortcuts } from '@nawa/i18n'
 
 export interface CtxItem {
   label: string

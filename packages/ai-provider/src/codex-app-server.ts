@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { access, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { tmpdir } from 'node:os'
 import { StringDecoder } from 'node:string_decoder'
-import type { AgentImage, AgentMessage, AgentToolCall, AgentToolDef } from '@genoffice/agent-core'
+import type { AgentImage, AgentMessage, AgentToolCall, AgentToolDef } from '@nawa/agent-core'
 import type { AiChatResponse, AiProviderConfig, CodexModelCatalog } from './types'
 import {
   parseToolInput,
@@ -65,7 +66,7 @@ const REQUEST_TIMEOUT_MS = 30_000
 const IDLE_SHUTDOWN_MS = 120_000
 const MAX_NATIVE_SESSIONS = 64
 const MAX_MODEL_PAGES = 10
-const CODEX_TEMP_PREFIX = 'genoffice-codex-app-server-'
+const CODEX_TEMP_PREFIX = 'nawa-codex-app-server-'
 const CODEX_BASE_INSTRUCTIONS =
   'You are the language-model backend embedded in Nawa. Never inspect or modify local files, run shell commands, browse, call MCP, use apps, or invoke any built-in Codex tool. The caller supplies the complete relevant conversation and a JSON Schema. Return exactly one assistant response matching that schema; Nawa itself executes document tools.'
 
@@ -693,9 +694,9 @@ export function buildCodexAppServerPrompt(
     'Do not use Codex tools. Nawa will execute only the tool calls returned in the required response schema.',
     'Put user-visible prose in text. Put requested Nawa tool calls in toolCalls; inputJson must be a JSON-encoded object matching the listed inputSchema. Use only listed tool names. If no tool is needed, return an empty toolCalls array.',
     `Keep this one-turn response within roughly ${maxTokens} output tokens.`,
-    '<genoffice_payload>',
+    '<nawa_payload>',
     JSON.stringify(payload),
-    '</genoffice_payload>',
+    '</nawa_payload>',
   ].join('\n')
 }
 

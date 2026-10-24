@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * What-If Analysis › Goal Seek: solve one input cell so a formula cell hits a
  * target, Excel-style (secant method, Excel's default limits: 100 iterations,
  * |f - target| ≤ 0.001). Each guess is a journaled setValue followed by a
  * recalc wait, so the whole run undoes like typing and works in manual mode.
  */
-import { parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { parseAddress } from '@nawa/xlsx-gateway/domain/cell-address'
 import { calculateNow, isManualCalculation } from './calc-options'
 import { t } from './i18n/locale'
 import type { UniverRuntime } from './univer-state'

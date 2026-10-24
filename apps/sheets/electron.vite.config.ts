@@ -1,25 +1,26 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import react from '@vitejs/plugin-react'
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 
 export default defineConfig({
   main: {
-    // @genoffice/* workspace packages ship TS source (no build step, no
+    // @nawa/* workspace packages ship TS source (no build step, no
     // compiled entry point) — externalizing them makes Node's ESM loader try
     // to resolve their relative imports at runtime and fail. Bundle those;
     // externalize everything else (Electron, zod, node builtins).
     plugins: [
       externalizeDepsPlugin({
         exclude: [
-          '@genoffice/file-formats',
-          '@genoffice/ai-provider',
-          '@genoffice/agent-core',
-          '@genoffice/ai-search',
-          '@genoffice/docx-engine',
-          '@genoffice/file-parse',
-          '@genoffice/electron-utils',
-          '@genoffice/i18n',
-          '@genoffice/pptx-render',
-          '@genoffice/xlsx-gateway',
+          '@nawa/file-formats',
+          '@nawa/ai-provider',
+          '@nawa/agent-core',
+          '@nawa/ai-search',
+          '@nawa/docx-engine',
+          '@nawa/file-parse',
+          '@nawa/electron-utils',
+          '@nawa/i18n',
+          '@nawa/pptx-render',
+          '@nawa/xlsx-gateway',
         ],
       }),
     ],
@@ -27,9 +28,7 @@ export default defineConfig({
   preload: {
     // Sandboxed preload scripts cannot require arbitrary npm packages at
     // runtime, so the drop-open bridge must be bundled, not externalized.
-    plugins: [
-      externalizeDepsPlugin({ exclude: ['@genoffice/file-formats', '@genoffice/electron-utils'] }),
-    ],
+    plugins: [externalizeDepsPlugin({ exclude: ['@nawa/file-formats', '@nawa/electron-utils'] })],
   },
   renderer: {
     build: { minify: 'esbuild' },

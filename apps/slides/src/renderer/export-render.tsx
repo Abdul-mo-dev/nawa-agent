@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Offscreen rendering for export — draws each RenderSlide page into an offscreen Konva Stage
  * and exports high-resolution PNGs. Reuses SlideThumb (same rendering as the main canvas and
@@ -7,7 +8,7 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import type Konva from 'konva'
 import { Layer, Stage } from 'react-konva'
-import type { RenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { RenderNode, RenderSlide } from '@nawa/pptx-render'
 import { SlideThumb } from './SlideThumb'
 import { StaticNode } from './NodeBody'
 import { rotatedBounds, type NodeRaster } from './export-svg'

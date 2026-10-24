@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AI_DEFAULT_USER_AGENT, aiFetch, setAiUserAgent, setRescueFetch } from '../src/fetch'
 
@@ -25,9 +26,9 @@ describe('aiFetch', () => {
   it('lets the host refine the user agent and never overrides an explicit one', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response('ok'))
     vi.stubGlobal('fetch', fetchMock)
-    setAiUserAgent('GenOffice/1.2.3')
+    setAiUserAgent('Nawa/1.2.3')
     await aiFetch('https://x/', {})
-    expect(sentHeaders(fetchMock).get('user-agent')).toBe('GenOffice/1.2.3')
+    expect(sentHeaders(fetchMock).get('user-agent')).toBe('Nawa/1.2.3')
 
     fetchMock.mockClear()
     await aiFetch('https://x/', { headers: { 'User-Agent': 'custom/9' } })
@@ -81,14 +82,14 @@ describe('aiFetch', () => {
     const ok = new Response('{}', { headers: { 'content-type': 'application/json' } })
     const rescue = vi.fn().mockResolvedValue(ok)
     setRescueFetch(rescue)
-    expect(await aiFetch('https://www.genspark.ai/api/x', { method: 'POST', body: '{}' })).toBe(ok)
+    expect(await aiFetch('https://api.example.com/api/x', { method: 'POST', body: '{}' })).toBe(ok)
     expect(rescue).toHaveBeenCalledOnce()
 
     // still blocked on the rescue path: the primary answer stands
     const primary = blocked()
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(primary))
     setRescueFetch(vi.fn().mockResolvedValue(blocked()))
-    expect(await aiFetch('https://www.genspark.ai/api/x', { body: '{}' })).toBe(primary)
+    expect(await aiFetch('https://api.example.com/api/x', { body: '{}' })).toBe(primary)
   })
 
   it('does not treat an API 403 or a stream body as a block page', async () => {

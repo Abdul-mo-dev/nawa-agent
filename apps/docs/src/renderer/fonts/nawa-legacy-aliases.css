@@ -1,0 +1,262 @@
+/* Legacy font family aliases keep existing documents readable with Nawa fonts. */
+@font-face {
+  font-family: 'GenOffice PUA Blank';
+  src: url('./NawaPUABlank.woff2') format('woff2');
+  unicode-range: U+E000-F8FF;
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'GenOffice Sans KR';
+  src: url('./NawaSansKR-Regular-subset.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'GenOffice Serif KR';
+  src: url('./NawaSerifKR-Regular-subset.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'GenOffice Gothic KR';
+  src: url('./NawaGothicKR-Regular-subset.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'GenOffice Che Latin KR';
+  src: url('./NawaCheLatinKR.woff2') format('woff2');
+  unicode-range: U+0020-007E;
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'GenOffice SimSun Latin';
+  src: url('./NawaCheLatinKR.woff2') format('woff2');
+  unicode-range: U+0020-007E;
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'GenOffice Hangul Space';
+  src: url('./NawaCheLatinKR.woff2') format('woff2');
+  unicode-range: U+0020;
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'GenOffice YaHei Latin';
+  src: local('Helvetica'), local('ArialMT'), url('./LiberationSans-Regular.ttf');
+  size-adjust: 106%;
+  unicode-range: U+0020-007E;
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'GenOffice YaHei Latin';
+  src: local('Helvetica-Bold'), local('Arial-BoldMT'), url('./LiberationSans-Bold.ttf');
+  size-adjust: 108%;
+  unicode-range: U+0020-007E;
+  font-weight: bold;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'GenOffice Poppins';
+  src: url('./NawaPoppins-Regular-subset.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'GenOffice Poppins';
+  src: url('./NawaPoppins-Bold-subset.woff2') format('woff2');
+  font-weight: bold;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'GenOffice DM Sans';
+  src: url('./NawaDMSans-Regular-subset.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'GenOffice DM Sans';
+  src: url('./NawaDMSans-Bold-subset.woff2') format('woff2');
+  font-weight: bold;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'GenOffice Fullwidth TC';
+  src: url('./NotoSerifCJKsc-Regular-subset.woff2') format('woff2');
+  unicode-range: U+FF0D, U+FF0F, U+FF3C, U+FF3F, U+FF5E;
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'GenOffice Songti SC';
+  src: local('STSongti-SC-Regular'), local('Songti SC Regular');
+  font-weight: normal;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'GenOffice Songti TC';
+  src: local('STSongti-TC-Regular'), local('Songti TC Regular');
+  font-weight: normal;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'GenOffice Hiragino Sans';
+  src: local('Hiragino Sans'), local('HiraginoSans-W3'), local('MS Gothic');
+  unicode-range:
+    U+2160-217F, U+2E80-303F, U+3041-33FF, U+3400-4DBF, U+4E00-9FFF, U+AC00-D7A3, U+F900-FAFF,
+    U+FE30-FE4F, U+FF00-FFEF, U+20000-2FA1F;
+  font-weight: normal;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'GenOffice Hiragino Sans';
+  src: local('HiraginoSans-W6'), local('Hiragino Sans W6');
+  unicode-range:
+    U+2160-217F, U+2E80-303F, U+3041-33FF, U+3400-4DBF, U+4E00-9FFF, U+AC00-D7A3, U+F900-FAFF,
+    U+FE30-FE4F, U+FF00-FFEF, U+20000-2FA1F;
+  font-weight: bold;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'GenOffice Hiragino Mincho';
+  src: local('Hiragino Mincho ProN'), local('HiraMinProN-W3');
+  unicode-range:
+    U+2160-217F, U+2E80-303F, U+3041-33FF, U+3400-4DBF, U+4E00-9FFF, U+AC00-D7A3, U+F900-FAFF,
+    U+FE30-FE4F, U+FF00-FFEF, U+20000-2FA1F;
+  font-weight: normal;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'GenOffice MS Mincho';
+  src: local('MS Mincho'), local('MS PMincho');
+  unicode-range:
+    U+2160-217F, U+2E80-303F, U+3041-33FF, U+3400-4DBF, U+4E00-9FFF, U+AC00-D7A3, U+F900-FAFF,
+    U+FE30-FE4F, U+FF00-FFEF, U+20000-2FA1F;
+  font-weight: normal;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'GenOffice Batang';
+  src: local('Batang'), local('BatangChe');
+  unicode-range:
+    U+2160-217F, U+2E80-303F, U+3041-33FF, U+3400-4DBF, U+4E00-9FFF, U+AC00-D7A3, U+F900-FAFF,
+    U+FE30-FE4F, U+FF00-FFEF, U+20000-2FA1F;
+  font-weight: normal;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'GenOffice Myungjo';
+  src: local('AppleMyungjo');
+  unicode-range:
+    U+2160-217F, U+2E80-303F, U+3041-33FF, U+3400-4DBF, U+4E00-9FFF, U+AC00-D7A3, U+F900-FAFF,
+    U+FE30-FE4F, U+FF00-FFEF, U+20000-2FA1F;
+  font-weight: normal;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'GenOffice Heiti TC';
+  src: local('Heiti TC'), local('Heiti TC Light'), local('STHeitiTC-Light');
+  unicode-range:
+    U+2160-217F, U+2E80-303F, U+3041-33FF, U+3400-4DBF, U+4E00-9FFF, U+AC00-D7A3, U+F900-FAFF,
+    U+FE30-FE4F, U+FF00-FFEF, U+20000-2FA1F;
+  font-weight: normal;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'GenOffice MingLiU';
+  src: local('PMingLiU'), local('MingLiU');
+  unicode-range:
+    U+2160-217F, U+2E80-303F, U+3041-33FF, U+3400-4DBF, U+4E00-9FFF, U+AC00-D7A3, U+F900-FAFF,
+    U+FE30-FE4F, U+FF00-FFEF, U+20000-2FA1F;
+  font-weight: normal;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'GenOffice Ethiopic';
+  /* Chromium local() matches PostScript/full names, not family names */
+  src: local('Kefa-Regular'), local('Kefa Regular'), local('Kefa');
+  /* verified on regression sample 39: line breaks match Word at 72%; the
+     residual page-4 spill is line-height, not width */
+  size-adjust: 72%;
+  font-weight: normal;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'GenOffice Tamil';
+  src: url('./NawaTamil-Regular.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'GenOffice Box Drawing';
+  /* Chromium local() matches PostScript/full names, not family names */
+  src: local('Menlo-Regular'), local('Menlo Regular'), local('Menlo'), local('Consolas');
+  unicode-range: U+2500-257F;
+  font-weight: normal;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'GenOffice Sans KR';
+  src: url('@nawa/ui/fonts/Carlito-Regular.ttf') format('truetype');
+  unicode-range: U+2070-209F, U+00B2-00B3, U+00B9;
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'GenOffice Serif KR';
+  /* Carlito, not Caladea/LiberationSerif: only Carlito covers the whole block */
+  src: url('@nawa/ui/fonts/Carlito-Regular.ttf') format('truetype');
+  unicode-range: U+2070-209F, U+00B2-00B3, U+00B9;
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}

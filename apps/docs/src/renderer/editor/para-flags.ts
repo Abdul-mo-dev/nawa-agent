@@ -1,4 +1,5 @@
-import type { DocDefaults, ParaFormat, StyleDisplay } from '@genoffice/docx-engine'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { DocDefaults, ParaFormat, StyleDisplay } from '@nawa/docx-engine'
 import type { BlockMeta } from '../pagination-types'
 
 export interface DirectParaFlags {

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { Fragment, type Node as PmNode } from '@tiptap/pm/model'
 import { EditorState } from '@tiptap/pm/state'
 import type { Transaction } from '@tiptap/pm/state'
@@ -13,7 +14,7 @@ import {
   type Rect,
   type TableRect,
 } from '@tiptap/pm/tables'
-import type { CellBorder, CellBorders, StyleInfo, TableLook } from '@genoffice/docx-engine'
+import type { CellBorder, CellBorders, StyleInfo, TableLook } from '@nawa/docx-engine'
 import type { Op, OpDef, OpResult, RunEnv, Target, TopBlock } from './ops'
 
 /**

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 
@@ -13,7 +14,7 @@ import {
   resolveImportDelimiter,
   sniffDelimiter,
   splitSepDeclaration,
-} from '@genoffice/xlsx-gateway/gateway/csv-import'
+} from '@nawa/xlsx-gateway/gateway/csv-import'
 
 describe('decodeCsvBuffer', () => {
   const rows = '城市,人口\n东京,37\n'

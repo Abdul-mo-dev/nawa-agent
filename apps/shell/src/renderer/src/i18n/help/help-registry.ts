@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * The in-app manual's topic registry (issue #1520).
  *
@@ -8,7 +9,7 @@
  * this list rather than an invisible one.
  */
 
-import { LANGS } from '@genoffice/i18n'
+import { LANGS } from '@nawa/i18n'
 import { topicTitle } from './help-titles'
 
 export type HelpGroupId = 'start' | 'apps' | 'ai' | 'manage'
@@ -199,18 +200,7 @@ export const HELP_TOPICS: HelpTopicMeta[] = [
     id: 'ai-models',
     group: 'ai',
     order: 2,
-    keywords: [
-      '模型',
-      'model',
-      'provider',
-      'key',
-      'byok',
-      '端点',
-      'endpoint',
-      'genspark',
-      '登录',
-      'login',
-    ],
+    keywords: ['模型', 'model', 'provider', 'key', 'byok', '端点', 'endpoint', '登录', 'login'],
   },
   {
     id: 'fonts',
@@ -269,7 +259,7 @@ export const HELP_TOPICS: HelpTopicMeta[] = [
     id: 'cli',
     group: 'manage',
     order: 3,
-    keywords: ['命令行', 'cli', 'genoffice', 'convert', 'render', '命令行工具', '终端'],
+    keywords: ['命令行', 'cli', 'nawa', 'convert', 'render', '命令行工具', '终端'],
   },
   {
     id: 'mcp',

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import {
   mergePPrFormat,
   parseLazyMediaUrl,
@@ -45,7 +46,7 @@ import {
   type TextboxDisplay,
   type TextboxParaPatch,
   type TextboxParasPatchSet,
-} from '@genoffice/docx-engine'
+} from '@nawa/docx-engine'
 import { t } from '../i18n/locale'
 import { symbolFontCovers } from '../font-check'
 import {

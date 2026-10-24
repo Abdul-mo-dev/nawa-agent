@@ -1,16 +1,18 @@
+<!-- Modified for Nawa: product branding and upgrade compatibility. -->
+
 # Directory assistant file operations
 
 Directory chat exposes filesystem tools when an editing/organizing request needs them, or through `discover_file_tools` with `capability: editing`.
 
-| Tool | Operation | Approval |
-| --- | --- | --- |
-| `rename_file` | Rename a selected file within its current folder, preserving its bytes. | One action review showing both paths. |
-| `move_file` | Move a selected file into an opened/selected destination directory; optionally change its name. | One action review showing both paths. |
-| `copy_file` | Duplicate a selected file into an opened/selected directory under a new name. | One action review showing both paths. |
-| `create_folder` | Create one empty folder inside an opened/selected directory. | One action review. |
-| `delete_folder` | Move an explicitly selected folder and its inventoried children to the Recycle Bin. | One review of the folder, child names, counts and size. |
-| `permanently_delete_file` | Remove a selected file without the Recycle Bin or a backup. | Explicit review plus typing the exact filename. |
-| `delete_folder` with `permanent: true` | Permanently remove the selected folder and its reviewed contents. | Explicit review plus typing the exact folder name. |
+| Tool                                   | Operation                                                                                       | Approval                                                |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `rename_file`                          | Rename a selected file within its current folder, preserving its bytes.                         | One action review showing both paths.                   |
+| `move_file`                            | Move a selected file into an opened/selected destination directory; optionally change its name. | One action review showing both paths.                   |
+| `copy_file`                            | Duplicate a selected file into an opened/selected directory under a new name.                   | One action review showing both paths.                   |
+| `create_folder`                        | Create one empty folder inside an opened/selected directory.                                    | One action review.                                      |
+| `delete_folder`                        | Move an explicitly selected folder and its inventoried children to the Recycle Bin.             | One review of the folder, child names, counts and size. |
+| `permanently_delete_file`              | Remove a selected file without the Recycle Bin or a backup.                                     | Explicit review plus typing the exact filename.         |
+| `delete_folder` with `permanent: true` | Permanently remove the selected folder and its reviewed contents.                               | Explicit review plus typing the exact folder name.      |
 
 Ordinary file deletion continues to use `delete_file` and the Recycle Bin. Permanent deletion must be explicitly requested; it is not an automatic fallback when recycling fails. The typed confirmation is checked by both the approval controller and main process. These operations do not start a native editor or another model call. Document creation/editing/conversion retain their separate preparation and save approvals.
 
@@ -27,10 +29,10 @@ Committed and partial outcomes appear in chat receipts and activity. Partial out
 Validation uses temporary filesystem fixtures and synthetic browser responses; it does not delete real user documents:
 
 ```powershell
-npm run test -w @genoffice/shell -- tests/directory-filesystem.test.ts tests/directory-review-fixes.test.ts tests/directory-routing.test.ts tests/directory-activity.test.ts tests/directory-inspection-evidence.test.ts
+npm run test -w @nawa/shell -- tests/directory-filesystem.test.ts tests/directory-review-fixes.test.ts tests/directory-routing.test.ts tests/directory-activity.test.ts tests/directory-inspection-evidence.test.ts
 node tools/sidebar-review/activity-test.mjs
-npm run typecheck -w @genoffice/shell
-npm run build -w @genoffice/shell
+npm run typecheck -w @nawa/shell
+npm run build -w @nawa/shell
 ```
 
 Verified on 2026-09-28: 107 tests passed across eight focused shell suites, including 21 filesystem tests. The activity browser harness passed all new action/approval scenarios and existing directory-chat scenarios. Shell type checking, the production build and `git diff --check` passed. The browser used synthetic provider/IPC responses; filesystem behavior was exercised separately against real temporary files. No real user documents were changed.

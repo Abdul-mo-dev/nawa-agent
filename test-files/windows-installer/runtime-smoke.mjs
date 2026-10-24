@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /* global window */
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
@@ -26,10 +27,10 @@ await writeFile(
 )
 const env = {
   ...process.env,
-  GENOFFICE_USER_DATA: profile,
-  GENOFFICE_AUTH_DIR: join(profile, 'auth'),
-  GENOFFICE_NO_SPARE_VIEW: '1',
-  GENOFFICE_LANG: 'en',
+  NAWA_USER_DATA: profile,
+  NAWA_AUTH_DIR: join(profile, 'auth'),
+  NAWA_NO_SPARE_VIEW: '1',
+  NAWA_LANG: 'en',
 }
 delete env.ELECTRON_RUN_AS_NODE
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
@@ -127,7 +128,7 @@ try {
   }
   for (const [source, target] of [
     ['apps/sheets/native/xlsx-engine/target/release/xlsx-sidecar.exe', 'native/xlsx-sidecar.exe'],
-    ['packages/cli/dist/genoffice.cjs', 'cli/genoffice.cjs'],
+    ['packages/cli/dist/nawa.cjs', 'cli/nawa.cjs'],
     ['node_modules/@embedpdf/pdfium/dist/pdfium.wasm', 'wasm/pdfium.wasm'],
   ]) {
     assert.equal(
@@ -228,7 +229,7 @@ try {
   ]) {
     const { stdout } = await promisify(execFile)(
       executable,
-      [join(manifest.installDirectory, 'resources/cli/genoffice.cjs'), ...args],
+      [join(manifest.installDirectory, 'resources/cli/nawa.cjs'), ...args],
       {
         env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
         windowsHide: true,

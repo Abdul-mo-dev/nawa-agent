@@ -1,4 +1,5 @@
-import type { Lang } from '@genoffice/i18n'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { Lang } from '@nawa/i18n'
 import type { CropEdge } from './image-dialogs'
 
 // Shared accessible names for the crop edge handles, so every edge is reachable

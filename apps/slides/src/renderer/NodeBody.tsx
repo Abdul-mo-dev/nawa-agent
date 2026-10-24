@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Static node rendering — draws a RenderNode as Konva shapes (no interaction logic).
  *
@@ -21,8 +22,8 @@ import type {
   GroupRenderNode,
   ArrowEndRender,
   RenderReflection,
-} from '@genoffice/pptx-render'
-import { extrusionFrontFace } from '@genoffice/pptx-render'
+} from '@nawa/pptx-render'
+import { extrusionFrontFace } from '@nawa/pptx-render'
 import {
   featheredImage,
   featheredShapeCanvas,

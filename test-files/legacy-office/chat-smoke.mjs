@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /* global window */
 import assert from 'node:assert/strict'
 import { _electron as electron } from 'playwright'
@@ -18,9 +19,9 @@ const manifest = JSON.parse(await readFile(join(directory, 'manifest.json'), 'ut
 const require = createRequire(import.meta.url)
 const env = {
   ...process.env,
-  GENOFFICE_USER_DATA: profile,
-  GENOFFICE_NO_SPARE_VIEW: '1',
-  GENOFFICE_LANG: 'en',
+  NAWA_USER_DATA: profile,
+  NAWA_NO_SPARE_VIEW: '1',
+  NAWA_LANG: 'en',
 }
 delete env.ELECTRON_RUN_AS_NODE
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')

@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { useRef, useState } from 'react'
-import { type SectionSettings, type TextboxDisplay } from '@genoffice/docx-engine'
+import { type SectionSettings, type TextboxDisplay } from '@nawa/docx-engine'
 import { WRAP_OPTIONS } from './ContextMenu'
 import { MarginDialog, marginsFitPage, type PageMargins } from './MarginDialog'
 import { LengthInput } from './LengthInput'

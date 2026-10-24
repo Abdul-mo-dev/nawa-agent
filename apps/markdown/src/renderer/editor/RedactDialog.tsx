@@ -1,4 +1,5 @@
-import { useRedactLabelField } from '@genoffice/ui'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { useRedactLabelField } from '@nawa/ui'
 import { useI18n } from '../i18n/locale'
 
 interface Props {

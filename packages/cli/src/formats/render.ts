@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -75,7 +76,7 @@ export async function renderToPngs(
       { reason: 'unsupported' },
     )
   }
-  const tmpPdf = ext === 'pdf' ? null : join(tmpdir(), `genoffice-render-${randomUUID()}.pdf`)
+  const tmpPdf = ext === 'pdf' ? null : join(tmpdir(), `nawa-render-${randomUUID()}.pdf`)
   try {
     if (tmpPdf) await exportViaApp(path, 'pdf', tmpPdf, { env: ctx.env, log: opts.log })
     const pages = await rasterizePdf(readInput(tmpPdf ?? path), opts.scale, opts.only, opts.range)

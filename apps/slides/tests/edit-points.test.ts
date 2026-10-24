@@ -1,7 +1,8 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
-import { presetPath, presetPolygon } from '@genoffice/pptx-render/preset-geometry'
-import { custGeomXml, parseCustGeom } from '@genoffice/pptx-engine'
-import type { ShapeRenderNode } from '@genoffice/pptx-render'
+import { presetPath, presetPolygon } from '@nawa/pptx-render/preset-geometry'
+import { custGeomXml, parseCustGeom } from '@nawa/pptx-engine'
+import type { ShapeRenderNode } from '@nawa/pptx-render'
 import {
   canEditPoints,
   deleteVertex,

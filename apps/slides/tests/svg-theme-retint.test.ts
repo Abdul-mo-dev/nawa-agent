@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it, vi } from 'vitest'
-import type { OpenedPptx } from '@genoffice/pptx-engine'
+import type { OpenedPptx } from '@nawa/pptx-engine'
 import { retintThemedSvg } from '../src/main/session-state'
 
 vi.mock('electron', () => ({

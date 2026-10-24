@@ -1,4 +1,5 @@
-import type { ExecutedToolCall } from '@genoffice/agent-core'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { ExecutedToolCall } from '@nawa/agent-core'
 
 /**
  * Claimed-selection guard for the sheets skill (AgentSkill.verifyResponse):

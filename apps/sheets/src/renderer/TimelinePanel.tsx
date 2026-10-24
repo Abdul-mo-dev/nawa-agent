@@ -1,8 +1,9 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import {
   monthKeyParts,
   type MonthKey,
   type TimelineMember,
-} from '@genoffice/xlsx-gateway/domain/pivot-timeline'
+} from '@nawa/xlsx-gateway/domain/pivot-timeline'
 import { useI18n } from './i18n/locale'
 import { useModalDialog } from './modal-dialog'
 

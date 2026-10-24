@@ -1,11 +1,12 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /** @vitest-environment jsdom */
 import { createRequire } from 'node:module'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ConversationHistoryApi } from '../src/shared/conversation-api'
-vi.mock('@genoffice/ui', async () => ({
-  ...(await vi.importActual('@genoffice/ui')),
+vi.mock('@nawa/ui', async () => ({
+  ...(await vi.importActual('@nawa/ui')),
   ChatModelPicker: () => null,
 }))
 import { WorkspaceChat } from '../src/renderer/src/WorkspaceChat'

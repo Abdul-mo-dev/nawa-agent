@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * A page break typed inside a table cell has to turn the page.
  *
@@ -81,7 +82,7 @@ async function settledPageCount(page: Page): Promise<number> {
 test.describe('page break inside a table cell', () => {
   test('breaks the row so the content below lands on a new page', async () => {
     test.setTimeout(300_000)
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-cell-break-')))
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'nawa-e2e-cell-break-')))
     const docPath = join(dir, 'anchor.docx')
     writeFileSync(docPath, await minimalDocx())
 

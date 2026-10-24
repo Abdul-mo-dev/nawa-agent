@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Word's Navigation pane model: the heading tree, the "heading and its content"
  * range (heading start to the next heading of the same or a higher level), search
@@ -5,7 +6,7 @@
  */
 import type { Schema } from '@tiptap/pm/model'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
-import type { StyleInfo } from '@genoffice/docx-engine'
+import type { StyleInfo } from '@nawa/docx-engine'
 import type { HeadingRef } from './headings'
 import { matchContext, type FindMatch } from './find'
 

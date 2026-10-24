@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import {
   registerDirectoryStage,
   configureDirectoryStage,
@@ -8,9 +9,9 @@ import {
 import { ipcMain, webContents, type WebContents, type Session } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { extname } from 'node:path'
-import { buildBlankDocx } from '@genoffice/docx-engine'
-import { createBlankPptx } from '@genoffice/pptx-engine'
-import { blankXlsxBuffer } from '@genoffice/xlsx-gateway/gateway/csv-import'
+import { buildBlankDocx } from '@nawa/docx-engine'
+import { createBlankPptx } from '@nawa/pptx-engine'
+import { blankXlsxBuffer } from '@nawa/xlsx-gateway/gateway/csv-import'
 import { blankPdfBuffer } from '../../../../pdf/src/main/blank-pdf'
 import type {
   AgentToolCall,
@@ -19,14 +20,14 @@ import type {
   DirectoryWorkflowOptions,
   DirectoryWorkflowStatus,
   DirectoryInteractionReply,
-} from '@genoffice/agent-core'
+} from '@nawa/agent-core'
 import type { TabManager } from '../tab-manager'
 import type { DocumentTabKind } from '../../shared/tabs-api'
 import type { NativeStage } from './manager'
-import { SOURCE_TEXT_EXTENSIONS, extensionPattern } from '@genoffice/file-formats'
+import { SOURCE_TEXT_EXTENSIONS, extensionPattern } from '@nawa/file-formats'
 import { openTextStage } from './text-stage'
 import { samePath } from './file-safety'
-import { registerSessionNetworkPolicy } from '@genoffice/electron-utils/session-network-policy'
+import { registerSessionNetworkPolicy } from '@nawa/electron-utils/session-network-policy'
 
 interface Options {
   tabs(): TabManager | null

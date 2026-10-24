@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Style-level first-line indent must not reach list items: .doc-li expresses
  * hanging via the ::before marker box (--li-hang chain), so a style text-indent
@@ -5,7 +6,7 @@
  * its glyphs out of the hanging area (prod-sas 037: "1." clipped to "l.").
  */
 import { describe, expect, it } from 'vitest'
-import type { ParsedDocFull, StyleDisplay, StyleInfo } from '@genoffice/docx-engine'
+import type { ParsedDocFull, StyleDisplay, StyleInfo } from '@nawa/docx-engine'
 import { docStyleCss } from '../src/renderer/doc-style-css'
 
 ;(globalThis as { CSS?: unknown }).CSS ??= { escape: (s: string) => s }

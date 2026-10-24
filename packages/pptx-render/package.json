@@ -1,5 +1,5 @@
 {
-  "name": "@genoffice/pptx-render",
+  "name": "@nawa/pptx-render",
   "version": "0.1.0",
   "license": "Apache-2.0",
   "private": true,
@@ -16,7 +16,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@genoffice/pptx-engine": "*",
+    "@nawa/pptx-engine": "*",
     "opentype.js": "^2.0.0",
     "bidi-js": "^1.0.3"
   },
@@ -26,5 +26,6 @@
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.11"
-  }
+  },
+  "x-nawa-modified": "Product branding and upgrade compatibility."
 }

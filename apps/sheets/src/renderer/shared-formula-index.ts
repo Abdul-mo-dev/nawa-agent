@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Shared-formula groups from the sidecar's formula index. The index lists
  * only masters and ordinary formula cells; a follower's text is the master's
  * formula shifted by the follower's offset, derived here on demand so a
  * 150k-follower column costs one entry instead of 150k strings.
  */
-import { offsetFormulaRefs } from '@genoffice/xlsx-gateway/domain/formula-shift'
+import { offsetFormulaRefs } from '@nawa/xlsx-gateway/domain/formula-shift'
 
 import type { WorkbookSharedFormulaGroup } from '../shared/desktop-api'
 

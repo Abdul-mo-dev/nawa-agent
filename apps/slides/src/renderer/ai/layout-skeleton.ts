@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Layout skeleton: the recurring "chrome" geometry of a deck (title box, brand
  * image slot, accent shapes, background), extracted deterministically from the
@@ -12,7 +13,7 @@
  * Pure and Node-testable: input is the render tree (absolute px boxes), output
  * is plain JSON (what ai:save-style-template stores) or prompt text.
  */
-import type { RenderNode, RenderSlide, ShapeRenderNode } from '@genoffice/pptx-render'
+import type { RenderNode, RenderSlide, ShapeRenderNode } from '@nawa/pptx-render'
 
 export type SkeletonRole = 'cover' | 'content' | 'closing'
 

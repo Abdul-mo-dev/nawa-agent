@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { randomUUID } from 'node:crypto'
 import { closeSync, openSync, readFileSync, writeFileSync, writeSync } from 'node:fs'
 import { copyFile, mkdir, mkdtemp, rename, rm, stat, unlink } from 'node:fs/promises'
@@ -5,13 +6,13 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
 
 import { z } from 'zod'
-import { officePackageChanges, OFFICE_PACKAGE_METADATA_LIMIT } from '@genoffice/file-formats'
+import { officePackageChanges, OFFICE_PACKAGE_METADATA_LIMIT } from '@nawa/file-formats'
 export {
   isMacroPartName,
   macroPartRelsName,
   removeMacroOverrides,
   removeMacroRelationships,
-} from '@genoffice/file-formats'
+} from '@nawa/file-formats'
 
 import { MAX_PATCH_ENTRY_BYTES } from '../shared/edit-schemas'
 import type { WorkbookChartEdit, WorkbookVisualEdit } from '../shared/edit-schemas'

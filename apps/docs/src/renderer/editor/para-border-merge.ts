@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Word merges adjacent paragraphs whose border and shading settings are
  * identical into one border group (ECMA-376 §17.3.1.24): top/bottom lines draw
@@ -5,7 +6,7 @@
  * the merge is applied as decoration classes; the borders attrs (which the
  * save path serializes back to w:pBdr) are never touched.
  */
-import type { ParaBorderLine, ParaBorderSides } from '@genoffice/docx-engine'
+import type { ParaBorderLine, ParaBorderSides } from '@nawa/docx-engine'
 
 /** the paragraph attrs Word's border-group merging compares */
 export interface ParaBorderAttrs {

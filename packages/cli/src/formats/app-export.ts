@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { appLaunch } from '../resources'
@@ -40,7 +41,7 @@ export async function exportViaApp(
   const launch = appLaunch(env)
   if (!launch) {
     throw new CliError(EXIT.app, 'Nawa app not found (needed for this conversion)', {
-      hint: 'install Nawa, or set GENOFFICE_APP_BIN to its executable',
+      hint: 'install Nawa, or set NAWA_APP_BIN to its executable',
     })
   }
   const args = [
@@ -76,7 +77,7 @@ export async function exportViaApp(
   if (timedOut) {
     throw new CliError(
       EXIT.conversion,
-      `genoffice did not finish the export within ${Math.round((opts.timeoutMs ?? DEFAULT_TIMEOUT_MS) / 1000)}s`,
+      `nawa did not finish the export within ${Math.round((opts.timeoutMs ?? DEFAULT_TIMEOUT_MS) / 1000)}s`,
       {
         app: launch.command,
       },
@@ -101,7 +102,7 @@ export async function exportViaApp(
     (tail ||
       (code === 0
         ? 'Nawa exited without writing the file; this Nawa version may not support --headless-export'
-        : `genoffice exited with code ${code}`))
+        : `nawa exited with code ${code}`))
   throw new CliError(exitCodeFor(code), message, {
     app: launch.command,
     exit_code: code,

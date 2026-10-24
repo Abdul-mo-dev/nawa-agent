@@ -1,4 +1,5 @@
-import type { Run } from '@genoffice/docx-engine'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { Run } from '@nawa/docx-engine'
 
 export type InlineRule = NonNullable<NonNullable<Run['image']>['rule']>
 

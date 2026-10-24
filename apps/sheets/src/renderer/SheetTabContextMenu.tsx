@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ColorPicker } from '@genoffice/ui'
+import { ColorPicker } from '@nawa/ui'
 
 import { useI18n } from './i18n/locale'
 import { useModalDialog } from './modal-dialog'

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import type { FileSearchResult } from '../../../shared/file-search-api'
 import type { MyAgentToolResponse } from '../../../shared/myagent-tools-api'
 import type { AnalyticsReadAction, AnalyticsResult } from '../../../shared/analytics-api'
@@ -9,7 +10,7 @@ import {
   type AgentTransport,
   type AgentToolCall,
   type ToolExecution,
-} from '@genoffice/agent-core'
+} from '@nawa/agent-core'
 import type {
   DirectoryActionsApi,
   DirectoryApproval,
@@ -34,7 +35,7 @@ import {
 } from '../../../shared/directory-actions-api'
 import { filesystemTools, filesystemProposal } from './filesystem-tools'
 import { isWithin, pathKey } from '../explorer/model'
-import { agentPolicyOf, type AiSettings } from '@genoffice/ai-provider/browser'
+import { agentPolicyOf, type AiSettings } from '@nawa/ai-provider/browser'
 
 function citationExcerpt(content: string): string {
   try {
@@ -709,7 +710,7 @@ export class DirectoryActionClient {
             }
           })
         } else
-          summary = `Converted with the native GenOffice engine to ${request.workflow.conversion.to}.`
+          summary = `Converted with the native Nawa engine to ${request.workflow.conversion.to}.`
         this.check()
         this.stopWorkflowPoll?.()
         this.stopWorkflowPoll = null

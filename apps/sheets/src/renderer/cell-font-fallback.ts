@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Cell-font fallback for the grid canvas (document data, theme-independent).
  * Univer draws/measures with a bare `italic bold 11pt "Family"` string, so an
@@ -11,8 +12,8 @@
  * names always fall to sans, matching Excel's substitution.
  */
 
-import carlitoBoldUrl from '@genoffice/ui/fonts/Carlito-Bold.ttf?url'
-import carlitoRegularUrl from '@genoffice/ui/fonts/Carlito-Regular.ttf?url'
+import carlitoBoldUrl from '@nawa/ui/fonts/Carlito-Bold.ttf?url'
+import carlitoRegularUrl from '@nawa/ui/fonts/Carlito-Regular.ttf?url'
 
 const GENERIC_FAMILY =
   /(?:^|[\s,])(?:serif|sans-serif|monospace|cursive|fantasy|system-ui|math|ui-serif|ui-sans-serif|ui-monospace|ui-rounded)$/i

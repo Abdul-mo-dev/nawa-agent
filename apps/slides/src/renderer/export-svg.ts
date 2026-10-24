@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Vector export backend: a RenderSlide → one SVG document per page.
  *
@@ -26,8 +27,8 @@ import type {
   ShapeRenderNode,
   TableCellRender,
   TableRenderNode,
-} from '@genoffice/pptx-render'
-import { extrusionFrontFace } from '@genoffice/pptx-render'
+} from '@nawa/pptx-render'
+import { extrusionFrontFace } from '@nawa/pptx-render'
 import {
   anchoredTileCanvas,
   averageColor,

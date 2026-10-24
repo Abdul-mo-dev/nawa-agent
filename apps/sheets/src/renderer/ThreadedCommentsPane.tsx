@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Review ▸ Show Comments task pane and the hover card: every thread of the
  * active sheet with author, time, text, replies, a reply box, resolve /
@@ -5,7 +6,7 @@
  * which marks the sheet note-dirty for the save.
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { formatAddress } from '@nawa/xlsx-gateway/domain/cell-address'
 
 import { useI18n } from './i18n/locale'
 import type { ThreadHover } from './threaded-comment-marker'

@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentToolCall } from '@genoffice/agent-core'
+import type { AgentToolCall } from '@nawa/agent-core'
 import { streamForProvider } from '../src/stream'
 import {
   AI_CONNECT_TIMEOUT_MS,

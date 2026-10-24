@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { test, expect } from '@playwright/test'
 import { mkdtemp, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -10,8 +11,8 @@ import {
   zipText,
 } from './helpers'
 
-// the preload exposes window.__genofficeDebug only under this env var
-process.env.GENOFFICE_DEBUG_HOOKS = '1'
+// the preload exposes window.__nawaDebug only under this env var
+process.env.NAWA_DEBUG_HOOKS = '1'
 
 /**
  * Regression for "filter dropdown selections vanish after reopening the
@@ -26,7 +27,7 @@ process.env.GENOFFICE_DEBUG_HOOKS = '1'
 test.describe('sheets: filter criteria survive save and reopen', () => {
   test('criteria restore, rows stay filtered, and re-filtering unhides', async () => {
     test.setTimeout(180_000)
-    const scratch = await mkdtemp(join(tmpdir(), 'genoffice-filter-reopen-'))
+    const scratch = await mkdtemp(join(tmpdir(), 'nawa-filter-reopen-'))
     const launched = await launchShell({
       onboardingSeen: true,
       settings: { defaultSaveDir: join(scratch, 'Nawa') },
@@ -57,7 +58,7 @@ test.describe('sheets: filter criteria survive save and reopen', () => {
 
       // A1:B5 — header row plus four data rows, then filter B to "keep"
       await sheets.evaluate(async () => {
-        const debug = (window as unknown as Record<string, unknown>).__genofficeDebug as {
+        const debug = (window as unknown as Record<string, unknown>).__nawaDebug as {
           univerAPI: { getActiveWorkbook(): { getActiveSheet(): unknown } }
         }
         const sheet = debug.univerAPI.getActiveWorkbook().getActiveSheet() as {
@@ -121,7 +122,7 @@ test.describe('sheets: filter criteria survive save and reopen', () => {
       // the restore runs once the sheet finishes indexing — poll for it
       await sheets.waitForFunction(
         () => {
-          const debug = (window as unknown as Record<string, unknown>).__genofficeDebug as {
+          const debug = (window as unknown as Record<string, unknown>).__nawaDebug as {
             univerAPI: { getActiveWorkbook(): { getActiveSheet(): unknown } }
           }
           const sheet = debug.univerAPI.getActiveWorkbook().getActiveSheet() as {
@@ -136,7 +137,7 @@ test.describe('sheets: filter criteria survive save and reopen', () => {
       )
 
       const restored = await sheets.evaluate(() => {
-        const debug = (window as unknown as Record<string, unknown>).__genofficeDebug as {
+        const debug = (window as unknown as Record<string, unknown>).__nawaDebug as {
           univerAPI: { getActiveWorkbook(): { getActiveSheet(): unknown } }
         }
         const sheet = debug.univerAPI.getActiveWorkbook().getActiveSheet() as {
@@ -162,7 +163,7 @@ test.describe('sheets: filter criteria survive save and reopen', () => {
 
       // ...so broadening the filter really unhides them
       await sheets.evaluate(() => {
-        const debug = (window as unknown as Record<string, unknown>).__genofficeDebug as {
+        const debug = (window as unknown as Record<string, unknown>).__nawaDebug as {
           univerAPI: { getActiveWorkbook(): { getActiveSheet(): unknown } }
         }
         const sheet = debug.univerAPI.getActiveWorkbook().getActiveSheet() as {
@@ -177,7 +178,7 @@ test.describe('sheets: filter criteria survive save and reopen', () => {
       })
       await sheets.waitForTimeout(500)
       const widened = await sheets.evaluate(() => {
-        const debug = (window as unknown as Record<string, unknown>).__genofficeDebug as {
+        const debug = (window as unknown as Record<string, unknown>).__nawaDebug as {
           univerAPI: { getActiveWorkbook(): { getActiveSheet(): unknown } }
         }
         const sheet = debug.univerAPI.getActiveWorkbook().getActiveSheet() as {

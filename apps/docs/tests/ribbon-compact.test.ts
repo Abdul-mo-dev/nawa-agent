@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 // Compact ribbon (#362): the middle density between "full" and "collapsed".
 // ⌥⌘K / Ctrl+Alt+K cycles full ↔ compact; the band stays visible and the active
 // tab stays highlighted, which is what separates compact from collapsed.
@@ -10,7 +11,7 @@ import {
   readRibbonDensity,
   useRibbonCollapse,
   type RibbonDensity,
-} from '@genoffice/ui'
+} from '@nawa/ui'
 
 const TABS = ['home', 'insert'] as const
 // the opt-in labels: without `compact`/`expandFull` the hook stays two-state

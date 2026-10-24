@@ -1,6 +1,7 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 
-import { applyDvRules, DvEditError } from '@genoffice/xlsx-gateway/gateway/xlsx-dv'
+import { applyDvRules, DvEditError } from '@nawa/xlsx-gateway/gateway/xlsx-dv'
 
 const SHEET =
   '<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>' +

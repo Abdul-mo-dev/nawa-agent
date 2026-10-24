@@ -1,4 +1,5 @@
-import type { NewImage } from '@genoffice/docx-engine'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { NewImage } from '@nawa/docx-engine'
 import { MERMAID_LANGUAGE, renderMermaid } from './mermaid'
 import { WAVEDROM_LANGUAGE, renderWavedrom } from './wavedrom'
 

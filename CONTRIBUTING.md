@@ -1,16 +1,18 @@
 # Contributing to Nawa
 
+<!-- Modified for Nawa: contributor licensing and repository ownership guidance. -->
+
 Thanks for your interest in contributing. This document covers the local
 setup, the checks a change must pass, and the conventions used in this
 repository.
 
 ## Source and contributions
 
-This repository is the Nawa fork of [GenOffice](https://github.com/genspark-ai/genoffice).
+This repository is the Nawa fork of [GenOffice](NOTICE).
 Submit Nawa issues and pull requests to
 [Abdul-mo-dev/nawa-agent](https://github.com/Abdul-mo-dev/nawa-agent). Preserve
 upstream attribution and the existing Apache-2.0 license when importing changes.
-GenOffice's private development and snapshot-release workflow belongs to the
+Nawa's private development and snapshot-release workflow belongs to the
 upstream project; it is not a requirement of this fork.
 
 ## Repository layout
@@ -44,7 +46,7 @@ All pure TypeScript, no Electron dependency, unit-tested (except the UI kit):
   every app.
 - `packages/ai-provider` — provider abstraction and streaming for the model
   backends.
-- `packages/ai-search` — Genspark auth + web/image search tools.
+- `packages/ai-search` — configured web/image search and media tools.
 - `packages/i18n`, `packages/ui`, `packages/project-store`,
   `packages/electron-utils` — shared i18n core, React UI kit, recent-files
   store, and Electron main-process helpers.
@@ -138,7 +140,7 @@ over them. Point the output directory at an APFS path instead of moving the
 repository:
 
 ```bash
-BUILD_DIR=/tmp/genoffice-release npm run dist:mac
+BUILD_DIR=/tmp/nawa-release npm run dist:mac
 ```
 
 On Windows, run the full build from PowerShell:
@@ -159,17 +161,16 @@ local build without signing credentials is unsigned.
 None are required — the apps run with all of these unset. They exist for
 testing and local overrides:
 
-| Variable                                                                                          | Effect                                                                           |
-| ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `BUILD_DIR`                                                                                       | Override the electron-builder output directory (default `apps/shell/release`)    |
-| `GENOFFICE_USER_DATA`                                                                             | Override the Electron userData directory (test isolation)                        |
-| `GENOFFICE_LANG`                                                                                  | Force the UI language instead of following the OS locale                         |
-| `GENOFFICE_FAKE_UPDATE`                                                                           | Exercise the updater UI without a real release feed                              |
-| `GENOFFICE_CLOUD_SLIDE`, `GENOFFICE_CLOUD_SLIDE_TIER`                                             | Route slide generation through the cloud endpoint                                |
-| `GSK_API_KEY`, `GSK_CLI_PATH`                                                                     | Genspark credentials / CLI location for the built-in AI provider                 |
-| `AI_SEARCH_DISABLE_GSK`, `SERPER_API_KEY`, `SERPLY_API_KEY`, `TAVILY_API_KEY`, `PARALLEL_API_KEY` | Disable the gsk search backend / supply a Serper, Serply, Tavily or Parallel key |
-| `XLSX_SIDECAR_PATH`, `XLSX_OPEN_PATH`, `XLSX_DEBUG_PORT`                                          | Point at a locally built xlsx sidecar and its debug port                         |
-| `*_DEV_PORT`, `*_RENDERER_URL`                                                                    | Per-app Vite dev server ports and renderer URLs (set by `npm run dev`)           |
+| Variable                                                                 | Effect                                                                        |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `BUILD_DIR`                                                              | Override the electron-builder output directory (default `apps/shell/release`) |
+| `NAWA_USER_DATA`                                                         | Override the Electron userData directory (test isolation)                     |
+| `NAWA_LANG`                                                              | Force the UI language instead of following the OS locale                      |
+| `NAWA_FAKE_UPDATE`                                                       | Exercise the updater UI without a real release feed                           |
+| `NAWA_CLOUD_SLIDE`, `NAWA_CLOUD_SLIDE_TIER`                              | Route slide generation through the cloud endpoint                             |
+| `SERPER_API_KEY`, `SERPLY_API_KEY`, `TAVILY_API_KEY`, `PARALLEL_API_KEY` | Supply a Serper, Serply, Tavily or Parallel search key                        |
+| `XLSX_SIDECAR_PATH`, `XLSX_OPEN_PATH`, `XLSX_DEBUG_PORT`                 | Point at a locally built xlsx sidecar and its debug port                      |
+| `*_DEV_PORT`, `*_RENDERER_URL`                                           | Per-app Vite dev server ports and renderer URLs (set by `npm run dev`)        |
 
 AI features degrade rather than break without credentials: requests surface an
 inline sign-in prompt, and web search falls back to keyless backends (Parallel's
@@ -204,23 +205,21 @@ free Search MCP, then DuckDuckGo).
 
 ## Reporting bugs and requesting features
 
-Use the issue templates. For suspected security issues, do **not** open a
-public issue — follow [SECURITY.md](SECURITY.md).
+Use the issue templates. Do not post vulnerability details publicly; follow
+[SECURITY.md](SECURITY.md) to arrange a private report.
 
 ## Code of conduct
 
 All community spaces follow the
 [Contributor Covenant](CODE_OF_CONDUCT.md); participation implies acceptance.
 
-## License and CLA
+## License and attribution
 
-There is no CLA (contributor license agreement), and we do not plan to add
-one. By contributing, you agree that your contributions are licensed under
-the [Apache License 2.0](LICENSE) that covers this project — inbound =
-outbound, per Apache-2.0 §5. Because community contributions keep their
-Apache-2.0 terms, the open-source core cannot be retroactively relicensed.
+There is no separate contributor license agreement. Contributions to this
+Nawa fork use the [Apache License 2.0](LICENSE), per section 5.
 
-The `ee/` directory is reserved for future enterprise modules under a
-[separate license](ee/LICENSE) and does not accept external contributions —
-pull requests from outside the maintainer team must not modify files under
-`ee/` (enforced via [CODEOWNERS](.github/CODEOWNERS)).
+Preserve relevant copyright and attribution notices when importing upstream
+code, and identify modifications to inherited files. Keep the [NOTICE](NOTICE)
+and any applicable third-party license texts with the components they cover.
+Changes to licensing and ownership files request review from this fork's owner
+through [CODEOWNERS](.github/CODEOWNERS).

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Page color (w:background) makes Word lay out one extra empty paragraph in
  * the default paragraph style after the header content of section 1 (every
@@ -17,7 +18,7 @@ import {
   type HfParagraph,
   type StyleDisplay,
   type StyleInfo,
-} from '@genoffice/docx-engine'
+} from '@nawa/docx-engine'
 import { hfParasOf } from './editor/hf-text'
 import type { HfKind, HfResolved } from './hf-sections'
 

@@ -1,15 +1,16 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { dirname, extname, join, resolve } from 'node:path'
 import JSZip from 'jszip'
-import { DIRECTORY_PROTOCOL_VERSION, type AgentTransport } from '@genoffice/agent-core'
+import { DIRECTORY_PROTOCOL_VERSION, type AgentTransport } from '@nawa/agent-core'
 import {
   OFFICE_IMPORT_EXTENSIONS,
   legacyOfficeTarget,
   officeImportTarget,
   modernOfficePath,
-} from '@genoffice/file-formats'
+} from '@nawa/file-formats'
 import {
   DirectoryActionManager,
   type ActionDependencies,

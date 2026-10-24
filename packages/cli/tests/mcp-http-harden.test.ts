@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { readdirSync, rmSync, type Dirent } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { connect } from 'node:net'
@@ -21,7 +22,7 @@ describe('mcp http hardening', () => {
       host: '127.0.0.1',
       token: TOKEN,
       cwd: tempDir(),
-      env: { ...process.env, GENOFFICE_AUDIT_LOG: 'off', GENOFFICE_ALLOWED_ROOTS: '' },
+      env: { ...process.env, NAWA_AUDIT_LOG: 'off', NAWA_ALLOWED_ROOTS: '' },
       log: () => {},
       registry: defaultRegistry(),
     })
@@ -99,9 +100,9 @@ describe('mcp http hardening', () => {
       cwd: tempDir(),
       env: {
         ...process.env,
-        GENOFFICE_AUDIT_LOG: 'off',
-        GENOFFICE_ALLOWED_ROOTS: '',
-        GENOFFICE_TRUST_PROXY_HEADERS: '1',
+        NAWA_AUDIT_LOG: 'off',
+        NAWA_ALLOWED_ROOTS: '',
+        NAWA_TRUST_PROXY_HEADERS: '1',
       },
       log: () => {},
       registry: defaultRegistry(),
@@ -212,7 +213,7 @@ describe('mcp http loopback Host guard', () => {
       port: 0,
       host: '127.0.0.1',
       cwd: tempDir(),
-      env: { ...process.env, GENOFFICE_AUDIT_LOG: 'off', GENOFFICE_ALLOWED_ROOTS: '' },
+      env: { ...process.env, NAWA_AUDIT_LOG: 'off', NAWA_ALLOWED_ROOTS: '' },
       log: (line) => logs.push(line),
       registry: defaultRegistry(),
     })
@@ -282,7 +283,7 @@ function rawRequest(port: number, request: string): Promise<string> {
 
 /** Delete this server's stored copy found under the tmp FileStore roots. */
 function removeStoredCopy(name: string): void {
-  const prefix = `genoffice-mcp-http-${process.pid}-`
+  const prefix = `nawa-mcp-http-${process.pid}-`
   for (const entry of readdirSync(tmpdir())) {
     if (!entry.startsWith(prefix)) continue
     removeMatching(join(tmpdir(), entry), name)

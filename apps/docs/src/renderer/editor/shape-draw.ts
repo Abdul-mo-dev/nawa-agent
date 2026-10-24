@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Word-parity shape draw mode: picking a shape in the ribbon gallery arms a
  * crosshair on the document instead of inserting immediately. A single click
@@ -7,8 +8,8 @@
  * same floating-object posOffset attrs the move handle uses.
  */
 import type { Editor } from '@tiptap/core'
-import { shapeClipCss } from '@genoffice/ui'
-import { LINE_KINDS } from '@genoffice/docx-engine'
+import { shapeClipCss } from '@nawa/ui'
+import { LINE_KINDS } from '@nawa/docx-engine'
 import { isStraightLineKind, shapeBackgroundImage } from './shape-svg'
 
 const EMU_PER_PX = 9525

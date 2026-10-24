@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import type { JSONContent } from '@tiptap/core'
 import { Image } from '@tiptap/extension-image'
 import { Link } from '@tiptap/extension-link'
@@ -45,8 +46,8 @@ export function resolveImageSrc(src: string, baseDir: string | null = imageBaseD
     const raw = `md-asset://${path.startsWith('/') ? '' : '/'}${path.replace(/\\/g, '/').split('/').map(encodeSegment).join('/')}`
     return (
       (
-        window as unknown as { genofficeBridge?: { assetUrl(src: string): string } }
-      ).genofficeBridge?.assetUrl(raw) ?? raw
+        window as unknown as { nawaBridge?: { assetUrl(src: string): string } }
+      ).nawaBridge?.assetUrl(raw) ?? raw
     )
   }
   // a Windows drive path would also match the URL-scheme regex — check it first
@@ -64,8 +65,8 @@ export function resolveImageSrc(src: string, baseDir: string | null = imageBaseD
 export function unresolveImageSrc(src: string, baseDir: string | null = imageBaseDir): string {
   src =
     (
-      window as unknown as { genofficeBridge?: { originalAssetUrl(src: string): string } }
-    ).genofficeBridge?.originalAssetUrl(src) ?? src
+      window as unknown as { nawaBridge?: { originalAssetUrl(src: string): string } }
+    ).nawaBridge?.originalAssetUrl(src) ?? src
   if (!src.startsWith('md-asset://')) return src
   let path = decodeURIComponent(src.slice('md-asset://'.length))
   // Windows drive paths were prefixed with '/' to form a valid URL path

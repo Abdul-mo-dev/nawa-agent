@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { useEffect, useMemo, useState } from 'react'
 import type {
   CommentInfo,
@@ -6,8 +7,8 @@ import type {
   HfPartInfo,
   SectionInfo,
   SectionSettings,
-} from '@genoffice/docx-engine'
-import { decodeEntities } from '@genoffice/docx-engine'
+} from '@nawa/docx-engine'
+import { decodeEntities } from '@nawa/docx-engine'
 import {
   appendEndnotesBlock,
   appendFloatSpillBlock,

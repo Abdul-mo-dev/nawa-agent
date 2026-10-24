@@ -1,4 +1,5 @@
-import { parseChartPartXml, type ChartDisplay } from '@genoffice/docx-engine'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { parseChartPartXml, type ChartDisplay } from '@nawa/docx-engine'
 import { describe, expect, it } from 'vitest'
 import {
   CHART_TITLE_ROW_PX,

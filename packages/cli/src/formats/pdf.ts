@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { readFileSync } from 'node:fs'
 import {
   convertPdfToDocx,
@@ -7,7 +8,7 @@ import {
   PdfLoadError,
   type OcrEngine,
   type PdfiumModule,
-} from '@genoffice/pdf2docx'
+} from '@nawa/pdf2docx'
 import { createVisionOcrEngine, createWindowsOcrEngine } from '../../../pdf2docx/src/ocr-vision'
 import { clipText } from '../preview'
 import { ocrHelperPath, pdfiumWasmPath } from '../resources'

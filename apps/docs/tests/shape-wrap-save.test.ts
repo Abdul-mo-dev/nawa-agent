@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Shape Format wrap and stacking persist through save: a loaded shape has its
  * original drawing bytes patched in place (position preserved), an inserted
@@ -7,12 +8,7 @@ import { Editor } from '@tiptap/core'
 import { NodeSelection } from '@tiptap/pm/state'
 import { describe, expect, it } from 'vitest'
 import JSZip from 'jszip'
-import {
-  buildShapeParagraphXml,
-  parseDocx,
-  saveDocx,
-  type TextboxDisplay,
-} from '@genoffice/docx-engine'
+import { buildShapeParagraphXml, parseDocx, saveDocx, type TextboxDisplay } from '@nawa/docx-engine'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { insertShapeAt } from '../src/renderer/components/ribbon-tabs'
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises'
@@ -7,7 +8,7 @@ import {
   DIRECTORY_PROTOCOL_VERSION,
   type AgentToolCall,
   type ToolExecution,
-} from '@genoffice/agent-core'
+} from '@nawa/agent-core'
 import type { DirectoryInspection } from '../../shared/directory-actions-api'
 import type { ActionDependencies, NativeStage } from './manager'
 import { hashFile, samePath } from './file-safety'

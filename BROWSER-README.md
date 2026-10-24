@@ -1,3 +1,5 @@
+<!-- Modified for Nawa: product branding and upgrade compatibility. -->
+
 # Nawa Browser — local Windows server/client refactor
 
 This adds `apps/browser` to the supplied Nawa project. A local service owns filesystem access and editing-engine sessions; the user works in a normal browser. Files are read from and saved to mounted directories on the service computer. Docker, WSL and a Linux runtime are not part of either Windows launch path.
@@ -50,13 +52,13 @@ There is no prebuilt `.exe` or MSI in this delivery. The supplied Windows workfl
 
 ### Options
 
-Both services accept `--port`, `--state-dir` and `--mount`. The full service also accepts `--no-open` to avoid opening a browser automatically. `GENOFFICE_BROWSER_PORT` and `GENOFFICE_BROWSER_STATE` provide environment-variable defaults. Example:
+Both services accept `--port`, `--state-dir` and `--mount`. The full service also accepts `--no-open` to avoid opening a browser automatically. `NAWA_BROWSER_PORT` and `NAWA_BROWSER_STATE` provide environment-variable defaults. Example:
 
 ```cmd
-"Start-Nawa.cmd" --port 3211 --state-dir "C:\GenOfficeData" --mount "D:\Work"
+"Start-Nawa.cmd" --port 3211 --state-dir "C:\NawaData" --mount "D:\Work"
 ```
 
-The default port is 3210. Binding is deliberately restricted to `127.0.0.1`; there is no `--host 0.0.0.0` option. Mounts are remembered under `%LOCALAPPDATA%\GenOfficeBrowser\mounts.json`; native editor preferences/recovery are kept separately under its `engine` subdirectory. Removed or disconnected mount roots are skipped on startup. Unsaved browser buffers and open tabs do not survive a service restart.
+The default port is 3210. Binding is deliberately restricted to `127.0.0.1`; there is no `--host 0.0.0.0` option. Mounts are remembered under `%LOCALAPPDATA%\NawaBrowser\mounts.json`; native editor preferences/recovery are kept separately under its `engine` subdirectory. Removed or disconnected mount roots are skipped on startup. Unsaved browser buffers and open tabs do not survive a service restart.
 
 ## What is implemented
 
@@ -122,11 +124,11 @@ The native-host bridge and workspace navigation race regressions also run
 without an installed browser after installing the npm dependencies:
 
 ```cmd
-npm run test:native -w @genoffice/browser
+npm run test:native -w @nawa/browser
 ```
 
 `BROWSER-VALIDATION.md` records exactly what was executed and what still needs Windows verification. The new Windows CI workflow does not replace manual rich-editor save/reopen checks.
 
 ## Troubleshooting
 
-A missing editor-build error means `npm run browser:build` has not completed. A missing spreadsheet helper requires rebuilding `@genoffice/sheets` with the MSVC Rust/C++ tools. A busy port can be resolved with `--port 3211`. Access-denied or locked-file errors require checking Windows permissions or closing the other application; do not run as Administrator simply to bypass folder permissions. On an interrupted connection, keep browser buffers open and copy unsaved content before restarting the service. A conflict is a deliberate stop, not a successful save.
+A missing editor-build error means `npm run browser:build` has not completed. A missing spreadsheet helper requires rebuilding `@nawa/sheets` with the MSVC Rust/C++ tools. A busy port can be resolved with `--port 3211`. Access-denied or locked-file errors require checking Windows permissions or closing the other application; do not run as Administrator simply to bypass folder permissions. On an interrupted connection, keep browser buffers open and copy unsaved content before restarting the service. A conflict is a deliberate stop, not a successful save.

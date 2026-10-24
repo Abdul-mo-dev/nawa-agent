@@ -1,4 +1,5 @@
-import type { AgentSkill } from '@genoffice/agent-core'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { AgentSkill } from '@nawa/agent-core'
 import type { FilePreview } from '../../../shared/file-preview'
 
 /** Bind reads to the exact snapshot displayed by the file pane, never another selected file. */

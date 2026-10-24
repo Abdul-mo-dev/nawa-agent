@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -65,7 +66,7 @@ function minimalPdf(): Buffer {
 
 test.describe('theme visual adoption', () => {
   test('html editor surface follows dark theme', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'genoffice-theme-html-'))
+    const dir = await mkdtemp(join(tmpdir(), 'nawa-theme-html-'))
     const htmlPath = join(dir, 'doc.html')
     await writeFile(htmlPath, '<html><body><p>Body.</p></body></html>\n')
 
@@ -97,7 +98,7 @@ test.describe('theme visual adoption', () => {
   })
 
   test('markdown editor surface follows dark theme', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'genoffice-theme-md-'))
+    const dir = await mkdtemp(join(tmpdir(), 'nawa-theme-md-'))
     const mdPath = join(dir, 'doc.md')
     await writeFile(mdPath, '# Doc\n\nBody.\n')
 
@@ -212,7 +213,7 @@ test.describe('theme visual adoption', () => {
   })
 
   test('pdf chrome follows dark theme while the page stays paper-white', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'genoffice-theme-pdf-'))
+    const dir = await mkdtemp(join(tmpdir(), 'nawa-theme-pdf-'))
     const pdfPath = join(dir, 'doc.pdf')
     await writeFile(pdfPath, minimalPdf())
 

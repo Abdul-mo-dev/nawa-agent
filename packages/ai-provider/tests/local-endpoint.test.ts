@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentMessage, AgentToolCall } from '@genoffice/agent-core'
+import type { AgentMessage, AgentToolCall } from '@nawa/agent-core'
 import { isLoopbackApiUrl, usesLocalOpenAi } from '../src/local-endpoint'
 import { defaultAiSettings, maxOutputTokensOf } from '../src/providers'
 import { applyChatModel } from '../src/chat-models'
@@ -41,7 +42,7 @@ describe('local OpenAI-compatible policy', () => {
     expect(maxOutputTokensOf({ ...settings, maxOutputTokens: Number.NaN })).toBe(4096)
     expect(maxOutputTokensOf({ ...settings, maxOutputTokens: 2048 })).toBe(2048)
     expect(maxOutputTokensOf({ ...settings, maxOutputTokens: 32768 })).toBe(8192)
-    settings.provider = 'genspark'
+    settings.provider = 'anthropic'
     settings.chatModels = [
       {
         id: 'local',

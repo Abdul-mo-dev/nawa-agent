@@ -1,4 +1,5 @@
-import type { AgentMessage } from '@genoffice/agent-core'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { AgentMessage } from '@nawa/agent-core'
 import type { HistoryMessage } from '../../../shared/conversation-api'
 
 /** A stopped or detached run must never remain a resumable streaming turn. */

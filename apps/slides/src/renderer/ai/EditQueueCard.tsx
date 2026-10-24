@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Pending element-scoped edits, shown above the composer. Rows are resolved
  * against the live deck on every render, so the element summary follows the
  * current content instead of a snapshot taken at annotation time.
  */
 import React, { useState } from 'react'
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { RenderSlide } from '@nawa/pptx-render'
 import { useI18n } from '../i18n/locale'
 import {
   describeNode,

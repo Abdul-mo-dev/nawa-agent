@@ -1,9 +1,10 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { mkdtempSync, readFileSync, statSync, writeFileSync, rmSync } from 'node:fs'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ControlReply, ControlRequest } from '@genoffice/cli/control-protocol'
+import type { ControlReply, ControlRequest } from '@nawa/cli/control-protocol'
 import { controlHandler, type ControlHost } from '../src/main/control-handlers'
 import { parseEnvelope, startControlServer, type ControlServer } from '../src/main/control-server'
 
@@ -26,7 +27,7 @@ function roundTrip(endpoint: string, line: string): Promise<{ reply: string; clo
 
 describe('control server', () => {
   it('publishes a token-protected endpoint and answers one request per connection', async () => {
-    const userData = mkdtempSync(join(tmpdir(), 'genoffice-control-'))
+    const userData = mkdtempSync(join(tmpdir(), 'nawa-control-'))
     const seen: ControlRequest[] = []
     const server = await startControlServer(userData, async (req) => {
       seen.push(req)

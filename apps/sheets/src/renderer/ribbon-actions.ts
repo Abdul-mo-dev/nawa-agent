@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * The ribbon command dispatcher. Extracted from App.tsx; the App component
  * passes a RibbonCommandContext built fresh per call so refs and state never
@@ -13,9 +14,9 @@ import {
 } from '@univerjs/core'
 import { IRenderManagerService, SHEET_VIEWPORT_KEY } from '@univerjs/engine-render'
 import { SheetSkeletonManagerService } from '@univerjs/preset-sheets-core'
-import { columnLabel, formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
-import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
-import type { ApplyOutcome } from '@genoffice/xlsx-gateway/domain/workbook.types'
+import { columnLabel, formatAddress } from '@nawa/xlsx-gateway/domain/cell-address'
+import type { WorkbookOperation } from '@nawa/xlsx-gateway/domain/workbook-dsl'
+import type { ApplyOutcome } from '@nawa/xlsx-gateway/domain/workbook.types'
 import { SET_ROW_IS_AUTO_HEIGHT_COMMAND } from './autofit-multi-row'
 import { CELL_HIDDEN_KEY, CELL_LOCKED_KEY, effectiveSheetProtection } from './sheet-protection'
 import { fullColumnSpans, fullRowSpans } from './autofit-selection'
@@ -24,11 +25,11 @@ import { nextSheetName } from './op-executor'
 import {
   transposeChartSeries,
   type ChartSeriesVisualState,
-} from '@genoffice/xlsx-gateway/domain/chart-visual'
+} from '@nawa/xlsx-gateway/domain/chart-visual'
 import {
   applyFlashFillTemplate,
   inferFlashFillTemplate,
-} from '@genoffice/xlsx-gateway/domain/flash-fill'
+} from '@nawa/xlsx-gateway/domain/flash-fill'
 import type {
   WorkbookChartEdit,
   WorkbookStyleEdit,

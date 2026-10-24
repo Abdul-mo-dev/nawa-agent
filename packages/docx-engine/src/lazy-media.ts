@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Lazy media: a large document's browser-renderable pictures stay in the file
  * on disk instead of travelling into the renderer. The zip handed to the
@@ -7,9 +8,10 @@
  * original bytes (see zip-splice.ts).
  */
 
-export const LAZY_MEDIA_SCHEME = 'genoffice-docx-media'
+export const LAZY_MEDIA_SCHEME = 'nawa-docx-media'
 
-const MAGIC = 'GENOFFICE-LAZY-MEDIA\n'
+const MAGIC = 'NAWA-LAZY-MEDIA\n'
+const LEGACY_MAGIC = 'GENOFFICE-LAZY-MEDIA\n'
 const HASH_RE = /^[0-9a-f]{64}$/
 
 export const LAZY_MEDIA_PLACEHOLDER_BYTES = MAGIC.length + 64 + 1
@@ -20,10 +22,13 @@ export function lazyMediaPlaceholder(hash: string): Uint8Array {
 }
 
 export function lazyMediaHashOf(bytes: Uint8Array): string | null {
-  if (bytes.length !== LAZY_MEDIA_PLACEHOLDER_BYTES) return null
+  if (bytes.length !== MAGIC.length + 65 && bytes.length !== LEGACY_MAGIC.length + 65) return null
   const text = new TextDecoder('latin1').decode(bytes)
-  if (!text.startsWith(MAGIC) || !text.endsWith('\n')) return null
-  const hash = text.slice(MAGIC.length, MAGIC.length + 64)
+  const marker = [MAGIC, LEGACY_MAGIC].find(
+    (value) => bytes.length === value.length + 65 && text.startsWith(value),
+  )
+  if (!marker || !text.endsWith('\n')) return null
+  const hash = text.slice(marker.length, marker.length + 64)
   return HASH_RE.test(hash) ? hash : null
 }
 
@@ -41,7 +46,9 @@ export function lazyMediaUrl(hash: string, partPath: string): string {
 }
 
 export function parseLazyMediaUrl(url: string): { hash: string; partPath: string } | null {
-  const m = new RegExp(`^${LAZY_MEDIA_SCHEME}://([0-9a-f]{64})/(.+)$`).exec(url)
+  const m = new RegExp(
+    `^(?:${LAZY_MEDIA_SCHEME}|genoffice-docx-media)://([0-9a-f]{64})/(.+)$`,
+  ).exec(url)
   if (!m) return null
   let partPath: string
   try {

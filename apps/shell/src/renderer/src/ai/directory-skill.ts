@@ -1,4 +1,5 @@
-import type { AgentSkill } from '@genoffice/agent-core'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { AgentSkill } from '@nawa/agent-core'
 import type { FolderListing, WorkspaceFileText } from '../../../shared/home-api'
 import { fileCapabilities } from '../../../shared/file-capabilities'
 import {

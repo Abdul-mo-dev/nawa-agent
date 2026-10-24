@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 // cmaps/standard fonts/wasm are statically copied by the build into pdfjs/ of the renderer output (same path on the dev server)
 export const ASSET_BASE = new URL('pdfjs/', document.baseURI).href
 
@@ -9,7 +10,7 @@ export const MAX_SCALE = ZOOM_STEPS[ZOOM_STEPS.length - 1]
 export const PAGE_GAP = 16
 export const SCROLL_PAD = 24
 // ── Sidebar (thumbnails / outline) width: drag the divider to resize; persisted ──
-export const SIDEBAR_W_KEY = 'genoffice-pdf-sidebar-width'
+export const SIDEBAR_W_KEY = 'nawa-pdf-sidebar-width'
 export const SIDEBAR_W_DEFAULT = 150
 export const SIDEBAR_W_MIN = 120
 /** pane padding (10px × 2) + thumb box borders (2px × 2) */

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Op docs ↔ registry coverage: the markdown docs (prompts/ops/*.md, parsed
  * into OP_DOCS) are the single source the AI surfaces consume, so they must
@@ -5,8 +6,8 @@
  * removed op) fails here, not in production.
  */
 import { describe, it, expect } from 'vitest'
-import { addElement, createBlankPptx, openPptx } from '@genoffice/pptx-engine'
-import { runTxn, opNames } from '@genoffice/pptx-ops'
+import { addElement, createBlankPptx, openPptx } from '@nawa/pptx-engine'
+import { runTxn, opNames } from '@nawa/pptx-ops'
 import {
   OP_DOCS,
   OP_GROUPS,
@@ -16,7 +17,7 @@ import {
   opSignatureIndex,
   opUsage,
   opVocabulary,
-} from '@genoffice/pptx-ops'
+} from '@nawa/pptx-ops'
 
 // pending: true entries document ops of an in-flight branch ahead of its
 // merge so the PRs stay independent; they are hidden from vocabulary and

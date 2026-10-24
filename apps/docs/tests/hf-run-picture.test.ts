@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
-import { PAGE_MARK, type HfParagraph } from '@genoffice/docx-engine'
+import { PAGE_MARK, type HfParagraph } from '@nawa/docx-engine'
 import {
   hfTabSegments,
   hfWithoutPageMarks,

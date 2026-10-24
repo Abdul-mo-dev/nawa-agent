@@ -1,7 +1,8 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import JSZip from 'jszip'
 import type { JSZipObject } from 'jszip'
 import { LAZY_MEDIA_PLACEHOLDER_BYTES, lazyMediaHashOf, lazyMediaUrl } from './lazy-media'
-import { parseCustGeom } from '@genoffice/pptx-engine/custgeom'
+import { parseCustGeom } from '@nawa/pptx-engine/custgeom'
 import { parseChartPartXml } from './chart'
 import { findInkRuns, stripInkRuns } from './ink'
 import { isMetafileMime, metafileToDataUrl } from './metafile'

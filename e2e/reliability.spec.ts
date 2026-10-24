@@ -1,3 +1,4 @@
+// Modified for Nawa: remove hosted-service integrations.
 import { expect, test, type Page } from '@playwright/test'
 import { createServer } from 'node:http'
 import { mkdtemp, readFile, writeFile, copyFile } from 'node:fs/promises'
@@ -224,7 +225,6 @@ test('preview chat persists incomplete outcomes and excludes them after reopenin
       const settings = await window.aiOffice.getAiSettings()
       settings.provider = 'custom'
       settings.providers.custom = { baseUrl, model: 'reliability', apiKey: '' }
-      settings.gskToolsEnabled = false
       await window.aiOffice.setAiSettings(settings)
     }, `http://127.0.0.1:${port}/v1`)
     const show = async () => {
@@ -443,7 +443,6 @@ test('stopping or closing preview chat persists cancellation and permits a new q
       const settings = await window.aiOffice.getAiSettings()
       settings.provider = 'custom'
       settings.providers.custom = { baseUrl, model: 'cancel-test', apiKey: '' }
-      settings.gskToolsEnabled = false
       await window.aiOffice.setAiSettings(settings)
     }, `http://127.0.0.1:${port}/v1`)
     const openChat = async () => {

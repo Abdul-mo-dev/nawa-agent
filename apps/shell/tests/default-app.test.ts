@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it, vi } from 'vitest'
 import {
   OFFICE_TYPES,
@@ -8,7 +9,7 @@ import {
 } from '../src/main/default-app'
 import type { RunCommand } from '../src/main/default-app'
 
-const ME = 'com.genoffice.app'
+const ME = 'com.nawa.app'
 const WPS = 'com.kingsoft.wpsoffice.mac'
 
 function macStatusJson(
@@ -19,7 +20,7 @@ function macStatusJson(
     me: ME,
     types: OFFICE_TYPES.map((t) => {
       const id = owner(t.uti)
-      return { uti: t.uti, id, name: id === ME ? 'GenOffice' : id ? name : null }
+      return { uti: t.uti, id, name: id === ME ? 'Nawa' : id ? name : null }
     }),
   })
 }

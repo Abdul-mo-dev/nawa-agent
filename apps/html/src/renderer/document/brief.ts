@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * The generation brief: core hook + style + sections, agreed with the user
  * before the page is generated and then pinned into the document head so later edits
@@ -40,7 +41,7 @@ export interface Brief {
 export const BRIEF_META_NAME = 'Nawa:brief'
 
 // Continue reading briefs from documents created before the product rename.
-const META_RE = /<meta\s+[^>]*name\s*=\s*["'](?:Nawa|genoffice):brief["'][^>]*>/i
+const META_RE = /<meta\s+[^>]*name\s*=\s*["'](?:nawa|genoffice):brief["'][^>]*>/i
 
 function decodeAttr(value: string): string {
   return value

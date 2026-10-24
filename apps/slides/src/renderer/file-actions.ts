@@ -1,9 +1,10 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * File actions extracted from App.tsx: save / save-as, image & PDF
  * export. Each function takes the ActionCtx built fresh per call.
  * (Printing lives in components/PrintDialog.tsx — preview + options dialog.)
  */
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { RenderSlide } from '@nawa/pptx-render'
 import type { ExportPdfLink } from '../shared/ipc'
 import { baseName } from '../shared/base-name'
 import type { ActionCtx } from './action-context'

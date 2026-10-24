@@ -1,4 +1,5 @@
-import type { AgentSkill } from '@genoffice/agent-core'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { AgentSkill } from '@nawa/agent-core'
 import { createHtmlSkill, type HtmlDocAccess } from './tools'
 import { buildProjection, placeholderInstruction } from './redact'
 

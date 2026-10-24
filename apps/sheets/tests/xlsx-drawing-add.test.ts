@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 
@@ -6,9 +7,9 @@ import {
   assertOnlyTouchedEntriesChanged,
   createBufferEntrySource,
   planCellEditsToXlsx,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
-import type { CellEdit, SheetVisualAddition } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
-import type { SheetEditPlan } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
+} from '@nawa/xlsx-gateway/gateway/xlsx-gateway'
+import type { CellEdit, SheetVisualAddition } from '@nawa/xlsx-gateway/gateway/xlsx-gateway'
+import type { SheetEditPlan } from '@nawa/xlsx-gateway/gateway/xlsx-sheets'
 import { buildEditFixture, buildSheetsFixture } from './fixture-builder'
 
 const ANCHOR = {

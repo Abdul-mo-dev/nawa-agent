@@ -1,4 +1,5 @@
-import type { AgentSkill, AgentToolDef } from '@genoffice/agent-core'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { AgentSkill, AgentToolDef } from '@nawa/agent-core'
 
 export interface SourceAiAccess {
   getText(): string

@@ -1,9 +1,10 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 
 import {
   applyFlashFillTemplate,
   inferFlashFillTemplate,
-} from '@genoffice/xlsx-gateway/domain/flash-fill'
+} from '@nawa/xlsx-gateway/domain/flash-fill'
 
 describe('inferFlashFillTemplate', () => {
   it('learns a join with literal glue from one example', () => {

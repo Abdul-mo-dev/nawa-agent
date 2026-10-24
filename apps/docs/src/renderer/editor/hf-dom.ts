@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import {
   PAGE_MARK,
   TOTAL_PAGES_MARK,
@@ -10,7 +11,7 @@ import {
   type HfTextBox,
   type Run,
   type SectionSettings,
-} from '@genoffice/docx-engine'
+} from '@nawa/docx-engine'
 import {
   cssLineHeight,
   cssRunFontFamily,

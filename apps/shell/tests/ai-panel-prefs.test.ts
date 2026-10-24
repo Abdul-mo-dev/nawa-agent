@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_AI_PANEL_PREFS,
@@ -5,7 +6,7 @@ import {
   aiPanelZoom,
   normalizeAiPanelPrefs,
   sameAiPanelPrefs,
-} from '@genoffice/ui/ai-panel-prefs'
+} from '@nawa/ui/ai-panel-prefs'
 
 describe('normalizeAiPanelPrefs', () => {
   it('falls back to defaults for missing or malformed input', () => {

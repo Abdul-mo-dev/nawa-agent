@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Generates the per-file-type document icons that electron-builder bakes into
  * the OS file associations (apps/shell/electron-builder.cjs fileAssociations
@@ -93,7 +94,7 @@ async function renderPng(page, svgDataUrl, canvasSize, contentSize) {
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const page = await browser.newPage({ deviceScaleFactor: 1 })
-const tmp = mkdtempSync(join(tmpdir(), 'genoffice-file-icons-'))
+const tmp = mkdtempSync(join(tmpdir(), 'nawa-file-icons-'))
 
 try {
   for (const [type, svgName] of Object.entries(TYPES)) {

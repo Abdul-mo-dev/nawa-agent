@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { mkdir, mkdtemp, readFile, writeFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -30,7 +31,7 @@ let dir: string
 
 beforeEach(async () => {
   vi.mocked(createWriteStream).mockReset()
-  dir = await mkdtemp(join(tmpdir(), 'genoffice-resume-'))
+  dir = await mkdtemp(join(tmpdir(), 'nawa-resume-'))
   // electron-updater mkdir's its cache dir and its pending/ subdir before the
   // download; the wrapper mkdir's the resume/ sibling itself
   await mkdir(join(dir, 'pending'), { recursive: true })

@@ -1,12 +1,4 @@
-/**
- * Search utilities (main process) — gsk (Genspark CLI) first, then Serper Google API,
- * then Serply, Tavily, Parallel (whose free Search MCP answers keyless), Exa and Firecrawl,
- * before the DuckDuckGo last resort. Runs in the main process
- * (Node fetch / child process) to avoid renderer CORS; the Serper key reuses SERPER_API_KEY,
- * the Serply key reuses SERPLY_API_KEY, the Tavily key reuses TAVILY_API_KEY, Parallel uses
- * PARALLEL_API_KEY, Exa uses EXA_API_KEY and Firecrawl uses FIRECRAWL_API_KEY.
- * For gsk auth see ./gsk.ts (`gsk login` or GSK_API_KEY).
- */
+// Modified for Nawa: product branding and upgrade compatibility.
 
 import {
   asRecord,
@@ -15,12 +7,9 @@ import {
   type ImageSearchResult,
   type WebSearchResult,
 } from './shared'
-import { gskImageSearch, gskWebSearch, hasGskAuth } from './gsk'
 import { parallelMcpSearch } from './parallel-mcp'
 
 export type { ImageSearchResult, WebSearchResult } from './shared'
-export * from './gsk'
-export * from './genoffice-auth'
 export * from './media-tools'
 export * from './search-tools'
 
@@ -31,14 +20,7 @@ const PARALLEL_KEY = () => process.env.PARALLEL_API_KEY ?? ''
 const EXA_KEY = () => process.env.EXA_API_KEY ?? ''
 const FIRECRAWL_KEY = () => process.env.FIRECRAWL_API_KEY ?? ''
 
-/**
- * Backend selection for one search. Keys default to the SERPER_API_KEY /
- * SERPLY_API_KEY / TAVILY_API_KEY / PARALLEL_API_KEY env vars; settings-driven callers (search-tools.ts) pass the
- * user's key and turn gsk off so the chosen backend runs first.
- */
 export interface SearchOptions {
-  /** false = skip the Genspark backend (cloud tools off, or a BYOK search provider is active) */
-  useGsk?: boolean
   serperKey?: string
   serplyKey?: string
   tavilyKey?: string
@@ -59,9 +41,8 @@ const SEARCH_BACKENDS = new Set([
 ] as const)
 
 function normalizeOptions(opts: boolean | SearchOptions | undefined): Required<SearchOptions> {
-  const o = typeof opts === 'boolean' ? { useGsk: opts } : (opts ?? {})
+  const o = typeof opts === 'boolean' ? {} : (opts ?? {})
   return {
-    useGsk: o.useGsk ?? true,
     serperKey: o.serperKey ?? SERPER_KEY(),
     serplyKey: o.serplyKey ?? SERPLY_KEY(),
     tavilyKey: o.tavilyKey ?? TAVILY_KEY(),
@@ -128,7 +109,7 @@ async function serperWebSearch(
 }
 
 /** Serply's Google results API authenticates with X-Api-Key on a GET query string. */
-const SERPLY_HEADERS = (key: string) => ({ 'X-Api-Key': key, 'User-Agent': 'genoffice' })
+const SERPLY_HEADERS = (key: string) => ({ 'X-Api-Key': key, 'User-Agent': 'nawa' })
 
 /** Serply Google web search; null when the key is empty, the call fails, or nothing comes back */
 async function serplyWebSearch(
@@ -243,7 +224,7 @@ async function parallelWebSearch(
     const raw: unknown[] = Array.isArray(data.results) ? data.results : []
     const results: WebSearchResult[] = []
     for (const item of raw) {
-      // v1 search has no result-count parameter, so GenOffice's limit is applied
+      // v1 search has no result-count parameter, so Nawa's limit is applied
       // here. Cut the loop off once the list is full instead of slicing the source
       // first: the URL check below drops entries, and slicing first would both
       // concatenate excerpts for results that are then thrown away and under-fill
@@ -388,16 +369,6 @@ export async function webSearch(
 ): Promise<WebSearchResponse> {
   const o = normalizeOptions(options)
   const { query: q, max } = normalizeSearchArgs(query, maxResults, 6)
-  // useGsk=false: the user turned Genspark cloud tools off or picked their own
-  // search key — skip straight to the keyed/free backends
-  if (o.useGsk && hasGskAuth()) {
-    try {
-      const r = await gskWebSearch(q, max)
-      if (r.results.length) return { ...r, method: 'gsk' }
-    } catch {
-      /* fall back to Serper/Serply/Tavily/Parallel/DuckDuckGo */
-    }
-  }
   const keyed = {
     serper: () => serperWebSearch(o.serperKey, q, max),
     serply: () => serplyWebSearch(o.serplyKey, q, max),
@@ -437,14 +408,6 @@ export async function imageSearch(
 }> {
   const o = normalizeOptions(options)
   const { query: q, max } = normalizeSearchArgs(query, maxResults, 8)
-  if (o.useGsk && hasGskAuth()) {
-    try {
-      const images = filterUsableImages(await gskImageSearch(q, max))
-      if (images.length) return { images, method: 'gsk' }
-    } catch {
-      /* fall back to Serper/Serply/DuckDuckGo */
-    }
-  }
   // Tavily and Parallel have no image endpoint; Serper and Serply are the keyed image backends
   const keyed = [
     () => serperImageSearch(o.serperKey, q, max),

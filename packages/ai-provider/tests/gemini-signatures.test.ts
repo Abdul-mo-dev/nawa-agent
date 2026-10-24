@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { afterEach, expect, it, vi } from 'vitest'
-import type { AgentMessage, AgentProviderState, AgentToolCall } from '@genoffice/agent-core'
+import type { AgentMessage, AgentProviderState, AgentToolCall } from '@nawa/agent-core'
 import { streamForProvider } from '../src/stream'
 import { jsonResponse, okResponse, sseStream } from './test-utils'
 

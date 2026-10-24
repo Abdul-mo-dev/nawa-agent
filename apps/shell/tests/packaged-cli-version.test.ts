@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
@@ -10,7 +11,7 @@ const shellPackage = JSON.parse(readFileSync(resolve(shellRoot, 'package.json'),
   version: string
   dependencies: { '@napi-rs/canvas': string }
 }
-const CLI_BUNDLE_REL = '../../packages/cli/dist/genoffice.cjs'
+const CLI_BUNDLE_REL = '../../packages/cli/dist/nawa.cjs'
 
 interface Rebuild {
   script: string
@@ -20,7 +21,7 @@ interface Rebuild {
 /**
  * Loads the real packaging config and drives its beforePack hook with a stand-in
  * CLI bundle: `rebuiltWith` is the version the fake rebuild bakes in, so the hook
- * sees exactly what a real GENOFFICE_APP_VERSION rebuild would leave behind.
+ * sees exactly what a real NAWA_APP_VERSION rebuild would leave behind.
  */
 function loadConfig(opts: {
   baked: string
@@ -47,10 +48,13 @@ function loadConfig(opts: {
       if (id === 'node:child_process') {
         return {
           execFileSync: (_file: string, args: string[], runOpts: { env?: NodeJS.ProcessEnv }) => {
-            rebuilds.push({ script: args[0], appVersion: runOpts.env?.GENOFFICE_APP_VERSION })
+            rebuilds.push({
+              script: args[0],
+              appVersion: runOpts.env?.NAWA_APP_VERSION ?? runOpts.env.GENOFFICE_APP_VERSION,
+            })
             if (opts.rebuildApplies !== false) {
-              baked = runOpts.env?.GENOFFICE_APP_VERSION ?? baked
-              licenseBanner = `const __cliLicensePolicy = ${runOpts.env?.NAWA_CLI_LICENSE_POLICY ?? 'null'};\n`
+              baked = runOpts.env?.NAWA_APP_VERSION ?? runOpts.env.GENOFFICE_APP_VERSION ?? baked
+              licenseBanner = `const __cliLicensePolicy = ${runOpts.env?.NAWA_CLI_LICENSE_POLICY ?? runOpts.env.GENOFFICE_CLI_LICENSE_POLICY ?? 'null'};\n`
             }
             return Buffer.from('')
           },
@@ -84,7 +88,7 @@ function loadConfig(opts: {
                 version: opts.rootCanvasVersion ?? shellPackage.dependencies['@napi-rs/canvas'],
               })
             }
-            if (String(path).endsWith('genoffice.cjs')) {
+            if (String(path).endsWith('nawa.cjs')) {
               return `const __cliAppVersion = ${JSON.stringify(baked)};\n${licenseBanner}`
             }
             // Packaging also gates on a generated third-party notice. Serve a

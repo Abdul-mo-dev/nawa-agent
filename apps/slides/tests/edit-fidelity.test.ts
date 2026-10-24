@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Text-edit save fidelity regression: the full chain of layout -> editor DOM -> extraction ->
  * main-process mapping -> XML patch. Watches three classes of historical defects: run
@@ -6,13 +7,13 @@
  * by index (wrong inheritance when splitting paragraphs).
  */
 import { describe, it, expect } from 'vitest'
-import { layoutText, makeViewport, HeuristicMetrics } from '@genoffice/pptx-render'
+import { layoutText, makeViewport, HeuristicMetrics } from '@nawa/pptx-render'
 import {
   generateParagraphXml,
   patchTextElementXml,
   type Paragraph,
   type TextElement,
-} from '@genoffice/pptx-engine'
+} from '@nawa/pptx-engine'
 import {
   populateEditorDom,
   extractParagraphs,
@@ -20,7 +21,7 @@ import {
   releaseFragmentsAtEdit,
   applySelectionParagraphFormat,
 } from '../src/renderer/TextEditOverlay'
-import { applyEditParagraphs, collectParagraphFormatPatches } from '@genoffice/pptx-ops'
+import { applyEditParagraphs, collectParagraphFormatPatches } from '@nawa/pptx-ops'
 
 const vp = makeViewport({ cx: 12192000, cy: 6858000 }, 1280) // scale = 1
 const metrics = new HeuristicMetrics()

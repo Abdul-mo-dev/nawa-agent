@@ -1,11 +1,12 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 
 import {
   applyPivotSlicer,
   PivotRefreshError,
   recomputePivotData,
-} from '@genoffice/xlsx-gateway/domain/pivot-engine'
-import { parsePivotDefinition } from '@genoffice/xlsx-gateway/gateway/xlsx-pivot'
+} from '@nawa/xlsx-gateway/domain/pivot-engine'
+import { parsePivotDefinition } from '@nawa/xlsx-gateway/gateway/xlsx-pivot'
 
 /// Minimal definition: single row field (Region: East/West/South) + Sum of Sales (same as the
 /// pivot-filters tests but without <filters>): the slicer drives hidden items directly.

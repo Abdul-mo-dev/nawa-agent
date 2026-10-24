@@ -1,9 +1,10 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Element arrangement actions extracted from App.tsx: grouping,
  * ungrouping, align/distribute, z-order, and freehand ink. Functions read the
  * latest App state through ActionCtx.
  */
-import type { GroupRenderNode, RenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { GroupRenderNode, RenderNode, RenderSlide } from '@nawa/pptx-render'
 import type { ReorderDirection } from '../shared/ipc'
 import type { ActionCtx, UngroupedSet } from './action-context'
 import { FIT_WIDTH } from './app-constants'

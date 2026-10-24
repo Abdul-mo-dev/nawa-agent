@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Workbook operation appliers for the sheets renderer.
  *
@@ -14,9 +15,9 @@ import type {
   AddTableRowOperation,
   DeleteTableColumnOperation,
   DeleteTableRowOperation,
-} from '@genoffice/xlsx-gateway/domain/workbook-dsl'
-import { columnLabel, parseAddress, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
-import { renameRefSheet } from '@genoffice/xlsx-gateway/domain/chart-visual'
+} from '@nawa/xlsx-gateway/domain/workbook-dsl'
+import { columnLabel, parseAddress, parseRange } from '@nawa/xlsx-gateway/domain/cell-address'
+import { renameRefSheet } from '@nawa/xlsx-gateway/domain/chart-visual'
 import {
   areasOverlap,
   buildPivotLayout,
@@ -27,7 +28,7 @@ import {
   type PivotArea,
   type PivotLayout,
   type PivotLayoutErrorCode,
-} from '@genoffice/xlsx-gateway/domain/pivot-layout'
+} from '@nawa/xlsx-gateway/domain/pivot-layout'
 import type {
   WorkbookPivotAdd,
   WorkbookTableAdd,
@@ -45,7 +46,7 @@ import { optionsOfTableAdd } from './table-design'
 import { DEFAULT_TABLE_STYLE, builtinTablePalette, tableThemeJson } from './table-styles'
 import { t } from './i18n/locale'
 import type { OoXmlPivotConfig, PivotField } from './PivotDialog'
-import type { PivotDefinition } from '@genoffice/xlsx-gateway/gateway/xlsx-pivot'
+import type { PivotDefinition } from '@nawa/xlsx-gateway/gateway/xlsx-pivot'
 import { applyFormatPatchToRange, nextSessionPivotName, nextSessionTableName } from './univer-sync'
 import type { LazyWorkbookState, UniverRuntime, UniverWorksheet } from './univer-state'
 

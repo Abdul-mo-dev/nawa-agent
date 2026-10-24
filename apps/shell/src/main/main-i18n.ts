@@ -1,4 +1,5 @@
-import { createI18n } from '@genoffice/i18n'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { createI18n } from '@nawa/i18n'
 
 export const tMain = createI18n({
   en: {

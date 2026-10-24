@@ -1,10 +1,11 @@
-import type { Op } from '@genoffice/pptx-ops'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { Op } from '@nawa/pptx-ops'
 
 /**
  * Headless pptx generation for the MCP server: outline -> op sequence.
  *
  * Pure functions over data — no DOM, no Electron, no filesystem. The ops use
- * the canonical `@genoffice/pptx-ops` vocabulary and are handed to the
+ * the canonical `@nawa/pptx-ops` vocabulary and are handed to the
  * `Nawa` CLI (`create --type pptx --ops`), which builds and saves the deck
  * through the same engine the app uses — so this module carries only the
  * ergonomic outline→ops adapter, not any deck-building code.

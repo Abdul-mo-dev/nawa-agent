@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { test, expect } from '@playwright/test'
 import { existsSync } from 'node:fs'
 import { mkdtemp, readdir } from 'node:fs/promises'
@@ -21,7 +22,7 @@ import {
  */
 test.describe('sheets: new blank workbook', () => {
   test('quick-create saves the first edit through Save As and leaves the default folder empty', async () => {
-    const scratch = await mkdtemp(join(tmpdir(), 'genoffice-sheets-blank-'))
+    const scratch = await mkdtemp(join(tmpdir(), 'nawa-sheets-blank-'))
     const launched = await launchShell({
       onboardingSeen: true,
       settings: { defaultSaveDir: join(scratch, 'Nawa') },

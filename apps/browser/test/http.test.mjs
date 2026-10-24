@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as fs from 'node:fs/promises'
@@ -9,7 +10,7 @@ import { createBrowserServer } from '../server/http-server.mjs'
 import { encodeWire, decodeWire } from '../server/wire.mjs'
 
 async function fixture(t, engine = null) {
-  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'genoffice-http-'))
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'nawa-http-'))
   const directory = path.join(temp, 'files')
   await fs.mkdir(directory)
   await fs.writeFile(path.join(directory, 'test.txt'), 'original')
@@ -29,7 +30,7 @@ async function fixture(t, engine = null) {
     return fetch(service.origin + route, {
       method,
       headers: {
-        ...(auth ? { Cookie: cookie, 'X-GenOffice-CSRF': csrf } : {}),
+        ...(auth ? { Cookie: cookie, 'X-Nawa-CSRF': csrf } : {}),
         ...(data !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...headers,
       },
@@ -57,7 +58,7 @@ test('authentication, CSRF, Origin and Host are enforced; errors reveal no paths
       await f.raw('/api/mounts', {
         method: 'POST',
         data: { path: f.directory },
-        headers: { 'X-GenOffice-CSRF': 'bad' },
+        headers: { 'X-Nawa-CSRF': 'bad' },
       })
     ).status,
     403,
@@ -241,7 +242,7 @@ test('native relay roundtrips binary, enforces tab ownership and revokes resourc
       await f.raw(`/api/tabs/${tab.id}/command`, {
         method: 'POST',
         data: { command: 'save' },
-        headers: { Cookie: secondCookie, 'X-GenOffice-CSRF': secondCsrf },
+        headers: { Cookie: secondCookie, 'X-Nawa-CSRF': secondCsrf },
       })
     ).status,
     404,

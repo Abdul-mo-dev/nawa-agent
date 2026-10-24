@@ -1,4 +1,5 @@
-import { EDITOR_EXTENSIONS, EDITOR_SAVE_EXTENSIONS } from '@genoffice/file-formats'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { EDITOR_EXTENSIONS, EDITOR_SAVE_EXTENSIONS } from '@nawa/file-formats'
 /**
  * Format capability registry — the MCP layer's single source of truth for
  * "which document formats each editor can open, save and export".

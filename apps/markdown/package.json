@@ -1,6 +1,6 @@
 {
-  "name": "@genoffice/markdown",
-  "productName": "GenOffice Markdown",
+  "name": "@nawa/markdown",
+  "productName": "Nawa Markdown",
   "version": "0.1.0",
   "license": "Apache-2.0",
   "private": true,
@@ -21,14 +21,14 @@
     "@codemirror/search": "^6.7.2",
     "@codemirror/state": "^6.7.4",
     "@codemirror/view": "^6.43.11",
-    "@genoffice/agent-core": "*",
-    "@genoffice/ai-provider": "*",
-    "@genoffice/ai-search": "*",
-    "@genoffice/docx-engine": "*",
-    "@genoffice/electron-utils": "*",
-    "@genoffice/i18n": "*",
-    "@genoffice/project-store": "*",
-    "@genoffice/ui": "*",
+    "@nawa/agent-core": "*",
+    "@nawa/ai-provider": "*",
+    "@nawa/ai-search": "*",
+    "@nawa/docx-engine": "*",
+    "@nawa/electron-utils": "*",
+    "@nawa/i18n": "*",
+    "@nawa/project-store": "*",
+    "@nawa/ui": "*",
     "@lezer/highlight": "^1.2.3",
     "@tiptap/core": "3.31.0",
     "@tiptap/extension-bold": "3.31.0",
@@ -60,16 +60,17 @@
     "vite": "^7.3.1",
     "vitest": "^4.1.11"
   },
-  "author": "GenOffice",
+  "author": "Nawa",
   "dependencies": {
-    "@genoffice/file-parse": "*",
-    "@genoffice/file-formats": "*",
+    "@nawa/file-parse": "*",
+    "@nawa/file-formats": "*",
     "@tiptap/extension-mathematics": "3.31.0",
     "katex": "^0.18.2",
     "json5": "^2.2.3",
     "mermaid": "^11.17.2",
     "wavedrom": "^3.7.0",
     "pdfjs-dist": "^6.2.108",
-    "@genoffice/agent-core": "*"
-  }
+    "@nawa/agent-core": "*"
+  },
+  "x-nawa-modified": "Product branding and upgrade compatibility."
 }

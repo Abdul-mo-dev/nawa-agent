@@ -1,15 +1,17 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /** home-screen dictionary; English defines the key set, en must match (type-checked) */
 export const strings = {
   en: {
+    intgSkillVersion: 'skill {v}',
+    setAiByokNote:
+      'Chat uses your selected provider. Configure search and media providers separately below.',
+
     addFolderRoot: 'Add folder…',
     removeFolderRoot: 'Remove from list',
     rootUnavailable: 'Not available',
     navRecent: 'Recent',
     navStarred: 'Starred',
     navUserGuide: 'User Guide',
-    navCloud: 'Genspark Projects',
-    cloudSubtitle:
-      'Projects created on the web with Genspark AI. Editing continues in your browser — click any project to open it.',
     cloudSearchPlaceholder: 'Search {n} projects…',
     cloudNoResults: 'No matching projects.',
     cloudGroupThisWeek: 'This week',
@@ -18,7 +20,6 @@ export const strings = {
     cloudSortRecent: 'Recent',
     cloudSortOldest: 'Oldest',
     cloudRefresh: 'Refresh',
-    cloudLoginHint: 'Sign in to your Genspark account to see projects you created on the web.',
     cloudEmpty: 'No web projects yet.',
     cloudError: 'Failed to load. Try again later.',
     cloudRetry: 'Retry',
@@ -131,12 +132,9 @@ export const strings = {
     timelineUserAria: 'User',
     untitled: 'Untitled',
     noContent: '(empty)',
-    accountGenspark: 'Genspark Account',
     account: 'Account',
     login: 'Sign in',
-    loginGenspark: 'Sign in with Genspark',
     loggedIn: 'Signed in',
-    loggedInGenspark: 'Signed in to Genspark',
     waitingLogin: 'Waiting for browser sign-in… Click to relaunch the sign-in page',
     loginTimeout: 'Sign-in timed out — click to retry',
     loginLaunchFailed: 'Could not start sign-in — click to retry',
@@ -144,7 +142,6 @@ export const strings = {
     loginOpenShort: 'Open sign-in page manually',
     loginCopyUrl: 'Copy sign-in link',
     loginCopied: 'Copied',
-    loginNetworkError: 'Cannot reach Genspark — check your network or proxy settings',
     loginExpired: 'Sign-in expired — click to retry',
     loginFailed: 'Sign-in failed — click to retry',
     waitingShort: 'Waiting…',
@@ -245,7 +242,6 @@ export const strings = {
       'Only assistants found on this computer are listed. Install into the one you actually use; you do not need all of them.',
     intgStep1Update:
       'When a Nawa update ships a newer skill, an Update button appears next to that assistant.',
-    intgSkillVersion: 'skill {v}',
     intgStateMissing: 'Skill not installed',
     intgStateInstalled: 'Skill {v} installed · ready in your next chat',
     intgOtherToggle: 'My assistant is not listed',
@@ -265,17 +261,16 @@ export const strings = {
     intgExample1: 'Turn ~/Downloads/report.md into a Word document',
     intgExample2: 'Make a 6-slide deck about our Q3 results',
     intgExample3: 'Convert budget.xlsx to PDF and open it in Nawa',
-    intgStep2Note:
-      'The assistant runs the genoffice command line itself; you never have to type it.',
+    intgStep2Note: 'The assistant runs the nawa command line itself; you never have to type it.',
     intgCliPartTitle: 'CLI · command line + skill',
     intgCliPartDesc:
-      'For assistants that can run terminal commands (Claude Code, Codex, Cursor and others). Once the skill is installed, the assistant calls the genoffice command line itself to create, convert, read and edit files; you never type a command.',
+      'For assistants that can run terminal commands (Claude Code, Codex, Cursor and others). Once the skill is installed, the assistant calls the nawa command line itself to create, convert, read and edit files; you never type a command.',
     intgMcpPartTitle: 'MCP',
     intgMcpPartDesc:
       'MCP is the common protocol AI assistants use to call external tools. Use it when your assistant cannot run commands (Claude Desktop, for example) or when you want it to drive the Nawa window directly. Pick either of the two ways below.',
     intgMcpStdioTitle: 'Started by the assistant (recommended)',
     intgMcpStdioDesc:
-      'The assistant launches genoffice mcp itself: nothing to switch on here, and Nawa does not need to be open. Same features as the CLI.',
+      'The assistant launches nawa mcp itself: nothing to switch on here, and Nawa does not need to be open. Same features as the CLI.',
     intgMcpHttpTitle: 'Local HTTP server',
     intgMcpHttpDesc:
       'Runs inside Nawa; the assistant connects to a URL and you can watch it build the document step by step in the Word editor. Nawa must stay open; Word documents only for now.',
@@ -288,10 +283,10 @@ export const strings = {
       'Add this to its MCP server settings (a JSON file, or "Add MCP server" in its settings):',
     intgMcpNote:
       'The skill and MCP can be set up side by side; the assistant picks one. They do exactly the same things.',
-    intgCliTitle: 'Advanced: genoffice command line',
-    intgCliReady: 'genoffice {v} · ready in your terminal ({path})',
+    intgCliTitle: 'Advanced: nawa command line',
+    intgCliReady: 'nawa {v} · ready in your terminal ({path})',
     intgCliNotOnPath:
-      "genoffice {v} · not on your terminal's PATH. Assistants still find it through ~/.genoffice/launcher, so the skill works. To type genoffice yourself, run this once:",
+      "nawa {v} · not on your terminal's PATH. Assistants still find it through ~/.nawa/launcher, so the skill works. To type nawa yourself, run this once:",
     intgCliLauncher: 'Launcher folder',
     intgStateOutdated: 'Installed {v}, update to {next} available',
     intgStateModified: 'Installed {v} (modified)',
@@ -332,14 +327,11 @@ export const strings = {
     setAiEndpointAdd: 'Add endpoint',
     setAiEndpointRemove: 'Remove',
     setAiEndpointName: 'Name',
-    setAiGensparkHint: 'Uses your Genspark sign-in; no API key needed.',
     setAiCodexPath: 'Codex executable',
     setAiCodexPathHint: 'Only set this for a custom install; leave blank to auto-detect.',
     setAiCodexAutoPlaceholder: 'Auto-detect (recommended)',
     setAiCodexHint:
       'Automatically finds the current signed-in Codex CLI after updates; a custom path is optional. No API key is needed.',
-    setAiByokNote:
-      'Chats use your own key. Image generation and media analysis follow the AI Media section; web search still uses the Genspark sign-in or free sources.',
     setAiSave: 'Save',
     setAiSaved: 'Saved',
     setAiTest: 'Test connection',
@@ -350,11 +342,9 @@ export const strings = {
     setAiMaxTokensDesc:
       'Output budget for one turn. Reasoning models spend part of it thinking, so an answer can come back empty once the budget runs out; raise this value if that happens.',
     setSecAiMedia: 'AI Media & Search',
-    setAiMediaGensparkHint: 'Image generation and image/video analysis use your Genspark sign-in.',
     setAiImageModel: 'Image model',
     setAiAnalysisModel: 'Analysis model',
-    setAiSearchGensparkHint:
-      'Web and image search use your Genspark sign-in; signed out or with cloud tools off they fall back to free sources.',
+    setAiSearchAutoHint: 'Uses free search sources; no account or API key is required.',
     setAiSearchSerperHint: 'Serper serves both web and image search with your key.',
     setAiSearchSerplyHint: 'Serply serves both web and image search with your key.',
     setAiSearchTavilyHint:
@@ -368,9 +358,6 @@ export const strings = {
     setAiCapFileSearch: 'Local file search',
     setAiSharedKeyHint:
       "A vendor's key and base URL are shared across capabilities; enter them once.",
-    setAiGskTools: 'Genspark cloud tools',
-    setAiGskToolsDesc:
-      'Web search, image generation and media analysis run through Genspark and use credits while their provider is set to Genspark; when off, search uses free sources and the Genspark image tools are unavailable.',
     setGithub: 'Open Source',
     starOnGitHub: 'Star on GitHub',
     starPromptTitle: 'Enjoying Nawa?',
@@ -395,21 +382,20 @@ export const strings = {
     newTab: 'New tab',
     // First-run onboarding
     onbTitle1: 'Welcome to Nawa',
-    onbSubtitle1: 'The first open-source, AI-native office suite',
+    onbSubtitle1: 'An open-source, AI-native office suite',
     onbBody1:
       'Create docs, build sheets, make slides, and review PDFs. AI is built into every step.',
     onbTitle2: 'This is just the beginning',
-    onbBody2:
-      'Nawa is still in alpha. Join the group chat on GenTeam to share feedback and help shape what comes next.',
-    onbCredits: 'Active contributors get **1,000+ Genspark credits**',
-    onbJoinGenTeam: 'Join GenTeam',
+    onbBody2: 'Nawa is still in alpha. Share feedback on GitHub and help shape what comes next.',
+    onbCredits: 'Help improve Nawa with **bug reports and ideas**',
+    onbShareFeedback: 'Share feedback',
     onbSkip: 'Skip',
     onbNext: 'Next',
     onbStart: 'Get started',
     onbStepAria: 'Page {n} of {total}',
     onbTitle3: 'Free for everyone',
     onbBody3: 'No license fees. No ads. No watermarks.',
-    onbNote3: 'AI features may consume Genspark credits.',
+    onbNote3: 'Your AI provider may charge for usage.',
     onbBack: 'Back',
     helpSearchPlaceholder: 'Search the manual… (press /)',
     helpSearchLabel: 'Search the manual',
@@ -420,6 +406,10 @@ export const strings = {
     helpHitCount: '{n} topics',
   },
   ja: {
+    intgSkillVersion: 'スキル {v}',
+    setAiByokNote:
+      'チャットは選択したプロバイダーを使用します。検索とメディアのプロバイダーは下で個別に設定してください。',
+
     addFolderRoot: 'フォルダーを追加…',
     removeFolderRoot: 'リストから削除',
     rootUnavailable: '利用不可',
@@ -427,9 +417,6 @@ export const strings = {
     navRecent: '最近使用',
     navStarred: 'お気に入り',
     navUserGuide: 'ユーザーガイド',
-    navCloud: 'Genspark Projects',
-    cloudSubtitle:
-      'Web で Genspark AI を使って作成したプロジェクト。編集はブラウザで続行します。クリックで開きます。',
     cloudSearchPlaceholder: '{n} 件のプロジェクトを検索…',
     cloudNoResults: '一致するプロジェクトはありません。',
     cloudGroupThisWeek: '今週',
@@ -438,8 +425,6 @@ export const strings = {
     cloudSortRecent: '新しい順',
     cloudSortOldest: '古い順',
     cloudRefresh: '更新',
-    cloudLoginHint:
-      'Genspark アカウントにサインインすると、Web で作成したプロジェクトを表示できます。',
     cloudEmpty: 'Web のプロジェクトはまだありません。',
     cloudError: '読み込みに失敗しました。後でもう一度お試しください。',
     cloudRetry: '再試行',
@@ -557,13 +542,9 @@ export const strings = {
     timelineUserAria: 'ユーザー',
     untitled: '無題',
     noContent: '（内容なし）',
-    // Account
-    accountGenspark: 'Genspark アカウント',
     account: 'アカウント',
     login: 'サインイン',
-    loginGenspark: 'Genspark アカウントでサインイン',
     loggedIn: 'サインイン済み',
-    loggedInGenspark: 'Genspark にサインイン済み',
     waitingLogin:
       'ブラウザーでのサインインを待っています… クリックするとサインインページを再表示します',
     waitingShort: 'サインイン待ち…',
@@ -573,8 +554,6 @@ export const strings = {
     loginOpenShort: 'ログインページを手動で開く',
     loginCopyUrl: 'ログインリンクをコピー',
     loginCopied: 'コピーしました',
-    loginNetworkError:
-      'Genspark に接続できません。ネットワークまたはプロキシ設定を確認してください',
     loginExpired: 'サインインの有効期限が切れました。クリックして再試行',
     loginFailed: 'サインインに失敗しました。クリックして再試行',
     loggingOut: 'サインアウトしています…',
@@ -674,7 +653,6 @@ export const strings = {
       'このパソコンで見つかったアシスタントだけを表示しています。実際に使っているものにだけインストールすれば十分で、すべてに入れる必要はありません。',
     intgStep1Update:
       'Nawa の更新で新しいスキルが届くと、そのアシスタントの横に「更新」ボタンが表示されます。',
-    intgSkillVersion: 'スキル {v}',
     intgStateMissing: 'スキル未インストール',
     intgStateInstalled: 'スキル {v} をインストール済み · 次のチャットから使えます',
     intgOtherToggle: '使っているアシスタントが一覧にない',
@@ -695,16 +673,16 @@ export const strings = {
     intgExample2: '第 3 四半期の業績について 6 枚のスライドを作って',
     intgExample3: 'budget.xlsx を PDF に変換して Nawa で開いて',
     intgStep2Note:
-      'genoffice コマンドラインはアシスタントが自分で実行します。あなたが入力する必要はありません。',
+      'nawa コマンドラインはアシスタントが自分で実行します。あなたが入力する必要はありません。',
     intgCliPartTitle: 'CLI · コマンドライン + skill',
     intgCliPartDesc:
-      'ターミナルコマンドを実行できるアシスタント（Claude Code、Codex、Cursor など）向け。skill をインストールすると、アシスタントが自分で genoffice コマンドラインを呼び出してファイルを作成・変換・読み取り・編集します。コマンドを入力する必要はありません。',
+      'ターミナルコマンドを実行できるアシスタント（Claude Code、Codex、Cursor など）向け。skill をインストールすると、アシスタントが自分で nawa コマンドラインを呼び出してファイルを作成・変換・読み取り・編集します。コマンドを入力する必要はありません。',
     intgMcpPartTitle: 'MCP',
     intgMcpPartDesc:
       'MCP は AI アシスタントが外部ツールを呼び出すための共通プロトコルです。アシスタントがコマンドを実行できない場合（Claude Desktop など）や、Nawa のウィンドウを直接操作させたい場合に使います。下の 2 つの方法からどちらか 1 つを選んでください。',
     intgMcpStdioTitle: 'アシスタントが起動する（推奨）',
     intgMcpStdioDesc:
-      'アシスタントが genoffice mcp を自分で起動します。ここで何かをオンにする必要はなく、Nawa を開いておく必要もありません。機能は CLI と同じです。',
+      'アシスタントが nawa mcp を自分で起動します。ここで何かをオンにする必要はなく、Nawa を開いておく必要もありません。機能は CLI と同じです。',
     intgMcpHttpTitle: 'ローカル HTTP サーバー',
     intgMcpHttpDesc:
       'Nawa 内で動作し、アシスタントは URL で接続します。Word エディター上で文書が段階的に生成される様子を見られます。Nawa を開いたままにする必要があり、現時点では Word のみ対応です。',
@@ -718,10 +696,10 @@ export const strings = {
       'これを MCP サーバー設定（JSON ファイル、または設定の「MCP サーバーを追加」）に追加します：',
     intgMcpNote:
       'スキルと MCP は併用できます。アシスタントがどちらかを選びます。両者の機能はまったく同じです。',
-    intgCliTitle: '上級：コマンドライン genoffice',
-    intgCliReady: 'genoffice {v} · ターミナルで使えます（{path}）',
+    intgCliTitle: '上級：コマンドライン nawa',
+    intgCliReady: 'nawa {v} · ターミナルで使えます（{path}）',
     intgCliNotOnPath:
-      'genoffice {v} · ターミナルの PATH にありません。アシスタントは ~/.genoffice/launcher 経由で見つけられるため、スキルは動作します。自分で genoffice を入力したい場合は一度だけ次を実行：',
+      'nawa {v} · ターミナルの PATH にありません。アシスタントは ~/.nawa/launcher 経由で見つけられるため、スキルは動作します。自分で nawa を入力したい場合は一度だけ次を実行：',
     intgCliLauncher: 'ランチャーフォルダー',
     intgStateOutdated: 'インストール済み {v}、{next} に更新できます',
     intgStateModified: 'インストール済み {v}（変更されています）',
@@ -764,13 +742,10 @@ export const strings = {
     setAiEndpointAdd: 'エンドポイントを追加',
     setAiEndpointRemove: '削除',
     setAiEndpointName: '名前',
-    setAiGensparkHint: 'Genspark アカウントでサインインするため、API キーは不要です。',
     setAiCodexPath: 'Codex 実行ファイル',
     setAiCodexPathHint: 'カスタムインストール時のみ指定します。空欄なら自動検出します。',
     setAiCodexAutoPlaceholder: '自動検出（推奨）',
     setAiCodexHint: 'ローカルでサインイン済みの Codex CLI を使用します。API キーは不要です。',
-    setAiByokNote:
-      'チャットは自分のキーを使用します。画像生成とメディア解析は「AI メディア」の設定に従い、Web 検索は引き続き Genspark のサインインまたは無料ソースを使用します。',
     setAiSave: '保存',
     setAiSaved: '保存しました',
     setAiTest: '接続テスト',
@@ -781,11 +756,9 @@ export const strings = {
     setAiMaxTokensDesc:
       '1 ターンの出力予算です。推論モデルは思考にも消費するため、使い切ると返信が空になることがあります。その場合は値を大きくしてください。',
     setSecAiMedia: 'AI メディアと検索',
-    setAiMediaGensparkHint: '画像生成と画像/動画解析は Genspark のサインインを使用します。',
     setAiImageModel: '画像モデル',
     setAiAnalysisModel: '解析モデル',
-    setAiSearchGensparkHint:
-      'Web 検索と画像検索は Genspark のサインインを使用します。サインアウト時やクラウドツールがオフのときは無料ソースにフォールバックします。',
+    setAiSearchAutoHint: '無料の検索サービスを使用します。アカウントや API キーは不要です。',
     setAiSearchSerperHint: 'Serper はあなたのキーで Web 検索と画像検索の両方を提供します。',
     setAiSearchSerplyHint: 'Serply はあなたのキーで Web 検索と画像検索の両方を提供します。',
     setAiSearchTavilyHint:
@@ -799,9 +772,6 @@ export const strings = {
     setAiCapFileSearch: 'ローカルファイル検索',
     setAiSharedKeyHint:
       '同じプロバイダーのキーと Base URL は各機能で共有されます。一度入力すれば済みます。',
-    setAiGskTools: 'Genspark クラウドツール',
-    setAiGskToolsDesc:
-      'プロバイダーが Genspark のとき、Web 検索・画像生成・メディア解析は Genspark 経由でクレジットを消費します。オフにすると検索は無料ソースを使い、Genspark の画像ツールは利用できません。',
     setGithub: 'オープンソース',
     starOnGitHub: 'GitHub でスターを付ける',
     starPromptTitle: 'Nawa はいかがですか？',
@@ -828,21 +798,21 @@ export const strings = {
     newTab: '新しいタブ',
     // First-run onboarding
     onbTitle1: 'Nawa へようこそ',
-    onbSubtitle1: '初のオープンソース AI ネイティブ Office スイート',
+    onbSubtitle1: 'オープンソースの AI ネイティブ Office スイート',
     onbBody1:
       '文書の作成、表計算、プレゼン作成、PDF のレビュー。あらゆるステップに AI が組み込まれています。',
     onbTitle2: 'これはまだ始まりにすぎません',
     onbBody2:
-      'Nawa はまだアルファ版です。GenTeam のグループチャットに参加して、フィードバックを共有し、今後の開発を一緒に形作りましょう。',
-    onbCredits: 'アクティブな貢献者への特典 **1,000+ Genspark クレジット**',
-    onbJoinGenTeam: 'GenTeam に参加',
+      'Nawa はまだアルファ版です。GitHub でフィードバックを共有し、今後の開発を一緒に形作りましょう。',
+    onbCredits: '**不具合の報告やアイデア**で Nawa の改善にご協力ください',
+    onbShareFeedback: 'フィードバックを送る',
     onbSkip: 'スキップ',
     onbNext: '次へ',
     onbStart: 'はじめる',
     onbStepAria: '{total} ページ中 {n} ページ目',
     onbTitle3: 'すべての人に無料',
     onbBody3: 'ライセンス料なし、広告なし、透かしなし。',
-    onbNote3: 'AI 機能は Genspark クレジットを消費する場合があります。',
+    onbNote3: 'AI プロバイダーの利用料金が発生する場合があります。',
     onbBack: '戻る',
     helpSearchPlaceholder: 'マニュアル内を検索…（/ キーでフォーカス）',
     helpSearchLabel: 'マニュアル内を検索',
@@ -853,6 +823,10 @@ export const strings = {
     helpHitCount: '{n} 件のトピック',
   },
   ar: {
+    intgSkillVersion: 'المهارة {v}',
+    setAiByokNote:
+      'تستخدم المحادثة مزود الخدمة المحدد. اضبط مزودي البحث والوسائط بشكل منفصل أدناه.',
+
     addFolderRoot: 'إضافة مجلد…',
     removeFolderRoot: 'إزالة من القائمة',
     rootUnavailable: 'غير متاح',
@@ -860,9 +834,6 @@ export const strings = {
     navRecent: 'الأخيرة',
     navStarred: 'المفضلة',
     navUserGuide: 'دليل المستخدم',
-    navCloud: 'Genspark Projects',
-    cloudSubtitle:
-      'مشاريع أُنشئت على الويب باستخدام Genspark AI. يستمر التحرير في المتصفح — انقر على أي مشروع لفتحه.',
     cloudSearchPlaceholder: 'ابحث في {n} مشروعًا…',
     cloudNoResults: 'لا توجد مشاريع مطابقة.',
     cloudGroupThisWeek: 'هذا الأسبوع',
@@ -871,7 +842,6 @@ export const strings = {
     cloudSortRecent: 'الأحدث',
     cloudSortOldest: 'الأقدم',
     cloudRefresh: 'تحديث',
-    cloudLoginHint: 'سجّل الدخول إلى حساب Genspark لعرض المشاريع التي أنشأتها على الويب.',
     cloudEmpty: 'لا توجد مشاريع على الويب بعد.',
     cloudError: 'فشل التحميل. حاول مرة أخرى لاحقًا.',
     cloudRetry: 'إعادة المحاولة',
@@ -988,13 +958,9 @@ export const strings = {
     timelineUserAria: 'المستخدم',
     untitled: 'بدون عنوان',
     noContent: '(فارغ)',
-    // Account
-    accountGenspark: 'حساب Genspark',
     account: 'الحساب',
     login: 'تسجيل الدخول',
-    loginGenspark: 'تسجيل الدخول باستخدام Genspark',
     loggedIn: 'تم تسجيل الدخول',
-    loggedInGenspark: 'تم تسجيل الدخول إلى Genspark',
     waitingLogin: 'في انتظار تسجيل الدخول في المتصفح… انقر لإعادة فتح صفحة تسجيل الدخول',
     waitingShort: 'في الانتظار…',
     loginTimeout: 'انتهت مهلة تسجيل الدخول — انقر لإعادة المحاولة',
@@ -1003,7 +969,6 @@ export const strings = {
     loginOpenShort: 'فتح صفحة تسجيل الدخول يدويًا',
     loginCopyUrl: 'نسخ رابط تسجيل الدخول',
     loginCopied: 'تم النسخ',
-    loginNetworkError: 'تعذّر الاتصال بـ Genspark — تحقق من الشبكة أو إعدادات الوكيل',
     loginExpired: 'انتهت صلاحية التفويض — انقر لإعادة المحاولة',
     loginFailed: 'فشل تسجيل الدخول — انقر لإعادة المحاولة',
     loggingOut: 'جارٍ تسجيل الخروج…',
@@ -1102,7 +1067,6 @@ export const strings = {
     intgStep1Desc:
       'تُعرض فقط المساعدات الموجودة على هذا الجهاز. ثبّتها في المساعد الذي تستخدمه فعلاً؛ لا حاجة لتثبيتها في الجميع.',
     intgStep1Update: 'عندما يجلب تحديث Nawa مهارة أحدث، يظهر زر «تحديث» بجوار ذلك المساعد.',
-    intgSkillVersion: 'المهارة {v}',
     intgStateMissing: 'المهارة غير مثبّتة',
     intgStateInstalled: 'المهارة {v} مثبّتة · جاهزة في محادثتك التالية',
     intgOtherToggle: 'مساعدي غير موجود في القائمة',
@@ -1121,16 +1085,16 @@ export const strings = {
     intgExample1: 'حوّل ~/Downloads/report.md إلى مستند Word',
     intgExample2: 'أنشئ عرضاً من 6 شرائح عن نتائج الربع الثالث',
     intgExample3: 'حوّل budget.xlsx إلى PDF وافتحه في Nawa',
-    intgStep2Note: 'المساعد يشغّل سطر أوامر genoffice بنفسه؛ لن تحتاج إلى كتابته أبداً.',
+    intgStep2Note: 'المساعد يشغّل سطر أوامر nawa بنفسه؛ لن تحتاج إلى كتابته أبداً.',
     intgCliPartTitle: 'CLI · سطر الأوامر + skill',
     intgCliPartDesc:
-      'للمساعدين الذين يستطيعون تنفيذ أوامر الطرفية (Claude Code وCodex وCursor وغيرها). بعد تثبيت skill، يستدعي المساعد سطر أوامر genoffice بنفسه لإنشاء الملفات وتحويلها وقراءتها وتحريرها؛ لن تكتب أي أمر.',
+      'للمساعدين الذين يستطيعون تنفيذ أوامر الطرفية (Claude Code وCodex وCursor وغيرها). بعد تثبيت skill، يستدعي المساعد سطر أوامر nawa بنفسه لإنشاء الملفات وتحويلها وقراءتها وتحريرها؛ لن تكتب أي أمر.',
     intgMcpPartTitle: 'MCP',
     intgMcpPartDesc:
       'MCP هو البروتوكول المشترك الذي يستخدمه مساعدو الذكاء الاصطناعي لاستدعاء أدوات خارجية. استخدمه إذا كان مساعدك لا يستطيع تنفيذ الأوامر (مثل Claude Desktop) أو إذا أردت أن يتحكم في نافذة Nawa مباشرة. اختر إحدى الطريقتين أدناه.',
     intgMcpStdioTitle: 'يشغّله المساعد (موصى به)',
     intgMcpStdioDesc:
-      'يشغّل المساعد genoffice mcp بنفسه: لا شيء لتفعيله هنا، ولا يلزم أن يكون Nawa مفتوحًا. نفس إمكانات CLI.',
+      'يشغّل المساعد nawa mcp بنفسه: لا شيء لتفعيله هنا، ولا يلزم أن يكون Nawa مفتوحًا. نفس إمكانات CLI.',
     intgMcpHttpTitle: 'خادم HTTP محلي',
     intgMcpHttpDesc:
       'يعمل داخل Nawa؛ يتصل المساعد عبر عنوان URL ويمكنك مشاهدة المستند يُبنى خطوة بخطوة في محرر Word. يجب أن يبقى Nawa مفتوحًا؛ مستندات Word فقط حاليًا.',
@@ -1143,10 +1107,10 @@ export const strings = {
       'أضف هذا إلى إعدادات خوادم MCP لديه (ملف JSON، أو «إضافة خادم MCP» في إعداداته):',
     intgMcpNote:
       'يمكن إعداد المهارة و MCP معاً؛ يختار المساعد أحدهما. كلاهما يقوم بالأشياء نفسها تماماً.',
-    intgCliTitle: 'متقدم: سطر أوامر genoffice',
-    intgCliReady: 'genoffice {v} · جاهز في الطرفية ({path})',
+    intgCliTitle: 'متقدم: سطر أوامر nawa',
+    intgCliReady: 'nawa {v} · جاهز في الطرفية ({path})',
     intgCliNotOnPath:
-      'genoffice {v} · غير موجود في PATH الطرفية. ما زال المساعدون يجدونه عبر ~/.genoffice/launcher، فالمهارة تعمل. لكتابة genoffice بنفسك، شغّل هذا مرة واحدة:',
+      'nawa {v} · غير موجود في PATH الطرفية. ما زال المساعدون يجدونه عبر ~/.nawa/launcher، فالمهارة تعمل. لكتابة nawa بنفسك، شغّل هذا مرة واحدة:',
     intgCliLauncher: 'مجلد المشغّل',
     intgStateOutdated: 'مثبّت {v}، يتوفر تحديث إلى {next}',
     intgStateModified: 'مثبّت {v} (تم تعديله)',
@@ -1187,13 +1151,10 @@ export const strings = {
     setAiEndpointAdd: 'إضافة نقطة نهاية',
     setAiEndpointRemove: 'إزالة',
     setAiEndpointName: 'الاسم',
-    setAiGensparkHint: 'يستخدم تسجيل الدخول إلى Genspark؛ لا حاجة لمفتاح API.',
     setAiCodexPath: 'ملف Codex التنفيذي',
     setAiCodexPathHint: 'حدده فقط للتثبيت المخصص؛ اتركه فارغًا للاكتشاف التلقائي.',
     setAiCodexAutoPlaceholder: 'اكتشاف تلقائي (موصى به)',
     setAiCodexHint: 'يستخدم Codex CLI المسجل محليًا؛ لا حاجة إلى مفتاح API.',
-    setAiByokNote:
-      'تستخدم المحادثات مفتاحك الخاص. يتبع توليد الصور وتحليل الوسائط قسم «وسائط الذكاء الاصطناعي»؛ ولا يزال البحث في الويب يستخدم تسجيل دخول Genspark أو مصادر مجانية.',
     setAiSave: 'حفظ',
     setAiSaved: 'تم الحفظ',
     setAiTest: 'اختبار الاتصال',
@@ -1204,11 +1165,9 @@ export const strings = {
     setAiMaxTokensDesc:
       'ميزانية الإخراج في الدورة الواحدة. نماذج الاستدلال تصرفها على التفكير، فإذا نفدت جاء الرد فارغًا؛ ارفع هذه القيمة عندئذ.',
     setSecAiMedia: 'وسائط الذكاء الاصطناعي والبحث',
-    setAiMediaGensparkHint: 'يستخدم توليد الصور وتحليل الصور/الفيديو تسجيل دخولك إلى Genspark.',
     setAiImageModel: 'نموذج الصور',
     setAiAnalysisModel: 'نموذج التحليل',
-    setAiSearchGensparkHint:
-      'يستخدم البحث في الويب والصور تسجيل دخولك إلى Genspark؛ وعند الخروج أو إيقاف الأدوات السحابية يعود إلى مصادر مجانية.',
+    setAiSearchAutoHint: 'يستخدم مصادر بحث مجانية دون الحاجة إلى حساب أو مفتاح API.',
     setAiSearchSerperHint: 'يوفّر Serper البحث في الويب والصور بمفتاحك.',
     setAiSearchSerplyHint: 'يوفّر Serply البحث في الويب والصور بمفتاحك.',
     setAiSearchTavilyHint:
@@ -1222,9 +1181,6 @@ export const strings = {
     setAiCapFileSearch: 'البحث في الملفات المحلية',
     setAiSharedKeyHint:
       'مفتاح المزوّد وعنوان Base URL مشتركان بين جميع القدرات؛ أدخلهما مرة واحدة فقط.',
-    setAiGskTools: 'أدوات Genspark السحابية',
-    setAiGskToolsDesc:
-      'عندما يكون المزوّد Genspark، يمر البحث في الويب وتوليد الصور وتحليل الوسائط عبر Genspark ويستهلك الرصيد؛ عند الإيقاف يستخدم البحث مصادر مجانية وتصبح أدوات صور Genspark غير متاحة.',
     setGithub: 'مفتوح المصدر',
     starOnGitHub: 'ضع نجمة على GitHub',
     starPromptTitle: 'هل أعجبك Nawa؟',
@@ -1250,21 +1206,20 @@ export const strings = {
     newTab: 'علامة تبويب جديدة',
     // First-run onboarding
     onbTitle1: 'مرحبًا بك في Nawa',
-    onbSubtitle1: 'أول حزمة مكتبية مفتوحة المصدر وأصيلة في الذكاء الاصطناعي',
+    onbSubtitle1: 'حزمة مكتبية مفتوحة المصدر وأصيلة في الذكاء الاصطناعي',
     onbBody1:
       'أنشئ المستندات وجداول البيانات والعروض التقديمية وراجع ملفات PDF. الذكاء الاصطناعي مدمج في كل خطوة.',
     onbTitle2: 'هذه مجرد البداية',
-    onbBody2:
-      'لا يزال Nawa في مرحلة ألفا. انضم إلى الدردشة الجماعية على GenTeam لمشاركة ملاحظاتك والمساهمة في تشكيل المستقبل.',
-    onbCredits: 'يحصل المساهمون النشطون على **+1,000 من أرصدة Genspark**',
-    onbJoinGenTeam: 'الانضمام إلى GenTeam',
+    onbBody2: 'لا يزال Nawa في مرحلة ألفا. شارك ملاحظاتك على GitHub وساهم في تشكيل ما يأتي لاحقًا.',
+    onbCredits: 'ساعد في تحسين Nawa عبر **تقارير الأخطاء والأفكار**',
+    onbShareFeedback: 'مشاركة الملاحظات',
     onbSkip: 'تخطي',
     onbNext: 'التالي',
     onbStart: 'ابدأ الآن',
     onbStepAria: 'الصفحة {n} من {total}',
     onbTitle3: 'مجاني للجميع',
     onbBody3: 'بلا رسوم ترخيص، بلا إعلانات، بلا علامات مائية.',
-    onbNote3: 'قد تستهلك ميزات الذكاء الاصطناعي أرصدة Genspark.',
+    onbNote3: 'قد يفرض مزود الذكاء الاصطناعي رسومًا على الاستخدام.',
     onbBack: 'رجوع',
     helpSearchPlaceholder: 'البحث في الدليل… (اضغط /)',
     helpSearchLabel: 'البحث في الدليل',

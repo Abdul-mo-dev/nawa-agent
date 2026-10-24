@@ -1,9 +1,10 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Table Design tab + Ctrl+T: Excel ListObject editing over both session
  * tables (journal tableAdds, rendered by Univer's table plugin) and tables
  * that came with the file (banding baked at load time, journal tableEdits).
  */
-import { parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { parseRange } from '@nawa/xlsx-gateway/domain/cell-address'
 
 import type { WorkbookFile, WorkbookTableAdd, WorkbookTableEdit } from '../shared/desktop-api'
 import {

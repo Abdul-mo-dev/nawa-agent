@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Excel's Paste Special dialog. Univer already ships the plain paste
  * variants (values / formulas / formats / column widths / all except
@@ -37,7 +38,7 @@ import {
 } from '@univerjs/sheets'
 import { COPY_TYPE, ISheetClipboardService } from '@univerjs/sheets-ui'
 
-import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { formatAddress } from '@nawa/xlsx-gateway/domain/cell-address'
 import { sharedFormulaResolverFor } from './shared-formula-journal'
 import type { UniverRuntime } from './univer-state'
 

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -5,7 +6,7 @@ import { BrowserWindow } from 'electron'
 
 /** Shared pagination for PDF and PNG export. Document scripts remain disabled. */
 export async function printMarkdownPdf(html: string): Promise<Buffer> {
-  const workDir = await mkdtemp(join(tmpdir(), 'genoffice-md-print-'))
+  const workDir = await mkdtemp(join(tmpdir(), 'nawa-md-print-'))
   let printWin: BrowserWindow | undefined
   try {
     printWin = new BrowserWindow({

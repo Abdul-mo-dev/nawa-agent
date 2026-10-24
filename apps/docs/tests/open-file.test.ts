@@ -1,19 +1,20 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it, vi } from 'vitest'
 import { runGuardedCandidate, runGuardedDocumentAction } from '../src/renderer/doc-dirty'
 import { findDocxPath } from '../src/shared/open-file'
 
 describe('findDocxPath', () => {
   it('finds Finder and Explorer document arguments case-insensitively', () => {
-    expect(findDocxPath(['/Applications/GenOffice Docs.app', '/tmp/Quarterly Plan.docx'])).toBe(
+    expect(findDocxPath(['/Applications/Nawa Docs.app', '/tmp/Quarterly Plan.docx'])).toBe(
       '/tmp/Quarterly Plan.docx',
     )
-    expect(findDocxPath(['GenOffice Docs.exe', 'C:\\Users\\Me\\REPORT.DOCX'])).toBe(
+    expect(findDocxPath(['Nawa Docs.exe', 'C:\\Users\\Me\\REPORT.DOCX'])).toBe(
       'C:\\Users\\Me\\REPORT.DOCX',
     )
   })
 
   it('ignores Electron switches and unrelated files', () => {
-    expect(findDocxPath(['GenOffice Docs', '--inspect=document.docx', '/tmp/notes.txt'])).toBeNull()
+    expect(findDocxPath(['Nawa Docs', '--inspect=document.docx', '/tmp/notes.txt'])).toBeNull()
   })
 
   it('accepts Word template arguments', () => {

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 // @vitest-environment jsdom
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -5,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { FileList } from '../src/renderer/src/explorer/FileList'
 import { DEFAULT_PREFERENCES, type Item } from '../src/renderer/src/explorer/model'
 import type { FolderRoot } from '../src/shared/home-api'
-import { RAG_IMAGE_OCR_NOTICE } from '@genoffice/file-parse/formats'
+import { RAG_IMAGE_OCR_NOTICE } from '@nawa/file-parse/formats'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { RagBadge } from '../src/renderer/src/rag/RagStatus'
 

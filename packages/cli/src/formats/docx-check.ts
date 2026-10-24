@@ -1,4 +1,5 @@
-import type { Block, FieldDisplay } from '@genoffice/docx-engine'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { Block, FieldDisplay } from '@nawa/docx-engine'
 import { excerpt, PLACEHOLDER, type IssueDraft } from '../check'
 import { headerFooterState, listComments, listRevisions, type OpenDocument } from './docx'
 
@@ -85,7 +86,7 @@ export function checkDocument(doc: OpenDocument): IssueDraft[] {
       level: 'info',
       path: `block[${revisions[0]!.blockIndex}]`,
       blockIndex: revisions[0]!.blockIndex,
-      message: `${revisions.length} tracked change(s) pending (${[...kinds].map(([k, n]) => `${k} ${n}`).join(', ')}); \`genoffice docs read --revisions\` lists them`,
+      message: `${revisions.length} tracked change(s) pending (${[...kinds].map(([k, n]) => `${k} ${n}`).join(', ')}); \`nawa docs read --revisions\` lists them`,
     })
   }
   const open = listComments(doc).filter((c) => !c.done)
@@ -96,7 +97,7 @@ export function checkDocument(doc: OpenDocument): IssueDraft[] {
       level: 'info',
       path: first?.blockIndex !== undefined ? `block[${first.blockIndex}]` : 'comments',
       ...(first?.blockIndex !== undefined ? { blockIndex: first.blockIndex } : {}),
-      message: `${open.length} comment thread(s) unresolved; \`genoffice docs read --comments\` lists them`,
+      message: `${open.length} comment thread(s) unresolved; \`nawa docs read --comments\` lists them`,
     })
   }
   return issues

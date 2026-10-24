@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * PDF-export link overlays: slides are rasterized to page PNGs, so element and
  * run hyperlinks must be re-emitted as clickable rectangles for the print
@@ -9,9 +10,9 @@
  * boxes, group children clipped to the group box, run rects from the laid-out
  * glyph geometry. What the show would follow on click is what the PDF links.
  */
-import type { RenderNode, RenderSlide, ShapeRenderNode } from '@genoffice/pptx-render'
+import type { RenderNode, RenderSlide, ShapeRenderNode } from '@nawa/pptx-render'
 import type { ExportPdfLink, LinkTargetOp } from '../shared/ipc'
-import { safeExternalUrl } from '@genoffice/electron-utils/safe-external-url'
+import { safeExternalUrl } from '@nawa/electron-utils/safe-external-url'
 import { DECK_LINK_PROTOCOLS } from '../shared/run-link'
 
 interface TargetRect {

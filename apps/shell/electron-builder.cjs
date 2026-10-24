@@ -1,9 +1,10 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * electron-builder configuration (moved out of package.json "build" so the
  * auto-update feed URL can be injected at build time instead of living in
  * the repo).
  *
- * GENOFFICE_UPDATE_URL — public base URL of the update channel (the generic
+ * NAWA_UPDATE_URL — public base URL of the update channel (the generic
  * provider prefix that serves latest.yml / latest-mac.yml). Required for
  * release builds; CI provides it as a repository secret. For local release
  * builds put it in apps/shell/electron-builder.env (gitignored) — the
@@ -13,14 +14,14 @@
  * the publish config is omitted: electron-builder then bakes no
  * app-update.yml into the app and in-app auto-update stays disabled.
  *
- * GENOFFICE_GA4_MEASUREMENT_ID / GENOFFICE_GA4_API_SECRET — GA4 Measurement
+ * NAWA_GA4_MEASUREMENT_ID / NAWA_GA4_API_SECRET — GA4 Measurement
  * Protocol credentials for anonymous usage analytics, injected the same way
  * (CI secrets, or apps/shell/electron-builder.env locally). They are written
  * into the packaged app's package.json via extraMetadata and read back by
  * src/main/analytics.ts. When either is unset — every source/fork build —
  * nothing is injected and the app runs with analytics fully disabled.
  *
- * GENOFFICE_FONT_CDN_URL — base URL for the curated downloadable-font catalog.
+ * NAWA_FONT_CDN_URL — base URL for the curated downloadable-font catalog.
  * Official release jobs inject it through extraMetadata so the endpoint stays
  * out of source. Without it, font download prompts/catalog entries are hidden;
  * users can still install local font files.
@@ -178,28 +179,29 @@ function normalizeHttpsBaseUrl(name, value) {
   }
 }
 
-const updateUrl = process.env.GENOFFICE_UPDATE_URL
-const ga4MeasurementId = process.env.GENOFFICE_GA4_MEASUREMENT_ID
-const ga4ApiSecret = process.env.GENOFFICE_GA4_API_SECRET
+const updateUrl = process.env.NAWA_UPDATE_URL ?? process.env.GENOFFICE_UPDATE_URL
+const ga4MeasurementId =
+  process.env.NAWA_GA4_MEASUREMENT_ID ?? process.env.GENOFFICE_GA4_MEASUREMENT_ID
+const ga4ApiSecret = process.env.NAWA_GA4_API_SECRET ?? process.env.GENOFFICE_GA4_API_SECRET
 const fontCdnUrl = normalizeHttpsBaseUrl(
-  'GENOFFICE_FONT_CDN_URL',
-  process.env.GENOFFICE_FONT_CDN_URL,
+  'NAWA_FONT_CDN_URL',
+  process.env.NAWA_FONT_CDN_URL ?? process.env.GENOFFICE_FONT_CDN_URL,
 )
 
-// GENOFFICE_MAC_X64=1 — opt into packaging the Intel (x64) dmg/zip alongside
+// NAWA_MAC_X64=1 — opt into packaging the Intel (x64) dmg/zip alongside
 // arm64. Off by default: Intel packages must only ever ship signed with the
 // company certificate (planned dual-track pipeline), so the current release
 // pipeline stays arm64-only. A Nawa distributor must configure its own
 // signing identity before publishing either architecture.
-const includeMacX64 = process.env.GENOFFICE_MAC_X64 === '1'
+const includeMacX64 = (process.env.NAWA_MAC_X64 ?? process.env.GENOFFICE_MAC_X64) === '1'
 
-// GENOFFICE_WIN_ARM64=1 — package the Windows ARM64 installer instead of x64.
+// NAWA_WIN_ARM64=1 — package the Windows ARM64 installer instead of x64.
 // CI runs it as a second electron-builder pass (own BUILD_DIR) after the
 // unchanged x64 pass, so the two never share an output dir or a sidecar path:
 // the sidecar comes from the matching cargo target dir and is checked to
 // exist at beforePack because electron-builder exits 0 on a missing
 // extraResources source (Sheets would ship dead on every ARM install).
-const winArm64 = process.env.GENOFFICE_WIN_ARM64 === '1'
+const winArm64 = (process.env.NAWA_WIN_ARM64 ?? process.env.GENOFFICE_WIN_ARM64) === '1'
 // 7-Zip packs ARM64 executables with its ARM64 branch filter, which the NSIS
 // install-time extractor (Nsis7z) cannot decode: it silently skips
 // Nawa.exe and every dll (electron-builder#9983). BCJ it can decode.
@@ -229,18 +231,15 @@ const WIN_SIDECAR = winArm64
 const UNIX_SIDECAR = '../sheets/native/xlsx-engine/target/release/xlsx-sidecar'
 
 function assertExtraResourceSources() {
-  // The gsk CLI tree below is copied verbatim from node_modules, and the
   // nested commander path depends on npm's current hoisting layout — fail the
   // build with a clear message if an install ever changes it, instead of
-  // shipping an installer with a broken gsk runtime.
+
   // LICENSES.chromium.html only exists after the Electron binary download —
   // since Electron 42 that no longer happens during `npm ci` (the postinstall
   // script was replaced by the lazy `install-electron` bin), and electron-builder
   // exits 0 on a missing extraResources source, so without this check the
   // installer would silently ship without the Chromium license.
   for (const rel of [
-    '../../node_modules/@genspark/cli',
-    '../../node_modules/@genspark/cli/node_modules/commander',
     '../../node_modules/ws',
     '../../node_modules/electron/dist/LICENSES.chromium.html',
     '../../node_modules/@embedpdf/pdfium/dist/pdfium.wasm',
@@ -346,7 +345,7 @@ function assertUniversalVisionOcr() {
 // Runs from the beforePack hook, not at module load: gen-third-party-notices
 // requires this config to read extraResources, and the dist:* scripts run
 // notices before build:all, when the out dirs legitimately don't exist yet.
-// When the mac build packages BOTH arches (GENOFFICE_MAC_X64=1) its
+// When the mac build packages BOTH arches (NAWA_MAC_X64=1) its
 // extraResources entry is a single path shared by the two packs, so the
 // sidecar there must be a lipo fat binary — a host-arch-only build (the plain
 // `native:build` dev path) would silently ship an arm64 sidecar inside the
@@ -356,7 +355,7 @@ function assertUniversalSidecar() {
   const sidecar = join(__dirname, '../sheets/native/xlsx-engine/target/release/xlsx-sidecar')
   if (!existsSync(sidecar)) {
     throw new Error(
-      `mac extraResources source missing: ${sidecar} (run "npm run native:build:universal -w @genoffice/sheets" first)`,
+      `mac extraResources source missing: ${sidecar} (run "npm run native:build:universal -w @nawa/sheets" first)`,
     )
   }
   const archs = execFileSync('lipo', ['-archs', sidecar], { encoding: 'utf8' }).trim().split(/\s+/)
@@ -364,7 +363,7 @@ function assertUniversalSidecar() {
     if (!archs.includes(want)) {
       throw new Error(
         `xlsx-sidecar is [${archs.join(', ')}] but both mac arch packages ship it — ` +
-          'run "npm run native:build:universal -w @genoffice/sheets" before packaging mac',
+          'run "npm run native:build:universal -w @nawa/sheets" before packaging mac',
       )
     }
   }
@@ -393,7 +392,7 @@ function assertModuleTreesPresent() {
     'out/renderer/index.html',
     'out/renderer/update.html',
     'out/renderer/pdf-password.html',
-    '../../packages/cli/dist/genoffice.cjs',
+    '../../packages/cli/dist/nawa.cjs',
     '../../packages/cli/dist/node_modules/jsdom/package.json',
   ]) {
     if (!builtFileExists(rel)) {
@@ -408,7 +407,7 @@ function assertNativeSidecar(platform) {
   const rel = platform === 'win32' ? WIN_SIDECAR : UNIX_SIDECAR
   if (!builtFileExists(rel)) {
     throw new Error(
-      `${platform} native spreadsheet engine missing: ${rel} (run npm run native:build -w @genoffice/sheets for the target platform first)`,
+      `${platform} native spreadsheet engine missing: ${rel} (run npm run native:build -w @nawa/sheets for the target platform first)`,
     )
   }
 }
@@ -448,9 +447,9 @@ function assertTextRuntimeHasNoImageBackend() {
   }
 }
 
-const CLI_BUNDLE_REL = '../../packages/cli/dist/genoffice.cjs'
+const CLI_BUNDLE_REL = '../../packages/cli/dist/nawa.cjs'
 const CLI_BUILD_REL = '../../packages/cli/build.mjs'
-const CLI_VERSION_ENV = 'GENOFFICE_APP_VERSION'
+const CLI_VERSION_ENV = 'NAWA_APP_VERSION'
 const CLI_VERSION_BANNER = /^const __cliAppVersion = ("(?:[^"\\]|\\.)*");$/m
 
 /**
@@ -474,7 +473,7 @@ function bundledCliVersion(bundlePath) {
 }
 
 /**
- * `genoffice --version` is baked into the CLI bundle, which is built before
+ * `nawa --version` is baked into the CLI bundle, which is built before
  * electron-builder runs and therefore before a release version is known. Rebuild
  * it here with the app version whenever the two disagree, so the packaged
  * command line can never answer with the workspace CLI version.
@@ -499,7 +498,7 @@ function ensureCliBundleCarriesAppVersion(licensePolicy = null) {
   const baked = bundledCliVersion(bundlePath)
   if (baked !== appVersion || !readFileSync(bundlePath, 'utf8').includes(licenseBanner)) {
     throw new Error(
-      `packaged genoffice CLI reports ${baked ?? 'no version'} but the app ships ${appVersion} ` +
+      `packaged nawa CLI reports ${baked ?? 'no version'} but the app ships ${appVersion} ` +
         `or its PC approval policy is missing (rebuild it with ${CLI_VERSION_ENV}=${appVersion})`,
     )
   }
@@ -543,6 +542,12 @@ const config = {
   },
   files: ['out/main/**', 'out/preload/**', 'out/renderer/**'],
   extraResources: [
+    { from: '../../LICENSE', to: 'LICENSE' },
+    { from: '../../NOTICE', to: 'NOTICE' },
+    { from: '../../LICENSE-UNICODE.txt', to: 'LICENSE-UNICODE.txt' },
+    { from: '../../packages/cli/bin/genoffice', to: 'cli/genoffice' },
+    { from: '../../packages/cli/bin/genoffice.cmd', to: 'cli/genoffice.cmd' },
+    { from: '../../packages/cli/dist/genoffice.cjs', to: 'cli/genoffice.cjs' },
     {
       from: 'build/THIRD-PARTY-NOTICES.txt',
       to: 'THIRD-PARTY-NOTICES.txt',
@@ -626,25 +631,21 @@ const config = {
       from: '../../packages/pdf2docx/ocr-helper/win-ocr.exe',
       to: 'ocr/win-ocr.exe',
     },
-    {
-      from: '../../node_modules/@genspark/cli',
-      to: 'gsk/node_modules/@genspark/cli',
-    },
-    // genoffice command line: runs on the app binary with ELECTRON_RUN_AS_NODE (as
-    // the gsk CLI above already does), so the RunAsNode fuse must stay enabled.
+    // nawa command line: runs on the app binary with ELECTRON_RUN_AS_NODE (as
+
     // Layout (Resources/cli next to wasm/, native/, ocr/) is what
     // packages/cli/src/resources.ts expects.
     {
-      from: '../../packages/cli/dist/genoffice.cjs',
-      to: 'cli/genoffice.cjs',
+      from: '../../packages/cli/dist/nawa.cjs',
+      to: 'cli/nawa.cjs',
     },
     {
-      from: '../../packages/cli/bin/genoffice',
-      to: 'cli/genoffice',
+      from: '../../packages/cli/bin/nawa',
+      to: 'cli/nawa',
     },
     {
-      from: '../../packages/cli/bin/genoffice.cmd',
-      to: 'cli/genoffice.cmd',
+      from: '../../packages/cli/bin/nawa.cmd',
+      to: 'cli/nawa.cmd',
     },
     // the CLI's version (Settings → Integrations shows it) and the agent skill
     // the same pane installs into Claude Code / Codex / …; bytes identical to the repo file
@@ -653,22 +654,14 @@ const config = {
       to: 'cli/package.json',
     },
     {
-      from: '../../skills/genoffice/SKILL.md',
-      to: 'cli/skills/genoffice/SKILL.md',
+      from: '../../skills/nawa/SKILL.md',
+      to: 'cli/skills/nawa/SKILL.md',
     },
-    // runtime deps the genoffice bundle leaves external (jsdom for the Word/Markdown
+    // runtime deps the nawa bundle leaves external (jsdom for the Word/Markdown
     // paths); collected by packages/cli/collect-deps.mjs during its build
     {
       from: '../../packages/cli/dist/node_modules',
       to: 'cli/node_modules',
-    },
-    {
-      from: '../../node_modules/@genspark/cli/node_modules/commander',
-      to: 'gsk/node_modules/commander',
-    },
-    {
-      from: '../../node_modules/ws',
-      to: 'gsk/node_modules/ws',
     },
   ],
   // `mimeType` is read only by the Linux target, where it becomes the
@@ -679,7 +672,7 @@ const config = {
   // build/ as <icon>.icns for the mac CFBundleDocumentTypes entry and
   // <icon>.ico for the NSIS DefaultIcon registry value. Without it both
   // platforms fall back to the app icon, so every associated file shows the
-  // bare GenOffice logo instead of a per-type document icon. The icns/ico
+  // bare Nawa logo instead of a per-type document icon. The icns/ico
   // pairs are generated from the shell renderer's file-type tiles by
   // tools/gen-file-association-icons.mjs.
   fileAssociations: [
@@ -795,7 +788,7 @@ const config = {
   mac: {
     // Two separate arch packages (NOT universal): arm64 keeps the exact
     // artifact names and update-feed entries it always had, x64 (opt-in via
-    // GENOFFICE_MAC_X64=1, see includeMacX64 above) adds Intel support with
+    // NAWA_MAC_X64=1, see includeMacX64 above) adds Intel support with
     // electron-builder's default arch-less names (Nawa-<v>.dmg /
     // Nawa-<v>-mac.zip). Both zips land in one latest-mac.yml and
     // electron-updater picks by process.arch. Dual-arch packs ship the same
@@ -861,11 +854,11 @@ const config = {
     // not resize a lone png, so deb/rpm would install only
     // hicolor/1024x1024/apps/nawa.png — a size absent from the hicolor
     // theme index, leaving GNOME/KDE launchers on the generic fallback icon
-    // (genspark-ai/genoffice#90). The set ships every standard raster size.
+
     icon: 'build/icons',
     // mac and win name the binary from productName; linux instead derives it
-    // from package.json "name", and "@genoffice/shell" sanitizes to the
-    // invalid "@genofficeshell". Setting it explicitly also makes the
+    // from package.json "name", and "@nawa/shell" sanitizes to the
+    // invalid "@nawashell". Setting it explicitly also makes the
     // generated nawa.desktop match the WM_CLASS Electron reports (it
     // takes that from the executable basename), so the running window links
     // back to its launcher entry.
@@ -884,18 +877,18 @@ const config = {
       },
     ],
   },
-  // Same "@genoffice/shell" problem as executableName above: the default deb
+  // Same "@nawa/shell" problem as executableName above: the default deb
   // artifact name derives from package.json "name", and the scope's "/" makes
-  // fpm treat "@genoffice" as a directory. Pin both the artifact and package
+  // fpm treat "@nawa" as a directory. Pin both the artifact and package
   // names to Nawa so successive Nawa packages upgrade the same application.
   deb: {
     artifactName: 'nawa_${version}_${arch}.deb',
     packageName: 'nawa',
-    // expose the genoffice command line shipped inside the app
+    // expose the nawa command line shipped inside the app
     afterInstall: 'build/linux-after-install.sh',
     afterRemove: 'build/linux-after-remove.sh',
   },
-  // Same "@genoffice/shell" naming problem as deb: spell the artifact name
+  // Same "@nawa/shell" naming problem as deb: spell the artifact name
   // out (${arch} expands to the rpm arch string, x86_64) and pin the rpm
   // Package name so dnf/zypper treat successive releases as upgrades of the
   // same package. Like deb, rpm installs run no in-app updater — users
@@ -976,7 +969,7 @@ const config = {
 // individually (Smart App Control, WDAC/AppLocker, AV heuristics) block
 // unsigned child processes — the unsigned xlsx-sidecar.exe died with
 // "spawn UNKNOWN" on such machines even though the installer itself was
-// signed. When CI exports GENOFFICE_WIN_SIGN_MODE ("test" = alpha
+// signed. When CI exports NAWA_WIN_SIGN_MODE ("test" = alpha
 // self-signed PFX, "production" = DigiCert KeyLocker — the two modes of
 // scripts/win-sign.cjs, whose env-var contract applies here too), every
 // binary electron-builder signs for win (Nawa.exe, the NSIS
@@ -985,10 +978,10 @@ const config = {
 // workflow before packaging since electron-builder does not sign
 // extraResources. Unset (local / fork builds) keeps the old behavior:
 // electron-builder has no signing config and packages everything unsigned.
-const winSignMode = process.env.GENOFFICE_WIN_SIGN_MODE
+const winSignMode = process.env.NAWA_WIN_SIGN_MODE ?? process.env.GENOFFICE_WIN_SIGN_MODE
 if (winSignMode) {
   if (winSignMode !== 'test' && winSignMode !== 'production') {
-    throw new Error(`GENOFFICE_WIN_SIGN_MODE must be "test" or "production", got "${winSignMode}"`)
+    throw new Error(`NAWA_WIN_SIGN_MODE must be "test" or "production", got "${winSignMode}"`)
   }
   config.win.signtoolOptions = {
     // Single pass per file: the sha1+sha256 dual-signing default is a
@@ -1019,12 +1012,12 @@ if (updateUrl) {
 // so the version and all injected feature settings survive together.
 const extraMetadata = {}
 if (ga4MeasurementId && ga4ApiSecret) {
-  extraMetadata.genofficeAnalytics = {
+  extraMetadata.nawaAnalytics = {
     measurementId: ga4MeasurementId,
     apiSecret: ga4ApiSecret,
   }
 }
-if (fontCdnUrl) extraMetadata.genofficeFontCdn = { baseUrl: fontCdnUrl }
+if (fontCdnUrl) extraMetadata.nawaFontCdn = { baseUrl: fontCdnUrl }
 if (Object.keys(extraMetadata).length) config.extraMetadata = extraMetadata
 
 module.exports = config

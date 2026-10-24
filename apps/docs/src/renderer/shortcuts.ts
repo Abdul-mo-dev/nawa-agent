@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * The single list of user-facing Docs keyboard shortcuts.
  *
@@ -11,7 +12,7 @@
  * the two platforms genuinely use different keys (macOS eats ⌘H / ⌘M / ⌘Q for
  * Hide / Minimize / Quit, and Word itself differs on a few chords).
  */
-import { macShortcutsToWin, platformShortcuts } from '@genoffice/i18n'
+import { macShortcutsToWin, platformShortcuts } from '@nawa/i18n'
 import type { StringKey } from './i18n/locale'
 
 export type ShortcutGroupId = 'file' | 'edit' | 'text' | 'para' | 'insert' | 'review' | 'view'

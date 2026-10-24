@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Windows-native engine host. Real editor models still live in their original
  * main modules. Empty WebContentsViews supply the original per-renderer identity;
@@ -11,11 +12,11 @@ import * as fs from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { dialog, ipcMain, protocol, type WebContentsView, type WebContents } from 'electron'
-import { setDefaultSaveDirProvider } from '@genoffice/electron-utils'
-import { defaultAiSettings } from '@genoffice/ai-provider'
-import { buildBlankDocx } from '@genoffice/docx-engine'
-import { createBlankPptx } from '@genoffice/pptx-engine'
-import { blankXlsxBuffer } from '@genoffice/xlsx-gateway/gateway/csv-import'
+import { setDefaultSaveDirProvider } from '@nawa/electron-utils'
+import { defaultAiSettings } from '@nawa/ai-provider'
+import { buildBlankDocx } from '@nawa/docx-engine'
+import { createBlankPptx } from '@nawa/pptx-engine'
+import { blankXlsxBuffer } from '@nawa/xlsx-gateway/gateway/csv-import'
 import { blankPdfBuffer } from '../../../pdf/src/main/blank-pdf'
 import * as docs from '../../../docs/src/main/docs-main'
 import * as sheets from '../../../sheets/src/main/sheets-main'
@@ -319,8 +320,7 @@ export class NativeHost {
     // Capability queries are honest: no pending export/generation job and no
     // cloud credentials exist in this service. Editing needs no AI login.
     if (/:consume-headless-export$|^docs:consume-ai-doc-content$/.test(channel)) return null
-    if (channel === 'ai:get-settings') return { ...defaultAiSettings(), gskToolsEnabled: false }
-    if (channel === 'ai:gsk-status') return { loggedIn: false }
+    if (channel === 'ai:get-settings') return { ...defaultAiSettings() }
     if (channel === 'app:get-language') return 'en'
     if (channel === 'app:get-theme') return 'light'
     if (channel === 'app:get-document-theme') return 'follow'
@@ -645,7 +645,7 @@ export class NativeHost {
 
   private async mapResult(tab: Tab, value: any): Promise<any> {
     if (value instanceof ArrayBuffer || ArrayBuffer.isView(value) || value == null) return value
-    if (typeof value === 'string' && /^(genoffice-docx-media|html-preview):\/\//.test(value)) {
+    if (typeof value === 'string' && /^(nawa-docx-media|html-preview):\/\//.test(value)) {
       tab.resources ??= new Map()
       if (!tab.resources.has(value))
         tab.resources.set(

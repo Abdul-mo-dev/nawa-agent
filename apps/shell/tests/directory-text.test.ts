@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { afterEach, expect, it } from 'vitest'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DirectoryActionManager } from '../src/main/directory-actions/manager'
 import { openTextStage } from '../src/main/directory-actions/text-stage'
-import { decodeSource, reviewFileChanges, parseFileToText } from '@genoffice/file-parse'
+import { decodeSource, reviewFileChanges, parseFileToText } from '@nawa/file-parse'
 const roots: string[] = []
 afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true })

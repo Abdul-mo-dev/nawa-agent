@@ -1,7 +1,8 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { DIRECTORY_PROTOCOL_VERSION } from '@genoffice/agent-core'
+import { DIRECTORY_PROTOCOL_VERSION } from '@nawa/agent-core'
 import {
   DirectoryActionManager,
   type ActionDependencies,

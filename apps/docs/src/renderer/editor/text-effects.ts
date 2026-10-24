@@ -1,4 +1,5 @@
-import type { TextEffect, TextGlow } from '@genoffice/docx-engine'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { TextEffect, TextGlow } from '@nawa/docx-engine'
 
 const TEXT_EFFECTS: ReadonlySet<string> = new Set(['outline', 'emboss', 'imprint', 'shadow'])
 

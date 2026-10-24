@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Per-file reading position persistence (WPS-style "return to where you left
  * off"). All entries live under one localStorage key as a path-keyed map with
@@ -20,7 +21,7 @@ export type PdfViewState = {
 
 type StoredEntry = PdfViewState & { at: number }
 
-export const VIEW_STATE_KEY = 'genoffice-pdf-view-state'
+export const VIEW_STATE_KEY = 'nawa-pdf-view-state'
 export const MAX_VIEW_ENTRIES = 100
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>

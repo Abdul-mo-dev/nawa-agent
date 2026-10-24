@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
-import type { Block } from '@genoffice/docx-engine'
+import type { Block } from '@nawa/docx-engine'
 import { mergeChangeLines } from '../src/renderer/editor/margin-annotations'
 import {
   blocksHaveRevisions,

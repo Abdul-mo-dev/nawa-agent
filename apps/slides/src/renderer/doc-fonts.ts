@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Office-private font registration. Layout (main process) may resolve run fonts to files
  * Chromium cannot see (PowerPoint's bundled DFonts, Office cloud fonts); glyph positions are
@@ -11,23 +12,23 @@ const requested = new Set<string>()
 declare global {
   interface Window {
     /** Set after each private-font sync completes; the fidelity harness waits on it before screenshots. */
-    __genofficeDocFontsSynced?: boolean
+    __nawaDocFontsSynced?: boolean
   }
 }
 
 /** Fetch and register any private faces not yet requested. Safe to call often (idempotent). */
 export async function syncPrivateFonts(): Promise<void> {
-  window.__genofficeDocFontsSynced = false
+  window.__nawaDocFontsSynced = false
   let faces: Array<{ id: string; family: string; bold: boolean; italic: boolean }>
   try {
     faces = await window.slidesApi.privateFontFaces()
   } catch {
-    window.__genofficeDocFontsSynced = true
+    window.__nawaDocFontsSynced = true
     return
   }
   // Test harnesses stub the bridge with null results
   if (!Array.isArray(faces)) {
-    window.__genofficeDocFontsSynced = true
+    window.__nawaDocFontsSynced = true
     return
   }
   const added = await Promise.all(
@@ -61,5 +62,5 @@ export async function syncPrivateFonts(): Promise<void> {
     // redraw has actually presented (two rAFs = schedule + commit).
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
   }
-  window.__genofficeDocFontsSynced = true
+  window.__nawaDocFontsSynced = true
 }

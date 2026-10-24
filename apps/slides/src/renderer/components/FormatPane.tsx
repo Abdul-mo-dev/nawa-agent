@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Format pane (a trimmed-down PowerPoint Format Pane): position/size/rotation/fill of the
  * selected element. Shares the right dock area with the AI panel, mutually exclusive. Inputs
@@ -5,9 +6,9 @@
  * inputs via key.
  */
 import React, { useEffect, useRef, useState } from 'react'
-import type { PictureRenderNode, RenderNode, ShapeRenderNode } from '@genoffice/pptx-render'
+import type { PictureRenderNode, RenderNode, ShapeRenderNode } from '@nawa/pptx-render'
 import type { GradientFillSpec, SetEffectsPatch } from '../../shared/ipc'
-import { Dropdown, useDismissablePopover } from '@genoffice/ui'
+import { Dropdown, useDismissablePopover } from '@nawa/ui'
 import { useI18n } from '../i18n/locale'
 import { pathGradientCanvas } from '../konva-adapter'
 import { ColorWell } from './ColorWell'

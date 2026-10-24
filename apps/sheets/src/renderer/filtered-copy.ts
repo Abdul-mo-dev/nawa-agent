@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Copy semantics for filtered sheets: copying a range on a sheet
  * with an active auto-filter copies visible rows only.
@@ -44,7 +45,7 @@ export function installFilteredCopyHook(runtime: UniverRuntime): { dispose(): vo
   const filterService = injector.get(SheetsFilterService)
   const instanceService = injector.get(IUniverInstanceService)
   return clipboardService.addClipboardHook({
-    id: 'genoffice-filtered-copy',
+    id: 'nawa-filtered-copy',
     getFilteredOutRows: (unitId, subUnitId, range) => {
       const filterModel = filterService.getFilterModel(unitId, subUnitId)
       const worksheet = instanceService.getUniverSheetInstance(unitId)?.getSheetBySheetId(subUnitId)

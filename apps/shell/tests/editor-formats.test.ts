@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { expect, it } from 'vitest'
 import {
   EDITOR_EXTENSIONS,
   EDITOR_FILE_EXTENSIONS,
   PREVIEW_FILE_EXTENSIONS,
-} from '@genoffice/file-formats'
-import { partitionDropPayload } from '@genoffice/electron-utils/drop-open'
+} from '@nawa/file-formats'
+import { partitionDropPayload } from '@nawa/electron-utils/drop-open'
 import { appForPath } from '../src/main/app-routing'
 import { collectLaunchPaths } from '../src/main/launch-paths'
 import { isSupportedTreeFile } from '../src/main/folder-tree'

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('node:fs', () => {
@@ -467,8 +468,8 @@ describe('spare sheets view', () => {
     }
   })
 
-  it('stays off under GENOFFICE_NO_SPARE_VIEW', () => {
-    vi.stubEnv('GENOFFICE_NO_SPARE_VIEW', '1')
+  it('stays off under NAWA_NO_SPARE_VIEW', () => {
+    vi.stubEnv('NAWA_NO_SPARE_VIEW', '1')
     vi.useFakeTimers()
     try {
       manager.openSheetsTab()

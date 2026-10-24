@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 import type {
   AgentMessage,
   AgentStreamCallbacks,
   AgentStreamRequest,
   AgentTransport,
-} from '@genoffice/agent-core'
+} from '@nawa/agent-core'
 import {
   buildBriefWriterRequest,
   extractBriefJson,

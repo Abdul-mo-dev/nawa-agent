@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Per-item animation ops. The engine models a slide's timeline as an ordered
  * SlideAnimation[] (spid-addressed); these ops address elements by id and edit
@@ -21,7 +22,7 @@ import {
   type Slide,
   type SlideAnimation,
   type SlideElement,
-} from '@genoffice/pptx-engine'
+} from '@nawa/pptx-engine'
 import {
   GuidedError,
   register,

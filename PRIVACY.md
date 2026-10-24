@@ -1,10 +1,12 @@
-# GenOffice Privacy
+# Nawa Privacy
+
+<!-- Modified for Nawa: product identification and local editing description. -->
 
 Last updated: October 24, 2026
 
-GenOffice opens, edits, and saves documents locally. Document editing does not
-upload files to GenOffice. AI features require a network connection and send
-requests only when you use them.
+Nawa opens, edits, and saves documents locally. AI features send the selected
+context to the configured provider when you use them. A local model can serve
+these requests on the same computer.
 
 Local HTML previews block remote resources, connections and external popups by
 default. You can enable remote content for an individual open file; its scripts
@@ -52,8 +54,6 @@ When enabled, the app sends these events:
 - `app_launch` — no event-specific parameter
 - `file_open` — `ext`, the file extension such as `docx` or `xlsx`
 - `file_new` — `kind`, one of `docx`, `xlsx`, `pptx`, `md`, or `pdf`
-- `login_click` — no event-specific parameter
-- `login_success` — no event-specific parameter
 
 Every event includes:
 
@@ -70,25 +70,23 @@ user's physical location.
 
 The Google Analytics 4 payload also uses a random install UUID as `client_id`.
 The country code is sent through GA4's country-only `user_location` field; the
-app does not send a city or region. Neither identifier is a Genspark account or
-email address.
+app does not send a city or region. Neither identifier is an account ID or email address.
 
 ## Network information
 
 Events are sent to Google Analytics 4 using the Measurement Protocol over
 HTTPS. As the HTTPS recipient, Google necessarily sees the connection's public
 IP address and transport metadata, and may use them for coarse geolocation and
-security or spam-abuse processing. GenOffice does not add an IP address to the
+security or spam-abuse processing. Nawa does not add an IP address to the
 event payload.
 
 ## Data not collected by analytics
 
-GenOffice analytics never sends:
+Nawa analytics never sends:
 
 - document content
 - file names
 - file paths
-- Genspark account identity
 - email addresses
 
 The analytics metadata is injected only into packaged official builds and is

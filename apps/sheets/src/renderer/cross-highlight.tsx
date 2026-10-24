@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Cross-highlight ("reading mode"): a lightweight canvas extension paints
  * the active cell's visible row and column. Drawing inside the grid avoids
@@ -188,7 +189,7 @@ let renderState: CrossHighlightRenderState = {
  * fonts/borders. It renders no document content and is disabled for print.
  */
 export class CrossHighlightExtension extends SheetExtension {
-  readonly uKey = 'GenOfficeCrossHighlightExtension'
+  readonly uKey = 'NawaCrossHighlightExtension'
   protected Z_INDEX = 22
 
   override draw(

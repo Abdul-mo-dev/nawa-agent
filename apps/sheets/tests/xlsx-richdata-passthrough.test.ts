@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 
@@ -5,7 +6,7 @@ import {
   applyCellEditsToXlsx,
   assertOnlyTouchedEntriesChanged,
   type CellEdit,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
+} from '@nawa/xlsx-gateway/gateway/xlsx-gateway'
 
 const contentTypes = `<?xml version="1.0" encoding="UTF-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">

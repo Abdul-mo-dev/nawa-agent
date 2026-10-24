@@ -1,4 +1,5 @@
-import type { Lang } from '@genoffice/i18n'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { Lang } from '@nawa/i18n'
 import type { AiPanelSide } from './ai-panel-prefs'
 
 // Shared by every editor's AI header; each label names the destination side.

@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
-import { defaultAiSettings, REDACTED_AI_KEY } from '@genoffice/ai-provider'
+import { defaultAiSettings, REDACTED_AI_KEY } from '@nawa/ai-provider'
 import { resolveModelCatalogRequest } from '../src/main/model-catalog-request'
 
 describe('saved credentials for model discovery', () => {

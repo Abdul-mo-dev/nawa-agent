@@ -1,4 +1,5 @@
-import { defineStrings } from '@genoffice/i18n'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { defineStrings } from '@nawa/i18n'
 
 /** Strings for the Zotero integration in the References tab. */
 export const zoteroStrings = defineStrings({

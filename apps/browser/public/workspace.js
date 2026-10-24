@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 const $ = (id) => document.getElementById(id)
 const el = (tag, text, className) => {
   const n = document.createElement(tag)
@@ -74,7 +75,7 @@ async function api(route, { method = 'GET', data, raw, headers = {} } = {}) {
     method,
     credentials: 'same-origin',
     headers: {
-      ...(method !== 'GET' ? { 'X-GenOffice-CSRF': csrf } : {}),
+      ...(method !== 'GET' ? { 'X-Nawa-CSRF': csrf } : {}),
       ...(data !== undefined ? { 'Content-Type': 'application/json' } : {}),
       ...headers,
     },
@@ -542,9 +543,7 @@ async function closeTab(tab, discard = false) {
   return true
 }
 function isDirty(tab) {
-  return tab.source
-    ? tab.dirty
-    : (tab.frame?.contentWindow?.genofficeBridge?.isDirty?.() ?? tab.dirty)
+  return tab.source ? tab.dirty : (tab.frame?.contentWindow?.nawaBridge?.isDirty?.() ?? tab.dirty)
 }
 async function saveTab(as = false) {
   const tab = tabs.find((t) => t.id === active)
@@ -736,7 +735,7 @@ async function pickFile(tab, request) {
     },
   )
 }
-window.genofficeWorkspace = {
+window.nawaWorkspace = {
   subscribe(tabId, callback) {
     editorSubscribers.set(tabId, callback)
     for (const packet of editorEvents.get(tabId) ?? []) callback(packet)
@@ -767,7 +766,7 @@ window.genofficeWorkspace = {
   notify,
 }
 window.addEventListener('message', (event) => {
-  if (event.origin !== location.origin || event.data?.source !== 'genoffice-browser') return
+  if (event.origin !== location.origin || event.data?.source !== 'nawa-browser') return
   const tab = tabs.find((t) => t.frame?.contentWindow === event.source && t.id === event.data.tabId)
   if (!tab) return
   if (event.data.type === 'dirty') updateDirty(tab, event.data.dirty === true)

@@ -1,3 +1,5 @@
+<!-- Modified for Nawa: product branding and upgrade compatibility. -->
+
 # Offline approval for a small set of PCs
 
 Windows installers and packaged Nawa 0.11.3+ require a signed offline approval.
@@ -91,7 +93,7 @@ explicitly adds `--allow-software`. There is no silent fallback. Requests prove
 key possession; they are not remote TPM attestation. A request contains the PC
 name, public key, and hashed identity, not raw serial numbers or file contents.
 
-Approval is independent of app profiles and `GENOFFICE_USER_DATA`:
+Approval is independent of app profiles and `NAWA_USER_DATA`:
 
 ```text
 %LOCALAPPDATA%\Nawa\Licensing\<authority-id>\activation.nawa-license

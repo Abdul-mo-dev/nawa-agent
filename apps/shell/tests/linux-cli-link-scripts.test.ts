@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { spawnSync } from 'node:child_process'
 import {
   chmodSync,
@@ -19,12 +20,12 @@ const BUILD = join(__dirname, '..', 'build')
 
 /** The scripts hardcode the package paths; a copy with the two roots swapped runs against a temp tree. */
 function makeRoot() {
-  const root = mkdtempSync(join(tmpdir(), 'genoffice-postinst-'))
+  const root = mkdtempSync(join(tmpdir(), 'nawa-postinst-'))
   const opt = join(root, 'opt', 'Nawa')
   const bin = join(root, 'usr', 'bin')
   mkdirSync(join(opt, 'resources', 'cli'), { recursive: true })
   mkdirSync(bin, { recursive: true })
-  const launcher = join(opt, 'resources', 'cli', 'genoffice')
+  const launcher = join(opt, 'resources', 'cli', 'nawa')
   writeFileSync(launcher, '#!/bin/sh\n')
   chmodSync(launcher, 0o755)
   const script = (name: string) => {
@@ -40,7 +41,7 @@ function makeRoot() {
   }
   return {
     launcher,
-    link: join(bin, 'genoffice'),
+    link: join(bin, 'nawa'),
     install: script('linux-after-install.sh'),
     remove: script('linux-after-remove.sh'),
   }
@@ -54,7 +55,7 @@ describe.skipIf(process.platform === 'win32')('linux cli link scripts (genoffice
 
     expect(t.remove('remove').code).toBe(0)
     expect(existsSync(t.link)).toBe(false)
-    symlinkSync('/nowhere/cli/genoffice', t.link)
+    symlinkSync('/nowhere/cli/nawa', t.link)
     expect(t.install()).toEqual({ code: 0, stderr: '' })
     expect(readlinkSync(t.link)).toBe(t.launcher)
 
@@ -76,7 +77,7 @@ describe.skipIf(process.platform === 'win32')('linux cli link scripts (genoffice
     expect(existsSync(t.link)).toBe(true)
 
     rmSync(t.link)
-    const vendor = join(t.launcher, '..', '..', '..', '..', 'vendor', 'cli', 'genoffice')
+    const vendor = join(t.launcher, '..', '..', '..', '..', 'vendor', 'cli', 'nawa')
     mkdirSync(join(vendor, '..'), { recursive: true })
     writeFileSync(vendor, '#!/bin/sh\n')
     symlinkSync(vendor, t.link)

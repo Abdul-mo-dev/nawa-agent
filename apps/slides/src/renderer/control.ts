@@ -1,4 +1,5 @@
-import type { RenderNode, RenderSlide } from '@genoffice/pptx-render'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { RenderNode, RenderSlide } from '@nawa/pptx-render'
 
 /** Request/reply the shell relays from `Nawa open --slide/--el` and `Nawa selection`. */
 export type ControlRequest =

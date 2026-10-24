@@ -1,3 +1,4 @@
+// Modified for Nawa: remove hosted-service integrations.
 import path from 'node:path'
 import channels from './channels.mjs'
 import { requireValue } from './errors.mjs'
@@ -20,7 +21,6 @@ const COMMON = new Set([
   'app:get-ai-panel-prefs',
   'app:set-ai-panel-prefs',
   'ai:get-settings',
-  'ai:gsk-status',
   'app:chrome-pressed',
   'user:display-name',
   // AI chat history has no server persistence in browser mode; stubbed in NativeHost.
@@ -34,7 +34,7 @@ const COMMON = new Set([
 // Browser mode is an editor, not a remote OS/AI/MCP control plane. New native
 // capabilities must be reviewed and explicitly added, not inherited by prefix.
 const BLOCKED =
-  /(?:ai[-:]|cloud|gsk-login|zotero|mcp|attachment|files[-:]|screen|capture|font-download|font-install|private-font-data|open-external|clipboard|headless|respell|spell-diag|write-export|export-images|export-pdf|print-pdf|print|analyze-media|convert-office|create-document|present-new|present-full|audience|show-sync|show-open|show-close|show-ink|show-bleed|show-full|show-list|show-screen|save-picture|pick-export|take-export|save-merged|altchunk|apply-edit-script|generate|land-generated|presenter|auto-rename|export-|save-image|prepare-image-export|finish-image-export|insert-pdf|insert-blank-page|extract-pages|split-pdf|merge-pdf|merge-pages|replace-pages|set-page-size|split-pages|crop-pages|add-signature|remove-signature|request-redaction-copy|fetch-image|ocr-page)/i
+  /(?:ai[-:]|cloud|zotero|mcp|attachment|files[-:]|screen|capture|font-download|font-install|private-font-data|open-external|clipboard|headless|respell|spell-diag|write-export|export-images|export-pdf|print-pdf|print|analyze-media|convert-office|create-document|present-new|present-full|audience|show-sync|show-open|show-close|show-ink|show-bleed|show-full|show-list|show-screen|save-picture|pick-export|take-export|save-merged|altchunk|apply-edit-script|generate|land-generated|presenter|auto-rename|export-|save-image|prepare-image-export|finish-image-export|insert-pdf|insert-blank-page|extract-pages|split-pdf|merge-pdf|merge-pages|replace-pages|set-page-size|split-pages|crop-pages|add-signature|remove-signature|request-redaction-copy|fetch-image|ocr-page)/i
 // Known text/default-name slots in the native preloads. Names cannot contain
 // directory syntax even where an old Electron handler trusted its UI.
 const FILE_AT_ZERO =

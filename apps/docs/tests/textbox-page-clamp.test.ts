@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Word keeps floating drawing objects on the page: a column-relative posOffset
  * X hanging past a paper edge is pulled back on at display time (e.g.
@@ -6,7 +7,7 @@
  * offset is never rewritten.
  */
 import { describe, expect, it } from 'vitest'
-import type { TextboxDisplay } from '@genoffice/docx-engine'
+import type { TextboxDisplay } from '@nawa/docx-engine'
 import { textboxBoxStyle } from '../src/renderer/editor/protected-render'
 
 const box = (extra: Partial<TextboxDisplay>): TextboxDisplay => ({

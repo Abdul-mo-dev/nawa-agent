@@ -1,8 +1,9 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /** @vitest-environment jsdom */
 import { act, createElement, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { REDACTED_AI_KEY } from '@genoffice/ai-provider/browser'
+import { REDACTED_AI_KEY } from '@nawa/ai-provider/browser'
 import type { RemoteEmbeddingProfile } from '../src/shared/remote-models-api'
 import { RemoteModelPicker } from '../src/renderer/src/remote-models/RemoteModelPicker'
 import { LocaleProvider } from '../src/renderer/src/locale'

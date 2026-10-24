@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
-import type { PictureRenderNode, RenderSlide, ShapeRenderNode } from '@genoffice/pptx-render'
+import type { PictureRenderNode, RenderSlide, ShapeRenderNode } from '@nawa/pptx-render'
 import { auditSlideFindings, auditSlideLayout, formatAudit } from '../src/slides/layout-audit'
 
 const W = 1280

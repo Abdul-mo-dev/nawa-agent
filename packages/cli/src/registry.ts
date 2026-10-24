@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import type { ParsedArgs } from './args'
 import type { CommandResult, Warning } from './result'
 
@@ -45,7 +46,7 @@ export class CommandRegistry {
 }
 
 export function commandHelp(def: CommandDef): string {
-  const lines = [`Usage: genoffice ${def.usage}`, '', def.summary]
+  const lines = [`Usage: nawa ${def.usage}`, '', def.summary]
   if (def.options?.length) {
     lines.push('', 'Options:')
     const width = Math.max(...def.options.map((o) => optionLabel(o).length))

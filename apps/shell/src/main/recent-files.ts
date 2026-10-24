@@ -1,4 +1,5 @@
-import { EDITOR_FILTER_FAMILIES } from '@genoffice/file-formats'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { EDITOR_FILTER_FAMILIES } from '@nawa/file-formats'
 import { statSync } from 'node:fs'
 import { basename, extname } from 'node:path'
 import type { RecentEntry, RecentPage, RecentQuery } from '../shared/home-api'

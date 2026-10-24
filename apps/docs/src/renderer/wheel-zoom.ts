@@ -1,4 +1,5 @@
-import { clampZoom, notchStep, type ZoomWheelIntent } from '@genoffice/ui'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { clampZoom, notchStep, type ZoomWheelIntent } from '@nawa/ui'
 
 export const DOCS_ZOOM_MIN = 10
 export const DOCS_ZOOM_MAX = 500

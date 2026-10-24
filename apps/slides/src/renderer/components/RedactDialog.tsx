@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Asks what a withheld span stands for. Reuses the slides .modal-backdrop/.modal
  * conventions (see LinkDialog) rather than the markdown app's own .redact-dialog
@@ -7,7 +8,7 @@
  * the model ever sees in place of the words, so the reader should know exactly
  * what is about to be exposed before committing.
  */
-import { useRedactLabelField } from '@genoffice/ui'
+import { useRedactLabelField } from '@nawa/ui'
 import { useModalDialog } from './modal-dialog'
 import { useI18n } from '../i18n/locale'
 

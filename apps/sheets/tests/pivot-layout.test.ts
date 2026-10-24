@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 import {
   areasOverlap,
   buildPivotLayout,
   PivotLayoutError,
   pivotOutputArea,
-} from '@genoffice/xlsx-gateway/domain/pivot-layout'
+} from '@nawa/xlsx-gateway/domain/pivot-layout'
 import { readPivotSourceGrid } from '../src/renderer/workbook-ops'
 
 const GRID = [

@@ -1,3 +1,4 @@
+// Modified for Nawa: remove hosted-service integrations.
 import { describe, expect, it } from 'vitest'
 
 import { collectArrayFollowers, formulaCellKeepsCache } from '../src/renderer/univer-sync'
@@ -98,7 +99,7 @@ describe('collectArrayFollowers', () => {
 
   it('adds no followers when the array extent was fully deleted', () => {
     const followers = new Set<string>()
-    // genspark-ai/genoffice#135 op stack: file rows 6-7 are both removed, but
+
     // box-envelope tracking reported screen row 8 (unrelated content) as a
     // survivor and blanked it.
     collectArrayFollowers(

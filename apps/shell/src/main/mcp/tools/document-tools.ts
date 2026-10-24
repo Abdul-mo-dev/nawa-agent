@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { existsSync } from 'node:fs'
 import { basename, extname, isAbsolute, join } from 'node:path'
 import { z } from 'zod'
@@ -206,7 +207,7 @@ export function createDocumentTools(deps: DocToolDeps, host: SessionHost): McpTo
       },
     },
     {
-      name: 'open_in_genoffice',
+      name: 'open_in_nawa',
       description: 'Open an existing file in the running Nawa app, focusing its tab.',
       inputSchema: {
         path: z.string().describe('absolute path to the file to open'),

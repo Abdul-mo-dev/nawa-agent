@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Insert > Zoom picker (PowerPoint's Insert Summary / Section / Slide Zoom dialog): a grid of
  * thumbnails, click selects one, toggle-modifier click adds, Insert stays disabled until
  * something is picked. Section mode shows each section's first slide.
  */
 import React, { useState } from 'react'
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { RenderSlide } from '@nawa/pptx-render'
 import type { SectionInfo } from '../../shared/ipc'
 import { useModalDialog } from './modal-dialog'
 import { useI18n } from '../i18n/locale'

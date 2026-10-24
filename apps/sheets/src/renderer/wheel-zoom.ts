@@ -1,4 +1,5 @@
-import { createZoomWheelClassifier, notchStep } from '@genoffice/ui'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { createZoomWheelClassifier, notchStep } from '@nawa/ui'
 
 import { SHEET_ZOOM_MAX as MAX_PERCENT, SHEET_ZOOM_MIN as MIN_PERCENT } from './zoom-range'
 

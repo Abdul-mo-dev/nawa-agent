@@ -1,4 +1,5 @@
-import type { AgentSkill } from '@genoffice/agent-core'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { AgentSkill } from '@nawa/agent-core'
 import type { AnalyticsReadAction } from '../../../shared/analytics-api'
 import { ExportReview } from './export-review'
 import { analyticalResultContext } from './result-context'

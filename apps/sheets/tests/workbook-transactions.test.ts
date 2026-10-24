@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 
 import {
   InMemoryWorkbookAdapter,
   WorkbookConflictError,
-} from '@genoffice/xlsx-gateway/domain/in-memory-workbook'
-import type { WorkbookSnapshot } from '@genoffice/xlsx-gateway/domain/workbook.types'
+} from '@nawa/xlsx-gateway/domain/in-memory-workbook'
+import type { WorkbookSnapshot } from '@nawa/xlsx-gateway/domain/workbook.types'
 
 function createAdapter(): InMemoryWorkbookAdapter {
   const snapshot: WorkbookSnapshot = {

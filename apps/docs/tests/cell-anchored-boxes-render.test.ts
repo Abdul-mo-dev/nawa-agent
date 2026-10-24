@@ -1,6 +1,7 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /** anchored shapes inside read-only / nested table cells are drawn, not dropped */
 import { DOMSerializer } from '@tiptap/pm/model'
-import type { TableModel, TextboxDisplay } from '@genoffice/docx-engine'
+import type { TableModel, TextboxDisplay } from '@nawa/docx-engine'
 import { describe, expect, it } from 'vitest'
 import {
   cellBoxesSpec,

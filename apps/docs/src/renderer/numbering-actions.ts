@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * List numbering actions: allocating numIds, new list definitions, restart /
  * continue numbering. Extracted from App.tsx; the App component passes a
@@ -13,7 +14,7 @@ import {
   type ListItemRef,
   type NumberingDef,
   type NumberingLevel,
-} from '@genoffice/docx-engine'
+} from '@nawa/docx-engine'
 import type { DocState, PendingNumbering } from './doc-state'
 import { t } from './i18n/locale'
 

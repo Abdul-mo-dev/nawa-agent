@@ -1,8 +1,9 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it, vi } from 'vitest'
 import { mkdtemp, mkdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import type { AgentToolDef } from '@genoffice/agent-core'
+import type { AgentToolDef } from '@nawa/agent-core'
 import { MAX_STREAM_TOOL_CALLS, MAX_TOOL_JSON_CHARS } from '../src/protocols/shared'
 import {
   activePermissionProfileId,
@@ -87,7 +88,7 @@ describe('Codex app-server bridge', () => {
     )
   })
   it('automatically selects the newest complete desktop-managed Codex install', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'genoffice-codex-discovery-'))
+    const root = await mkdtemp(join(tmpdir(), 'nawa-codex-discovery-'))
     try {
       const older = join(root, 'old-release')
       const newer = join(root, 'new-release')
@@ -111,7 +112,7 @@ describe('Codex app-server bridge', () => {
   })
 
   it('migrates a stale saved hash path to the current managed install', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'genoffice-codex-migration-'))
+    const root = await mkdtemp(join(tmpdir(), 'nawa-codex-migration-'))
     try {
       const current = join(root, 'current-release')
       await mkdir(current)
@@ -136,18 +137,18 @@ describe('Codex app-server bridge', () => {
 
   it('confines Codex tool reads to the temp dir through a permission profile', () => {
     const config = { apiKey: '', model: 'gpt-5.6-terra' }
-    const params = codexThreadStartParams(config, '/tmp/genoffice-codex-x', 'profile')
+    const params = codexThreadStartParams(config, '/tmp/nawa-codex-x', 'profile')
     expect(params).not.toHaveProperty('sandbox')
     expect(params.approvalPolicy).toBe('never')
     expect(params.config).toEqual({
       default_permissions: 'Nawa',
       permissions: {
         Nawa: {
-          filesystem: { ':minimal': 'read', '/tmp/genoffice-codex-x': 'read' },
+          filesystem: { ':minimal': 'read', '/tmp/nawa-codex-x': 'read' },
         },
       },
     })
-    expect(() => codexThreadStartParams(config, '/tmp/genoffice-codex-x', 'read-only')).toThrow(
+    expect(() => codexThreadStartParams(config, '/tmp/nawa-codex-x', 'read-only')).toThrow(
       'restricted permission profile',
     )
     expect(activePermissionProfileId({ activePermissionProfile: { id: 'Nawa' } })).toBe('Nawa')
@@ -185,7 +186,7 @@ describe('Codex app-server bridge', () => {
     expect(prompt).toContain('8192 output tokens')
   })
 
-  it('parses text and JSON-encoded GenOffice tool arguments', () => {
+  it('parses text and JSON-encoded Nawa tool arguments', () => {
     expect(
       parseCodexAppServerTurn(
         JSON.stringify({

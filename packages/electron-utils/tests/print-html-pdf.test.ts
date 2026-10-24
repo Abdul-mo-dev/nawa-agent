@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { readFile } from 'node:fs/promises'
 import { existsSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -95,7 +96,7 @@ describe('printHtmlToPdf', () => {
   })
 
   it('removes the temp dir when the window cannot be created', async () => {
-    const leftovers = () => readdirSync(tmpdir()).filter((d) => d.startsWith('genoffice-ai-doc-'))
+    const leftovers = () => readdirSync(tmpdir()).filter((d) => d.startsWith('nawa-ai-doc-'))
     const before = leftovers().length
     await expect(
       printHtmlToPdf(buildPrintableHtml('Test', ''), () => {

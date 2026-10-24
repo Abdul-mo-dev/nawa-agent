@@ -1,4 +1,5 @@
-import type { CellScalar } from '@genoffice/xlsx-gateway/domain/workbook.types'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { CellScalar } from '@nawa/xlsx-gateway/domain/workbook.types'
 
 export type UploadPolicy = 'allow' | 'redact' | 'statistics-only' | 'deny'
 

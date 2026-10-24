@@ -1,4 +1,5 @@
-import type { TxnResult } from '@genoffice/pptx-ops'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { TxnResult } from '@nawa/pptx-ops'
 import { classifyOpError, opSuggestion } from '../op-errors'
 import { CliError, EXIT } from '../result'
 

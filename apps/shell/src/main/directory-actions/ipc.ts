@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { discoverLinkedImages, stageLinkedImages, finalizeWorkflowAssets } from './assets'
 import { DirectorySearchService } from '../directory-file-index/service'
 import { registerRagIpc } from '../rag/service'
@@ -8,17 +9,14 @@ import { registerMyAgentSettingsIpc } from '../myagent/service'
 import type { AnalyticsReadAction } from '../../shared/analytics-api'
 import { FILE_SEARCH_CHANNEL } from '../../shared/file-search-api'
 import { convertWorkflowFile, reviewWorkflowFile } from './workflow-cli'
-import { reviewFileChanges } from '@genoffice/file-parse'
-import {
-  importLegacyOffice,
-  LegacyOfficeImportError,
-} from '@genoffice/electron-utils/legacy-office'
-import { legacyOfficeMessage, normalizeLang } from '@genoffice/i18n'
+import { reviewFileChanges } from '@nawa/file-parse'
+import { importLegacyOffice, LegacyOfficeImportError } from '@nawa/electron-utils/legacy-office'
+import { legacyOfficeMessage, normalizeLang } from '@nawa/i18n'
 import { importSheetsCopy } from '../../../../sheets/src/main/sheets-main'
 import { WorkbookImportTooLargeError } from '../../../../sheets/src/main/workbook-import'
 import { app, ipcMain, shell, type WebContents } from 'electron'
 import { dirname } from 'node:path'
-import type { AgentToolCall, DirectoryInteractionReply } from '@genoffice/agent-core'
+import type { AgentToolCall, DirectoryInteractionReply } from '@nawa/agent-core'
 import type {
   DirectoryActionScope,
   DirectoryProposal,

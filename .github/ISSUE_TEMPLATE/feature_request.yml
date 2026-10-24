@@ -1,3 +1,4 @@
+# Modified for Nawa: list this fork's editors and workspace features.
 name: Feature request
 description: Suggest a new capability or an improvement
 labels: [enhancement]
@@ -7,11 +8,14 @@ body:
     attributes:
       label: App
       options:
-        - GenOffice Docs (docs)
-        - GenOffice Sheets (sheets)
-        - GenOffice Slides (slides)
-        - GenOffice PDF (pdf)
-        - GenOffice Markdown (markdown)
+        - Nawa Docs (docs)
+        - Nawa Sheets (sheets)
+        - Nawa Slides (slides)
+        - Nawa PDF (pdf)
+        - Nawa Markdown (markdown)
+        - Nawa HTML (html)
+        - Directory workspace / chat
+        - Browser workspace
         - Shell / home screen
         - AI panel / providers
         - Whole suite

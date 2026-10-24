@@ -1,13 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import {
-  syncFileBestEffort,
-  writeXlsxAtomically,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
+import { syncFileBestEffort, writeXlsxAtomically } from '@nawa/xlsx-gateway/gateway/xlsx-gateway'
 
 describe('syncFileBestEffort', () => {
   let directory: string

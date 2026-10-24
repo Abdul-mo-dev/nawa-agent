@@ -1,8 +1,9 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Editor } from '@tiptap/core'
-import type { SectionSettings, TabStop } from '@genoffice/docx-engine'
+import type { SectionSettings, TabStop } from '@nawa/docx-engine'
 import {
   MAX_RULER_INCHES,
   Ruler,

@@ -1,15 +1,16 @@
-import { AiPanelResizer } from '@genoffice/ui'
-import { ChatPanelHeader } from '@genoffice/ui'
-import { useEditorConversations } from '@genoffice/ui'
-import { registerDirectoryEditor, directoryModelSettings } from '@genoffice/agent-core'
-import { ChatModelPicker } from '@genoffice/ui'
-import { setRendererChatModel, getRendererChatModel } from '@genoffice/ai-provider/browser'
-import '@genoffice/ui/chat-model-picker.css'
-import { AiPanelSideButton, useAiPanelWidth } from '@genoffice/ui'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { AiPanelResizer } from '@nawa/ui'
+import { ChatPanelHeader } from '@nawa/ui'
+import { useEditorConversations } from '@nawa/ui'
+import { registerDirectoryEditor, directoryModelSettings } from '@nawa/agent-core'
+import { ChatModelPicker } from '@nawa/ui'
+import { setRendererChatModel, getRendererChatModel } from '@nawa/ai-provider/browser'
+import '@nawa/ui/chat-model-picker.css'
+import { AiPanelSideButton, useAiPanelWidth } from '@nawa/ui'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { AgentLoop } from '@genoffice/agent-core'
-import { imageGenerationAvailable, type AiSettings } from '@genoffice/ai-provider/browser'
+import { AgentLoop } from '@nawa/agent-core'
+import { imageGenerationAvailable, type AiSettings } from '@nawa/ai-provider/browser'
 import {
   AiComposer,
   AiQueueStrip,
@@ -18,9 +19,9 @@ import {
   AiTypingIndicator,
   useChatRunQueue,
   type AiScopeQuoteData,
-} from '@genoffice/ui'
+} from '@nawa/ui'
 import { aiLangDirective, t as tGlobal, useI18n } from '../i18n/locale'
-import { createFileNav, Markdown } from '@genoffice/ui'
+import { createFileNav, Markdown } from '@nawa/ui'
 import { createPdfSkill } from './pdf-skill'
 import { createElectronTransport, loadChatModelSettings } from './transport'
 import { PDF_NAV_SCHEME, parsePdfNavHref } from './pdf-nav'
@@ -258,26 +259,6 @@ export function AiPanel({
   const panelWidth = useAiPanelWidth(PANEL_WIDTH_KEY)
   const { asideRef, resizing } = panelWidth
   const settingsRef = useRef<AiSettings | null>(null)
-
-  /** gsk login state for the cloud-tools gate (refreshed on mount and window focus) */
-  const gskLoggedInRef = useRef(false)
-  useEffect(() => {
-    let alive = true
-    const refresh = () => {
-      void window.pdfApi
-        ?.gskStatus()
-        .then((s) => {
-          if (alive) gskLoggedInRef.current = !!s?.loggedIn
-        })
-        .catch(() => {})
-    }
-    refresh()
-    window.addEventListener('focus', refresh)
-    return () => {
-      alive = false
-      window.removeEventListener('focus', refresh)
-    }
-  }, [])
   const langRef = useRef(lang)
   langRef.current = lang
   const apiRef = useRef(api)
@@ -399,8 +380,7 @@ export function AiPanel({
       deleteImage: (ref) => apiRef.current.deleteImage(ref),
       searchImages: (query, max) => apiRef.current.searchImages(query, max),
       generateImage: (op) => apiRef.current.generateImage(op),
-      imageGenAvailable: () =>
-        imageGenerationAvailable(settingsRef.current, gskLoggedInRef.current),
+      imageGenAvailable: () => imageGenerationAvailable(settingsRef.current),
       fetchImage: (url) => apiRef.current.fetchImage(url),
     }
     loopRef.current = new AgentLoop({

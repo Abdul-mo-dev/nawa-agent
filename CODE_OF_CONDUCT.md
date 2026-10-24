@@ -1,3 +1,5 @@
+<!-- Modified for Nawa: product branding and upgrade compatibility. -->
+
 # Contributor Covenant Code of Conduct
 
 ## Our Pledge
@@ -55,13 +57,14 @@ an individual is officially representing the community in public spaces.
 
 ## Enforcement
 
+<!-- Modified for Nawa: conduct reports go to this fork's maintainer. -->
+
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the community leaders responsible for enforcement through
-GitHub's
-[private vulnerability reporting](https://github.com/genspark-ai/genoffice/security/advisories/new)
-channel on this repository (used here as the private contact channel for
-conduct reports as well). All complaints will be reviewed and investigated
-promptly and fairly.
+reported to the Nawa repository maintainer. Request a private contact method
+through [Nawa Issues](https://github.com/Abdul-mo-dev/nawa-agent/issues), without
+posting incident details or personal information. Share the report through the
+agreed private channel. Reports are handled by Nawa's maintainer rather than
+the upstream GenOffice team.
 
 All community leaders are obligated to respect the privacy and security of the
 reporter of any incident.

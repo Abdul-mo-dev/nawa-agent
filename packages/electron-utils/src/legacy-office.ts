@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
@@ -12,8 +13,8 @@ import {
   openDocumentMimeForPath,
   openDocumentManifestEncrypted,
   type OfficeImportExtension,
-} from '@genoffice/file-formats'
-import { assertZipInflatesWithinLimits } from '@genoffice/zip-gate'
+} from '@nawa/file-formats'
+import { assertZipInflatesWithinLimits } from '@nawa/zip-gate'
 
 export const MAX_LEGACY_IMPORT_BYTES = 64 * 1024 * 1024
 export type LegacyOfficeErrorCode = 'missing' | 'tooLarge' | 'failed' | 'encrypted'

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /* global window, requestAnimationFrame */
 import assert from 'node:assert/strict'
 import { _electron as electron } from 'playwright'
@@ -28,10 +29,10 @@ const require = createRequire(import.meta.url)
 const executablePath = require('electron')
 const env = {
   ...process.env,
-  GENOFFICE_USER_DATA: profile,
-  GENOFFICE_AUTH_DIR: join(profile, 'auth'),
-  GENOFFICE_NO_SPARE_VIEW: '1',
-  GENOFFICE_LANG: 'en',
+  NAWA_USER_DATA: profile,
+  NAWA_AUTH_DIR: join(profile, 'auth'),
+  NAWA_NO_SPARE_VIEW: '1',
+  NAWA_LANG: 'en',
 }
 delete env.ELECTRON_RUN_AS_NODE
 const cases = []

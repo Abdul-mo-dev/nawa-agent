@@ -1,76 +1,24 @@
-# Linux packaging: Flatpak, NixOS and Docker
+# Nawa packaging
 
-**Nawa distribution scope:** these inherited wrappers download checksum-pinned
-**upstream GenOffice** releases from `genspark-ai/genoffice`. They do not contain
-the Nawa changes in this repository and are not Nawa distribution artifacts.
-Their URLs and digests remain unchanged until verified Nawa release artifacts
-exist. Build this repository's native Nawa packages with `npm run dist:linux`;
-release distributors can set `NAWA_LINUX_MAINTAINER` to a verified maintainer
-identity, such as their name and contact email.
+<!-- Modified for Nawa: replaces wrappers for upstream GenOffice binaries with native build guidance. -->
 
-The release pipeline publishes AppImage, deb and rpm artifacts (see
-`apps/shell/electron-builder.cjs`). This directory adds community-maintained
-routes requested in genoffice#1858. All wrap the published release artifacts —
-they do not rebuild the Electron/Rust source tree — so they track the official
-binaries bit for bit.
+Build Nawa from this checkout using the platform configuration in [electron-builder.cjs](../apps/shell/electron-builder.cjs).
 
-These files are provided as-is and are not exercised by CI; verify them on a
-real system before relying on them.
+| Platform    | Command                     | Output                          |
+| ----------- | --------------------------- | ------------------------------- |
+| Windows x64 | `.\Build-NawaInstaller.ps1` | NSIS installer and unpacked app |
+| macOS       | `npm run dist:mac`          | DMG and ZIP                     |
+| Linux x64   | `npm run dist:linux`        | AppImage, deb and rpm           |
 
-## Flatpak
+Build on the target platform with Node.js 22.12+, npm 10+, Rust and its native build prerequisites. Windows additionally needs the MSVC toolchain, Microsoft C++ Build Tools and Windows SDK; macOS needs the Xcode command-line tools. See [CONTRIBUTING.md](../CONTRIBUTING.md) for setup.
 
-`flatpak/com.genoffice.app.json` installs the deb via the Flatpak `extra-data`
-mechanism: flatpak downloads the pinned deb from GitHub Releases at install
-time (size + sha256 verified), and the first launch unpacks it into
-`/app/extra/app` (`apply_extra`, plain Python 3) and starts it through Zypak,
-which ships in `org.electronjs.Electron2.BaseApp` and adapts Electron's own
-sandbox to the Flatpak sandbox.
+The Windows build script installs locked npm dependencies, builds all editors and the CLI, and verifies the expected installer resources. Packaged Windows builds require [offline PC approval](../docs/approved-pcs.md). See [runtime setup](../docs/runtime-setup.md) for the model and dependency installation offered by the app.
 
-Build and install locally from a repo checkout:
+The root distribution commands regenerate third-party notices. Signing, notarization and update publishing depend on the distributor's credentials and release configuration. A Linux distributor can set `NAWA_LINUX_MAINTAINER` to its verified maintainer identity.
 
-```sh
-flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.repo
-flatpak install flathub org.freedesktop.Sdk//24.08 org.electronjs.Electron2.BaseApp//24.08
-flatpak-builder --user --install --force-clean build-dir packaging/flatpak/com.genoffice.app.json
-flatpak run com.genoffice.app
-```
+## Release policy files
 
-Notes:
+- `renderer-budgets.json` defines renderer size limits used by validation.
+- `security-advisories.json` records reviewed dependency mitigations and their evidence. Preserve the referenced reports and tests when reorganizing documentation.
 
-- File type associations, the icon set and the desktop entry come from the repo
-  (`apps/shell/build/icons`); the deb's payload only provides the app itself.
-- The bundled `genoffice` command line works inside the sandbox, e.g.:
-  `flatpak run --command=/app/extra/app/opt/GenOffice/resources/cli/genoffice com.genoffice.app --help`
-- The deb carries an in-app updater feed baked for the native install layout;
-  under Flatpak `/app` is read-only, so updates must go through Flatpak, not
-  the app's update dialog.
-- The manifest pins v0.11.0. On a new release, update the `url`, `sha256` and
-  `size` of the `extra-data` source (and the `<release>` entry in
-  `com.genoffice.app.metainfo.xml`); the `x-checker-data` block lets the
-  Flathub bot propose the new URL automatically.
-
-## NixOS
-
-`nix/genoffice.nix` wraps the upstream AppImage with `appimageTools` (no source
-rebuild), installs the repo's icon set plus a desktop entry, and declares the
-two libraries Electron dlopens from the host (`libsecret` for keyring-backed
-API-key storage, `nss`):
-
-```sh
-nix-build packaging/nix
-./result/bin/genoffice
-```
-
-The expression reads the repo's icon files, so run it from a repo checkout. On
-a new release, bump `version` and the `hash` in `nix/genoffice.nix`.
-
-Known caveat: the nix store is mounted `nosuid`, so Chromium can abort with
-"The SUID sandbox helper binary was found, but is not configured correctly"
-when the AppImage's `chrome-sandbox` is present but not setuid. In that case
-launch with `genoffice --no-sandbox` (the flag passes through the wrapper); the
-Flatpak route keeps the real sandbox via Zypak instead.
-
-## Docker
-
-`docker/` builds a headless image for batch PDF conversion; see
-`docker/README.md`.
+Native Nawa packages are published separately from upstream GenOffice releases.

@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Text highlight (<a:rPr><a:highlight>) → Konva draw conversion: a highlighted glyph
  * run gets a background rect covering its slice of the line box; plain runs get none.
  */
 import { describe, it, expect } from 'vitest'
 import { layoutGlyphs } from '../src/renderer/konva-adapter'
-import type { RenderTextLayout } from '@genoffice/pptx-render'
+import type { RenderTextLayout } from '@nawa/pptx-render'
 
 const baseRun = {
   fontFamily: 'Arial',

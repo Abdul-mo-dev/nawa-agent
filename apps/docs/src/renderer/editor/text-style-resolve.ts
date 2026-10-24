@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import type { Editor } from '@tiptap/core'
-import type { DocDefaults, StyleInfo } from '@genoffice/docx-engine'
+import type { DocDefaults, StyleInfo } from '@nawa/docx-engine'
 
 const TEXT_BLOCK_TYPES = new Set(['docParagraph', 'docHeading', 'docListItem'])
 

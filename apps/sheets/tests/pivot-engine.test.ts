@@ -1,14 +1,12 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 
-import {
-  parsePivotDefinition,
-  setPivotRefreshOnLoad,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-pivot'
+import { parsePivotDefinition, setPivotRefreshOnLoad } from '@nawa/xlsx-gateway/gateway/xlsx-pivot'
 import {
   PivotRefreshError,
   growPivotDefinition,
   recomputePivotData,
-} from '@genoffice/xlsx-gateway/domain/pivot-engine'
+} from '@nawa/xlsx-gateway/domain/pivot-engine'
 
 const PIVOT_XML =
   '<pivotTableDefinition name="PivotTable1" cacheId="1">' +

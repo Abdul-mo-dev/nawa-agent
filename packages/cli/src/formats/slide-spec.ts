@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { basename, extname, join, resolve } from 'node:path'
 import {
@@ -14,16 +15,16 @@ import {
   type DeckPageIssue,
   type OutlineIssue,
   type PageSpec,
-} from '@genoffice/pipelines/slides'
+} from '@nawa/pipelines/slides'
 import {
   deleteSlide,
   mergeSlideFromPptx,
   moveSlide,
   promoteSlideBackground,
   type OpenedPptx,
-} from '@genoffice/pptx-engine'
-import { HeuristicMetrics } from '@genoffice/pptx-render'
-import { extract } from '@genoffice/pdf2docx'
+} from '@nawa/pptx-engine'
+import { HeuristicMetrics } from '@nawa/pptx-render'
+import { extract } from '@nawa/pdf2docx'
 import { assertAllowed, type PathContext } from '../fs'
 import { CliError, EXIT, type ErrorHints } from '../result'
 
@@ -164,7 +165,7 @@ export function stageContext(
   if (outlineFile) out.outline = { file: outlineFile, outline: readOutline(outlineFile) }
   else {
     out.notes.push(
-      'no outline.json beside the page files or one folder up: the staged flow writes deck/outline.json first and checks every page against it (genoffice guide slides design)',
+      'no outline.json beside the page files or one folder up: the staged flow writes deck/outline.json first and checks every page against it (nawa guide slides design)',
     )
   }
   if (found.style) {

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Rendering layer for animation playback — shared by the show view and the edit-area "Preview".
  *
@@ -11,7 +12,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Stage, Layer, Rect, Group } from 'react-konva'
 import type { Context } from 'konva/lib/Context'
-import type { RenderNode, RenderSlide, ShapeRenderNode } from '@genoffice/pptx-render'
+import type { RenderNode, RenderSlide, ShapeRenderNode } from '@nawa/pptx-render'
 import type { AnimationItem } from '../../shared/ipc'
 import {
   buildSteps,

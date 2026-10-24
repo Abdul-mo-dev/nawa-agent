@@ -1,4 +1,5 @@
-/** TypeSafe Jev request/validation protocol adapted from GenOffice f4ea9de914c5e9276a9c2935406885a7f742e31a (Apache-2.0).
+// Modified for Nawa: product branding and upgrade compatibility.
+/** TypeSafe Jev request/validation protocol adapted from Nawa f4ea9de914c5e9276a9c2935406885a7f742e31a (Apache-2.0).
  * Nawa bounds streaming response bytes and accepts a caller cancellation signal. */
 export type JevEndpoint = 'openrouter' | 'direct'
 const ENDPOINTS = {

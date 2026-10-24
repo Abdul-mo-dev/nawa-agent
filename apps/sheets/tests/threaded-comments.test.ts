@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
-import { personIdFor } from '@genoffice/xlsx-gateway/gateway/xlsx-threaded-comments'
+import { personIdFor } from '@nawa/xlsx-gateway/gateway/xlsx-threaded-comments'
 
 import {
   FALLBACK_AUTHOR,

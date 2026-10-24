@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import {
   REDACTED_AI_KEY,
@@ -6,7 +7,7 @@ import {
   type AiChatModel,
   type AiSettings,
   type AiModelPolicy,
-} from '@genoffice/ai-provider/browser'
+} from '@nawa/ai-provider/browser'
 import type {
   RemoteEmbeddingProfile,
   RemoteEmbeddingSnapshot,

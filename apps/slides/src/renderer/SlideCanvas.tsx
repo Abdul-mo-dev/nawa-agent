@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * 3.1/3.2 Konva canvas — renders one RenderSlide + selection/transform + text-edit triggering.
  */
@@ -32,7 +33,7 @@ import type {
   ChartRenderNode,
   PictureRenderNode,
   GroupRenderNode,
-} from '@genoffice/pptx-render'
+} from '@nawa/pptx-render'
 import { boxPivotProps, fillToKonva, isConnectorNode, isEditableText } from './konva-adapter'
 import { tableCellAtPoint, tableCellOverlayBox, tableLocalPointFromStage } from './table-hit'
 import { EDGE_GRIP_PX, isPromptPlaceholder, textHitAtPoint } from './text-hit-area'
@@ -477,7 +478,7 @@ interface Props {
  */
 export const CANVAS_BLEED = 160
 
-/* Screenshot-automation hook (fidelity-compare): window.__genofficeHidePhPrompts = true +
+/* Screenshot-automation hook (fidelity-compare): window.__nawaHidePhPrompts = true +
  * dispatching 'Nawa:hide-ph-prompts' hides empty-placeholder hints on the edit canvas. */
 const hidePhPromptsListeners = new Set<() => void>()
 window.addEventListener('Nawa:hide-ph-prompts', () => {
@@ -489,8 +490,7 @@ const subscribeHidePhPrompts = (cb: () => void) => {
     hidePhPromptsListeners.delete(cb)
   }
 }
-const getHidePhPrompts = () =>
-  !!(window as { __genofficeHidePhPrompts?: boolean }).__genofficeHidePhPrompts
+const getHidePhPrompts = () => !!(window as { __nawaHidePhPrompts?: boolean }).__nawaHidePhPrompts
 
 /** Default rotate-handle snapping: lock onto 45° multiples (Shift switches to 15° steps) */
 const ROTATION_SNAPS = [0, 45, 90, 135, 180, 225, 270, 315]

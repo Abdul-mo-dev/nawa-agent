@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 
 /**
  * Shell-main half of the MCP → `Nawa` CLI delegation.
  *
- * The app already ships the CLI (`@genoffice/cli`) and runs it on its own Node
+ * The app already ships the CLI (`@nawa/cli`) and runs it on its own Node
  * runtime, so the headless MCP tools do not reimplement document engines: they
  * spawn the same CLI a shell user or another agent would, with `--json`, and
  * map its result contract (`{ status, command, summary, output_path, detail }`,
@@ -61,7 +62,7 @@ export interface CliRunner {
 export interface CliRunnerPaths {
   /** node/electron executable that runs the CLI entry */
   executable: string
-  /** absolute path to the bundled CLI entry (dist/genoffice.cjs) */
+  /** absolute path to the bundled CLI entry (dist/nawa.cjs) */
   entry: string
   /** extra environment (the runner adds ELECTRON_RUN_AS_NODE when needed) */
   env?: NodeJS.ProcessEnv

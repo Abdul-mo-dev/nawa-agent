@@ -1,7 +1,9 @@
-import { EDITOR_EXTENSIONS } from '@genoffice/file-formats'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { loadRendererUrl } from '@nawa/electron-utils/renderer-protocol'
+import { EDITOR_EXTENSIONS } from '@nawa/file-formats'
 import { isSourceMode, textModeForPath } from '../shared/text-mode'
-import { decodeSource } from '@genoffice/file-parse/source-text'
-import { TextFileSessions } from '@genoffice/electron-utils/text-file-session'
+import { decodeSource } from '@nawa/file-parse/source-text'
+import { TextFileSessions } from '@nawa/electron-utils/text-file-session'
 import {
   assertDirectoryStagePicker,
   assertDirectoryStageWrite,
@@ -40,16 +42,16 @@ import {
   installRendererProtocol,
   registerRendererScheme,
   rendererUrl,
-} from '@genoffice/electron-utils'
-import { createI18n, getUiLang } from '@genoffice/i18n'
+} from '@nawa/electron-utils'
+import { createI18n, getUiLang } from '@nawa/i18n'
 import {
   defaultAiSettings,
   resolveAiSettings,
   type AiSettings,
   type LegacyAiSettings,
-} from '@genoffice/ai-provider'
-import { createAiSettingsStore } from '@genoffice/electron-utils/ai-settings-store'
-import { generateImageTool, documentMediaRoots } from '@genoffice/ai-search'
+} from '@nawa/ai-provider'
+import { createAiSettingsStore } from '@nawa/electron-utils/ai-settings-store'
+import { generateImageTool, documentMediaRoots } from '@nawa/ai-search'
 import { ImageExportSessions } from './image-export'
 import { printMarkdownPdf } from './print-pdf'
 import { atomicWriteFile } from './atomic-write'
@@ -1071,7 +1073,7 @@ export async function exportMarkdownPdfHeadless(
         () => resolve({ ok: false, error: `markdown export timed out after ${timeoutMs}ms` }),
         timeoutMs,
       )
-      void win.webContents.loadURL(rendererUrl(runtime.rendererUrl, 'markdown'))
+      void loadRendererUrl(win.webContents, rendererUrl(runtime.rendererUrl, 'markdown'))
     })
     if (!report.ok) throw new Error(report.error ?? 'markdown export failed')
   } finally {
@@ -1093,11 +1095,11 @@ export function createMarkdownView(openPath?: string | null): WebContentsView {
     },
   })
   grantAndTrack(view.webContents, openPath)
-  void view.webContents.loadURL(rendererUrl(runtime.rendererUrl, 'markdown'))
+  void loadRendererUrl(view.webContents, rendererUrl(runtime.rendererUrl, 'markdown'))
   return view
 }
 
-/** Standalone window mode: `npm run dev -w @genoffice/markdown`, md path passed via argv */
+/** Standalone window mode: `npm run dev -w @nawa/markdown`, md path passed via argv */
 export function startMarkdownStandalone(): void {
   registerRendererScheme()
   installNavigationGuard(app)
@@ -1122,7 +1124,7 @@ export function startMarkdownStandalone(): void {
     })
     const argPath = process.argv.slice(1).find((a) => /\.(md|markdown)$/i.test(a) && existsSync(a))
     grantAndTrack(win.webContents, argPath)
-    void win.loadURL(rendererUrl(runtime.rendererUrl, 'markdown'))
+    void loadRendererUrl(win, rendererUrl(runtime.rendererUrl, 'markdown'))
   })
   app.on('window-all-closed', () => app.quit())
 }

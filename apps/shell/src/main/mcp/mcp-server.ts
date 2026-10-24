@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { randomUUID } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { Socket } from 'node:net'
@@ -99,7 +100,20 @@ export class McpServerService {
     const server = new McpServer({ name: 'Nawa', version: this.version })
     // a factory gives each connected client its own tool instances (session
     // state lives in their closures); otherwise the fixed set is shared
-    const tools = this.toolsFactory ? this.toolsFactory() : this.tools
+    const canonical = this.toolsFactory ? this.toolsFactory() : this.tools
+    // Old clients can finish existing workflows; new configuration uses Nawa names.
+    const tools = canonical.flatMap((tool) =>
+      tool.name === 'open_in_nawa'
+        ? [
+            tool,
+            {
+              ...tool,
+              name: 'open_in_genoffice',
+              description: 'Legacy alias for open_in_nawa. ' + tool.description,
+            },
+          ]
+        : [tool],
+    )
     for (const tool of tools) {
       server.registerTool(
         tool.name,

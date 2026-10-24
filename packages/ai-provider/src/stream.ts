@@ -1,4 +1,5 @@
-import type { AgentMessage, AgentToolDef } from '@genoffice/agent-core'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { AgentMessage, AgentToolDef } from '@nawa/agent-core'
 import { withOutputCapFallback } from './output-cap'
 import { streamAnthropic } from './protocols/anthropic'
 import { streamGemini } from './protocols/gemini'

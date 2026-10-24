@@ -1,6 +1,7 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import type { Editor } from '@tiptap/core'
 import type { Node as PmDocNode } from '@tiptap/pm/model'
-import type { SectionInfo } from '@genoffice/docx-engine'
+import type { SectionInfo } from '@nawa/docx-engine'
 import { markDocSeen } from './tools'
 
 /**

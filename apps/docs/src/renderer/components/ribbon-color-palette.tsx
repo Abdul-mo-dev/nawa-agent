@@ -1,4 +1,5 @@
-import { ColorPicker } from '@genoffice/ui'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { ColorPicker } from '@nawa/ui'
 import { useI18n, type StringKey } from '../i18n/locale'
 
 const THEME_COLORS: Array<{ nameKey: StringKey; hex: string }> = [

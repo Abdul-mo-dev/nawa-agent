@@ -1,3 +1,5 @@
+// Modified for Nawa: product branding and upgrade compatibility.
+import { resolveNawaDataDirectory } from '../../../packages/electron-utils/src/brand-paths.mjs'
 // Dependency-free source-editor mode. The full suite uses src/main/index.ts.
 import path from 'node:path'
 import os from 'node:os'
@@ -9,15 +11,26 @@ const arg = (name) => {
   const index = args.indexOf(name)
   return index < 0 ? undefined : args[index + 1]
 }
-const stateDir = path.resolve(
+let stateDir = path.resolve(
   arg('--state-dir') ??
+    process.env.NAWA_BROWSER_STATE ??
     process.env.GENOFFICE_BROWSER_STATE ??
     path.join(
       process.env.LOCALAPPDATA || path.join(os.homedir(), '.local', 'share'),
-      'GenOfficeBrowser',
+      'NawaBrowser',
     ),
 )
-const port = Number(arg('--port') ?? process.env.GENOFFICE_BROWSER_PORT ?? 3210)
+if (
+  !arg('--state-dir') &&
+  !(process.env.NAWA_BROWSER_STATE ?? process.env.GENOFFICE_BROWSER_STATE)
+) {
+  stateDir = resolveNawaDataDirectory(stateDir, [
+    path.join(path.dirname(stateDir), 'GenOfficeBrowser'),
+  ])
+}
+const port = Number(
+  arg('--port') ?? process.env.NAWA_BROWSER_PORT ?? process.env.GENOFFICE_BROWSER_PORT ?? 3210,
+)
 let service
 try {
   service = await createBrowserServer({

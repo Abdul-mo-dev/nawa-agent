@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
@@ -9,41 +10,35 @@ const here = dirname(fileURLToPath(import.meta.url))
 // avoids bundling stale implementations when node_modules links point elsewhere)
 const workspaceAlias = {
   // Subpath before the bare name: string aliases are prefix replacements
-  '@genoffice/pptx-engine/table-grid': resolve(
-    here,
-    '../../packages/pptx-engine/src/table-grid.ts',
-  ),
-  '@genoffice/pptx-engine/identity': resolve(here, '../../packages/pptx-engine/src/identity.ts'),
-  '@genoffice/pptx-engine/named-action': resolve(
-    here,
-    '../../packages/pptx-engine/src/named-action.ts',
-  ),
-  '@genoffice/pptx-engine/custgeom': resolve(here, '../../packages/pptx-engine/src/custgeom.ts'),
-  '@genoffice/pptx-engine/background-promote': resolve(
+  '@nawa/pptx-engine/table-grid': resolve(here, '../../packages/pptx-engine/src/table-grid.ts'),
+  '@nawa/pptx-engine/identity': resolve(here, '../../packages/pptx-engine/src/identity.ts'),
+  '@nawa/pptx-engine/named-action': resolve(here, '../../packages/pptx-engine/src/named-action.ts'),
+  '@nawa/pptx-engine/custgeom': resolve(here, '../../packages/pptx-engine/src/custgeom.ts'),
+  '@nawa/pptx-engine/background-promote': resolve(
     here,
     '../../packages/pptx-engine/src/background-promote.ts',
   ),
-  '@genoffice/pptx-engine': resolve(here, '../../packages/pptx-engine/src/index.ts'),
-  '@genoffice/pptx-ops/op-docs': resolve(here, '../../packages/pptx-ops/src/op-docs.ts'),
-  '@genoffice/pptx-ops/font-size': resolve(here, '../../packages/pptx-ops/src/font-size.ts'),
-  '@genoffice/pptx-ops': resolve(here, '../../packages/pptx-ops/src/index.ts'),
-  '@genoffice/pptx-render/preset-geometry': resolve(
+  '@nawa/pptx-engine': resolve(here, '../../packages/pptx-engine/src/index.ts'),
+  '@nawa/pptx-ops/op-docs': resolve(here, '../../packages/pptx-ops/src/op-docs.ts'),
+  '@nawa/pptx-ops/font-size': resolve(here, '../../packages/pptx-ops/src/font-size.ts'),
+  '@nawa/pptx-ops': resolve(here, '../../packages/pptx-ops/src/index.ts'),
+  '@nawa/pptx-render/preset-geometry': resolve(
     here,
     '../../packages/pptx-render/src/preset-geometry.ts',
   ),
-  '@genoffice/pptx-render': resolve(here, '../../packages/pptx-render/src/index.ts'),
-  '@genoffice/pipelines/slides/layout-audit': resolve(
+  '@nawa/pptx-render': resolve(here, '../../packages/pptx-render/src/index.ts'),
+  '@nawa/pipelines/slides/layout-audit': resolve(
     here,
     '../../packages/pipelines/src/slides/layout-audit.ts',
   ),
-  '@genoffice/pipelines/slides': resolve(here, '../../packages/pipelines/src/slides/index.ts'),
+  '@nawa/pipelines/slides': resolve(here, '../../packages/pipelines/src/slides/index.ts'),
   // Metafile (EMF/WMF) rasterizer shared with the docs engine (renderer-only: needs canvas)
-  '@genoffice/docx-engine/metafile': resolve(here, '../../packages/docx-engine/src/metafile.ts'),
-  '@genoffice/docx-engine/math': resolve(here, '../../packages/docx-engine/src/math.ts'),
+  '@nawa/docx-engine/metafile': resolve(here, '../../packages/docx-engine/src/metafile.ts'),
+  '@nawa/docx-engine/math': resolve(here, '../../packages/docx-engine/src/math.ts'),
 }
 
 export default defineConfig({
-  // Main process/preload must bundle @genoffice/* sources (they are pulled in as TS
+  // Main process/preload must bundle @nawa/* sources (they are pulled in as TS
   // source with extensionless relative imports; externalizing them under Node
   // yields ERR_MODULE_NOT_FOUND).
   main: {
@@ -52,15 +47,15 @@ export default defineConfig({
     plugins: [
       externalizeDepsPlugin({
         exclude: [
-          '@genoffice/agent-core',
-          '@genoffice/file-formats',
-          '@genoffice/pptx-engine',
-          '@genoffice/pptx-ops',
-          '@genoffice/pptx-render',
-          '@genoffice/pipelines',
-          '@genoffice/ai-search',
-          '@genoffice/file-parse',
-          '@genoffice/electron-utils',
+          '@nawa/agent-core',
+          '@nawa/file-formats',
+          '@nawa/pptx-engine',
+          '@nawa/pptx-ops',
+          '@nawa/pptx-render',
+          '@nawa/pipelines',
+          '@nawa/ai-search',
+          '@nawa/file-parse',
+          '@nawa/electron-utils',
           'opentype.js',
         ],
       }),
@@ -68,9 +63,7 @@ export default defineConfig({
   },
   preload: {
     // electron-utils ships raw TS source — must be bundled, not left external
-    plugins: [
-      externalizeDepsPlugin({ exclude: ['@genoffice/file-formats', '@genoffice/electron-utils'] }),
-    ],
+    plugins: [externalizeDepsPlugin({ exclude: ['@nawa/file-formats', '@nawa/electron-utils'] })],
   },
   renderer: {
     build: { minify: 'esbuild' },

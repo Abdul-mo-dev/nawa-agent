@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it, vi } from 'vitest'
 import type { Op } from '../src/renderer/edit-ops'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
@@ -1504,10 +1505,10 @@ describe('insert_image', () => {
     const deps = makeDeps()
     const ok = await executePdfTool(
       deps,
-      call('insert_image', { page: 1, url: 'file:///tmp/genoffice-ai-images/1234.png' }),
+      call('insert_image', { page: 1, url: 'file:///tmp/nawa-ai-images/1234.png' }),
     )
     expect(ok.mutated).toBe(true)
-    expect(deps.fetchImage).toHaveBeenCalledWith('file:///tmp/genoffice-ai-images/1234.png')
+    expect(deps.fetchImage).toHaveBeenCalledWith('file:///tmp/nawa-ai-images/1234.png')
   })
 
   it('rejects anchor text that is not on the page', async () => {

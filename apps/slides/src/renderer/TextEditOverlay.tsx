@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * 3.2 DOM overlay text editing (run-level rich text) — a contentEditable stacked over the text
  * box takes over input (caret/selection/IME for free). Bold/italic/underline are triggered by the
@@ -6,8 +7,8 @@
  */
 import React, { useEffect, useRef } from 'react'
 import type { EditCaret } from './action-context'
-import { formatAutoNum, DEFAULT_INSETS_EMU, emuToPx, isWideChar } from '@genoffice/pptx-render'
-import type { GlyphRun, ShapeRenderNode, TextLine } from '@genoffice/pptx-render'
+import { formatAutoNum, DEFAULT_INSETS_EMU, emuToPx, isWideChar } from '@nawa/pptx-render'
+import type { GlyphRun, ShapeRenderNode, TextLine } from '@nawa/pptx-render'
 import type { EditParagraph, EditRun, LinkTargetOp } from '../shared/ipc'
 import { decodeLinkTarget, encodeLinkTarget } from '../shared/run-link'
 import { displayFontFamily, konvaBaselineDrop } from './konva-adapter'
@@ -16,7 +17,7 @@ import {
   applyFontSizeStep,
   DEFAULT_FONT_SIZE_PT,
   type FontSizeStep,
-} from '@genoffice/pptx-ops/font-size'
+} from '@nawa/pptx-ops/font-size'
 import { bulletRunText } from './bullet-presets'
 
 interface Props {

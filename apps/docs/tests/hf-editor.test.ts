@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Editor } from '@tiptap/core'
 import {
@@ -8,7 +9,7 @@ import {
   TOTAL_PAGES_MARK,
   type HeaderFooter,
   type SaveBlock,
-} from '@genoffice/docx-engine'
+} from '@nawa/docx-engine'
 import {
   hfDocJson,
   hfValueFromDoc,

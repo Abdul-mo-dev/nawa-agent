@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 import {
   BLANK_BULLET_NUM_ID,
@@ -6,7 +7,7 @@ import {
   parseDocx,
   saveDocx,
   type SaveBlock,
-} from '@genoffice/docx-engine'
+} from '@nawa/docx-engine'
 
 /**
  * M0 de-risking spike: the whole docx generation recipe

@@ -1,8 +1,9 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /// Data → Consolidate: aggregates several source areas into a target range,
 /// either by position or by left-column labels. Output cells are live
 /// formulas referencing the sources, so they journal and save like any edit.
 
-import { columnLabel, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { columnLabel, parseRange } from '@nawa/xlsx-gateway/domain/cell-address'
 import { t } from './i18n/locale'
 
 export type ConsolidateFn = 'sum' | 'count' | 'average' | 'max' | 'min'

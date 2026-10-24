@@ -1,6 +1,7 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
-import { parseSlide, setRedactExt } from '@genoffice/pptx-engine'
-import { buildRenderSlide, type RenderSlide, type RenderNode } from '@genoffice/pptx-render'
+import { parseSlide, setRedactExt } from '@nawa/pptx-engine'
+import { buildRenderSlide, type RenderSlide, type RenderNode } from '@nawa/pptx-render'
 import { redactGuardFor } from '../src/renderer/ai/redact-guard'
 
 /**

@@ -1,3 +1,4 @@
+// Modified for Nawa: remove hosted-service integrations.
 import type { en } from './en'
 
 export const ja = {
@@ -319,13 +320,10 @@ export const ja = {
   appTabClear: 'クリア',
   // AI settings
   appAiSettings: 'AI 設定',
-  appGensparkAccount: 'Genspark アカウント',
   appChecking: '確認中…',
   appLoggedIn: 'サインイン済み',
   appLoggedInEmail: 'サインイン済み:{email}',
-  appNotLoggedIn: '未サインイン(AI 機能には Genspark アカウントが必要です)',
   appWaitingBrowserLogin: 'ブラウザーでのサインインを待っています…',
-  appLoginGenspark: 'Genspark にサインイン',
   appModel: 'モデル',
   // Context menu
   appCut: '切り取り',

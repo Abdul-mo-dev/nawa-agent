@@ -1,7 +1,8 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { readFile, stat } from 'node:fs/promises'
 import { extname } from 'node:path'
-import { normalizeDocxFormat } from '@genoffice/docx-engine/zip-splice'
-import { getUiLang, legacyOfficeMessage } from '@genoffice/i18n'
+import { normalizeDocxFormat } from '@nawa/docx-engine/zip-splice'
+import { getUiLang, legacyOfficeMessage } from '@nawa/i18n'
 import {
   directoryImportTarget,
   MODERN_OFFICE_COPY_EXTENSIONS,

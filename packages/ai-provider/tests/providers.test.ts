@@ -1,3 +1,4 @@
+// Modified for Nawa: remove hosted-service integrations.
 import { describe, expect, it } from 'vitest'
 import {
   AI_PROVIDERS,
@@ -6,7 +7,6 @@ import {
   MIN_MAX_OUTPUT_TOKENS,
   activeProvider,
   clampMaxOutputTokens,
-  cloudToolsEnabled,
   defaultAiSettings,
   maxOutputTokensOf,
   resolveAiSettings,
@@ -16,7 +16,7 @@ import type { AiProviderId } from '../src/types'
 describe('defaultAiSettings', () => {
   it('gives every provider its default model and an empty key by default', () => {
     const settings = defaultAiSettings()
-    expect(settings.provider).toBe('genspark')
+    expect(settings.provider).toBe('custom')
     for (const meta of AI_PROVIDERS) {
       expect(settings.providers[meta.id].apiKey).toBe('')
       expect(settings.providers[meta.id].model).toBe(meta.defaultModel)
@@ -36,21 +36,12 @@ describe('defaultAiSettings', () => {
 
 describe('provider model catalog', () => {
   it('offers DeepSeek V4.1 Flash directly under the same versioned name as the pool', () => {
-    const genspark = AI_PROVIDERS.find((provider) => provider.id === 'genspark')!
     const deepseek = AI_PROVIDERS.find((provider) => provider.id === 'deepseek')!
 
     expect(deepseek.models).toContain('deep-seek-v4.1-flash')
     expect(deepseek.models).not.toContain('deepseek-flash')
     expect(deepseek.models).not.toContain('deepseek-v4-flash')
     expect(deepseek.models).not.toContain('deepseek-v4-flash-vision-exp')
-    expect(genspark.models).not.toContain('deep-seek-v4-flash')
-    expect(genspark.models).not.toContain('deep-seek-v4-flash-vision-exp-openrouter')
-  })
-
-  it('serves DeepSeek V4.1 Flash through the Genspark proxy under its hyphenated pool id', () => {
-    const genspark = AI_PROVIDERS.find((provider) => provider.id === 'genspark')!
-    expect(genspark.models).toContain('deep-seek-v4.1-flash')
-    expect(genspark.models).not.toContain('deep-seek-v4-pro')
   })
 
   it('keeps Responses-only models out of the OpenCode tiers (no such protocol yet)', () => {
@@ -165,7 +156,7 @@ describe('resolveAiSettings', () => {
       provider: 'custom',
       providers: { custom: { apiKey: '', model: 'local', baseUrl: 'http://127.0.0.1:8082/v1' } },
     })
-    expect(defaults.provider).toBe('genspark')
+    expect(defaults.provider).toBe('custom')
     expect(defaults.providers.custom.baseUrl).not.toBe('http://127.0.0.1:8082/v1')
   })
 
@@ -212,34 +203,6 @@ describe('resolveAiSettings', () => {
       )
       expect(resolved.providers.deepseek.model).toBe('deep-seek-v4.1-flash')
     }
-  })
-
-  it('rewrites genspark model ids the proxy no longer serves', () => {
-    const resolved = resolveAiSettings(
-      {
-        providers: {
-          genspark: { apiKey: '', model: 'gemini-3.7-flash' },
-        } as never,
-      },
-      defaultAiSettings(),
-    )
-    expect(resolved.providers.genspark.model).toBe('claude-opus-5-5')
-
-    const gpt = resolveAiSettings(
-      {
-        providers: {
-          genspark: { apiKey: '', model: 'gpt-5.6' },
-        } as never,
-      },
-      defaultAiSettings(),
-    )
-    expect(gpt.providers.genspark.model).toBe('gpt-5.6-terra')
-
-    const glm = resolveAiSettings(
-      { providers: { glm: { apiKey: '', model: 'glm-5-turbo' } } as never },
-      defaultAiSettings(),
-    )
-    expect(glm.providers.glm.model).toBe('glm-5.3-flash')
   })
 
   it('leaves a still-supported model id alone', () => {
@@ -345,7 +308,7 @@ describe('clampMaxOutputTokens', () => {
 describe('activeProvider', () => {
   it('preserves the selected provider while configuration is incomplete', () => {
     const settings = defaultAiSettings()
-    expect(activeProvider(settings)).toBe('genspark')
+    expect(activeProvider(settings)).toBe('custom')
 
     settings.provider = 'kimi'
     expect(activeProvider(settings)).toBe('kimi')
@@ -410,26 +373,5 @@ describe('activeProvider', () => {
     const settings = defaultAiSettings()
     settings.provider = 'nonsense' as AiProviderId
     expect(activeProvider(settings)).toBe('nonsense')
-  })
-
-  it('genspark never requires a key (injected from the gsk login at request time)', () => {
-    const settings = defaultAiSettings()
-    settings.provider = 'genspark'
-    expect(activeProvider(settings)).toBe('genspark')
-  })
-})
-
-describe('gskToolsEnabled', () => {
-  it('defaults on, survives resolveAiSettings, and only an explicit false turns it off', () => {
-    expect(cloudToolsEnabled(defaultAiSettings())).toBe(true)
-    // pre-toggle settings file (field absent) stays on
-    const legacy = resolveAiSettings({ providers: {} as never }, defaultAiSettings())
-    expect(cloudToolsEnabled(legacy)).toBe(true)
-    const off = resolveAiSettings(
-      { providers: {} as never, gskToolsEnabled: false },
-      defaultAiSettings(),
-    )
-    expect(off.gskToolsEnabled).toBe(false)
-    expect(cloudToolsEnabled(off)).toBe(false)
   })
 })

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { readFile, rm, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,7 +21,7 @@ let logPath: string
 let port: number
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'genoffice-mcp-apply-'))
+  dir = await mkdtemp(join(tmpdir(), 'nawa-mcp-apply-'))
   logPath = join(dir, 'mcp-log.txt')
   port = await freePort()
   configureMcpRuntime({

@@ -1,6 +1,7 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { useState } from 'react'
 
-import { Dropdown } from '@genoffice/ui'
+import { Dropdown } from '@nawa/ui'
 import { BooleanNumber } from '@univerjs/core'
 import type { IFilterColumn } from '@univerjs/preset-sheets-filter'
 

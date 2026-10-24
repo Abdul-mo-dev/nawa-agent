@@ -1,3 +1,4 @@
+/* Modified for Nawa: product branding and upgrade compatibility. */
 :root {
   --accent: #232425;
   --accent-dark: #000000;
@@ -147,7 +148,7 @@ body,
   -webkit-app-region: drag;
 }
 
-html.genoffice-popover-open .ribbon-tabs {
+html.nawa-popover-open .ribbon-tabs {
   -webkit-app-region: no-drag;
 }
 
@@ -801,19 +802,6 @@ html.genoffice-popover-open .ribbon-tabs {
   align-items: center;
   gap: 7px;
   white-space: nowrap;
-}
-
-/* Genspark brand logo (shared by the collapsed entry and the AI panel title) */
-.genspark-badge {
-  display: block;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-}
-
-.ai-panel-title .genspark-badge {
-  width: 18px;
-  height: 18px;
 }
 
 .ai-panel-header-actions {

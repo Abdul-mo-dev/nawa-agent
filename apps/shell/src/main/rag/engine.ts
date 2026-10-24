@@ -1,7 +1,8 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { createHash, randomUUID } from 'node:crypto'
 import { copyFile, lstat, mkdir, readdir, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { parseFileToRag } from '@genoffice/file-parse'
+import { parseFileToRag } from '@nawa/file-parse'
 import { fileCapabilities } from '../../shared/file-capabilities'
 import type { FileSearchResult } from '../../shared/file-search-api'
 import type { RagFileStatus, RagProgress, RagSettings } from '../../shared/rag-api'

@@ -1,4 +1,5 @@
-/** Adapted from GenOffice f4ea9de914c5e9276a9c2935406885a7f742e31a, Apache-2.0.
+// Modified for Nawa: product branding and upgrade compatibility.
+/** Adapted from Nawa f4ea9de914c5e9276a9c2935406885a7f742e31a, Apache-2.0.
  * CJK bigram/unigram pre-tokenizer for SQLite FTS5; Latin/digit words retain prefixes. */
 export interface Tokenized {
   bi: string[]

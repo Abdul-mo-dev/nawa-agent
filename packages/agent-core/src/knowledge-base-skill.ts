@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import type { AgentToolDef } from './types'
 import type { AgentSkill } from './skill'
 
@@ -12,7 +13,7 @@ import type { AgentSkill } from './skill'
  *
  * Citation contract: when an answer draws on corpus content it must cite the
  * source as [file name](filenav:///abs/path) — the same primitive the editors'
- * in-document citations use (see @genoffice/ui file-nav). verifyResponse
+ * in-document citations use (see @nawa/ui file-nav). verifyResponse
  * rejects answers citing paths outside the corpus, the way fabricated
  * block numbers are rejected elsewhere.
  */
@@ -56,8 +57,8 @@ export interface KnowledgeBaseDeps {
   read(path: string, offset: number): Promise<KbReadPage>
 }
 
-/** keep in sync with FILE_NAV_SCHEME in @genoffice/ui (this package must not
- *  depend on @genoffice/ui: the ui barrel reaches react) */
+/** keep in sync with FILE_NAV_SCHEME in @nawa/ui (this package must not
+ *  depend on @nawa/ui: the ui barrel reaches react) */
 const FILE_NAV_SCHEME = 'filenav://'
 
 export function formatKbSize(bytes: number): string {

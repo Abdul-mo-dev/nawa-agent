@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /** Isolated rendering fixture: real sidebar components, synthetic desktop data, no network/provider calls. */
 import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -15,10 +16,10 @@ import { DEFAULT_RAG_SETTINGS } from '../../apps/shell/src/shared/rag-api'
 import { DEFAULT_ANALYTICS_SETTINGS } from '../../apps/shell/src/shared/analytics-api'
 import type { Dataset, TablePolicy } from '../../apps/shell/src/shared/analytics-api'
 import { snapshot as myAgentSnapshot } from '../../apps/shell/tests/fixtures/myagent-settings'
-import { redactAiSettings, restoreRedactedAiKeys } from '@genoffice/ai-provider/browser'
-import type { AiSettings } from '@genoffice/ai-provider'
-import '@genoffice/ui/tokens.css'
-import '@genoffice/ui/dropdown.css'
+import { redactAiSettings, restoreRedactedAiKeys } from '@nawa/ai-provider/browser'
+import type { AiSettings } from '@nawa/ai-provider'
+import '@nawa/ui/tokens.css'
+import '@nawa/ui/dropdown.css'
 import '../../apps/shell/src/renderer/src/home.css'
 import '../../apps/shell/src/renderer/src/workspace.css'
 import '../../apps/shell/src/renderer/src/explorer/explorer.css'
@@ -48,7 +49,6 @@ const config = { apiKey: 'fixture-key', baseUrl: 'http://127.0.0.1:8000/v1', mod
 let settings = {
   provider: 'custom',
   providers: { custom: config },
-  gskToolsEnabled: false,
   maxOutputTokens: 8192,
   chatModels: [
     { id: 'one', name: 'Local research model', provider: 'custom', config },

@@ -1,6 +1,7 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { afterEach, describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
-import type { TableModel } from '@genoffice/docx-engine'
+import type { TableModel } from '@nawa/docx-engine'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { tableModelToPmNode } from '../src/renderer/editor/convert'
 

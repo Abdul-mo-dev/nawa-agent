@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -25,7 +26,7 @@ type Content = {
   resource?: { uri: string; blob?: string }
 }
 
-describe('genoffice mcp --http', () => {
+describe('nawa mcp --http', () => {
   let handle: HttpHandle
   let client: Client
   let dir: string
@@ -38,7 +39,7 @@ describe('genoffice mcp --http', () => {
       host: '127.0.0.1',
       token: TOKEN,
       cwd: dir,
-      env: { ...process.env, GENOFFICE_AUDIT_LOG: 'off', GENOFFICE_ALLOWED_ROOTS: '' },
+      env: { ...process.env, NAWA_AUDIT_LOG: 'off', NAWA_ALLOWED_ROOTS: '' },
       log: () => {},
       registry,
     })
@@ -121,7 +122,7 @@ describe('genoffice mcp --http', () => {
     const first = (before.json().detail.items[0].text as string).split(' ')[0]!
     const r = await call('docs_apply', {
       file: url,
-      ops: [{ op: 'findReplace', find: first, replace: 'GENOFFICE' }],
+      ops: [{ op: 'findReplace', find: first, replace: 'NAWA' }],
     })
     expect(r.isError).toBe(false)
     const ok = r.json()
@@ -204,13 +205,13 @@ describe('genoffice mcp --http', () => {
   })
 })
 
-describe('http mode with GENOFFICE_ALLOWED_ROOTS set', () => {
+describe('http mode with NAWA_ALLOWED_ROOTS set', () => {
   it('still lets the tools read uploads', async () => {
     const roots = tempDir()
     const handle = await startHttp({
       port: 0,
       cwd: roots,
-      env: { ...process.env, GENOFFICE_AUDIT_LOG: 'off', GENOFFICE_ALLOWED_ROOTS: roots },
+      env: { ...process.env, NAWA_AUDIT_LOG: 'off', NAWA_ALLOWED_ROOTS: roots },
       log: () => {},
       registry,
     })

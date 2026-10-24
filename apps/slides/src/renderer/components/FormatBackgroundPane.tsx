@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Format Background pane (PowerPoint's "Format Background"): solid / gradient / picture
  * background for the current slide, a "hide background graphics" toggle, plus
@@ -7,7 +8,7 @@
  * re-applies the current slide's background to every slide.
  */
 import { useRef, useState } from 'react'
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { RenderSlide } from '@nawa/pptx-render'
 import { useI18n } from '../i18n/locale'
 import { ColorWell } from './ColorWell'
 import { IconSidebarCollapse } from './icons'

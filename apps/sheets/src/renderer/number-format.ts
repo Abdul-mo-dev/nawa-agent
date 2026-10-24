@@ -1,4 +1,5 @@
-import { getSystemShortDate } from '@genoffice/xlsx-gateway/shared/short-date'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { getSystemShortDate } from '@nawa/xlsx-gateway/shared/short-date'
 import { DEFAULT_NUMFMT_OPTIONS, numfmtPattern, type NumfmtOptions } from './numfmt-dialog'
 import { numberFormatLabel } from './selection-format'
 import type { StringKey } from './i18n/locale'

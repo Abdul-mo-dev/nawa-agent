@@ -1,3 +1,4 @@
+// Modified for Nawa: remove hosted-service integrations.
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -17,6 +18,8 @@ test('Jev reranking lives in the AI Media & Search pane, saves with it, and repo
     await expect(page.getByRole('switch', { name: 'Jev search reranking' })).toHaveCount(0)
 
     await page.locator('.set-nav-item').filter({ hasText: 'AI Media & Search' }).click()
+    await page.getByRole('button', { name: 'Web search', exact: true }).click()
+    await page.getByRole('option', { name: 'Serper', exact: true }).click()
     const block = page.locator('section', {
       has: page.locator('.set-pane-subtitle', { hasText: 'Local file search' }),
     })
@@ -29,10 +32,9 @@ test('Jev reranking lives in the AI Media & Search pane, saves with it, and repo
     // the block reports its own verdict: no key entered, nothing leaves the machine
     await page.getByRole('button', { name: 'Test connection', exact: true }).click()
     await expect(block.locator('.set-ai-status.err')).toHaveText('Enter an API key')
-    // the footer names the first failing block and its provider; which one comes
-    // first depends on whether this machine is signed in to Genspark
+    // The unconfigured search provider reports the first failure in the footer.
     await expect(page.locator('.set-pane-actions .set-ai-status.err')).toHaveText(
-      /^(Web search · Genspark|Local file search · Jev \(TypeSafe API\)): .+/,
+      /^Web search · Serper: .+/,
     )
     await page.screenshot({ path: screenshotPath('settings-media-search-test') })
 
@@ -52,7 +54,7 @@ test('Jev reranking lives in the AI Media & Search pane, saves with it, and repo
           // the saved shape is the tripwire that makes adding an endpoint a
           // deliberate act rather than a silent new key in every settings file
           openrouter: '',
-          direct: 'ts-key',
+          direct: expect.stringMatching(/^nawa-safe:v1:/),
           perplexity: '',
           liquid: '',
           cloudflare: '',
@@ -65,6 +67,9 @@ test('Jev reranking lives in the AI Media & Search pane, saves with it, and repo
         cloudflareAccountId: '',
         cloudflareModel: '@cf/cloudflare/clef',
       })
+    await expect
+      .poll(() => page.evaluate(() => window.aiOffice.getFileSearchSettings()))
+      .toMatchObject({ keys: { direct: 'ts-key' } })
   } finally {
     await closeAndSaveVideo(launched, 'settings-media-search')
   }

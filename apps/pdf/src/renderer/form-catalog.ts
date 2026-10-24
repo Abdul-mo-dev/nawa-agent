@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { VISUAL_SIGNATURE_CONTENT_PREFIX } from '../shared/ipc'
 
@@ -82,6 +83,7 @@ export interface RawFormAnnotation {
   options?: { exportValue?: unknown; displayValue?: unknown }[]
   contents?: string
   contentsObj?: { str?: string }
+  nawaFormField?: string
   genOfficeFormField?: string
 }
 
@@ -258,11 +260,14 @@ export async function buildFormCatalog(doc: PDFDocumentProxy): Promise<FormCatal
 }
 
 function visualSignatureFieldName(annotation: RawFormAnnotation): string | null {
+  if (annotation.nawaFormField) return annotation.nawaFormField
   if (annotation.genOfficeFormField) return annotation.genOfficeFormField
   const contents = annotation.contentsObj?.str ?? annotation.contents
-  return contents?.startsWith(VISUAL_SIGNATURE_CONTENT_PREFIX)
-    ? contents.slice(VISUAL_SIGNATURE_CONTENT_PREFIX.length)
-    : null
+  if (!contents) return null
+  const prefix = [VISUAL_SIGNATURE_CONTENT_PREFIX, 'GenOffice visual signature field: '].find(
+    (value) => contents.startsWith(value),
+  )
+  return prefix ? contents.slice(prefix.length) : null
 }
 
 function rectsSubstantiallyOverlap(a: number[], b: number[]): boolean {

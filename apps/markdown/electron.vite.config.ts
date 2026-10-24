@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import react from '@vitejs/plugin-react'
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 
@@ -19,16 +20,11 @@ const TIPTAP_DEDUPE = [
 ]
 
 export default defineConfig({
-  // @genoffice/i18n and @genoffice/electron-utils ship as TS source — must be bundled
+  // @nawa/i18n and @nawa/electron-utils ship as TS source — must be bundled
   main: {
     plugins: [
       externalizeDepsPlugin({
-        exclude: [
-          '@genoffice/file-formats',
-          '@genoffice/file-parse',
-          '@genoffice/i18n',
-          '@genoffice/electron-utils',
-        ],
+        exclude: ['@nawa/file-formats', '@nawa/file-parse', '@nawa/i18n', '@nawa/electron-utils'],
       }),
     ],
   },
@@ -36,7 +32,7 @@ export default defineConfig({
     // same bundling requirement as main (see comment above)
     plugins: [
       externalizeDepsPlugin({
-        exclude: ['@genoffice/file-formats', '@genoffice/i18n', '@genoffice/electron-utils'],
+        exclude: ['@nawa/file-formats', '@nawa/i18n', '@nawa/electron-utils'],
       }),
     ],
   },

@@ -1,4 +1,5 @@
-import type { AgentMessage, AgentToolCall, AgentToolDef } from '@genoffice/agent-core'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { AgentMessage, AgentToolCall, AgentToolDef } from '@nawa/agent-core'
 import type { AiChatResponse, AiProviderConfig, AiProviderId } from './types'
 import { streamForProvider } from './stream'
 import { modelCapabilityIdentity } from './model-policy'

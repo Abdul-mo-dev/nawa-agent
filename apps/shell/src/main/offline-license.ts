@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { execFile } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -7,7 +8,7 @@ import {
   assertOfflineLicense,
   offlineLicenseHelper,
   parseOfflineLicensePolicy,
-} from '@genoffice/electron-utils/offline-license'
+} from '@nawa/electron-utils/offline-license'
 
 /** Runs before headless settings/export, windows, model services, or CLI setup. */
 export async function requirePcApproval(headless: boolean): Promise<boolean> {
@@ -28,7 +29,11 @@ export async function requirePcApproval(headless: boolean): Promise<boolean> {
     try {
       await promisify(execFile)(
         helper,
-        ['activate', '--lang', process.env.GENOFFICE_LANG || app.getLocale().split('-')[0]],
+        [
+          'activate',
+          '--lang',
+          (process.env.NAWA_LANG ?? process.env.GENOFFICE_LANG) || app.getLocale().split('-')[0],
+        ],
         {
           // This is an interactive activation window, not a background helper.
           windowsHide: false,

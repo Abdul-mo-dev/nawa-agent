@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /* global window */
 /** Windows smoke for both the checkout and an installed/unpacked Nawa.exe. No external network. */
 import { _electron as electron } from 'playwright'
@@ -22,8 +23,8 @@ const executablePath = packaged
   ? resolve(process.env.NAWA_SMOKE_EXE)
   : join(root, 'node_modules', 'electron', 'dist', 'electron.exe')
 const appArgs = packaged ? [] : [join(root, 'apps', 'shell')]
-const env = { ...process.env, GENOFFICE_USER_DATA: directory }
-if (packaged) env.GENOFFICE_APP_BIN = executablePath
+const env = { ...process.env, NAWA_USER_DATA: directory }
+if (packaged) env.NAWA_APP_BIN = executablePath
 delete env.ELECTRON_RUN_AS_NODE
 
 const seen = []
@@ -154,8 +155,8 @@ try {
     process.execPath,
     [
       packaged
-        ? join(dirname(executablePath), 'resources', 'cli', 'genoffice.cjs')
-        : join(root, 'packages', 'cli', 'dist', 'genoffice.cjs'),
+        ? join(dirname(executablePath), 'resources', 'cli', 'nawa.cjs')
+        : join(root, 'packages', 'cli', 'dist', 'nawa.cjs'),
       'capabilities',
       '--json',
     ],

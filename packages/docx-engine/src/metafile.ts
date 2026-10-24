@@ -1,4 +1,5 @@
-import { decompressionStream, streamBytes } from '@genoffice/zip-gate'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { decompressionStream, streamBytes } from '@nawa/zip-gate'
 import { convertEmfToDataUrl, convertWmfToDataUrl } from './vendor/emf-converter/index.mjs'
 
 const EMF_MIMES = new Set(['image/emf', 'image/x-emf'])

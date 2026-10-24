@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { controlEndpoint, controlRequest } from '../control'
 import { resolveInput } from '../fs'
 import type { CommandDef } from '../registry'
@@ -14,7 +15,7 @@ export const selectionCommand: CommandDef = {
     if (!endpoint) {
       throw new CliError(EXIT.app, 'Nawa is not running', undefined, {
         reason: 'app_unavailable',
-        suggestion: `run \`genoffice open ${path}\` and ask the user to select something`,
+        suggestion: `run \`nawa open ${path}\` and ask the user to select something`,
       })
     }
     const result = await controlRequest(endpoint, { cmd: 'selection', path })

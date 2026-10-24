@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 
@@ -6,12 +7,12 @@ import {
   assertOnlyTouchedEntriesChanged,
   createBufferEntrySource,
   planCellEditsToXlsx,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
-import type { SheetSparklineAddition } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
+} from '@nawa/xlsx-gateway/gateway/xlsx-gateway'
+import type { SheetSparklineAddition } from '@nawa/xlsx-gateway/gateway/xlsx-gateway'
 import {
   applySparklineAdditions,
   SparklineAddError,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-sparkline'
+} from '@nawa/xlsx-gateway/gateway/xlsx-sparkline'
 import { buildEditFixture } from './fixture-builder'
 
 const X14_URI = '{05C60535-1F16-4fd2-B633-F4F36F0B64E0}'

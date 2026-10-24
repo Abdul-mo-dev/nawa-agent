@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 // The shared candidate list and how the pickers split it (#864, PR A).
 //
 // The case that matters most is the one the maintainers called out: Chromium reports
@@ -6,7 +7,7 @@
 // spellings literally would hide a font that is really installed — in either
 // direction, so both the localized-named and the English-named candidates are covered.
 import { describe, expect, it } from 'vitest'
-import { CJK_FAMILY_ALIASES, SIMPLIFIED_CJK_FAMILIES } from '@genoffice/i18n'
+import { CJK_FAMILY_ALIASES, SIMPLIFIED_CJK_FAMILIES } from '@nawa/i18n'
 import {
   BUILTIN_FONT_FAMILIES,
   fontFamiliesFor,
@@ -16,7 +17,7 @@ import {
 
 // Nanum Myeongjo (the other Korean serif) is not a built-in candidate: it ships in the
 // downloadable catalog, so the pickers surface it as a catalog row with a download marker
-// (@genoffice/electron-utils/font-catalog, covered by packages/electron-utils/tests/font-store.test.ts).
+// (@nawa/electron-utils/font-catalog, covered by packages/electron-utils/tests/font-store.test.ts).
 
 /** every spelling the alias table knows for a family, its own name first */
 function spellingsOf(family: string): readonly string[] {

@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
-import { imageDpiFromBytes } from '@genoffice/pptx-render'
+import { imageDpiFromBytes } from '@nawa/pptx-render'
 import { pictureFrame } from '../src/main/picture-frame'
 
 const PT = 12700

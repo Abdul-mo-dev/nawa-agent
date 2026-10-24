@@ -1,4 +1,5 @@
-import type { NoteProps } from '@genoffice/docx-engine'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { NoteProps } from '@nawa/docx-engine'
 
 export type NoteKind = 'footnote' | 'endnote'
 

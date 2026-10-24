@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Observable } from 'rxjs'
 import type { Workbook } from '@univerjs/core'
@@ -10,7 +11,7 @@ import {
   type IFindReplaceState,
   type IReplaceAllResult,
 } from '@univerjs/find-replace'
-import type { RangeBounds } from '@genoffice/xlsx-gateway/domain/cell-address'
+import type { RangeBounds } from '@nawa/xlsx-gateway/domain/cell-address'
 
 import { useI18n } from './i18n/locale'
 import {

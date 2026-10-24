@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative, sep } from 'node:path'
@@ -48,13 +49,13 @@ function dyingBody(prefix: Buffer): { body: ReadableStream<Uint8Array>; fail: ()
 }
 
 /** the artifact url; its trailing extension must match `fileExtension` (see getCacheUpdateFileName) */
-const artifactUrl = new URL('https://cdn.example.test/genoffice-mac-1.2.3.zip')
+const artifactUrl = new URL('https://cdn.example.test/nawa-mac-1.2.3.zip')
 /** what electron-updater names the file it downloads, and renames the temp file to */
-const artifactName = 'genoffice-mac-1.2.3.zip'
+const artifactName = 'nawa-mac-1.2.3.zip'
 const tempName = `temp-${artifactName}`
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'genoffice-resume-e2e-'))
+  dir = await mkdtemp(join(tmpdir(), 'nawa-resume-e2e-'))
   const cacheDir = join(dir, 'updater-cache')
   pendingDir = join(cacheDir, 'pending')
   resumeDir = join(cacheDir, 'resume')
@@ -83,7 +84,7 @@ function makeRealUpdater(): { updater: AppUpdater; stockDownloads: string[] } {
   const bag = updater as unknown as Record<string, unknown>
   bag._logger = new NoOpLogger()
   bag._events = {}
-  bag.app = { baseCachePath: dir, name: 'genoffice' }
+  bag.app = { baseCachePath: dir, name: 'nawa' }
   bag.configOnDisk = { value: Promise.resolve({ updaterCacheDirName: 'updater-cache' }) }
   bag.httpExecutor = stockExecutor
   // These are interruption tests, not stall tests. Leave enough time for real
@@ -217,7 +218,7 @@ describe('resume state vs. the updater emptying its own cache dir', () => {
     const { updater } = makeRealUpdater()
     // a part left behind by an earlier update that never completed
     await mkdir(resumeDir, { recursive: true })
-    const stale = 'temp-genoffice-mac-1.2.2.zip'
+    const stale = 'temp-nawa-mac-1.2.2.zip'
     await writeFile(join(resumeDir, `${stale}.part`), PREFIX)
     await writeFile(
       join(resumeDir, `${stale}.part.json`),

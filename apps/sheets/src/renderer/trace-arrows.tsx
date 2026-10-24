@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /// Formula auditing overlays: Trace Precedents / Dependents. References are
 /// parsed out of formula text (same tokenizer as the streaming closure) and
 /// drawn as arrows in float DOM layers anchored to cell ranges,
@@ -5,7 +6,7 @@
 
 import type { createUniver } from './create-univer'
 
-import { qualifierMatches } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
+import { qualifierMatches } from '@nawa/xlsx-gateway/gateway/xlsx-structure'
 import { parseFormulaReferences } from './formula-closure'
 
 type UniverRuntime = ReturnType<typeof createUniver>

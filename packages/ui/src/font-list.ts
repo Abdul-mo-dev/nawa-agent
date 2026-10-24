@@ -1,11 +1,12 @@
-import type { Lang } from '@genoffice/i18n'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { Lang } from '@nawa/i18n'
 import {
   CJK_FAMILY_ALIASES,
   JAPANESE_FAMILIES,
   KOREAN_FAMILIES,
   SIMPLIFIED_CJK_FAMILIES,
   TRADITIONAL_CJK_FAMILIES,
-} from '@genoffice/i18n'
+} from '@nawa/i18n'
 
 /**
  * Font dropdown candidates grouped by script, ordered per UI language so the

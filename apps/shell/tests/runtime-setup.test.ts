@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { mkdtemp, writeFile, readFile, rm, mkdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -10,7 +11,7 @@ import { LocalModelsService } from '../src/main/local-models/service'
 import { MODEL_ASSETS } from '../src/main/runtime-setup/assets'
 import { localModelArguments, localChatLimits } from '../src/shared/local-model-command'
 
-vi.mock('@genoffice/electron-utils/legacy-office', () => ({
+vi.mock('@nawa/electron-utils/legacy-office', () => ({
   findLibreOffice: vi.fn(async () => null),
 }))
 const gguf = Buffer.from([71, 71, 85, 70, 3, 0, 0, 0])

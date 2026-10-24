@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Edit-script → op mapping: the whole script arrives as one IPC and compiles
  * to one atomic transaction. This is surface translation (px→EMU, group-local
  * scale, pt→EMU stroke widths, style patch → font/paragraph ops) — pure and
  * Node-testable; the executor owns validation/rollback/journal.
  */
-import type { OpenedPptx } from '@genoffice/pptx-engine'
+import type { OpenedPptx } from '@nawa/pptx-engine'
 import type { ApplyEditScriptOp, ScriptStylePatch } from '../types'
 import type { Op } from './registry'
 

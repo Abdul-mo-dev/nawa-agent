@@ -1,5 +1,5 @@
 {
-  "name": "@genoffice/pptx-engine",
+  "name": "@nawa/pptx-engine",
   "version": "0.1.0",
   "license": "Apache-2.0",
   "private": true,
@@ -19,17 +19,18 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@genoffice/electron-utils": "*",
-    "@genoffice/file-formats": "*",
-    "@genoffice/zip-gate": "*",
+    "@nawa/electron-utils": "*",
+    "@nawa/file-formats": "*",
+    "@nawa/zip-gate": "*",
     "fast-xml-parser": "^5.3.4",
     "jszip": "^3.10.1",
-    "@genoffice/agent-core": "*"
+    "@nawa/agent-core": "*"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",
     "pptxgenjs": "^4.0.1",
     "typescript": "^5.9.3",
     "vitest": "^4.1.11"
-  }
+  },
+  "x-nawa-modified": "Product branding and upgrade compatibility."
 }

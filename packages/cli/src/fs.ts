@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { saveFileWithStagingSync } from '@genoffice/electron-utils/atomic-write'
+import { saveFileWithStagingSync } from '@nawa/electron-utils/atomic-write'
 import {
   basename,
   delimiter,
@@ -24,12 +25,12 @@ export interface PathContext {
 }
 
 /**
- * GENOFFICE_ALLOWED_ROOTS: PATH-style list of directories genoffice may read from and
+ * NAWA_ALLOWED_ROOTS: PATH-style list of directories nawa may read from and
  * write to. Unset means unrestricted. Roots are compared after resolving
  * symlinks so a link inside a root cannot point out of it.
  */
 export function allowedRoots(env: NodeJS.ProcessEnv): string[] | null {
-  const raw = env.GENOFFICE_ALLOWED_ROOTS
+  const raw = env.NAWA_ALLOWED_ROOTS ?? env.GENOFFICE_ALLOWED_ROOTS
   if (raw === undefined || raw.trim() === '') return null
   return raw
     .split(delimiter)
@@ -69,7 +70,7 @@ export function assertAllowed(
   if (!roots.some((root) => isInside(root, real))) {
     throw new CliError(
       EXIT.file,
-      `refusing to ${purpose} outside GENOFFICE_ALLOWED_ROOTS: ${abs}`,
+      `refusing to ${purpose} outside NAWA_ALLOWED_ROOTS: ${abs}`,
       { allowed_roots: roots },
       {
         reason: 'outside_allowed_roots',

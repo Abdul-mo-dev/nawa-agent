@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Word keeps hangul words whole (the renderer's word-break:keep-all) unless the
  * paragraph turns w:wordWrap off, when lines may break between syllables
@@ -6,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { DOMSerializer } from '@tiptap/pm/model'
-import type { TableModel } from '@genoffice/docx-engine'
+import type { TableModel } from '@nawa/docx-engine'
 import { renderTableSpec } from '../src/renderer/editor/protected-render'
 
 const render = (spec: unknown): HTMLElement =>

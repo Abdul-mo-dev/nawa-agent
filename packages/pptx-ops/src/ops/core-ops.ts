@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Core op set, batch 1: the smallest handler cores moved down into the
  * registry (deleteElement / setFill / setStroke). The matching IPC handlers
@@ -15,7 +16,7 @@ import {
   type GradientFillPatch,
   type StrokePatch,
   type TextElement,
-} from '@genoffice/pptx-engine'
+} from '@nawa/pptx-engine'
 import {
   GuidedError,
   register,

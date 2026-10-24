@@ -1,7 +1,8 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { SectionInfo } from '@genoffice/docx-engine'
+import type { SectionInfo } from '@nawa/docx-engine'
 import {
   type SliceOutputs,
   appendEndnotesBlock,
@@ -2579,7 +2580,7 @@ describe('fillLineBoxes — keepNext chain anchors', () => {
   ]
 
   it('keeps lines apart when tall glyph boxes overlap the next line (KR 1.3029 pitch)', () => {
-    // GenOffice Sans KR content area 1.448em under a 1.3029 line: each rect
+    // Nawa Sans KR content area 1.448em under a 1.3029 line: each rect
     // runs 2.35px into the next line, so a fixed 1px tolerance merged whole
     // paragraphs into one line and made them atomic at page bottoms
     const el = document.createElement('p')

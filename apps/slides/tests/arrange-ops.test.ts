@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * alignElements / distributeElements / addConnector, built-in table styles by
  * name, and layout-by-name slide ops — against a real in-memory deck.
@@ -11,8 +12,8 @@ import {
   savePptx,
   type OpenedPptx,
   type SlideElement,
-} from '@genoffice/pptx-engine'
-import { runTxn } from '@genoffice/pptx-ops'
+} from '@nawa/pptx-engine'
+import { runTxn } from '@nawa/pptx-ops'
 
 let opened: OpenedPptx
 let a: string

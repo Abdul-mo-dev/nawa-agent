@@ -1,3 +1,5 @@
+// Modified for Nawa: product branding and upgrade compatibility.
+import { loadRendererUrl } from '@nawa/electron-utils/renderer-protocol'
 import {
   assertDirectoryStagePicker,
   assertDirectoryStageWrite,
@@ -32,16 +34,16 @@ import {
   installRendererProtocol,
   registerRendererScheme,
   rendererUrl,
-} from '@genoffice/electron-utils'
-import { createI18n, getUiLang } from '@genoffice/i18n'
+} from '@nawa/electron-utils'
+import { createI18n, getUiLang } from '@nawa/i18n'
 import {
   defaultAiSettings,
   resolveAiSettings,
   type AiSettings,
   type LegacyAiSettings,
-} from '@genoffice/ai-provider'
-import { createAiSettingsStore } from '@genoffice/electron-utils/ai-settings-store'
-import { generateImageTool, documentMediaRoots } from '@genoffice/ai-search'
+} from '@nawa/ai-provider'
+import { createAiSettingsStore } from '@nawa/electron-utils/ai-settings-store'
+import { generateImageTool, documentMediaRoots } from '@nawa/ai-search'
 import { PDF_CHANNELS } from '../shared/ipc'
 import { buildExportImagePaths, hasValidExportPageNumbers } from './export-images'
 import type {
@@ -1442,7 +1444,7 @@ function registerPdfIpc(): void {
           // pdf keeps its media (exported/edited images) beside the open file
           mediaRoots: documentMediaRoots(
             openPathByWc.get(e.sender.id),
-            join(app.getPath('temp'), 'genoffice-pasted'),
+            join(app.getPath('temp'), 'nawa-pasted'),
           ),
         },
       )
@@ -1709,11 +1711,11 @@ export function createPdfView(openPath?: string | null): WebContentsView {
     },
   })
   grantAndTrack(view.webContents, openPath)
-  void view.webContents.loadURL(rendererUrl(runtime.rendererUrl, 'pdf'))
+  void loadRendererUrl(view.webContents, rendererUrl(runtime.rendererUrl, 'pdf'))
   return view
 }
 
-/** Standalone window mode: `npm run dev -w @genoffice/pdf`, pdf path passed via argv */
+/** Standalone window mode: `npm run dev -w @nawa/pdf`, pdf path passed via argv */
 export function startPdfStandalone(): void {
   registerRendererScheme()
   installNavigationGuard(app)
@@ -1739,7 +1741,7 @@ export function startPdfStandalone(): void {
     })
     const argPath = process.argv.slice(1).find((a) => /\.pdf$/i.test(a) && existsSync(a))
     grantAndTrack(win.webContents, argPath)
-    void win.loadURL(rendererUrl(runtime.rendererUrl, 'pdf'))
+    void loadRendererUrl(win, rendererUrl(runtime.rendererUrl, 'pdf'))
   })
   app.on('window-all-closed', () => app.quit())
 }

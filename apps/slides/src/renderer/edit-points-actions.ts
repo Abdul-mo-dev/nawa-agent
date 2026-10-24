@@ -1,4 +1,5 @@
-import type { ShapeRenderNode } from '@genoffice/pptx-render'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { ShapeRenderNode } from '@nawa/pptx-render'
 import type { ActionCtx } from './action-context'
 import { deleteVertex, shapeToEditablePath, vertices, type PathCmd } from './edit-points'
 

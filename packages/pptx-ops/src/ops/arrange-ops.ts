@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Arrangement ops: align / distribute a set of top-level elements and add a
  * connector glued to two shapes. Geometry is document-space EMU on the
@@ -17,7 +18,7 @@ import {
   type ConnectionSide,
   type Slide,
   type SlideElement,
-} from '@genoffice/pptx-engine'
+} from '@nawa/pptx-engine'
 import {
   GuidedError,
   register,

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 // Pinned native preload channels from the supplied project; review changes explicitly.
 export default [
   'ai:analyze-media',
@@ -5,8 +6,6 @@ export default [
   'ai:fetch-image',
   'ai:generate-image',
   'ai:get-settings',
-  'ai:gsk-login',
-  'ai:gsk-status',
   'ai:image-search',
   'ai:insert-image-url',
   'ai:list-style-templates',
@@ -84,7 +83,7 @@ export default [
   'files:pick',
   'files:read',
   'files:read-image',
-  'genoffice:view-image',
+  'nawa:view-image',
   'html:ai-generate-image',
   'html:close-save-request',
   'html:close-save-result',

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,7 +7,7 @@ import { scanFiles } from '../src/main/file-index/scan'
 
 let dir: string
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'genoffice-scan-'))
+  dir = mkdtempSync(join(tmpdir(), 'nawa-scan-'))
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 

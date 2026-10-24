@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Raw zip splicing for lazy media (Node only): entries are copied between
  * archives as stored bytes, never inflated or re-deflated, so a 1 GB document
@@ -5,7 +6,7 @@
  */
 import { open, type FileHandle } from 'node:fs/promises'
 import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib'
-import { officePackageChanges, OFFICE_PACKAGE_METADATA_LIMIT } from '@genoffice/file-formats'
+import { officePackageChanges, OFFICE_PACKAGE_METADATA_LIMIT } from '@nawa/file-formats'
 import {
   LAZY_MEDIA_PLACEHOLDER_BYTES,
   isLazyMediaPart,

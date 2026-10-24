@@ -1,4 +1,5 @@
-import { upsertCustomEndpoint, type AiSettings } from '@genoffice/ai-provider/browser'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { upsertCustomEndpoint, type AiSettings } from '@nawa/ai-provider/browser'
 import type { LocalModelProfile } from '../../../shared/local-models-api'
 import type { RagSettings } from '../../../shared/rag-api'
 import { localChatLimits, localModelAlias } from '../../../shared/local-model-command'

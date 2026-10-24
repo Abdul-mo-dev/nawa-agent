@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { placeholderSource } from './redact'
-import type { RenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { RenderNode, RenderSlide } from '@nawa/pptx-render'
 
 /**
  * Stop a model edit from damaging a span the reader withheld.

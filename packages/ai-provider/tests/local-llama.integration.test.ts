@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { expect, it } from 'vitest'
-import type { AgentMessage, AgentToolCall } from '@genoffice/agent-core'
+import type { AgentMessage, AgentToolCall } from '@nawa/agent-core'
 import { streamForProvider } from '../src/stream'
 
 // Opt-in only: regular tests never need or contact a local inference server.

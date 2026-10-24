@@ -1,7 +1,8 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, it, expect } from 'vitest'
 import { resolveStroke } from '../src/fill'
 import { makeViewport } from '../src/coords'
-import type { Stroke } from '@genoffice/pptx-engine'
+import type { Stroke } from '@nawa/pptx-engine'
 
 const vp = makeViewport({ cx: 9525 * 1000, cy: 9525 * 1000 }, 1000)
 const dashOf = (dash: string) => {

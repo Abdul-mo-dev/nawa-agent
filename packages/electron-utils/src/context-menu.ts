@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /// Native right-click menu for surfaces without a self-drawn one (AI panel,
 /// inputs, chrome). Renderer-drawn menus call preventDefault() on the DOM
 /// contextmenu event, which suppresses this webContents event entirely
@@ -113,8 +114,8 @@ function buildEditItems(params: BuildParams, labels: ContextMenuLabels): Context
 }
 
 // Symbol.for: survives multiple bundled copies (see navigation-guard.ts).
-const INSTALLED = Symbol.for('genoffice.context-menu-installed')
-const INTERCEPTORS = Symbol.for('genoffice.context-menu-interceptors')
+const INSTALLED = Symbol.for('nawa.context-menu-installed')
+const INTERCEPTORS = Symbol.for('nawa.context-menu-interceptors')
 
 /** Resolves true when the renderer showed its own menu for this right-click. */
 export type ContextMenuInterceptor = (

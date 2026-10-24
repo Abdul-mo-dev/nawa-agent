@@ -1,4 +1,5 @@
-import type { InkInfo, NewInkImage } from '@genoffice/docx-engine'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { InkInfo, NewInkImage } from '@nawa/docx-engine'
 
 /**
  * Ink annotations (freehand drawing strokes) — editor-side model.

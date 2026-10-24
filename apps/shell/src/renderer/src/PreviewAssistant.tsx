@@ -1,12 +1,13 @@
-import { AiPanelResizer } from '@genoffice/ui'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { AiPanelResizer } from '@nawa/ui'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { AgentLoop, agentRunCompletion, type AgentRunOutcome } from '@genoffice/agent-core'
+import { AgentLoop, agentRunCompletion, type AgentRunOutcome } from '@nawa/agent-core'
 import {
   applyChatModel,
   agentPolicyOf,
   modelSupportsVision,
   type AiSettings,
-} from '@genoffice/ai-provider/browser'
+} from '@nawa/ai-provider/browser'
 import {
   AiComposer,
   AiTypingIndicator,
@@ -14,10 +15,10 @@ import {
   Markdown,
   ChatPanelHeader,
   useAiPanelWidth,
-} from '@genoffice/ui'
+} from '@nawa/ui'
 import { HistoryDropdown } from './history/HistoryDropdown'
-import '@genoffice/ui/markdown.css'
-import '@genoffice/ui/chat-model-picker.css'
+import '@nawa/ui/markdown.css'
+import '@nawa/ui/chat-model-picker.css'
 import type { ConversationRecord, HistoryMessage } from '../../shared/conversation-api'
 import type { FilePreview } from '../../shared/file-preview'
 import { aiLangDirective, useI18n } from './locale'

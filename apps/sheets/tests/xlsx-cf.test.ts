@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -5,7 +6,7 @@ import {
   buildDxfXml,
   cfRuleUnsaveableReason,
   iconSetSaveable,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-cf'
+} from '@nawa/xlsx-gateway/gateway/xlsx-cf'
 
 const SHEET =
   '<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>' +

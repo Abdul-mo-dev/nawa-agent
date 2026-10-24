@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, createWriteStream } from 'node:fs'
@@ -9,7 +10,7 @@ import { pipeline } from 'node:stream/promises'
 import { Readable, Transform } from 'node:stream'
 import { createInflateRaw } from 'node:zlib'
 import JSZip from 'jszip'
-import { findLibreOffice } from '@genoffice/electron-utils/legacy-office'
+import { findLibreOffice } from '@nawa/electron-utils/legacy-office'
 import type { RuntimeSetupOptions, RuntimeSetupSnapshot } from '../../shared/runtime-setup-api'
 import type { LocalModelProfile } from '../../shared/local-models-api'
 import { localModelArguments } from '../../shared/local-model-command'

@@ -6,11 +6,12 @@
  * because they change for different reasons and on different schedules: a new
  * topic lands in the registry, a new language lands here, and a language with
  * no body yet still needs a title so the sidebar never shows an empty row.
+ * Modified for Nawa: installation topic titles identify this fork.
  */
 
 import type { HelpGroupId } from './help-registry'
 
-/** The languages the manual has titles for; `@genoffice/i18n`'s list, minus none. */
+/** The languages the manual has titles for; `@nawa/i18n`'s list, minus none. */
 export const HELP_TITLE_LANGS = ['en', 'ja', 'ar'] as const
 
 export type HelpTitleLang = (typeof HELP_TITLE_LANGS)[number]
@@ -118,9 +119,9 @@ const TOPIC_TITLES: Record<string, Record<HelpTitleLang, string>> = {
     ar: 'الإعدادات واللغة والمظهر وتكاملات MCP',
   },
   install: {
-    en: 'Installing GenOffice',
-    ja: 'GenOffice のインストール',
-    ar: 'تثبيت GenOffice',
+    en: 'Installing Nawa',
+    ja: 'Nawa のインストール',
+    ar: 'تثبيت Nawa',
   },
   cli: {
     en: 'Command line and agents',

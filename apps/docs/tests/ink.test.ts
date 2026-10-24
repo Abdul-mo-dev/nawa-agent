@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
-import type { Block, InkInfo } from '@genoffice/docx-engine'
+import type { Block, InkInfo } from '@nawa/docx-engine'
 import { pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'
 import {
   annotationsFromParsed,

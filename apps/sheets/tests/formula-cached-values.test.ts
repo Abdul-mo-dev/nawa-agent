@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Recalculated values lived only on screen, so a saved file had new
  * inputs and stale outputs — readers without a formula engine (openpyxl data_only,
@@ -6,7 +7,7 @@
  */
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
-import { applyCellEditsToXlsx } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
+import { applyCellEditsToXlsx } from '@nawa/xlsx-gateway/gateway/xlsx-gateway'
 import { buildStructureFixture } from './fixture-builder'
 
 const SHEET = 'Data'

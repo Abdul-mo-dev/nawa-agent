@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 export interface OpenFileResult {
   path: string
   name: string
@@ -10,7 +11,7 @@ export interface OpenFileResult {
   /** content came from a newer crash-recovery copy and still needs an explicit save */
   recovered?: boolean
   /** Converted legacy source; only modern Office copies may be saved. */
-  importedFrom?: import('@genoffice/file-formats').OfficeImportExtension
+  importedFrom?: import('@nawa/file-formats').OfficeImportExtension
 }
 
 /** Password-protected (ECMA-376 encrypted) docx: the renderer prompts for the
@@ -35,7 +36,7 @@ export interface PickImageResult {
   name: string
 }
 
-// ---- AI provider settings/config/streaming: canonical types live in @genoffice/ai-provider ----
+// ---- AI provider settings/config/streaming: canonical types live in @nawa/ai-provider ----
 
 import type {
   AiChatRequest,
@@ -43,11 +44,10 @@ import type {
   AiSettings,
   AiStreamChunk,
   AiStreamRequest,
-  GenSparkAccountStatus,
-} from '@genoffice/ai-provider'
-import type { HeadlessExportTarget } from '@genoffice/electron-utils/headless-export'
-import type { FaceVerticalMetrics } from '@genoffice/font-metrics'
-import type { AiPanelPrefs } from '@genoffice/ui'
+} from '@nawa/ai-provider'
+import type { HeadlessExportTarget } from '@nawa/electron-utils/headless-export'
+import type { FaceVerticalMetrics } from '@nawa/font-metrics'
+import type { AiPanelPrefs } from '@nawa/ui'
 
 export type { FaceVerticalMetrics }
 
@@ -60,18 +60,12 @@ export type {
   AiSettings,
   AiStreamChunk,
   AiStreamRequest,
-  GenSparkAccountStatus,
-} from '@genoffice/ai-provider'
-export { AI_PROVIDERS } from '@genoffice/ai-provider/browser'
+} from '@nawa/ai-provider'
+export { AI_PROVIDERS } from '@nawa/ai-provider/browser'
 
-// ---- agent protocol: canonical types live in @genoffice/agent-core ----
+// ---- agent protocol: canonical types live in @nawa/agent-core ----
 
-export type {
-  AgentMessage,
-  AgentToolCall,
-  AgentToolDef,
-  AgentToolResult,
-} from '@genoffice/agent-core'
+export type { AgentMessage, AgentToolCall, AgentToolDef, AgentToolResult } from '@nawa/agent-core'
 
 // ---- chat attachments (local files fed to the agent via tools) ----
 
@@ -493,10 +487,6 @@ export interface DesktopApi {
   /** start a streaming AI call; deltas arrive via onAiStream with the same requestId */
   aiStream(request: AiStreamRequest): Promise<void>
   aiStreamCancel(requestId: string): Promise<void>
-  /** Genspark account status (gsk login state); withEmail also returns the email (needs a network request, slower) */
-  aiGskStatus(withEmail?: boolean): Promise<GenSparkAccountStatus>
-  /** Open the browser to log in to Genspark (fire-and-forget; aiGskStatus flips to logged-in when done) */
-  aiGskLogin(): Promise<void>
   webSearch(
     query: string,
     maxResults?: number,
@@ -529,7 +519,7 @@ export interface DesktopApi {
     requirements: string
   }): Promise<{ text?: string; error?: string }>
   fetchImage(url: string): Promise<{ base64: string; mime: string } | null>
-  /** AI image generation via the Genspark cloud channel (requires login + cloud tools) */
+
   aiGenerateImage(op: {
     prompt: string
     aspectRatio?: string
@@ -592,5 +582,5 @@ export interface DesktopApi {
   reportViewMenuState(state: { aiSidebar: boolean; darkCanvas: boolean }): void
 }
 
-/** mirrors VIEW_IMAGE_CHANNEL in @genoffice/electron-utils (kept literal so the preload stays free of main-only deps) */
+/** mirrors VIEW_IMAGE_CHANNEL in @nawa/electron-utils (kept literal so the preload stays free of main-only deps) */
 export const VIEW_IMAGE_CHANNEL = 'Nawa:view-image'

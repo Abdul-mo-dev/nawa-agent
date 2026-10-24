@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { copyFile, mkdtemp, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import JSZip from 'jszip'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
-import { saveWorkbookViaSidecar } from '@genoffice/xlsx-gateway/gateway/xlsx-package-io'
+import { saveWorkbookViaSidecar } from '@nawa/xlsx-gateway/gateway/xlsx-package-io'
 import { XlsxSidecarClient } from '../src/main/xlsx-sidecar-client'
 import {
   MAX_CONVERTED_IMPORT_BYTES,
@@ -80,7 +81,7 @@ it.each(['basic.ods', 'any_sheets.xlsb'])(
 it('cleans up an unsuccessful conversion without changing the input', async () => {
   const source = join(directory, 'broken.ods')
   await writeFile(source, 'not a workbook')
-  const importRoot = join(directory, 'genoffice-imports')
+  const importRoot = join(directory, 'nawa-imports')
   const before = await readdir(importRoot)
   await expect(prepareConvertedWorkbookForOpen(client, source, directory)).rejects.toThrow()
   expect(await readdir(importRoot)).toEqual(before)
@@ -154,7 +155,7 @@ it.each(['binary.xls', 'formulas.ods', 'sheets.xlsb', 'table.csv', 'table.tsv'])
     const reopened = (await client.open(saved)) as { sessionId: string }
     await client.close(reopened.sessionId)
     expect(await readFile(source)).toEqual(original)
-    expect(await readdir(join(directory, 'genoffice-imports'))).toEqual([])
+    expect(await readdir(join(directory, 'nawa-imports'))).toEqual([])
   },
 )
 
@@ -182,7 +183,7 @@ it('cleans up oversized converted outputs without reading them into memory', asy
   await expect(importWorkbookCopyBytes({ convertWorkbook }, source, directory)).rejects.toThrow(
     /64 MiB/,
   )
-  expect(await readdir(join(directory, 'genoffice-imports'))).toEqual([])
+  expect(await readdir(join(directory, 'nawa-imports'))).toEqual([])
 })
 
 it('surfaces sidecar budget refusals as WorkbookConversionBudgetError and cleans up', async () => {
@@ -198,7 +199,7 @@ it('surfaces sidecar budget refusals as WorkbookConversionBudgetError and cleans
   )
   expect(error).toBeInstanceOf(WorkbookConversionBudgetError)
   expect((error as Error).message).toMatch(/refuses huge dimensions/)
-  expect(await readdir(join(directory, 'genoffice-imports'))).toEqual([])
+  expect(await readdir(join(directory, 'nawa-imports'))).toEqual([])
 })
 
 it('propagates budget refusals through directory-chat imports without wrapping other errors', async () => {
@@ -224,7 +225,7 @@ it('propagates budget refusals through directory-chat imports without wrapping o
   )
   expect(error).toBeInstanceOf(Error)
   expect(error).not.toBeInstanceOf(WorkbookConversionBudgetError)
-  expect(await readdir(join(directory, 'genoffice-imports'))).toEqual([])
+  expect(await readdir(join(directory, 'nawa-imports'))).toEqual([])
 })
 
 it('refuses a huge-dimension ODS through the real converter without exhausting memory', async () => {

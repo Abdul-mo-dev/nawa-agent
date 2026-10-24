@@ -1,3 +1,4 @@
+// Modified for Nawa: remove hosted-service integrations.
 import type { AgentToolCall, AgentToolDef, ToolExecution } from './types'
 
 /** One tool call actually executed during a run, as seen by verifyResponse. */
@@ -47,7 +48,7 @@ export interface AgentSkill {
  */
 export function composeSkills(id: string, intro: string, skills: AgentSkill[]): AgentSkill {
   // Recomputed per access: a sub-skill may expose `tools` through a getter
-  // keyed on runtime capability (e.g. gsk login/toggle), and the loop reads
+
   // the composed skill's tools before every model request.
   const ownerOf = (name: string): AgentSkill | undefined =>
     skills.find((skill) => skill.tools.some((tool) => tool.name === name))
@@ -78,7 +79,7 @@ export function composeSkills(id: string, intro: string, skills: AgentSkill[]): 
       }
       return skill.executeTool(call, signal)
     },
-    canExecuteParallel: call => ownerOf(call.name)?.canExecuteParallel?.(call) === true,
+    canExecuteParallel: (call) => ownerOf(call.name)?.canExecuteParallel?.(call) === true,
     verifyResponse: (finalText, executed) => {
       for (const skill of skills) {
         const correction = skill.verifyResponse?.(finalText, executed)

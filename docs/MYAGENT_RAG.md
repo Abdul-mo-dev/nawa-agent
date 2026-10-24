@@ -1,3 +1,5 @@
+<!-- Modified for Nawa: product branding and upgrade compatibility. -->
+
 # MyAgent RAG on the same machine
 
 Nawa can use the MyAgent HTTP API for document extraction, embeddings, indexing and hybrid retrieval. Nawa retains its chat provider, selected-file permissions, native editor tools and reviewed-table analytics.
@@ -86,15 +88,15 @@ Rebuild/restart **both** applications to activate the new tools. Existing instal
 ## Validation
 
 ```powershell
-npm run test -w @genoffice/shell -- tests/myagent-rag.test.ts tests/rag-service.test.ts tests/myagent-skill.test.ts tests/myagent-directory.test.ts
-npm run test -w @genoffice/shell -- tests/myagent-settings.test.ts tests/settings-myagent.test.ts tests/selected-file-refresh.test.ts
-npm run test -w @genoffice/shell -- tests/knowledge-navigation.test.ts
-npm run test -w @genoffice/shell -- tests/myagent-document-tools.test.ts
+npm run test -w @nawa/shell -- tests/myagent-rag.test.ts tests/rag-service.test.ts tests/myagent-skill.test.ts tests/myagent-directory.test.ts
+npm run test -w @nawa/shell -- tests/myagent-settings.test.ts tests/settings-myagent.test.ts tests/selected-file-refresh.test.ts
+npm run test -w @nawa/shell -- tests/knowledge-navigation.test.ts
+npm run test -w @nawa/shell -- tests/myagent-document-tools.test.ts
 node tools/rag/test.mjs
 node tools/sidebar-review/test.mjs
 node tools/myagent-settings-review/test.mjs
-npm run typecheck -w @genoffice/shell
-npm run build -w @genoffice/shell
+npm run typecheck -w @nawa/shell
+npm run build -w @nawa/shell
 ```
 
 `tools/rag/myagent-integration.mjs` starts an isolated real MyAgent HTTP server with temporary documents, deterministic embedding/classification fixtures and a separate data directory. Set `NAWA_MYAGENT_SERVER_DLL` to a built server DLL with its dependency/runtime files, then run the script. It checks administration settings, readiness, extraction controls, live reload, stale drafts, restart requirements, authentication, metadata-only tool search/filtering/pagination before indexing, indexing/search, selected-file refresh and preserved unselected mappings, snapshot verification, direct text readers, tool discovery, scope/schema rejection, complete SQL counts, mutation rejection, classification and saved analysis reuse, retained-result paging and session isolation, stale-file rejection, refresh and preservation of shared records. It verifies integration behavior, not real-model classification accuracy or visual quality. The isolated server sets `MyAgent:MigrateLegacyData=false` so it does not migrate the desktop user's legacy databases or model assets. This setting defaults to true for existing deployments. Local service/process controls are tested with mocked launchers; these checks do not start or stop the user's installed Windows service.

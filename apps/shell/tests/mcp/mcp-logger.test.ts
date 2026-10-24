@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -12,7 +13,7 @@ let logPath: string
 let logger: McpLogger
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'genoffice-mcp-log-'))
+  dir = await mkdtemp(join(tmpdir(), 'nawa-mcp-log-'))
   logPath = join(dir, 'mcp-log.txt')
   logger = new McpLogger(logPath)
 })

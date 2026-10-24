@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -80,17 +81,30 @@ if (changedFiles.length === 0) {
 
 const prettierEntry = join(repoRoot, 'node_modules', 'prettier', 'bin', 'prettier.cjs')
 const prettierMode = mode === '--write' ? '--write' : '--check'
-const result = spawnSync(
-  process.execPath,
-  [prettierEntry, prettierMode, '--ignore-unknown', '--', ...changedFiles],
-  {
-    cwd: repoRoot,
-    stdio: 'inherit',
-  },
-)
-
-if (result.error) {
-  console.error(`Unable to run Prettier: ${result.error.message}`)
-  process.exit(1)
+// Windows limits command lines to 32K; a workspace rename can touch thousands of files.
+let status = 0
+for (let start = 0; start < changedFiles.length; start += 80) {
+  const result = spawnSync(
+    process.execPath,
+    [
+      prettierEntry,
+      prettierMode,
+      '--ignore-unknown',
+      '--log-level',
+      'warn',
+      '--',
+      ...changedFiles.slice(start, start + 80),
+    ],
+    { cwd: repoRoot, stdio: 'inherit' },
+  )
+  if (result.error) {
+    console.error(`Unable to run Prettier: ${result.error.message}`)
+    process.exit(1)
+  }
+  if (result.status !== 0) status = result.status ?? 1
 }
-process.exit(result.status ?? 1)
+if (status === 0)
+  console.log(
+    `Formatting ${mode === '--write' ? 'updated' : 'checked'} for ${changedFiles.length} changed files.`,
+  )
+process.exit(status)

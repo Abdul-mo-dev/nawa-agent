@@ -1,3 +1,5 @@
+// Modified for Nawa: product branding and upgrade compatibility.
+import { resolveNawaDataDirectory } from '@nawa/electron-utils/brand-paths'
 import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -5,7 +7,7 @@ import { dirname, join } from 'node:path'
 /**
  * One JSON line per executed command, so the person who let an agent loose
  * with Nawa can see afterwards what it touched. Default location
- * ~/.genoffice/cli-audit.jsonl; GENOFFICE_AUDIT_LOG=<path> redirects, `off`
+ * ~/.nawa/cli-audit.jsonl; NAWA_AUDIT_LOG=<path> redirects, `off`
  * disables. Never throws: a failed audit write must not fail the command.
  */
 export interface AuditRecord {
@@ -21,10 +23,14 @@ export interface AuditRecord {
 const MAX_BYTES = 2_000_000
 
 export function auditLogPath(env: NodeJS.ProcessEnv): string | null {
-  const raw = env.GENOFFICE_AUDIT_LOG?.trim()
+  const raw = (env.NAWA_AUDIT_LOG ?? env.GENOFFICE_AUDIT_LOG)?.trim()
   if (raw?.toLowerCase() === 'off') return null
   if (raw) return raw
-  return join(env.GENOFFICE_AUTH_DIR || join(homedir(), '.genoffice'), 'cli-audit.jsonl')
+  return join(
+    (env.NAWA_AUTH_DIR ?? env.GENOFFICE_AUTH_DIR) ||
+      resolveNawaDataDirectory(join(homedir(), '.nawa'), [join(homedir(), '.genoffice')]),
+    'cli-audit.jsonl',
+  )
 }
 
 export function appendAudit(env: NodeJS.ProcessEnv, record: AuditRecord): void {

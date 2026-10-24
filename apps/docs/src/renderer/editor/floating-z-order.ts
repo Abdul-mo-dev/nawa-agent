@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import type { Editor } from '@tiptap/core'
-import type { ImageWrap, TextboxDisplay } from '@genoffice/docx-engine'
+import type { ImageWrap, TextboxDisplay } from '@nawa/docx-engine'
 
 const EMU_PER_PX = 9525
 

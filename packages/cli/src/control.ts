@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { existsSync, readFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { join } from 'node:path'
@@ -10,14 +11,15 @@ import {
   type ControlReply,
   type ControlRequest,
 } from './control-protocol'
-import { genofficeUserDataDir } from './gui'
+import { nawaUserDataDir } from './gui'
 import { CliError, EXIT, type ErrorReason } from './result'
 
 /** The running shell's control endpoint, or null when no live shell published one. */
 export function controlEndpoint(env: NodeJS.ProcessEnv): ControlEndpoint | null {
-  const dirs = env.GENOFFICE_USER_DATA
-    ? [env.GENOFFICE_USER_DATA]
-    : [genofficeUserDataDir(env), `${genofficeUserDataDir(env)} Dev`]
+  const dirs =
+    (env.NAWA_USER_DATA ?? env.GENOFFICE_USER_DATA)
+      ? [(env.NAWA_USER_DATA ?? env.GENOFFICE_USER_DATA)!]
+      : [nawaUserDataDir(env), `${nawaUserDataDir(env)} Dev`]
   for (const dir of dirs) {
     const file = join(dir, CONTROL_FILE)
     if (!existsSync(file)) continue
@@ -78,9 +80,9 @@ export function controlRequest(
     const unavailable = (why: string) =>
       settle(() =>
         reject(
-          new CliError(EXIT.app, `genoffice did not answer: ${why}`, undefined, {
+          new CliError(EXIT.app, `nawa did not answer: ${why}`, undefined, {
             reason: 'app_unavailable',
-            suggestion: 'start Nawa (or `genoffice open <file>`) and retry',
+            suggestion: 'start Nawa (or `nawa open <file>`) and retry',
           }),
         ),
       )
@@ -136,7 +138,7 @@ function defaultSuggestion(reason: ErrorReason, detail: Record<string, unknown>)
     case 'sheet_not_found':
       return 'use one of `detail.sheets` verbatim'
     case 'file_not_open_in_gui':
-      return 'run `genoffice open <file>` first'
+      return 'run `nawa open <file>` first'
     default:
       return 'check the target and retry'
   }

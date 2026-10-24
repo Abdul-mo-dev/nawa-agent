@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /* global window */
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -21,9 +22,9 @@ await copyFile(join(directory, manifest.file), source)
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const env = {
   ...process.env,
-  GENOFFICE_USER_DATA: profile,
-  GENOFFICE_NO_SPARE_VIEW: '1',
-  GENOFFICE_LANG: 'en',
+  NAWA_USER_DATA: profile,
+  NAWA_NO_SPARE_VIEW: '1',
+  NAWA_LANG: 'en',
 }
 delete env.ELECTRON_RUN_AS_NODE
 const require = createRequire(import.meta.url)

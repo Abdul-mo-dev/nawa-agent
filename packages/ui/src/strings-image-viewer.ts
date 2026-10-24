@@ -1,4 +1,5 @@
-import type { Lang } from '@genoffice/i18n'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { Lang } from '@nawa/i18n'
 
 // Accessible name for the full-window picture viewer, so the modal is announced
 // by name in the editor's own language. Same pattern as the AI panel side labels.

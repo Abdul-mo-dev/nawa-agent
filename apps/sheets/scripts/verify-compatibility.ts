@@ -1,8 +1,9 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
-import { applyPlanToXlsx } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
-import type { CellState, ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
+import { applyPlanToXlsx } from '@nawa/xlsx-gateway/gateway/xlsx-gateway'
+import type { CellState, ChangePlan } from '@nawa/xlsx-gateway/domain/workbook.types'
 
 interface CorpusCase {
   fixture: string

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Headless export host: the single entry every dialog-free export path can be
  * driven through without a visible editor window.
@@ -20,7 +21,7 @@ import {
   type HeadlessExportModule,
   type HeadlessExportOutcome,
   type HeadlessExportRequest,
-} from '@genoffice/electron-utils'
+} from '@nawa/electron-utils'
 
 type HeadlessFailure = Extract<HeadlessExportOutcome, { ok: false }>
 

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -258,7 +259,7 @@ describe('SearchReranker', () => {
   })
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'genoffice-decision-'))
+    dir = mkdtempSync(join(tmpdir(), 'nawa-decision-'))
     store = new FileIndexStore(join(dir, 'index.db'))
     store.upsert(meta('/n/first.md'), 'budget notes and more budget', 'ok')
     store.upsert(meta('/n/second.md'), 'the budget answer is here', 'ok')

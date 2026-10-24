@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * The template chrome skeleton (genoffice#1821): extraction from a deck's render tree
  * (title box / brand-image slot / accent shapes / background per page role)
@@ -6,7 +7,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 
-import type { PlacedBox, RenderSlide } from '@genoffice/pptx-render'
+import type { PlacedBox, RenderSlide } from '@nawa/pptx-render'
 
 import {
   extractLayoutSkeleton,

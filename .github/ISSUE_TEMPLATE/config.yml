@@ -1,5 +1,6 @@
+# Modified for Nawa: use this fork's security reporting guidance.
 blank_issues_enabled: true
 contact_links:
   - name: Security vulnerability
-    url: https://github.com/genspark-ai/genoffice/security/advisories/new
+    url: https://github.com/Abdul-mo-dev/nawa-agent/blob/main/SECURITY.md
     about: Please report security issues privately, never as a public issue.

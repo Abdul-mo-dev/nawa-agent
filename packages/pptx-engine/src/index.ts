@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * pptx-engine top-level API.
  *
@@ -6,7 +7,7 @@
  */
 import { stripRedactExt, syncRedactExt } from './redaction-xml'
 import JSZip from 'jszip'
-import { officePackageChanges, OFFICE_PACKAGE_METADATA_LIMIT } from '@genoffice/file-formats'
+import { officePackageChanges, OFFICE_PACKAGE_METADATA_LIMIT } from '@nawa/file-formats'
 import { PackageArchive, relsPathFor, resolveTarget, type Relationship } from './zip'
 import { parseClrMap, parseTheme, type Theme } from './theme'
 import {
@@ -732,7 +733,7 @@ export async function savePptxToFile(
     const { Transform } = await import('node:stream')
     const { createHash } = await import('node:crypto')
     const hash = createHash('sha256')
-    const { replaceFileTransaction } = await import('@genoffice/electron-utils/file-transaction')
+    const { replaceFileTransaction } = await import('@nawa/electron-utils/file-transaction')
     await replaceFileTransaction(
       filePath,
       async (stage) => {

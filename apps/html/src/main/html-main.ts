@@ -1,3 +1,5 @@
+// Modified for Nawa: product branding and upgrade compatibility.
+import { loadRendererUrl } from '@nawa/electron-utils/renderer-protocol'
 import {
   assertDirectoryStagePicker,
   assertDirectoryStageWrite,
@@ -49,20 +51,20 @@ import {
   readBodyCapped,
   printHtmlDocument,
   type PrintDialogOutcome,
-} from '@genoffice/electron-utils'
-import { createI18n, getUiLang } from '@genoffice/i18n'
+} from '@nawa/electron-utils'
+import { createI18n, getUiLang } from '@nawa/i18n'
 import {
   defaultAiSettings,
   resolveAiSettings,
   type AiSettings,
   type LegacyAiSettings,
-} from '@genoffice/ai-provider'
-import { createAiSettingsStore } from '@genoffice/electron-utils/ai-settings-store'
-import { generateImageTool, documentMediaRoots } from '@genoffice/ai-search'
-import { parseFileToText } from '@genoffice/file-parse'
-import { decodeSource } from '@genoffice/file-parse/source-text'
-import { TextFileSessions } from '@genoffice/electron-utils/text-file-session'
-import { registerSessionNetworkPolicy } from '@genoffice/electron-utils/session-network-policy'
+} from '@nawa/ai-provider'
+import { createAiSettingsStore } from '@nawa/electron-utils/ai-settings-store'
+import { generateImageTool, documentMediaRoots } from '@nawa/ai-search'
+import { parseFileToText } from '@nawa/file-parse'
+import { decodeSource } from '@nawa/file-parse/source-text'
+import { TextFileSessions } from '@nawa/electron-utils/text-file-session'
+import { registerSessionNetworkPolicy } from '@nawa/electron-utils/session-network-policy'
 import { convertHtmlToDocx } from '../../../../packages/html2docx/src'
 import { ElectronBrowserDriver } from '../../../../packages/html2docx/src/drivers/electron'
 import {
@@ -254,7 +256,7 @@ const TEXT_EXTS = new Set([
   'sql',
   'css',
 ])
-/** office/pdf formats get text extracted via @genoffice/file-parse; images skip extraction and go multimodal */
+/** office/pdf formats get text extracted via @nawa/file-parse; images skip extraction and go multimodal */
 const ATTACHMENT_EXTS = new Set([
   ...TEXT_EXTS,
   'doc',
@@ -344,7 +346,7 @@ function savePastedImage(data: unknown, ext: unknown): string | null {
         ? Buffer.from(data.buffer, data.byteOffset, data.byteLength)
         : null
   if (!bytes || bytes.byteLength === 0) return null
-  const dir = join(app.getPath('temp'), 'genoffice-pasted')
+  const dir = join(app.getPath('temp'), 'nawa-pasted')
   mkdirSync(dir, { recursive: true })
   prunePastedImages(dir)
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')
@@ -594,7 +596,7 @@ function printHtml(html: string, docPath: string | undefined): Promise<PrintDial
     html: buildPreviewDocument(html, base),
     window: new BrowserWindow({ show: false, webPreferences: { sandbox: true } }),
     fileName: 'print.html',
-    dirPrefix: 'genoffice-html-print-',
+    dirPrefix: 'nawa-html-print-',
   })
 }
 
@@ -1248,7 +1250,7 @@ function registerHtmlIpc(): void {
         {
           mediaRoots: documentMediaRoots(
             htmlFilePath(_e.sender.id),
-            join(app.getPath('temp'), 'genoffice-pasted'),
+            join(app.getPath('temp'), 'nawa-pasted'),
           ),
         },
       )
@@ -1327,7 +1329,7 @@ function registerHtmlIpc(): void {
       if (docxExportPrepareHook && !(await docxExportPrepareHook(picked.filePath))) {
         return { ok: true, canceled: true }
       }
-      const workDir = await mkdtemp(join(tmpdir(), 'genoffice-html-docx-'))
+      const workDir = await mkdtemp(join(tmpdir(), 'nawa-html-docx-'))
       let driver: ElectronBrowserDriver | null = null
       try {
         // Same document the preview shows (scripts on, relative assets via html-asset://):
@@ -1391,7 +1393,7 @@ function registerHtmlIpc(): void {
               configuredDefaultSaveDir(app),
             )
       if (picked.canceled || !picked.filePath) return { ok: true, canceled: true }
-      const workDir = await mkdtemp(join(tmpdir(), 'genoffice-html-pdf-'))
+      const workDir = await mkdtemp(join(tmpdir(), 'nawa-html-pdf-'))
       try {
         const docPath = savePathByWc.get(e.sender.id)
         await writeFile(picked.filePath, await renderPrintPdf(request.html, docPath, workDir))
@@ -1551,7 +1553,7 @@ function bindPresentView(wc: WebContents, ownerWcId: number, title: string): voi
     previewViews.delete(wcId)
   })
   const query = { present: String(ownerWcId), title }
-  void wc.loadURL(rendererUrl(runtime.rendererUrl, 'html', query))
+  void loadRendererUrl(wc, rendererUrl(runtime.rendererUrl, 'html', query))
 }
 
 export function createHtmlPresentView(owner: WebContents, title: string): WebContentsView {
@@ -1616,7 +1618,7 @@ export async function exportHtmlHeadless(
         () => resolve({ ok: false, error: `html export timed out after ${timeoutMs}ms` }),
         timeoutMs,
       )
-      void win.webContents.loadURL(rendererUrl(runtime.rendererUrl, 'html'))
+      void loadRendererUrl(win.webContents, rendererUrl(runtime.rendererUrl, 'html'))
     })
     if (!report.ok) throw new Error(report.error ?? 'html export failed')
   } finally {
@@ -1638,11 +1640,11 @@ export function createHtmlView(openPath?: string | null): WebContentsView {
     },
   })
   grantAndTrack(view.webContents, openPath)
-  void view.webContents.loadURL(rendererUrl(runtime.rendererUrl, 'html'))
+  void loadRendererUrl(view.webContents, rendererUrl(runtime.rendererUrl, 'html'))
   return view
 }
 
-/** Standalone window mode: `npm run dev -w @genoffice/html`, md path passed via argv */
+/** Standalone window mode: `npm run dev -w @nawa/html`, md path passed via argv */
 export function startHtmlStandalone(): void {
   registerPrivilegedSchemes()
   installNavigationGuard(app)
@@ -1667,7 +1669,7 @@ export function startHtmlStandalone(): void {
     })
     const argPath = process.argv.slice(1).find((a) => /\.html?$/i.test(a) && existsSync(a))
     grantAndTrack(win.webContents, argPath)
-    void win.loadURL(rendererUrl(runtime.rendererUrl, 'html'))
+    void loadRendererUrl(win, rendererUrl(runtime.rendererUrl, 'html'))
   })
   app.on('window-all-closed', () => app.quit())
 }

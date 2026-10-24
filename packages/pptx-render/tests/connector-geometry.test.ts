@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Connector geometry tests:
  * - bent elbow positions (controlled by adj)
@@ -6,7 +7,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { connectorPoints, connectorBezier } from '../src/preset-geometry'
-import { openPptx } from '@genoffice/pptx-engine'
+import { openPptx } from '@nawa/pptx-engine'
 import { buildRenderSlide } from '../src/index'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'

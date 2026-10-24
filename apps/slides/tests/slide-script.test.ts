@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * execute_slide_script (unified editing script) tests:
  *  - runLayoutScript new primitives: moveBy/resizeBy/setText/setStyle/setFill/setStroke collect the right ops
@@ -5,7 +6,7 @@
  *  - Tool chain: script -> batchEditTransform + editText/editFill/editStroke dispatched in order -> audit report back
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { RenderSlide, RenderNode, ShapeRenderNode, PlacedBox } from '@genoffice/pptx-render'
+import type { RenderSlide, RenderNode, ShapeRenderNode, PlacedBox } from '@nawa/pptx-render'
 import { runLayoutScript, type LayoutScriptElement } from '../src/renderer/ai/layout-script'
 import { createSlidesSkill, type DeckAccess } from '../src/renderer/ai/slides-skill'
 

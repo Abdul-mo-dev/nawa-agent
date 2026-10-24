@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /// genoffice#196: a producer wrote every package entry with a leading '/'.
 /// Excel and Numbers open such files; the gateway must fold the quirk
 /// instead of rejecting the workbook as unsafe.
@@ -8,7 +9,7 @@ import {
   applyCellEditsToXlsx,
   inventoryXlsx,
   readBasicWorkbook,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
+} from '@nawa/xlsx-gateway/gateway/xlsx-gateway'
 
 const PARTS: Record<string, string> = {
   '[Content_Types].xml':

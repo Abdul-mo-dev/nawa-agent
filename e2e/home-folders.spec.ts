@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { test, expect } from '@playwright/test'
 import {
   existsSync,
@@ -17,7 +18,7 @@ test.describe('home folders panel', () => {
   let root: string
 
   test.beforeEach(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-root-')))
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'nawa-e2e-root-')))
     mkdirSync(join(root, 'Clients', 'Contracts'), { recursive: true })
     mkdirSync(join(root, 'Personal'))
     writeFileSync(join(root, 'Clients', 'Contracts', 'deal.md'), '# deal')

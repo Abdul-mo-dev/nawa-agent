@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Anchored pictures whose wp:positionV is page/margin-relative: the posOffset
  * is a position on the landing page (Word), not a distance below the anchor
@@ -6,7 +7,7 @@
  * their anchor line and let the engine shift them down.
  */
 import { Editor } from '@tiptap/core'
-import { parseDocx } from '@genoffice/docx-engine'
+import { parseDocx } from '@nawa/docx-engine'
 import { describe, expect, it } from 'vitest'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc } from '../src/renderer/editor/convert'

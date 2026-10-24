@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { useState, useSyncExternalStore } from 'react'
 import type { ApprovalController, ApprovalView } from './controller'
 import {
@@ -6,7 +7,7 @@ import {
   isPermanentAction,
 } from '../../../shared/directory-actions-api'
 import './approvals.css'
-import { legacyOfficeMessage } from '@genoffice/i18n'
+import { legacyOfficeMessage } from '@nawa/i18n'
 import { useI18n } from '../locale'
 
 export function ApprovalCard({ controller }: { controller: ApprovalController }) {

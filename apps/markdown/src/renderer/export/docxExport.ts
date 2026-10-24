@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import type { JSONContent } from '@tiptap/core'
 import {
   BLANK_BULLET_NUM_ID,
@@ -8,7 +9,7 @@ import {
   mathParagraphXml,
   parseDocx,
   saveDocx,
-} from '@genoffice/docx-engine'
+} from '@nawa/docx-engine'
 import type {
   GeneratedBlock,
   NewImage,
@@ -19,7 +20,7 @@ import type {
   TableCell,
   TableModel,
   TableParagraph,
-} from '@genoffice/docx-engine'
+} from '@nawa/docx-engine'
 import { diagramLanguage } from '../editor/diagrams'
 import type { DiagramLanguage } from '../editor/diagrams'
 

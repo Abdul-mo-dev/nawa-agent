@@ -1,5 +1,6 @@
+// Modified for Nawa: legacy document compatibility.
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -29,6 +30,28 @@ afterEach(async () => {
 })
 
 describe('Markdown owned asset lifecycle', () => {
+  it('migrates legacy asset ownership once and preserves the original manifest', async () => {
+    const directory = await temporaryDirectory('markdown-assets-brand-')
+    const documentPath = join(directory, 'note.md')
+    const authored = await writeImageIntoOwnedAssets(
+      documentPath,
+      'old.png',
+      Buffer.from('old image'),
+    )
+    const canonical = join(directory, 'assets', '.nawa-assets.json')
+    const legacy = join(directory, 'assets', '.genoffice-assets.json')
+    await rename(canonical, legacy)
+    const original = await readFile(legacy, 'utf8')
+    expect((await readOwnedAssetManifest(documentPath))?.files.map((file) => file.name)).toEqual([
+      'old.png',
+    ])
+    expect((await reconcileOwnedAssets(documentPath, [authored])).errors).toEqual([])
+    expect(existsSync(canonical)).toBe(true)
+    expect(await readFile(legacy, 'utf8')).toBe(original)
+    expect((await reconcileOwnedAssets(documentPath, [])).deleted).toEqual(['old.png'])
+    expect((await readOwnedAssetManifest(documentPath))?.files).toEqual([])
+  })
+
   it("deletes only pending owned files when edits are explicitly discarded with Don't Save", async () => {
     const directory = await temporaryDirectory('markdown-assets-discard-')
     const documentPath = join(directory, 'note.md')

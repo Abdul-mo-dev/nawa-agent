@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { WorkflowController } from './directory-actions/workflow-controller'
 
 import { WorkflowCard } from './directory-actions/WorkflowCard'
@@ -24,8 +25,8 @@ import {
   agentRunCompletion,
   type AgentMessage,
   type AgentTransport,
-} from '@genoffice/agent-core'
-import { applyChatModel, chatModelLabel, agentPolicyOf } from '@genoffice/ai-provider/browser'
+} from '@nawa/agent-core'
+import { applyChatModel, chatModelLabel, agentPolicyOf } from '@nawa/ai-provider/browser'
 import {
   AiComposer,
   Markdown,
@@ -42,10 +43,10 @@ import {
   AI_QUEUE_LABELS,
   useChatRunQueue,
   agentStatusText,
-} from '@genoffice/ui'
-import '@genoffice/ui/ai-queue-strip.css'
-import '@genoffice/ui/markdown.css'
-import '@genoffice/ui/chat-model-picker.css'
+} from '@nawa/ui'
+import '@nawa/ui/ai-queue-strip.css'
+import '@nawa/ui/markdown.css'
+import '@nawa/ui/chat-model-picker.css'
 import type {
   ConversationRecord,
   HistoryComparison,

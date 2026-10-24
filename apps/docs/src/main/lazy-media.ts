@@ -1,15 +1,12 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { open, stat } from 'node:fs/promises'
 import { inflateRawSync } from 'node:zlib'
 import { protocol } from 'electron'
-import { DOCX_MEDIA_SCHEME_PRIVILEGE } from '@genoffice/electron-utils'
+import { DOCX_MEDIA_SCHEME_PRIVILEGE } from '@nawa/electron-utils'
 import { takeHandoff } from './byte-handoff'
-import {
-  LAZY_MEDIA_SCHEME,
-  isLazyMediaPart,
-  parseLazyMediaUrl,
-} from '@genoffice/docx-engine/lazy-media'
+import { LAZY_MEDIA_SCHEME, isLazyMediaPart, parseLazyMediaUrl } from '@nawa/docx-engine/lazy-media'
 import {
   bufferSource,
   lazyMediaHashesIn,
@@ -19,7 +16,7 @@ import {
   slimDocx,
   type ZipEntry,
   type ZipFile,
-} from '@genoffice/docx-engine/zip-splice'
+} from '@nawa/docx-engine/zip-splice'
 
 /** documents carrying at least this much browser-decodable media open lazily:
  *  below it the pictures ride along as data URLs (a copy in the model, the DOM
@@ -80,7 +77,7 @@ export async function openLazyDocx(
   wcId: number,
 ): Promise<{ bytes: Buffer; hash: string } | null> {
   // Browser transport uses scoped bytes, never Electron-only media URLs.
-  if (process.env.GENOFFICE_BROWSER_MODE === '1') return null
+  if ((process.env.NAWA_BROWSER_MODE ?? process.env.GENOFFICE_BROWSER_MODE) === '1') return null
   let zip: ZipFile
   try {
     zip = await openZipFile(filePath)
@@ -246,8 +243,7 @@ export function registerLazyMediaProtocol(): void {
   if (DOCX_MEDIA_SCHEME_PRIVILEGE.scheme !== LAZY_MEDIA_SCHEME) {
     throw new Error('lazy media scheme privilege registered under another name')
   }
-  if (protocol.isProtocolHandled(LAZY_MEDIA_SCHEME)) return
-  protocol.handle(LAZY_MEDIA_SCHEME, async (request) => {
+  const serve = async (request: Request) => {
     const handed = takeHandoff(request.url)
     if (handed) {
       return new Response(new Uint8Array(handed), {
@@ -261,5 +257,8 @@ export function registerLazyMediaProtocol(): void {
     const media = await readLazyMedia(request.url)
     if (!media) return new Response(null, { status: 404 })
     return new Response(new Uint8Array(media.body), { headers: { 'Content-Type': media.mime } })
-  })
+  }
+  for (const scheme of [LAZY_MEDIA_SCHEME, 'genoffice-docx-media']) {
+    if (!protocol.isProtocolHandled(scheme)) protocol.handle(scheme, serve)
+  }
 }

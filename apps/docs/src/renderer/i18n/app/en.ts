@@ -1,3 +1,4 @@
+// Modified for Nawa: remove hosted-service integrations.
 export const en = {
   appScTitle: 'Keyboard Shortcuts',
   appScFilter: 'Search shortcuts',
@@ -293,13 +294,10 @@ export const en = {
   appTabBar: 'Bar',
   appTabClear: 'Clear',
   appAiSettings: 'AI Settings',
-  appGensparkAccount: 'Genspark account',
   appChecking: 'Checking…',
   appLoggedIn: 'Signed in',
   appLoggedInEmail: 'Signed in: {email}',
-  appNotLoggedIn: 'Not signed in (AI features require a Genspark account)',
   appWaitingBrowserLogin: 'Waiting for browser sign-in…',
-  appLoginGenspark: 'Sign in to Genspark',
   appModel: 'Model',
   appCut: 'Cut',
   appCopy: 'Copy',

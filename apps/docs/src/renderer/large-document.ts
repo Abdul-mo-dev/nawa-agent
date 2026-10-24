@@ -1,4 +1,5 @@
-import type { Block, TableModel } from '@genoffice/docx-engine'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { Block, TableModel } from '@nawa/docx-engine'
 
 /**
  * Opening tiers by document weight = blocks + characters / CHARS_PER_BLOCK.

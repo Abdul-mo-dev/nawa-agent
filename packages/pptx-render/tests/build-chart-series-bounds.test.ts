@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
-import type { ChartModel } from '@genoffice/pptx-engine'
+import type { ChartModel } from '@nawa/pptx-engine'
 import { buildChartNode } from '../src/build-chart'
 import { HeuristicMetrics } from '../src/metrics'
 import { makeViewport } from '../src/coords'

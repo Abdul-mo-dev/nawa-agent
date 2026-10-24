@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { z } from 'zod'
 import type { CommandRegistry, OptionDef } from '../registry'
 import type { McpMode } from './run'
@@ -50,7 +51,7 @@ export interface ToolSpec {
   readOnly?: boolean
   /** the call reaches the configured cloud provider (search, image, media) */
   openWorld?: boolean
-  /** needs the GenOffice window in front of the client, so not registered in http mode */
+  /** needs the Nawa window in front of the client, so not registered in http mode */
   localOnly?: boolean
 }
 
@@ -193,7 +194,7 @@ export const TOOLS: ToolSpec[] = [
         key: 'render',
         kind: 'boolean',
         description:
-          'render one PNG per slide after writing and return them as images (detail.previews); starts a hidden GenOffice process for a few seconds',
+          'render one PNG per slide after writing and return them as images (detail.previews); starts a hidden Nawa process for a few seconds',
       },
       {
         key: 'audit',
@@ -229,7 +230,7 @@ export const TOOLS: ToolSpec[] = [
     command: 'docs',
     verb: 'apply',
     description:
-      'Edit a .docx with a batch of ops (the op reference: guide docs, or the genoffice://guide/docs resource). ' +
+      'Edit a .docx with a batch of ops (the op reference: guide docs, or the nawa://guide/docs resource). ' +
       READ_THEN_APPLY +
       'Block indexes inside one batch are live: after an insert adds two blocks, later indexes shift by two. Atomic by default: one rejected op leaves the file untouched and comes back with its index and reason; fix that op and resend the whole batch. dry_run validates without writing. ' +
       GUI_OPEN,
@@ -453,7 +454,7 @@ export const TOOLS: ToolSpec[] = [
     readOnly: true,
     plainText: true,
     description:
-      'The op reference an agent reads before writing ops: guide("docs"), guide("sheets") or guide("slides") list the groups; topic narrows to one group or one op. guide("slides", "design") is the staged deck workflow and guide("slides", "spec") the outline and page spec format (deck_start returns both). Also available as genoffice://guide/* resources.',
+      'The op reference an agent reads before writing ops: guide("docs"), guide("sheets") or guide("slides") list the groups; topic narrows to one group or one op. guide("slides", "design") is the staged deck workflow and guide("slides", "spec") the outline and page spec format (deck_start returns both). Also available as nawa://guide/* resources.',
     positionals: [
       { key: 'domain', description: 'slides | docs | sheets' },
       {
@@ -488,7 +489,7 @@ export const TOOLS: ToolSpec[] = [
     description:
       'Generate an image from a prompt with the provider configured in Nawa and save it; the result names the real format. ref images steer edits (background removal, upscale).',
     positionals: [{ key: 'prompt', description: 'what to draw' }],
-    options: ['out', 'aspect', 'size', 'ref', 'model', 'force'],
+    options: ['out', 'aspect', 'ref', 'force'],
   },
   {
     name: 'media',
@@ -515,8 +516,8 @@ export const TOOLS: ToolSpec[] = [
     localOnly: true,
     readOnly: true,
     description:
-      "What the user currently has selected in the GenOffice editor showing this file: slide + element ids, a block range with its text, a sheet range, or a pdf page. The user's own pointer for 'this one' / 'here'; needs the file open in the app.",
-    positionals: [{ key: 'file', description: 'path of the document open in GenOffice' }],
+      "What the user currently has selected in the Nawa editor showing this file: slide + element ids, a block range with its text, a sheet range, or a pdf page. The user's own pointer for 'this one' / 'here'; needs the file open in the app.",
+    positionals: [{ key: 'file', description: 'path of the document open in Nawa' }],
   },
 ]
 

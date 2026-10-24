@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { test, expect } from '@playwright/test'
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -6,7 +7,7 @@ import { PDFDocument } from 'pdf-lib'
 import { launchShell, waitForPageWithUrl, closeAndSaveVideo } from './helpers'
 
 test('Insert blank page is a pending, undoable edit that lands in the file on save', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-pdf-blank-'))
+  const dir = await mkdtemp(join(tmpdir(), 'nawa-pdf-blank-'))
   const pdfPath = join(dir, 'two.pdf')
   const doc = await PDFDocument.create()
   doc.addPage([400, 600])

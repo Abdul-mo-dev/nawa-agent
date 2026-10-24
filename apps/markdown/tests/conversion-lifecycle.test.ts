@@ -1,3 +1,4 @@
+// Modified for Nawa: legacy document compatibility.
 import { mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
@@ -24,6 +25,21 @@ afterEach(async () => {
 })
 
 describe('Markdown convert-and-open cache', () => {
+  it('accepts conversion sessions created under the previous name', async () => {
+    const root = await temporaryDirectory('markdown-convert-brand-')
+    const session = join(root, 'session-legacy')
+    await mkdir(session)
+    await writeFile(
+      join(session, '.genoffice-markdown-conversion.json'),
+      JSON.stringify({ version: 1, createdAt: 1 }),
+    )
+    const output = await writeMarkdownConversion(session, 'old', Buffer.from('docx'), 'brand')
+    expect(dirname(output)).toBe(session)
+    expect(await cleanupStaleMarkdownConversions(root, MARKDOWN_CONVERSION_TTL_MS + 2)).toEqual([
+      session,
+    ])
+  })
+
   it('puts repeated conversions in an app-owned session instead of beside the Markdown file', async () => {
     const sourceDirectory = await temporaryDirectory('markdown-convert-source-')
     const cacheRoot = await temporaryDirectory('markdown-convert-cache-')

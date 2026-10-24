@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Math in a slide: PowerPoint 2010+ stores an equation as a paragraph-level
  * <mc:AlternateContent> whose Choice (a14) carries OMML and whose Fallback is
@@ -5,8 +6,8 @@
  * linearized text as its display text, so older readers and our renderer see
  * the fallback while PowerPoint shows the typeset formula.
  */
-import { latexToOmml } from '@genoffice/docx-engine/math'
-import { addElement, type Paragraph, type TextElement, type TextRun } from '@genoffice/pptx-engine'
+import { latexToOmml } from '@nawa/docx-engine/math'
+import { addElement, type Paragraph, type TextElement, type TextRun } from '@nawa/pptx-engine'
 import { ommlToText } from './omml-linear'
 import {
   GuidedError,

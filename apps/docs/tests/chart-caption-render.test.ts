@@ -1,6 +1,7 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /** chart + caption in one paragraph: plot on top, caption text under it, caption not field-editable */
 import { Editor } from '@tiptap/core'
-import { parseDocx } from '@genoffice/docx-engine'
+import { parseDocx } from '@nawa/docx-engine'
 import { describe, expect, it } from 'vitest'
 import {
   buildDocx,

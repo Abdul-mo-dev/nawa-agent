@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Slide- and deck-level ops: slide lifecycle (add/duplicate/paste/delete/
  * move/layout), backgrounds, transitions/animations/hidden, sections,
@@ -55,7 +56,7 @@ import {
   type SlideAnimation,
   type SlideTransitionKind,
   type TextElement,
-} from '@genoffice/pptx-engine'
+} from '@nawa/pptx-engine'
 import {
   coerceBytes,
   dataUrlExt,

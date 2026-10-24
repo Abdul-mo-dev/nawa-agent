@@ -1,4 +1,5 @@
-import type { TableRenderNode } from '@genoffice/pptx-render'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { TableRenderNode } from '@nawa/pptx-render'
 
 export function tableLocalPointFromStage(
   stagePoint: { x: number; y: number },

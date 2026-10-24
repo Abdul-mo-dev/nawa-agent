@@ -1,16 +1,18 @@
+// Modified for Nawa: product branding and upgrade compatibility.
+import '@nawa/ui/brand-storage'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
-import { htmlDir, htmlLang } from '@genoffice/i18n'
+import { htmlDir, htmlLang } from '@nawa/i18n'
 import { AppFrame } from './AppFrame'
 import { LocaleProvider } from './locale'
-import '@genoffice/ui/tokens.css'
-import '@genoffice/ui/screentip.css'
-import '@genoffice/ui/dropdown.css'
-import '@genoffice/ui/ai-panel-prefs.css'
-import '@genoffice/ui/ui-direction.css'
+import '@nawa/ui/tokens.css'
+import '@nawa/ui/screentip.css'
+import '@nawa/ui/dropdown.css'
+import '@nawa/ui/ai-panel-prefs.css'
+import '@nawa/ui/ui-direction.css'
 import './home.css'
 import './tabbar.css'
-import { applyAiPanelPrefs, DEFAULT_AI_PANEL_PREFS, installScreenTips } from '@genoffice/ui'
+import { applyAiPanelPrefs, DEFAULT_AI_PANEL_PREFS, installScreenTips } from '@nawa/ui'
 
 installScreenTips()
 

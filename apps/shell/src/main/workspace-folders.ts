@@ -1,4 +1,5 @@
-import { EDITOR_DIALOG_EXTENSIONS } from '@genoffice/file-formats'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { EDITOR_DIALOG_EXTENSIONS } from '@nawa/file-formats'
 import { constants, existsSync, lstatSync, realpathSync, type Dirent } from 'node:fs'
 import {
   access,
@@ -55,7 +56,7 @@ function hidden(dir: string, name: string, directory: boolean): boolean {
     (directory
       ? lower === 'node_modules' ||
         lower === '__macosx' ||
-        (lower === 'assets' && existsSync(join(dir, name, '.genoffice-assets.json')))
+        (lower === 'assets' && existsSync(join(dir, name, '.nawa-assets.json')))
       : lower === 'thumbs.db' || lower === 'desktop.ini')
   )
 }

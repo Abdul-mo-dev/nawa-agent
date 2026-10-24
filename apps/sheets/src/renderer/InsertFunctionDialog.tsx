@@ -1,7 +1,8 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import type { IFunctionInfo } from '@univerjs/engine-formula'
 import { useMemo, useState } from 'react'
 
-import { Dropdown } from '@genoffice/ui'
+import { Dropdown } from '@nawa/ui'
 
 import {
   buildFunctionCatalog,

@@ -1,17 +1,13 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Post-generation layout QC: each generated page gets one focused pass. Vision-capable
  * models receive screenshot + element inventory; text-only models receive deterministic
  * geometry evidence only. Runs in its own AgentLoop per page (fresh context, so the QC
  * cost doesn't ride on the main conversation), orchestrated by AiPanel.
  */
-import {
-  AgentLoop,
-  type AgentImage,
-  type AgentSkill,
-  type AgentTransport,
-} from '@genoffice/agent-core'
-import { modelSupportsVision, type AiSettings } from '@genoffice/ai-provider/browser'
-import { auditSlideLayout } from '@genoffice/pipelines/slides/layout-audit'
+import { AgentLoop, type AgentImage, type AgentSkill, type AgentTransport } from '@nawa/agent-core'
+import { modelSupportsVision, type AiSettings } from '@nawa/ai-provider/browser'
+import { auditSlideLayout } from '@nawa/pipelines/slides/layout-audit'
 import { createSlidesSkill, formatSlideDump, type DeckAccess } from './slides-skill'
 import qcVisualPrompt from './prompts/qc-visual.md?raw'
 import qcGeometryPrompt from './prompts/qc-geometry.md?raw'

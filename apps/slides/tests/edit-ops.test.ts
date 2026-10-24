@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
- * Canonical op layer (@genoffice/pptx-ops): registry validation with guided errors,
+ * Canonical op layer (@nawa/pptx-ops): registry validation with guided errors,
  * transaction executor semantics (atomic rollback / per_op / dry-run) — all
  * against a real in-memory deck (createBlankPptx + engine mutations), no mocks.
  */
@@ -18,7 +19,7 @@ import {
   type OpenedPptx,
   type SlideElement,
   type TextElement,
-} from '@genoffice/pptx-engine'
+} from '@nawa/pptx-engine'
 import {
   runTxn,
   opNames,
@@ -27,7 +28,7 @@ import {
   mapScriptOps,
   normalizeLengthUnits,
   parseLength,
-} from '@genoffice/pptx-ops'
+} from '@nawa/pptx-ops'
 
 let opened: OpenedPptx
 let titleId: string

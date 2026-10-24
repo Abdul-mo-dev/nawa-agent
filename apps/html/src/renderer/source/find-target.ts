@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { EditorView } from '@codemirror/view'
-import type { FindOptions, FindTarget } from '@genoffice/ui'
+import type { FindOptions, FindTarget } from '@nawa/ui'
 import { collectMatches, setFindHits, type FindRange } from './cm-find'
 import { External } from './cm-setup'
 

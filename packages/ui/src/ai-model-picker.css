@@ -1,5 +1,6 @@
+/* Modified for Nawa: product branding and upgrade compatibility. */
 /* Composer model chip + its upward popover (AiModelPicker). Chrome tokens only;
- * each app imports this next to its other @genoffice/ui sheets. */
+ * each app imports this next to its other @nawa/ui sheets. */
 
 .ai-model-picker {
   display: inline-flex;

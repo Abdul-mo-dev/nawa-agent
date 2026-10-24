@@ -1,3 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
+import { AI_SEARCH_PROVIDERS, AI_MEDIA_PROVIDERS } from '@nawa/ai-provider'
+import { loadRendererUrl } from '@nawa/electron-utils/renderer-protocol'
 import {
   EDITOR_EXTENSIONS,
   EDITOR_SAVE_EXTENSIONS,
@@ -5,23 +8,20 @@ import {
   extensionPattern,
   officeImportTarget,
   modernOfficePath,
-} from '@genoffice/file-formats'
-import {
-  importLegacyOffice,
-  LegacyOfficeImportError,
-} from '@genoffice/electron-utils/legacy-office'
-import { normalizeDocxFormat } from '@genoffice/docx-engine/zip-splice'
+} from '@nawa/file-formats'
+import { importLegacyOffice, LegacyOfficeImportError } from '@nawa/electron-utils/legacy-office'
+import { normalizeDocxFormat } from '@nawa/docx-engine/zip-splice'
 import {
   assertDirectoryStagePicker,
   assertDirectoryStageWrite,
 } from '../../../../packages/electron-utils/src/directory-stage'
-import { testModelCapabilities } from '@genoffice/ai-provider'
+import { testModelCapabilities } from '@nawa/ai-provider'
 import {
   assertDirectoryStageCapability,
   assertDirectoryStageLocalRead,
   directoryStageFor,
 } from '../../../../packages/electron-utils/src/directory-stage'
-import { createAiSettingsStore } from '@genoffice/electron-utils/ai-settings-store'
+import { createAiSettingsStore } from '@nawa/electron-utils/ai-settings-store'
 import { createHash, randomUUID } from 'node:crypto'
 import { handOffBytes } from './byte-handoff'
 import {
@@ -93,16 +93,10 @@ import {
   MAX_REMOTE_IMAGE_BYTES,
   readBodyCapped,
   writeJsonAtomic,
-} from '@genoffice/electron-utils'
-import { configureMetricsCache, familyVerticalMetrics } from '@genoffice/font-metrics'
-import {
-  createI18n,
-  getUiLang,
-  normalizeLang,
-  setUiLang,
-  legacyOfficeMessage,
-} from '@genoffice/i18n'
-import { ProjectStore } from '@genoffice/project-store'
+} from '@nawa/electron-utils'
+import { configureMetricsCache, familyVerticalMetrics } from '@nawa/font-metrics'
+import { createI18n, getUiLang, normalizeLang, setUiLang, legacyOfficeMessage } from '@nawa/i18n'
+import { ProjectStore } from '@nawa/project-store'
 import type {
   IpcMainInvokeEvent,
   MenuItemConstructorOptions,
@@ -110,8 +104,8 @@ import type {
   SaveDialogOptions,
   WebContents,
 } from 'electron'
-import { parseFileToText, RAG_OFFICE_EXTENSIONS, docxToText } from '@genoffice/file-parse'
-import { RAG_TEXT_EXTENSIONS } from '@genoffice/file-parse/formats'
+import { parseFileToText, RAG_OFFICE_EXTENSIONS, docxToText } from '@nawa/file-parse'
+import { RAG_TEXT_EXTENSIONS } from '@nawa/file-parse/formats'
 import { convertHtmlToDocx } from '../../../../packages/html2docx/src'
 import { ElectronBrowserDriver } from '../../../../packages/html2docx/src/drivers/electron'
 import {
@@ -141,24 +135,19 @@ import {
   type AiSettings,
   type AiStreamChunk,
   type AiStreamRequest,
-  type GenSparkAccountStatus,
   type LegacyAiSettings,
-} from '@genoffice/ai-provider'
-import { listCodexModels, shutdownCodexAppServers } from '@genoffice/ai-provider/codex-app-server'
-import { listCustomModelsForIpc } from '@genoffice/ai-provider/custom-models'
+} from '@nawa/ai-provider'
+import { listCodexModels, shutdownCodexAppServers } from '@nawa/ai-provider/codex-app-server'
+import { listCustomModelsForIpc } from '@nawa/ai-provider/custom-models'
 import { resolveModelCatalogRequest } from './model-catalog-request'
 import {
-  ensureGenofficeLogin,
-  gskApiKey,
   generateImageTool,
   testSearchProvider,
-  gskLoginInfo,
-  hasGskAuth,
   webSearchTool,
   imageSearchTool,
   analyzeMediaTool,
   documentMediaRoots,
-} from '@genoffice/ai-search'
+} from '@nawa/ai-search'
 import type {
   AiDocContent,
   AttachmentAddResult,
@@ -269,8 +258,6 @@ const tMain = createI18n({
     errParseFailed: 'Failed to parse file',
     errImageNoText: 'Image attachments have no text; the image is sent along with the user message',
     errNotImage: 'not a supported image type',
-    errGskNotLoggedIn:
-      'Not signed in to Genspark: click “Sign in to Genspark” below, sign in, then retry',
     errNoApiKey: 'No API key configured for {provider}',
     errAiBusy: 'The AI service is busy right now — please try again in a moment',
     errNoModel: 'No model name configured',
@@ -401,8 +388,6 @@ const tMain = createI18n({
     errImageNoText:
       '画像の添付ファイルはテキストを提供しません。画像としてユーザーメッセージと一緒に送信されるため、そのまま画像をご確認ください',
     errNotImage: 'サポートされていない画像形式です',
-    errGskNotLoggedIn:
-      'Genspark にサインインしていません。下の「Genspark にサインイン」からサインインして再試行してください',
     errNoApiKey: '{provider} の API キーが設定されていません',
     errAiBusy: 'AI サービスが混み合っています。しばらくしてからもう一度お試しください',
     errNoModel: 'モデル名が設定されていません',
@@ -534,8 +519,6 @@ const tMain = createI18n({
     errImageNoText:
       'مرفقات الصور لا توفر نصًا؛ تُرسل الصورة مع رسالة المستخدم ويمكن الاطلاع عليها مباشرة',
     errNotImage: 'ليس نوع صورة مدعومًا',
-    errGskNotLoggedIn:
-      'لم تسجّل الدخول إلى Genspark: انقر على «تسجيل الدخول إلى Genspark» أدناه ثم أعد المحاولة',
     errNoApiKey: 'لم يتم تكوين مفتاح API لـ {provider}',
     errAiBusy: 'خدمة الذكاء الاصطناعي مشغولة حاليًا — يرجى المحاولة مرة أخرى بعد قليل',
     errNoModel: 'لم يتم تكوين اسم النموذج',
@@ -983,7 +966,7 @@ function rememberOpenDoc(wcId: number, filePath: string): void {
 }
 
 function docsMediaRoots(wcId: number): string[] {
-  return documentMediaRoots(openDocByWc.get(wcId), join(app.getPath('temp'), 'genoffice-pasted'))
+  return documentMediaRoots(openDocByWc.get(wcId), join(app.getPath('temp'), 'nawa-pasted'))
 }
 
 function allowDocWrite(wcId: number, filePath: string): void {
@@ -1010,7 +993,8 @@ function allowPdfWrite(wcId: number, filePath: string): void {
 // Fidelity-harness escape hatch: headless runs have no save dialog to authorize
 // paths, so an explicitly configured directory (set only by our test scripts)
 // is treated as pre-authorized for PDF export.
-const testExportDir = process.env.GENOFFICE_TEST_EXPORT_DIR || null
+const testExportDir =
+  (process.env.NAWA_TEST_EXPORT_DIR ?? process.env.GENOFFICE_TEST_EXPORT_DIR) || null
 
 function canPdfWrite(wcId: number, filePath: string): boolean {
   if (testExportDir && filePath.startsWith(testExportDir + '/')) return true
@@ -1327,7 +1311,7 @@ const TEXT_EXTS = new Set([
   'sql',
   'css',
 ])
-/** office/pdf formats get text extracted via @genoffice/file-parse; images skip extraction and go multimodal (files:read-image) */
+/** office/pdf formats get text extracted via @nawa/file-parse; images skip extraction and go multimodal (files:read-image) */
 const ATTACHMENT_EXTS = new Set([
   ...RAG_TEXT_EXTENSIONS,
   'eml',
@@ -1424,7 +1408,7 @@ function savePastedImage(data: unknown, ext: unknown): string | null {
         ? Buffer.from(data.buffer, data.byteOffset, data.byteLength)
         : null
   if (!bytes || bytes.byteLength === 0) return null
-  const dir = join(app.getPath('temp'), 'genoffice-pasted')
+  const dir = join(app.getPath('temp'), 'nawa-pasted')
   mkdirSync(dir, { recursive: true })
   prunePastedImages(dir)
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')
@@ -1433,7 +1417,7 @@ function savePastedImage(data: unknown, ext: unknown): string | null {
   return filePath
 }
 
-/** parse an attachment to text via @genoffice/file-parse (docx/pdf/pptx/xlsx/plain text) */
+/** parse an attachment to text via @nawa/file-parse (docx/pdf/pptx/xlsx/plain text) */
 async function extractAttachmentText(filePath: string): Promise<string> {
   const stat = statSync(filePath)
   const stamp = `${stat.mtimeMs}:${stat.size}`
@@ -1505,7 +1489,7 @@ const TWIPS_PER_INCH = 1440
 
 // ---- AI settings + chat proxy (main process avoids renderer CORS) ----
 // provider metadata, settings defaults/migration, and per-provider streaming/chat
-// implementations live in @genoffice/ai-provider, shared with apps/sheets.
+// implementations live in @nawa/ai-provider, shared with apps/sheets.
 
 const SETTINGS_PATH = () => userDataPath('ai-settings.json')
 const aiSettingsStore = createAiSettingsStore(safeStorage)
@@ -1536,37 +1520,11 @@ export function registerAiIpc(): void {
   app.once('before-quit', shutdownCodexAppServers)
   ipcMain.handle('ai:get-settings', async (): Promise<AiSettings> => {
     const stored = readAiSettings()
-    // pre-lock legacy file: genspark selected with cloud tools opted out. The
-    // settings UI locks the tools switch on with genspark and apps read this
-    // file live, so heal the stored flag once. Judged on the *stored* provider
-    // — never the activeProvider fallback below, which must not leak into the
-    // file and clobber a saved (half-configured) BYOK selection.
-    if ((stored.provider ?? 'genspark') === 'genspark' && stored.gskToolsEnabled === false) {
-      stored.gskToolsEnabled = true
-      aiSettingsStore.write(SETTINGS_PATH(), stored)
-    }
     const settings = resolveAiSettings(stored, defaultAiSettings())
     // Preserve the configured provider; request validation reports incomplete connections.
     settings.provider = activeProvider(settings)
     settings.settingsRevision = aiSettingsStore.revision(SETTINGS_PATH())
     return redactAiSettings(settings)
-  })
-
-  // Genspark account (gsk login state): auth source for AI features; the frontend uses it to prompt login when logged out
-  ipcMain.handle(
-    'ai:gsk-status',
-    async (_event, withEmail?: boolean): Promise<GenSparkAccountStatus> => {
-      if (!hasGskAuth()) return { loggedIn: false }
-      if (!withEmail) return { loggedIn: true }
-      const info = await gskLoginInfo()
-      return info?.email ? { loggedIn: true, email: info.email } : { loggedIn: true }
-    },
-  )
-
-  ipcMain.handle('ai:gsk-login', (_stageEvent) => {
-    assertDirectoryStagePicker(_stageEvent.sender)
-
-    ensureGenofficeLogin((url) => void shell.openExternal(url))
   })
 
   ipcMain.handle('ai:set-settings', (_event, input: AiSettings) => {
@@ -1593,9 +1551,8 @@ export function registerAiIpc(): void {
       candidate.selectedChatModelId,
     )
     const provider = settings.provider
-    let config = settings.providers[provider]
+    const config = settings.providers[provider]
     if (!config) return { ok: false, error: 'Choose a configured model before testing.' }
-    if (provider === 'genspark' && !config.apiKey) config = { ...config, apiKey: gskApiKey() }
     return testModelCapabilities(provider, config)
   })
 
@@ -1618,11 +1575,7 @@ export function registerAiIpc(): void {
     const tools = request.tools ?? []
     const maxTokens = request.maxTokens ?? maxOutputTokensOf(settings)
     const provider = settings.provider
-    let config = settings.providers?.[provider]
-    // the genspark key never enters the settings file; requests take it from the gsk login state
-    if (provider === 'genspark' && config && !config.apiKey) {
-      config = { ...config, apiKey: gskApiKey() }
-    }
+    const config = settings.providers?.[provider]
     const send = (chunk: AiStreamChunk) => {
       if (!event.sender.isDestroyed()) event.sender.send('ai:stream-chunk', chunk)
     }
@@ -1630,7 +1583,7 @@ export function registerAiIpc(): void {
       send({
         requestId,
         type: 'error',
-        error: provider === 'genspark' ? tm('errGskNotLoggedIn') : tm('errNoApiKey', { provider }),
+        error: tm('errNoApiKey', { provider }),
       })
       return
     }
@@ -1723,7 +1676,7 @@ export function registerAiIpc(): void {
   })
 
   // media understanding (pictures in the document, attachments, local files): BYOK media
-  // provider when one is configured, otherwise the Genspark CLI behind its login gate.
+
   // docs-prefixed: slides registers its own ai:analyze-media in the same shell process.
   ipcMain.handle(
     'docs:analyze-media',
@@ -1797,15 +1750,15 @@ export function registerAiIpc(): void {
     assertDirectoryStagePicker(_event.sender)
 
     const { provider, apiKey } = (input ?? {}) as { provider?: AiSearchProviderId; apiKey?: string }
-    if (!provider || provider === 'genspark') {
-      return hasGskAuth() ? { ok: true } : { ok: false, error: tm('errGskNotLoggedIn') }
-    }
+    if (!provider || !AI_SEARCH_PROVIDERS.some((meta) => meta.id === provider))
+      return { ok: false, error: 'Choose a supported search provider' }
     const key =
-      apiKey === REDACTED_AI_KEY ? toolAiSettings().search?.providers[provider]?.apiKey : apiKey
+      apiKey === REDACTED_AI_KEY && provider !== 'auto'
+        ? toolAiSettings().search?.providers[provider]?.apiKey
+        : apiKey
     return testSearchProvider(provider, String(key ?? ''))
   })
 
-  // settings-UI connection test for the media provider (genspark = the gsk login state)
   ipcMain.handle('ai:media-test', (_event, input: unknown) => {
     assertDirectoryStagePicker(_event.sender)
 
@@ -1813,9 +1766,12 @@ export function registerAiIpc(): void {
       provider?: AiMediaProviderId
       config?: AiMediaProviderConfig
     }
-    if (!provider || provider === 'genspark') {
-      return hasGskAuth() ? { ok: true } : { ok: false, error: tm('errGskNotLoggedIn') }
-    }
+    if (
+      !provider ||
+      provider === 'disabled' ||
+      !AI_MEDIA_PROVIDERS.some((meta) => meta.id === provider)
+    )
+      return { ok: false, error: 'Choose and configure a media provider' }
     if (!config) return { ok: false, error: 'No media provider configuration' }
     const key =
       config.apiKey === REDACTED_AI_KEY
@@ -1830,14 +1786,11 @@ export function registerAiIpc(): void {
     if (!candidate) return { ok: false, error: 'Invalid AI settings payload.' }
     const settings = restoreRedactedAiKeys(candidate, toolAiSettings())
     const provider = settings.provider
-    let config = settings.providers?.[provider]
-    if (provider === 'genspark' && config && !config.apiKey) {
-      config = { ...config, apiKey: gskApiKey() }
-    }
+    const config = settings.providers?.[provider]
     if (!config || (provider !== 'codex' && provider !== 'custom' && !config.apiKey?.trim())) {
       return {
         ok: false,
-        error: provider === 'genspark' ? tm('errGskNotLoggedIn') : tm('errNoApiKey', { provider }),
+        error: tm('errNoApiKey', { provider }),
       }
     }
     if (provider !== 'codex' && !config.model) return { ok: false, error: tm('errNoModel') }
@@ -2129,7 +2082,7 @@ export function registerDocsIpc(): void {
     if (typeof html !== 'string' || !html.trim() || html.length > ALT_CHUNK_HTML_MAX_CHARS) {
       return null
     }
-    const workDir = await mkdtemp(join(tmpdir(), 'genoffice-altchunk-'))
+    const workDir = await mkdtemp(join(tmpdir(), 'nawa-altchunk-'))
     let driver: ElectronBrowserDriver | null = null
     try {
       const htmlPath = join(workDir, 'chunk.html')
@@ -2987,7 +2940,7 @@ export function registerDocsIpc(): void {
     }
     if (!dir) return null
     const wcId = event.sender.id
-    const pdfPath = join(tmpdir(), `genoffice-docs-images-${randomUUID()}.pdf`)
+    const pdfPath = join(tmpdir(), `nawa-docs-images-${randomUUID()}.pdf`)
     allowPdfWrite(wcId, pdfPath)
     imageExportTemps.set(wcId, (imageExportTemps.get(wcId) ?? new Set()).add(pdfPath))
     imageExportDirs.set(wcId, (imageExportDirs.get(wcId) ?? new Set()).add(dir))
@@ -3685,7 +3638,7 @@ export async function exportDocsHeadless(
         () => resolve({ ok: false, error: `docs export timed out after ${timeoutMs}ms` }),
         timeoutMs,
       )
-      void win.webContents.loadURL(rendererUrl(runtime.rendererUrl, 'docs'))
+      void loadRendererUrl(win.webContents, rendererUrl(runtime.rendererUrl, 'docs'))
     })
     if (!report.ok) throw new Error(report.error ?? 'docs export failed')
   } finally {
@@ -3740,7 +3693,7 @@ export function createDocsWindow(openPath?: string): BrowserWindow {
     return { action: 'deny' }
   })
 
-  void win.loadURL(rendererUrl(runtime.rendererUrl, 'docs'))
+  void loadRendererUrl(win, rendererUrl(runtime.rendererUrl, 'docs'))
   // close guard for standalone-window mode (tab mode goes through the same flow via the shell's tab-manager/window-close path)
   let closeConfirmed = false
   win.on('close', (event) => {
@@ -3959,7 +3912,7 @@ export function createDocsView(openPath?: string): WebContentsView {
 
   // mode=tab: the shell's tab strip owns the traffic lights / caption buttons,
   // so the ribbon must not reserve space for them
-  void view.webContents.loadURL(rendererUrl(runtime.rendererUrl, 'docs', { mode: 'tab' }))
+  void loadRendererUrl(view.webContents, rendererUrl(runtime.rendererUrl, 'docs', { mode: 'tab' }))
   // view.webContents becomes undefined after destroy, so grab the id beforehand
   const wcId = view.webContents.id
   view.webContents.once('destroyed', () => {
@@ -4030,7 +3983,7 @@ export function startDocsStandalone(): void {
 
   app.whenReady().then(() => {
     installRendererProtocol({ docs: join(__dirname, '../renderer') })
-    setUiLang(normalizeLang(process.env.GENOFFICE_LANG ?? app.getLocale()))
+    setUiLang(normalizeLang(process.env.NAWA_LANG ?? process.env.GENOFFICE_LANG ?? app.getLocale()))
     // packaged builds get the Dock icon from icon.icns; dev shows Electron's default
     if (isDev && process.platform === 'darwin') {
       app.dock?.setIcon(join(app.getAppPath(), 'build/icon.png'))

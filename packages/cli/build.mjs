@@ -1,8 +1,9 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 // Bundles the CLI into one CommonJS file so the packaged app can run it with
 // ELECTRON_RUN_AS_NODE (no node_modules ship with the app). Runtime assets
 // (pdfium wasm, xlsx sidecar, OCR helper) are located by src/resources.ts.
 import { build } from 'esbuild'
-import { readFile } from 'node:fs/promises'
+import { chmod, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -11,16 +12,32 @@ const { version } = JSON.parse(await readFile(join(here, 'package.json'), 'utf8'
 
 /**
  * A packaged build overrides the app version through electron-builder
- * extraMetadata, which never reaches this file; GENOFFICE_APP_VERSION carries
- * it in, so the bundled `genoffice --version` cannot drift from the app that
+ * extraMetadata, which never reaches this file; NAWA_APP_VERSION carries
+ * it in, so the bundled `nawa --version` cannot drift from the app that
  * shipped it. Unset (a plain workspace build) keeps the CLI package version.
  */
-export const CLI_VERSION_ENV = 'GENOFFICE_APP_VERSION'
-export const CLI_BUNDLE = join(here, 'dist/genoffice.cjs')
+export const CLI_VERSION_ENV = 'NAWA_APP_VERSION'
+export const CLI_BUNDLE = join(here, 'dist/nawa.cjs')
 export const CLI_VERSION_BANNER_PREFIX = 'const __cliAppVersion = '
 
+/** Existing MCP configurations may execute the old bundle name directly. */
+export function legacyCliEntry() {
+  return [
+    '// Legacy entry for existing Nawa automation.',
+    "const cli = require('./nawa.cjs');",
+    'cli.runCli(process.argv.slice(2)).then(',
+    "  code => process.stdout.write('', () => process.exit(code)),",
+    "  error => { console.error('nawa:', error); process.exitCode = 3; },",
+    ');',
+    '',
+  ].join('\n')
+}
+
 export function resolveCliVersion(env, packageVersion) {
-  const injected = typeof env[CLI_VERSION_ENV] === 'string' ? env[CLI_VERSION_ENV].trim() : ''
+  const injected =
+    typeof env[CLI_VERSION_ENV] === 'string'
+      ? env[CLI_VERSION_ENV].trim()
+      : env.GENOFFICE_APP_VERSION?.trim() || ''
   return injected || packageVersion
 }
 
@@ -77,6 +94,10 @@ export function findElectronRequires(bundleText) {
 }
 
 async function bundle() {
+  if (process.platform !== 'win32') {
+    await chmod(join(here, 'bin/nawa'), 0o755)
+    await chmod(join(here, 'bin/genoffice'), 0o755)
+  }
   const cliVersion = resolveCliVersion(process.env, version)
   const licensePolicy = JSON.parse(process.env.NAWA_CLI_LICENSE_POLICY || 'null')
   await build({
@@ -91,7 +112,7 @@ async function bundle() {
     // for asset lookups, so give them the bundle's own location.
     define: {
       'import.meta.url': '__cliImportMetaUrl',
-      __GENOFFICE_VERSION__: JSON.stringify(cliVersion),
+      __NAWA_VERSION__: JSON.stringify(cliVersion),
       __NAWA_OFFLINE_LICENSE_POLICY__: JSON.stringify(licensePolicy),
     },
     banner: {
@@ -115,6 +136,7 @@ async function bundle() {
     },
     plugins: [rawText],
   })
+  await writeFile(join(here, 'dist/genoffice.cjs'), legacyCliEntry())
   const offenders = findElectronRequires(await readFile(CLI_BUNDLE, 'utf8'))
   if (offenders.length > 0) {
     throw new Error(

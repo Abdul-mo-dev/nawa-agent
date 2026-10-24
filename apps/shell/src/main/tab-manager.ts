@@ -1,3 +1,5 @@
+// Modified for Nawa: product branding and upgrade compatibility.
+import { loadRendererUrl } from '@nawa/electron-utils/renderer-protocol'
 import { basename, join } from 'node:path'
 import {
   DEFAULT_EXPLORER_LAYOUT,
@@ -51,7 +53,7 @@ import {
   setActiveSlidesWebContents,
   slidesIsDirty,
 } from '../../../slides/src/main/slides-main'
-import { rendererUrl, safeExternalUrl } from '@genoffice/electron-utils'
+import { rendererUrl, safeExternalUrl } from '@nawa/electron-utils'
 import { disposeDocumentContents } from './editor-view-lifecycle'
 import type { DocumentTabKind, OpenDocumentTab, TabKind, TabSummary } from '../shared/tabs-api'
 
@@ -120,7 +122,7 @@ export class TabManager {
     // then once more on the next tick. On Linux/X11, `resize` fires before the
     // window manager applies the new size, so getContentBounds() is still the
     // pre-maximize size inside the handler and a follow-up layout is required.
-    // See https://github.com/genspark-ai/genoffice/issues/15
+
     shellWindow.on('resize', () => {
       this.layout()
       setImmediate(() => this.layout())
@@ -132,7 +134,12 @@ export class TabManager {
   }
 
   private scheduleSpareSheetsView(delayMs: number): void {
-    if (process.env.GENOFFICE_NO_SPARE_VIEW || this.spareSheetsTimer || this.spareSheetsView) return
+    if (
+      (process.env.NAWA_NO_SPARE_VIEW ?? process.env.GENOFFICE_NO_SPARE_VIEW) ||
+      this.spareSheetsTimer ||
+      this.spareSheetsView
+    )
+      return
     if (this.tabs.find((t) => t.id === this.activeId)?.kind !== 'sheets') return
     this.spareSheetsTimer = setTimeout(() => {
       this.spareSheetsTimer = null
@@ -358,7 +365,7 @@ export class TabManager {
     const id = `t${this.nextId++}`
     this.shellWindow.contentView.addChildView(view)
     view.setVisible(false)
-    this.tabs.push({ id, kind: 'help', view, title: this.untitled('help', 'GenOffice Help') })
+    this.tabs.push({ id, kind: 'help', view, title: this.untitled('help', 'Nawa Help') })
     this.activateTab(id)
     return id
   }
@@ -934,7 +941,8 @@ function createHelpView(): WebContentsView {
     if (target) void shell.openExternal(target)
     return { action: 'deny' }
   })
-  void view.webContents.loadURL(
+  void loadRendererUrl(
+    view.webContents,
     rendererUrl(process.env.ELECTRON_RENDERER_URL, 'help', { mode: 'help' }),
   )
   return view

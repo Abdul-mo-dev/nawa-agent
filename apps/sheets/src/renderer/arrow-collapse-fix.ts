@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Excel collapse-then-move for arrow navigation on a multi-cell selection.
  *
@@ -29,7 +30,7 @@ import { MOVE_SELECTION_COMMAND } from './selection-wrap-fix'
 import type { UniverRuntime } from './univer-state'
 
 /** Nawa's Ctrl+Arrow data-edge jump (excel-jump-nav.ts) — same rule */
-const JUMP_MOVE_COMMAND = 'genoffice.command.move-selection-excel-jump'
+const JUMP_MOVE_COMMAND = 'nawa.command.move-selection-excel-jump'
 
 export interface PrimaryBlock {
   startRow: number

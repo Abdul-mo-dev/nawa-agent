@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 
 import {
   spillsDynamicArray,
   withFutureFunctionMarkers,
-} from '@genoffice/xlsx-gateway/gateway/future-functions'
-import { dynamicArrayCellMetaIndex } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
+} from '@nawa/xlsx-gateway/gateway/future-functions'
+import { dynamicArrayCellMetaIndex } from '@nawa/xlsx-gateway/gateway/xlsx-gateway'
 
 describe('withFutureFunctionMarkers', () => {
   it('prefixes future functions for storage', () => {

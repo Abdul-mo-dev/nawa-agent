@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
-import type { FieldDisplay } from '@genoffice/docx-engine'
+import type { FieldDisplay } from '@nawa/docx-engine'
 import { renderFieldSpec } from '../src/renderer/editor/protected-render'
 
 describe('EQ field result rendering', () => {

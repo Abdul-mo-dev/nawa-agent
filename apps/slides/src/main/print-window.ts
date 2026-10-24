@@ -1,4 +1,5 @@
-import { printHtmlDocument, type PrintDialogWindow } from '@genoffice/electron-utils'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { printHtmlDocument, type PrintDialogWindow } from '@nawa/electron-utils'
 
 export type PrintWindow = PrintDialogWindow
 
@@ -12,7 +13,7 @@ export async function printSlidesHtml(
     html,
     window: win,
     fileName: 'slides.html',
-    dirPrefix: 'genoffice-slides-print-',
+    dirPrefix: 'nawa-slides-print-',
     platform,
   })
   if (!outcome.ok) return { ok: false, error: outcome.error }

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import react from '@vitejs/plugin-react'
@@ -12,16 +13,16 @@ const pdfjsRoot = dirname(dirname(require.resolve('pdfjs-dist/package.json')))
 const pdfjsDir = (sub: string) => normalizePath(join(pdfjsRoot, 'pdfjs-dist', sub))
 
 export default defineConfig({
-  // @genoffice/i18n ships as TS source; pdf-lib's package only includes out/** — both must be bundled
+  // @nawa/i18n ships as TS source; pdf-lib's package only includes out/** — both must be bundled
   main: {
     plugins: [
       externalizeDepsPlugin({
         exclude: [
-          '@genoffice/file-formats',
-          '@genoffice/i18n',
+          '@nawa/file-formats',
+          '@nawa/i18n',
           'pdf-lib',
-          '@genoffice/electron-utils',
-          '@genoffice/font-metrics',
+          '@nawa/electron-utils',
+          '@nawa/font-metrics',
         ],
       }),
     ],
@@ -30,7 +31,7 @@ export default defineConfig({
     // i18n and electron-utils ship as TS source — must be bundled, not left external
     plugins: [
       externalizeDepsPlugin({
-        exclude: ['@genoffice/file-formats', '@genoffice/i18n', '@genoffice/electron-utils'],
+        exclude: ['@nawa/file-formats', '@nawa/i18n', '@nawa/electron-utils'],
       }),
     ],
   },

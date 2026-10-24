@@ -1,8 +1,9 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { app, dialog } from 'electron'
 import type { BrowserWindow } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import type { UpdateInfo } from 'electron-updater'
-import { createI18n, getUiLang } from '@genoffice/i18n'
+import { createI18n, getUiLang } from '@nawa/i18n'
 
 /**
  * Full-package auto-update for the standalone Nawa Docs app over the generic

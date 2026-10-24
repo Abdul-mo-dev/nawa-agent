@@ -1,4 +1,5 @@
-import type { AgentSkill } from '@genoffice/agent-core'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { AgentSkill } from '@nawa/agent-core'
 import { resolveSelectionPath, type DirectorySelection } from '../ai/directory-selection'
 import type { DirectoryActionClient } from './controller'
 

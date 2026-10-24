@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { test, expect } from '@playwright/test'
 import { mkdtemp, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -10,8 +11,8 @@ import {
   zipText,
 } from './helpers'
 
-// the preload exposes window.__genofficeDebug only under this env var
-process.env.GENOFFICE_DEBUG_HOOKS = '1'
+// the preload exposes window.__nawaDebug only under this env var
+process.env.NAWA_DEBUG_HOOKS = '1'
 
 /**
  * Regression for "tile-pasted cells vanish after save" (user
@@ -22,7 +23,7 @@ process.env.GENOFFICE_DEBUG_HOOKS = '1'
  */
 test.describe('sheets: tiled paste of formulas survives save', () => {
   test('followers keep their (shifted) formula in the saved xlsx', async () => {
-    const scratch = await mkdtemp(join(tmpdir(), 'genoffice-paste-save-'))
+    const scratch = await mkdtemp(join(tmpdir(), 'nawa-paste-save-'))
     const launched = await launchShell({
       onboardingSeen: true,
       settings: { defaultSaveDir: join(scratch, 'Nawa') },
@@ -62,7 +63,7 @@ test.describe('sheets: tiled paste of formulas survives save', () => {
 
       // source row A1:C1: two values and a formula referencing the row
       await sheets.evaluate(async () => {
-        const debug = (window as unknown as Record<string, unknown>).__genofficeDebug as {
+        const debug = (window as unknown as Record<string, unknown>).__nawaDebug as {
           univerAPI: {
             getActiveWorkbook(): {
               getActiveSheet(): {
@@ -85,7 +86,7 @@ test.describe('sheets: tiled paste of formulas survives save', () => {
 
       // tile-paste into A2:C3 — row 3's formula cell becomes an si follower
       await sheets.evaluate(() => {
-        const debug = (window as unknown as Record<string, unknown>).__genofficeDebug as {
+        const debug = (window as unknown as Record<string, unknown>).__nawaDebug as {
           univerAPI: {
             getActiveWorkbook(): {
               getActiveSheet(): {

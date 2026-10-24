@@ -1,4 +1,5 @@
-/** GenOffice FTS5 ranking/store, adapted from f4ea9de914c5e9276a9c2935406885a7f742e31a (Apache-2.0).
+// Modified for Nawa: product branding and upgrade compatibility.
+/** Nawa FTS5 ranking/store, adapted from f4ea9de914c5e9276a9c2935406885a7f742e31a (Apache-2.0).
  * Nawa adds source fingerprints and mandatory authorized-path filtering before result selection.
  * This database is separate from conversation history. */
 import { createRequire } from 'node:module'

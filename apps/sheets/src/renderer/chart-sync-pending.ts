@@ -1,4 +1,5 @@
-import type { CellBounds } from '@genoffice/xlsx-gateway/domain/chart-visual'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { CellBounds } from '@nawa/xlsx-gateway/domain/chart-visual'
 
 export interface FormulaCellLike {
   readonly f?: string | null | undefined | void

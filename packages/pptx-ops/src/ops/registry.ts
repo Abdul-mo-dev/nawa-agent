@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Canonical edit-op registry — the first slice of the unified write contract:
  * the model is the executor's private property, the op is the public contract.
@@ -19,7 +20,7 @@
  * parts back once per transaction (the flush also re-materializes every deck
  * slide, because slides resolve inherited styles against the chrome).
  */
-import { NAMED_ACTIONS } from '@genoffice/pptx-engine'
+import { NAMED_ACTIONS } from '@nawa/pptx-engine'
 import {
   elementDurableId,
   groupChildDurableId,
@@ -27,9 +28,9 @@ import {
   matchesElementRef,
   parseMasterPart,
   slideDurableId,
-} from '@genoffice/pptx-engine'
+} from '@nawa/pptx-engine'
 export { elementDurableId, matchesElementRef, slideDurableId }
-import type { OpenedPptx, Slide, SlideElement } from '@genoffice/pptx-engine'
+import type { OpenedPptx, Slide, SlideElement } from '@nawa/pptx-engine'
 
 export class GuidedError extends Error {}
 

@@ -1,4 +1,5 @@
-import { runCli } from '@genoffice/cli'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { runCli } from '@nawa/cli'
 import type {
   CliRunner,
   CliRunOutcome,
@@ -7,11 +8,11 @@ import type {
 } from '../../src/main/mcp/cli-runner'
 
 /**
- * A CliRunner backed by the real `@genoffice/cli` running in-process.
+ * A CliRunner backed by the real `@nawa/cli` running in-process.
  *
  * This is the counterpart to `fakeCli`: it exercises the actual argv contract
  * (the flags the MCP tools build against the real commands) without spawning a
- * process or depending on a built `dist/genoffice.cjs`, so it works in CI under
+ * process or depending on a built `dist/nawa.cjs`, so it works in CI under
  * plain `npm test`. It captures the CLI's `--json` stdout and maps it to the
  * same outcome shape the spawn runner returns.
  */

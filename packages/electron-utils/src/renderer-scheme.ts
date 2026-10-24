@@ -1,8 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import type { CustomScheme } from 'electron'
 import { resolve, sep } from 'node:path'
 
-/** Origin the built renderers are served from (`genoffice-app://<module>/index.html`). */
-export const RENDERER_SCHEME = 'genoffice-app'
+/** Origin the built renderers are served from (`nawa-app://<module>/index.html`). */
+export const RENDERER_SCHEME = 'nawa-app'
+/** Previous origins remain readable only for upgrade migration and compatibility. */
+export const LEGACY_RENDERER_SCHEME = 'genoffice-app'
 
 /** Chromium persists V8 code caches only for http(s) and for privileged custom
  * schemes; a file:// renderer recompiled its whole bundle on every open. */
@@ -18,10 +21,15 @@ export const RENDERER_SCHEME_PRIVILEGE: CustomScheme = {
   },
 }
 
+export const LEGACY_RENDERER_SCHEME_PRIVILEGE: CustomScheme = {
+  ...RENDERER_SCHEME_PRIVILEGE,
+  scheme: LEGACY_RENDERER_SCHEME,
+}
+
 /** docs' lazily served pictures (packages/docx-engine/src/lazy-media.ts); a
  * secure page may only load pictures from another secure scheme */
 export const DOCX_MEDIA_SCHEME_PRIVILEGE: CustomScheme = {
-  scheme: 'genoffice-docx-media',
+  scheme: 'nawa-docx-media',
   privileges: {
     standard: true,
     secure: true,
@@ -29,6 +37,11 @@ export const DOCX_MEDIA_SCHEME_PRIVILEGE: CustomScheme = {
     corsEnabled: true,
     stream: true,
   },
+}
+
+export const LEGACY_DOCX_MEDIA_SCHEME_PRIVILEGE: CustomScheme = {
+  ...DOCX_MEDIA_SCHEME_PRIVILEGE,
+  scheme: 'genoffice-docx-media',
 }
 
 export type RendererHost = 'docs' | 'sheets' | 'slides' | 'pdf' | 'markdown' | 'html' | 'help'

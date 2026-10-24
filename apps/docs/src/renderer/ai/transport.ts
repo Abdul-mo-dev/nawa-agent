@@ -1,6 +1,11 @@
-import { directoryWorkflowActive, directoryModelSettings } from '@genoffice/agent-core'
-import { resolveRendererChatSettings, rememberChatModels, chatModelSessionKey } from '@genoffice/ai-provider/browser'
-import { createIpcTransport, type AgentTransport } from '@genoffice/agent-core'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { directoryWorkflowActive, directoryModelSettings } from '@nawa/agent-core'
+import {
+  resolveRendererChatSettings,
+  rememberChatModels,
+  chatModelSessionKey,
+} from '@nawa/ai-provider/browser'
+import { createIpcTransport, type AgentTransport } from '@nawa/agent-core'
 import type { AiSettings } from '../../shared/ipc'
 import { t } from '../i18n/locale'
 
@@ -14,7 +19,10 @@ export function createElectronTransport(getSettings: () => AiSettings): AgentTra
     onStream: (listener) => window.desktop.onAiStream(listener),
     start: (request) => window.desktop.aiStream(request),
     cancel: (requestId) => void window.desktop.aiStreamCancel(requestId),
-    getSettings: () => directoryWorkflowActive() ? directoryModelSettings(getSettings()) : resolveRendererChatSettings(getSettings()),
+    getSettings: () =>
+      directoryWorkflowActive()
+        ? directoryModelSettings(getSettings())
+        : resolveRendererChatSettings(getSettings()),
     sessionKey: chatModelSessionKey,
     unknownErrorText: () => t('aiUnknownError'),
     timeoutErrorText: () => t('aiTimeoutError'),

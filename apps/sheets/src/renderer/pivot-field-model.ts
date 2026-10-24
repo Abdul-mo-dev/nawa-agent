@@ -1,13 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Pure layout model behind the PivotTable Fields pane: which source field sits
  * in which drop area (Filters / Columns / Rows / Values), how chips move
  * between and within areas, Excel's default placement rule, and the mapping
  * to the add_pivot configuration the app applies.
  */
-import type {
-  PivotAggregation,
-  PivotShowDataAs,
-} from '@genoffice/xlsx-gateway/domain/pivot-value-modes'
+import type { PivotAggregation, PivotShowDataAs } from '@nawa/xlsx-gateway/domain/pivot-value-modes'
 
 export interface PivotField {
   readonly label: string

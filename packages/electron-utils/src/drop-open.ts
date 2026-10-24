@@ -1,4 +1,5 @@
-import { OPENABLE_FILE_EXTENSIONS, extensionPattern } from '@genoffice/file-formats'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { OPENABLE_FILE_EXTENSIONS, extensionPattern } from '@nawa/file-formats'
 /// Drag & drop a local document file anywhere in the app window to open it.
 ///
 /// Renderers share one main process (the shell hosts every editor view), so the
@@ -101,7 +102,7 @@ export function partitionDropPayload(raw: unknown): {
 
 /** Symbol.for keeps repeated installs idempotent when several bundled copies of
  *  this module end up in one process (mirrors navigation-guard). */
-const INSTALLED = Symbol.for('genoffice.drop-open-installed')
+const INSTALLED = Symbol.for('nawa.drop-open-installed')
 
 /**
  * Preload-side hook: makes `drop` fire for document drags anywhere in the

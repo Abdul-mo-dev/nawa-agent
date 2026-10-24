@@ -1,4 +1,5 @@
-import { latexToOmml, mathParagraphXml, mathTokensOf, ommlToMathML } from '@genoffice/docx-engine'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { latexToOmml, mathParagraphXml, mathTokensOf, ommlToMathML } from '@nawa/docx-engine'
 import { t } from '../i18n/locale'
 import type { PmNode } from './convert'
 

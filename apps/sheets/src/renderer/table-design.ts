@@ -1,4 +1,5 @@
-import { columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { columnLabel } from '@nawa/xlsx-gateway/domain/cell-address'
 
 import type { WorkbookFile, WorkbookTableAdd, WorkbookTableEdit } from '../shared/desktop-api'
 import { expandContiguousRegion, type TableRegion } from './table-actions'

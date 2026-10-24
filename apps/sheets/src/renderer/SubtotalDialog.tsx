@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { useState } from 'react'
-import { Dropdown } from '@genoffice/ui'
+import { Dropdown } from '@nawa/ui'
 import type { PivotField } from './PivotDialog'
 import { useI18n } from './i18n/locale'
 import { useModalDialog } from './modal-dialog'

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Durable identity (design step 0): elements born through the op layer mint an
  * a16:creationId in their bytes; durable ids ("e_<guid8>", falling back to
@@ -13,9 +14,9 @@ import {
   savePptx,
   type OpenedPptx,
   type TextElement,
-} from '@genoffice/pptx-engine'
-import { runTxn, elementDurableId, slideDurableId } from '@genoffice/pptx-ops'
-import { elementCNvPrId, groupChildDurableId, patchSlideXml } from '@genoffice/pptx-engine'
+} from '@nawa/pptx-engine'
+import { runTxn, elementDurableId, slideDurableId } from '@nawa/pptx-ops'
+import { elementCNvPrId, groupChildDurableId, patchSlideXml } from '@nawa/pptx-engine'
 
 let opened: OpenedPptx
 

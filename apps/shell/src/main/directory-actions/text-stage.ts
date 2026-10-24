@@ -1,8 +1,9 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { createHash } from 'node:crypto'
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import { extname } from 'node:path'
-import { decodeSource } from '@genoffice/file-parse'
-import { DIRECTORY_PROTOCOL_VERSION, type AgentToolDef } from '@genoffice/agent-core'
+import { decodeSource } from '@nawa/file-parse'
+import { DIRECTORY_PROTOCOL_VERSION, type AgentToolDef } from '@nawa/agent-core'
 import type { NativeStage } from './manager'
 
 const MAX_BYTES = 8 * 1024 * 1024

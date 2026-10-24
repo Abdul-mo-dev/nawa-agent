@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Element-family ops: geometry (transform/flip/connectors/reorder/grouping)
  * and element-level appearance (crop/opacity/geometry preset/anchor/link/
@@ -37,7 +38,7 @@ import {
   type ReorderDirection,
   type Slide,
   type SlideElement,
-} from '@genoffice/pptx-engine'
+} from '@nawa/pptx-engine'
 import {
   coerceBytes,
   dataUrlExt,

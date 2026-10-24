@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
-import { PAGE_MARK, TOTAL_PAGES_MARK, type HeaderFooter } from '@genoffice/docx-engine'
+import { PAGE_MARK, TOTAL_PAGES_MARK, type HeaderFooter } from '@nawa/docx-engine'
 import {
   hfHasPageField,
   hfSegLeftCss,

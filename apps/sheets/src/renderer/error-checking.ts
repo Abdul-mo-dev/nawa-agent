@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Error checking on streamed workbooks: the ribbon command pages the whole
  * underlying file (session journal edits included) instead of only the rows
@@ -7,7 +8,7 @@
  */
 import type { IRange } from '@univerjs/core'
 import { ERROR_VALUE_RE, FILE_READ_BATCH_CELLS, MAX_SCAN_CELLS } from './ai/workbook-search'
-import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { formatAddress } from '@nawa/xlsx-gateway/domain/cell-address'
 import { t } from './i18n/locale'
 import { netAxisDelta } from './view-transform'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'

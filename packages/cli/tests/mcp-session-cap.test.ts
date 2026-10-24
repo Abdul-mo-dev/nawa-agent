@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,7 +21,7 @@ describe('mcp http session cap', () => {
       host: '127.0.0.1',
       token: TOKEN,
       cwd: mkdtempSync(join(tmpdir(), 'mcp-cap-')),
-      env: { ...process.env, GENOFFICE_AUDIT_LOG: 'off', GENOFFICE_ALLOWED_ROOTS: '' },
+      env: { ...process.env, NAWA_AUDIT_LOG: 'off', NAWA_ALLOWED_ROOTS: '' },
       log: (line) => logs.push(line),
     })
   })

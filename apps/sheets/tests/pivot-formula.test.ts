@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -5,9 +6,9 @@ import {
   evaluatePivotFormula,
   formatPivotFormula,
   parsePivotFormula,
-} from '@genoffice/xlsx-gateway/domain/pivot-formula'
-import { recomputePivotData } from '@genoffice/xlsx-gateway/domain/pivot-engine'
-import { parsePivotDefinition } from '@genoffice/xlsx-gateway/gateway/xlsx-pivot'
+} from '@nawa/xlsx-gateway/domain/pivot-formula'
+import { recomputePivotData } from '@nawa/xlsx-gateway/domain/pivot-engine'
+import { parsePivotDefinition } from '@nawa/xlsx-gateway/gateway/xlsx-pivot'
 
 const FIELDS = ['Revenue', 'Cost', 'Order Count']
 

@@ -1,6 +1,7 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { useLayoutEffect, useRef } from 'react'
 import type { ReactElement } from 'react'
-import { ColorPicker } from '@genoffice/ui'
+import { ColorPicker } from '@nawa/ui'
 import { useI18n } from './i18n/locale'
 import { isHexColor } from './color-presets'
 

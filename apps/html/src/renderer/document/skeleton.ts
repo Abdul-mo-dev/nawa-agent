@@ -1,4 +1,5 @@
-import { htmlLang, type Lang } from '@genoffice/i18n'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { htmlLang, type Lang } from '@nawa/i18n'
 
 /**
  * A minimal, standards-mode document, for a blank one to start from.

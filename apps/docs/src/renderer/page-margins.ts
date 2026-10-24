@@ -1,4 +1,5 @@
-import type { SectionSettings } from '@genoffice/docx-engine'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { SectionSettings } from '@nawa/docx-engine'
 
 export type SideMargins = Pick<SectionSettings, 'marginLeft' | 'marginRight'>
 

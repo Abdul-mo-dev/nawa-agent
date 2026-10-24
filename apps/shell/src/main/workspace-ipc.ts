@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { registerHistoryIpc } from './history/history-ipc'
 import { registerDirectoryActionsIpc } from './directory-actions/ipc'
 import { app, BrowserWindow, dialog, ipcMain, type WebContents } from 'electron'
 import { watch, type FSWatcher } from 'node:fs'
 import { join, extname } from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
-import { PREVIEW_IMAGE_EXTENSIONS } from '@genoffice/file-formats'
+import { PREVIEW_IMAGE_EXTENSIONS } from '@nawa/file-formats'
 import { ocrImage } from './rag/ocr'
 import type { WorkspaceFileText } from '../shared/home-api'
 import { HOME_CHANNELS } from '../shared/home-api'

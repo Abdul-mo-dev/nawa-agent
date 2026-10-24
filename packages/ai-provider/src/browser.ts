@@ -34,7 +34,6 @@ export type {
 export {
   AI_PROVIDERS,
   activeProvider,
-  cloudToolsEnabled,
   DEFAULT_MAX_OUTPUT_TOKENS,
   DEFAULT_LOCAL_MAX_OUTPUT_TOKENS,
   MAX_MAX_OUTPUT_TOKENS,

@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { HfParagraph } from '@genoffice/docx-engine'
+import type { HfParagraph } from '@nawa/docx-engine'
 import { hfHasVisibleContent, hfReservedHeightPx } from '../src/renderer/editor/hf-dom'
 import { estimateHfHeight } from '../src/renderer/line-metrics'
 

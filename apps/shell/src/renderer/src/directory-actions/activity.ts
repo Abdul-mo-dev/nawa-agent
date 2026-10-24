@@ -1,4 +1,5 @@
-import type { AgentToolCall, ToolExecution } from '@genoffice/agent-core'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { AgentToolCall, ToolExecution } from '@nawa/agent-core'
 import type {
   DirectoryActivity,
   DirectoryActivityStep,
@@ -19,16 +20,11 @@ export function activitySteps(activity: DirectoryActivity) {
   ])
   return {
     visible: activity.steps.filter(
-      (step) =>
-        step.status !== 'skipped' &&
-        (step.status === 'failed' || !internal.has(step.kind)),
+      (step) => step.status !== 'skipped' && (step.status === 'failed' || !internal.has(step.kind)),
     ),
     skipped: activity.steps.filter((step) => step.status === 'skipped'),
     diagnostic: activity.steps.filter(
-      (step) =>
-        step.status !== 'skipped' &&
-        step.status !== 'failed' &&
-        internal.has(step.kind),
+      (step) => step.status !== 'skipped' && step.status !== 'failed' && internal.has(step.kind),
     ),
   }
 }

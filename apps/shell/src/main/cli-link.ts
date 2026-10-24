@@ -1,8 +1,10 @@
+// Modified for Nawa: product branding and upgrade compatibility.
+import { resolveNawaDataDirectory } from '@nawa/electron-utils/brand-paths'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { app } from 'electron'
-import { installCliLink } from '@genoffice/cli/install'
+import { installCliLink } from '@nawa/cli/install'
 import { readAppSettings, writeAppSetting } from './app-settings'
 
 const SETTING_KEY = 'cliLink'
@@ -15,7 +17,7 @@ interface CliLinkRecord {
 
 /**
  * Every launch: record where the Nawa launcher lives so agents can find it
- * without a PATH (the `genoffice` skill reads `~/.genoffice/launcher`), then
+ * without a PATH (the `nawa` skill reads `~/.nawa/launcher`), then
  * try to expose it on the PATH. The dmg has no installer step to do that, so
  * macOS retries on each start until a writable directory turns up; Windows
  * gets its PATH entry from the installer and only re-checks once per version
@@ -35,7 +37,7 @@ export function installCliLinkBestEffort(settingsPath: string): void {
     const version = app.getVersion()
     const previous = readAppSettings(settingsPath)[SETTING_KEY] as CliLinkRecord | undefined
     if (process.platform === 'win32' && previous?.version === version) return
-    const launcher = join(dir, process.platform === 'win32' ? 'genoffice.cmd' : 'genoffice')
+    const launcher = join(dir, process.platform === 'win32' ? 'nawa.cmd' : 'nawa')
     const outcome = installCliLink({ launcher })
     console.log(
       `[Nawa] cli link: ${outcome.status}${outcome.location ? ` (${outcome.location})` : ''}` +
@@ -56,7 +58,11 @@ export function isEphemeralInstall(resourcesPath: string, env: NodeJS.ProcessEnv
 
 /** Same directory the Nawa CLI uses for auth.json and its audit log. */
 export function launcherFilePath(env: NodeJS.ProcessEnv): string {
-  return join(env.GENOFFICE_AUTH_DIR || join(homedir(), '.genoffice'), 'launcher')
+  return join(
+    (env.NAWA_AUTH_DIR ?? env.GENOFFICE_AUTH_DIR) ||
+      resolveNawaDataDirectory(join(homedir(), '.nawa'), [join(homedir(), '.genoffice')]),
+    'launcher',
+  )
 }
 
 /** One line, the directory holding Nawa / Nawa.cmd; rewritten only when it changed. */

@@ -1,12 +1,10 @@
-import type { AiPanelPrefs } from '@genoffice/ui'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { AiPanelPrefs } from '@nawa/ui'
 import { contextBridge, ipcRenderer } from 'electron'
-import type { Lang } from '@genoffice/i18n'
-import type { AiStreamChunk } from '@genoffice/ai-provider'
-import type { ProjectApi } from '@genoffice/project-store'
-import {
-  installDirectoryEditorBridge,
-  installDropOpenBridge,
-} from '@genoffice/electron-utils/drop-open'
+import type { Lang } from '@nawa/i18n'
+import type { AiStreamChunk } from '@nawa/ai-provider'
+import type { ProjectApi } from '@nawa/project-store'
+import { installDirectoryEditorBridge, installDropOpenBridge } from '@nawa/electron-utils/drop-open'
 import { AI_CHANNELS, MARKDOWN_CHANNELS } from '../shared/ipc'
 import type {
   AutoSaveDefault,
@@ -126,7 +124,6 @@ const api: MarkdownApi = {
     return () => ipcRenderer.removeListener(AI_CHANNELS.settingsChanged, listener)
   },
   openAiModelSettings: () => ipcRenderer.invoke(AI_CHANNELS.openModelSettings),
-  aiGskStatus: () => ipcRenderer.invoke(AI_CHANNELS.gskStatus),
   aiStream: (request) => ipcRenderer.invoke(AI_CHANNELS.stream, request),
   aiStreamCancel: (requestId) => ipcRenderer.invoke(AI_CHANNELS.streamCancel, requestId),
   onAiStream: (handler) => {

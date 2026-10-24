@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -6,10 +7,10 @@ import {
   echoStyleColor,
   normalizeStyleColor,
   resolveStyleColor,
-} from '@genoffice/xlsx-gateway/domain/style-color'
-import { StylesheetEditor } from '@genoffice/xlsx-gateway/gateway/xlsx-styles'
-import { parseStylesheetFormats } from '@genoffice/xlsx-gateway/gateway/xlsx-style-read'
-import { formatOpLabel } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
+} from '@nawa/xlsx-gateway/domain/style-color'
+import { StylesheetEditor } from '@nawa/xlsx-gateway/gateway/xlsx-styles'
+import { parseStylesheetFormats } from '@nawa/xlsx-gateway/gateway/xlsx-style-read'
+import { formatOpLabel } from '@nawa/xlsx-gateway/domain/workbook-dsl'
 import { fromNeutralStyle } from '../src/renderer/edit-journal'
 
 const STYLES = `<?xml version="1.0" encoding="UTF-8"?>

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /// Knowledge-base channel: the reader's starred files (the star corpus) as
 /// AI can search and read, so an answer can cite the folder and file it came
 /// from. Lives in the shell main process because that is the one place that
@@ -14,7 +15,7 @@
 
 import { statSync } from 'node:fs'
 import { basename, dirname, extname } from 'node:path'
-import { parseFileToText } from '@genoffice/file-parse'
+import { parseFileToText } from '@nawa/file-parse'
 
 /** characters of parsed text one read_knowledge_file page returns (aligned
  *  with the chat-attachment reader, files-skill.ts, so models meet one paging

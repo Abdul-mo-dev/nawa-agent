@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * 2.3 Text layout — replicates PPT text-box layout: wrapping / line spacing /
  * paragraph spacing / vertical alignment / autofit.
@@ -19,7 +20,7 @@
  *   - bodyPr anchor (t/ctr/b) → the overall vertical offset is added to each line's
  *     top/baselineY.
  */
-import type { TextBody, Paragraph, TextRun } from '@genoffice/pptx-engine'
+import type { TextBody, Paragraph, TextRun } from '@nawa/pptx-engine'
 import type { RenderTextLayout, TextLine, GlyphRun } from './render-tree'
 import bidiFactory from 'bidi-js'
 import { graphemes, isWideChar, type FontMetricsProvider, type RunStyle } from './metrics'

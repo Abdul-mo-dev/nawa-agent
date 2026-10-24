@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { randomUUID } from 'node:crypto'
 import { readAppSettings, writeAppSetting, writeAppSettings } from './app-settings'
 
@@ -52,7 +53,7 @@ export interface Analytics {
  */
 export function extractAnalyticsKeys(pkg: unknown): AnalyticsKeys | null {
   if (!pkg || typeof pkg !== 'object') return null
-  const raw = (pkg as Record<string, unknown>).genofficeAnalytics
+  const raw = (pkg as Record<string, unknown>).nawaAnalytics
   if (!raw || typeof raw !== 'object') return null
   const { measurementId, apiSecret } = raw as Record<string, unknown>
   if (typeof measurementId !== 'string' || !measurementId.trim()) return null

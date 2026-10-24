@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -51,7 +52,7 @@ export async function printHtmlDocument({
   html,
   window: win,
   fileName = 'print.html',
-  dirPrefix = 'genoffice-print-',
+  dirPrefix = 'nawa-print-',
   platform = process.platform,
 }: PrintDocumentOptions): Promise<PrintDialogOutcome> {
   let tempDir: string | null = null

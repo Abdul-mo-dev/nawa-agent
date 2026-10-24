@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { test, expect, type ElectronApplication } from '@playwright/test'
 import { mkdtemp, readFile, writeFile, cp } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
@@ -33,7 +34,7 @@ const menuReport = (app: ElectronApplication) =>
 test('the manual survives an editor switch that swaps the application menu', async () => {
   test.setTimeout(300_000)
 
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-menu-'))
+  const dir = await mkdtemp(join(tmpdir(), 'nawa-menu-'))
   const fixture = join(dir, 'fixture')
   await cp(join(__dirname, 'assets/font-manager-rubik'), fixture, { recursive: true })
   const slideXml = join(fixture, 'ppt/slides/slide1.xml')

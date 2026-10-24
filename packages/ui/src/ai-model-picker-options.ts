@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import {
   AI_PROVIDERS,
   activeProvider,
@@ -6,7 +7,7 @@ import {
   upsertCustomEndpoint,
   type AiProviderId,
   type AiSettings,
-} from '@genoffice/ai-provider/browser'
+} from '@nawa/ai-provider/browser'
 
 export interface AiModelPickerGroup {
   readonly id: AiProviderId
@@ -22,14 +23,7 @@ export interface AiModelPickerSelection {
   readonly model: string
 }
 
-/**
- * Providers the composer chip may switch to: Genspark while signed in, every
- * other vendor once it has a model and credential. This readiness check is
- * separate from activeProvider, which preserves an incomplete selection so a
- * request can report its configuration error without changing providers.
- * A model outside the catalog is listed first.
- */
-export function aiModelPickerGroups(input: AiSettings, gskLoggedIn: boolean): AiModelPickerGroup[] {
+export function aiModelPickerGroups(input: AiSettings): AiModelPickerGroup[] {
   const settings = resolveCustomEndpoints(input)
   const groups: AiModelPickerGroup[] = []
   for (const meta of AI_PROVIDERS) {
@@ -49,12 +43,9 @@ export function aiModelPickerGroups(input: AiSettings, gskLoggedIn: boolean): Ai
     const config = settings.providers?.[meta.id]
     const stored = config?.model?.trim() ?? ''
     // The CLI can auto-discover its binary; list it after an explicit model/path.
-    const usable =
-      meta.id === 'genspark'
-        ? gskLoggedIn
-        : meta.needsCliPath
-          ? Boolean(stored || config?.cliPath?.trim())
-          : Boolean(stored && config?.apiKey?.trim())
+    const usable = meta.needsCliPath
+      ? Boolean(stored || config?.cliPath?.trim())
+      : Boolean(stored && config?.apiKey?.trim())
     if (!usable) continue
     const models = stored && !meta.models.includes(stored) ? [stored, ...meta.models] : meta.models
     if (models.length === 0 && !meta.needsCliPath) continue

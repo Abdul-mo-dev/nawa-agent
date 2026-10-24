@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { placeholderSource } from './redact'
-import type { GlyphRun, RenderNode, ShapeRenderNode, TextLine } from '@genoffice/pptx-render'
+import type { GlyphRun, RenderNode, ShapeRenderNode, TextLine } from '@nawa/pptx-render'
 
 /**
  * The model-facing view of a slide: every withheld span becomes its marker and

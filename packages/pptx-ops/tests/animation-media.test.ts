@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, it, expect, beforeAll } from 'vitest'
 import {
   addElement,
@@ -6,7 +7,7 @@ import {
   openPptx,
   getSlideAnimations,
   type OpenedPptx,
-} from '@genoffice/pptx-engine'
+} from '@nawa/pptx-engine'
 import { runTxn } from '../src/ops/executor'
 import '../src/ops/index'
 

@@ -1,8 +1,9 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * @vitest-environment jsdom
  */
 import { Editor } from '@tiptap/core'
-import { parseDocx } from '@genoffice/docx-engine'
+import { parseDocx } from '@nawa/docx-engine'
 import { describe, expect, it } from 'vitest'
 import {
   buildDocx,

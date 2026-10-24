@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 // Header/footer variant resolution and page-number sequences / formats.
-import type { HeaderFooter, HfImage, HfPartInfo, SectionInfo } from '@genoffice/docx-engine'
+import type { HeaderFooter, HfImage, HfPartInfo, SectionInfo } from '@nawa/docx-engine'
 
 import type { PageSlice } from './pagination-types'
 

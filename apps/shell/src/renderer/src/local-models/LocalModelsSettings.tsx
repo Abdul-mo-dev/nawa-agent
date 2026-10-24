@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import type { AiSettings } from '@genoffice/ai-provider/browser'
+import type { AiSettings } from '@nawa/ai-provider/browser'
 import type {
   LocalModelProfile,
   LocalModelsConfig,

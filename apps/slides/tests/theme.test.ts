@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Design-tab theme gallery round-trip verification (= the engine path of the slides:apply-theme handler):
  * bake unsaved edits -> rewrite theme*.xml + remap explicit colors (entry surgery) ->
@@ -19,8 +20,8 @@ import {
   savePptx,
   setSlideBackground,
   type TextElement,
-} from '@genoffice/pptx-engine'
-import { buildRenderSlide } from '@genoffice/pptx-render'
+} from '@nawa/pptx-engine'
+import { buildRenderSlide } from '@nawa/pptx-render'
 import { THEME_PRESETS } from '../src/renderer/themes'
 
 const FIT = 1280

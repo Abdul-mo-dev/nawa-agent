@@ -1,4 +1,5 @@
-import { parseDocx } from '@genoffice/docx-engine'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { parseDocx } from '@nawa/docx-engine'
 import type { ParseWorkerRequest, ParseWorkerResponse } from './parse-off-thread'
 
 /** Worker entry: parse a .docx off the UI thread and hand the model back. */

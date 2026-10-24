@@ -1,4 +1,5 @@
-import { REDACTED_AI_KEY, type AiSettings } from '@genoffice/ai-provider'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { REDACTED_AI_KEY, type AiSettings } from '@nawa/ai-provider'
 
 /** A redacted key may only resolve back to the exact server that owns it. */
 export function resolveModelCatalogRequest(

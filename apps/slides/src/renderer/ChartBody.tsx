@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Chart drawing primitives (ChartRenderNode → Konva shapes).
  * Shared by SlideCanvas and SlideThumb; coordinates are already relative to the chart box
@@ -5,7 +6,7 @@
  */
 import React from 'react'
 import { Rect, Text, Line, Circle, Arc, Path } from 'react-konva'
-import type { ChartRenderNode } from '@genoffice/pptx-render'
+import type { ChartRenderNode } from '@nawa/pptx-render'
 
 const CHART_FONT = 'Calibri, Carlito, Arial, sans-serif'
 import { displayFontFamily, fillToKonva, smoothTension } from './konva-adapter'

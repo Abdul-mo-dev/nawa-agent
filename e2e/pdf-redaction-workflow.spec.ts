@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { test, expect } from '@playwright/test'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -6,7 +7,7 @@ import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { launchShell, waitForPageWithUrl, closeAndSaveVideo } from './helpers'
 
 test('redaction stays in the current tab and accumulates on its working copy', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-redaction-'))
+  const dir = await mkdtemp(join(tmpdir(), 'nawa-redaction-'))
   const source = join(dir, 'original.pdf')
   const copy = join(dir, 'redacted.pdf')
   const pdf = await PDFDocument.create()

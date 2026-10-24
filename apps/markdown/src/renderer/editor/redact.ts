@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Withheld spans: text the reader keeps but does not want a model to read.
  *
@@ -23,12 +24,12 @@ import {
   placeholderInstruction as buildInstruction,
   placeholderSource,
   type PlaceholderSpec,
-} from '@genoffice/agent-core/redact-core'
+} from '@nawa/agent-core/redact-core'
 
 import {
   redactTextBetween as sharedRedactTextBetween,
   type WithheldNode,
-} from '@genoffice/agent-core/redact-range'
+} from '@nawa/agent-core/redact-range'
 
 /** The mark's node name, shared so the mark, the model view and the guard agree. */
 export const REDACT_MARK = 'redaction'
@@ -225,4 +226,4 @@ export {
   readPlaceholderLabel,
   sanitizeLabel,
   type PlaceholderIssue,
-} from '@genoffice/agent-core/redact-core'
+} from '@nawa/agent-core/redact-core'

@@ -1,7 +1,8 @@
-/** GenOffice extraction route, adapted at f4ea9de914c5e9276a9c2935406885a7f742e31a (Apache-2.0). */
+// Modified for Nawa: product branding and upgrade compatibility.
+/** Nawa extraction route, adapted at f4ea9de914c5e9276a9c2935406885a7f742e31a (Apache-2.0). */
 import { readFile, stat } from 'node:fs/promises'
 import { extname } from 'node:path'
-import { parseFileToText } from '@genoffice/file-parse'
+import { parseFileToText } from '@nawa/file-parse'
 export const MAX_EXTRACT_BYTES = 64 * 1024 * 1024
 export const MAX_BODY_CHARS = 1000000
 export type Extracted =

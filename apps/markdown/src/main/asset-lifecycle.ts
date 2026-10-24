@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
 import {
@@ -14,7 +15,8 @@ import {
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { atomicWriteFile } from './atomic-write'
 
-export const ASSET_MANIFEST_FILENAME = '.genoffice-assets.json'
+export const ASSET_MANIFEST_FILENAME = '.nawa-assets.json'
+const LEGACY_ASSET_MANIFEST_FILENAME = '.genoffice-assets.json'
 
 export interface OwnedAssetRecord {
   name: string
@@ -84,6 +86,7 @@ function isSafeAssetName(name: string): boolean {
     name !== '.' &&
     name !== '..' &&
     name !== ASSET_MANIFEST_FILENAME &&
+    name !== LEGACY_ASSET_MANIFEST_FILENAME &&
     basename(name) === name &&
     !name.includes('/') &&
     !name.includes('\\') &&
@@ -235,17 +238,20 @@ async function assertSafeManifestFile(path: string): Promise<void> {
 async function readManifestUnlocked(documentPath: string): Promise<OwnedAssetManifest> {
   const assetsDir = await existingAssetsDir(documentPath)
   if (!assetsDir) return emptyManifest()
-  const manifestPath = join(assetsDir, ASSET_MANIFEST_FILENAME)
-  try {
-    await assertSafeManifestFile(manifestPath)
-    return normalizedManifest(JSON.parse(await readFile(manifestPath, 'utf8')))
-  } catch (error) {
-    if (errorCode(error) === 'ENOENT') return emptyManifest()
-    if (error instanceof SyntaxError) {
-      throw new Error('asset manifest is invalid JSON', { cause: error })
+  for (const filename of [ASSET_MANIFEST_FILENAME, LEGACY_ASSET_MANIFEST_FILENAME]) {
+    const manifestPath = join(assetsDir, filename)
+    try {
+      await assertSafeManifestFile(manifestPath)
+      return normalizedManifest(JSON.parse(await readFile(manifestPath, 'utf8')))
+    } catch (error) {
+      if (errorCode(error) === 'ENOENT') continue
+      if (error instanceof SyntaxError) {
+        throw new Error('asset manifest is invalid JSON', { cause: error })
+      }
+      throw error
     }
-    throw error
   }
+  return emptyManifest()
 }
 
 async function writeManifestUnlocked(

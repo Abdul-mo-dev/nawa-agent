@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Review-tab actions: footnotes/endnotes, comments, revisions, ink
  * annotations and compare (document protection lives in ProtectDialog +
@@ -6,7 +7,7 @@
  */
 import type { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
-import { nextNoteId, parseDocx, type CommentInfo, type NoteInfo } from '@genoffice/docx-engine'
+import { nextNoteId, parseDocx, type CommentInfo, type NoteInfo } from '@nawa/docx-engine'
 import type { Dispatch, SetStateAction } from 'react'
 import { fetchDocBytes } from './doc-bytes'
 import type { DocState } from './doc-state'

@@ -1,3 +1,5 @@
+<!-- Modified for Nawa: product branding and upgrade compatibility. -->
+
 # Metric-compatible fallback fonts
 
 Source: fonts bundled with LibreOffice (`/Applications/LibreOffice.app/Contents/Resources/fonts/truetype`),
@@ -20,7 +22,7 @@ freely redistributable with the app. Licenses: Carlito and Liberation are
 (circumflex/breve) was dropped (Ậ/Ệ/Ộ in Regular/Bold); advance widths are unchanged.
 Renamed per OFL 1.1 §2 — "Carlito" is a Reserved Font Name. The files live in
 `packages/ui/src/fonts/` (shared with sheets and slides, which alias Calibri/Aptos
-to the same faces) and are referenced here as `@genoffice/ui/fonts/Carlito-*.ttf`.
+to the same faces) and are referenced here as `@nawa/ui/fonts/Carlito-*.ttf`.
 
 Purpose: when a Word font declared by the document is missing on this machine, the
 browser's silent fallback (Helvetica etc.) changes glyph widths, so line-break points
@@ -53,7 +55,7 @@ forms + basic Latin
 Rare characters outside the subset still fall through to system fonts (shown as
 missing glyphs in minimal environments); bold is synthesized by the browser.
 
-The serif subset also backs the `GenOffice Fullwidth TC` face (`fonts.css`), a
+The serif subset also backs the `Nawa Fullwidth TC` face (`fonts.css`), a
 unicode-range shim (U+FF0D/FF0F/FF3C/FF3F/FF5E) slotted before Songti TC in the
 Traditional Chinese serif chain: Songti TC draws those fullwidth glyphs at
 ~0.2-0.5em of ink inside the 1em advance, so a PMingLiU document's U+FF0F
@@ -62,11 +64,11 @@ chain order; advances are 1.0em everywhere, so line breaking is unchanged.
 
 ## Korean fallback
 
-| Font                                 | Role                                                        |
-| ------------------------------------ | ----------------------------------------------------------- |
-| GenOffice Serif KR (subset woff2)    | Batang-metric stand-in for Korean serif families            |
-| GenOffice Sans KR (subset woff2)     | fallback for Korean sans families (Malgun etc.)             |
-| GenOffice Che Latin KR (ASCII woff2) | half-width Latin for BatangChe/GulimChe/DotumChe/GungsuhChe |
+| Font                            | Role                                                        |
+| ------------------------------- | ----------------------------------------------------------- |
+| Nawa Serif KR (subset woff2)    | Batang-metric stand-in for Korean serif families            |
+| Nawa Sans KR (subset woff2)     | fallback for Korean sans families (Malgun etc.)             |
+| Nawa Che Latin KR (ASCII woff2) | half-width Latin for BatangChe/GulimChe/DotumChe/GungsuhChe |
 
 Source: Noto Serif/Sans CJK KR Regular from [notofonts/noto-cjk](https://github.com/notofonts/noto-cjk)
 (SIL OFL 1.1), subset with fonttools to the 2,350 KS X 1001 syllables + jamo
@@ -84,7 +86,7 @@ ink widths and side bearings of Batang/Malgun
 (`tools/normalize-kr-latin-metrics.py`,
 `tools/scale-kr-sans-latin-ink.py`).
 
-`GenOfficeCheLatinKR.woff2` is an ASCII-only derivative of GenOffice Sans KR.
+`NawaCheLatinKR.woff2` is an ASCII-only derivative of Nawa Sans KR.
 `tools/build-kr-che-latin-font.py` gives its Noto-derived outlines fixed 0.5em
 advances and transforms them to measured DotumChe ink boxes. Microsoft Office
 fonts are build-time measurement references only; no Microsoft outlines are
@@ -95,11 +97,11 @@ counterpart line factors live in `lineHeightFactor()` of `line-metrics.ts`.
 The Sans/Che source copyright (Adobe 2014–2021 and Google LLC), Serif source
 copyright (Adobe 2017–2024), and full OFL 1.1 text are in `LICENSE-OFL.txt`.
 
-### GenOffice Gothic KR
+### Nawa Gothic KR
 
-| Font                               | Role                                            |
-| ---------------------------------- | ----------------------------------------------- |
-| GenOffice Gothic KR (subset woff2) | real-metric face for NanumGothic-declaring docs |
+| Font                          | Role                                            |
+| ----------------------------- | ----------------------------------------------- |
+| Nawa Gothic KR (subset woff2) | real-metric face for NanumGothic-declaring docs |
 
 Source: NanumGothic Regular from [google/fonts](https://github.com/google/fonts/tree/main/ofl/nanumgothic)
 (SIL OFL 1.1). Word for Mac renders NanumGothic documents with the OS
@@ -109,16 +111,16 @@ Batang-normalized subset above ships 1.0/0.333/0.596 — +6.4% per hangul line.
 Subset to the same ranges as the KR fallbacks (KS X 1001 syllables + jamo +
 Basic Latin/punctuation/fullwidth forms), advances **unmodified**
 (`tools/build-gothic-kr-font.py`) and checked in as
-`GenOfficeGothicKR-Regular-subset.woff2`. Renamed per OFL (the upstream
+`NawaGothicKR-Regular-subset.woff2`. Renamed per OFL (the upstream
 Reserved Font Names include "Nanum" and "NanumGothic"; subsetting is a
 modification). The exact NHN copyright/Reserved Font Name notice and the full
 OFL 1.1 text are in `LICENSE-OFL.txt`.
 
-### GenOffice UI Kana JP
+### Nawa UI Kana JP
 
-| Font                                      | Role                                                |
-| ----------------------------------------- | --------------------------------------------------- |
-| GenOffice UI Kana JP (Regular/Bold woff2) | Meiryo UI-advance kana/JP punctuation for the alias |
+| Font                                 | Role                                                |
+| ------------------------------------ | --------------------------------------------------- |
+| Nawa UI Kana JP (Regular/Bold woff2) | Meiryo UI-advance kana/JP punctuation for the alias |
 
 Source: Noto Sans JP variable font from [notofonts/noto-cjk](https://github.com/notofonts/noto-cjk)
 (SIL OFL 1.1), instanced at wght 400/700. Word for Mac renders Meiryo UI with
@@ -135,9 +137,9 @@ outlines are modified).
 
 ## Poppins (M365 cloud font)
 
-| Font                             | Role                                 |
-| -------------------------------- | ------------------------------------ |
-| GenOffice Poppins (subset woff2) | real face for Poppins-declaring docs |
+| Font                        | Role                                 |
+| --------------------------- | ------------------------------------ |
+| Nawa Poppins (subset woff2) | real face for Poppins-declaring docs |
 
 Source: Poppins Regular/Bold from [google/fonts](https://github.com/google/fonts/tree/main/ofl/poppins)
 (SIL OFL 1.1). Poppins is an M365 cloud font: Word downloads the real face and
@@ -147,15 +149,15 @@ with the PDF embedding Poppins-Regular/Bold), while the Helvetica-class
 fallback runs ~12.6% narrower per line and 1.172-spaced — a 13-page document
 paginated as 11. Subset to Latin + Latin Extended + punctuation/currency,
 advances and vertical metrics **unmodified** (`tools/build-poppins-font.py`),
-checked in as `GenOfficePoppins-{Regular,Bold}-subset.woff2`. Renamed (no
+checked in as `NawaPoppins-{Regular,Bold}-subset.woff2`. Renamed (no
 Reserved Font Name upstream) so a locally installed Poppins wins by chain
 order. Italic synthesizes oblique from these faces.
 
 ## DM Sans (Google Fonts)
 
-| Font                             | Role                                 |
-| -------------------------------- | ------------------------------------ |
-| GenOffice DM Sans (subset woff2) | real face for DM Sans-declaring docs |
+| Font                        | Role                                 |
+| --------------------------- | ------------------------------------ |
+| Nawa DM Sans (subset woff2) | real face for DM Sans-declaring docs |
 
 Source: DM Sans 1.200 Regular/Bold statics from [google/fonts](https://github.com/google/fonts/tree/af0704e25dfad3e8999a2955cbbdfa2b28099617/ofl/dmsans)
 (SIL OFL 1.1; the current upstream is a variable font whose instances no
@@ -166,15 +168,15 @@ whose hmtx equals the 1.200 statics glyph for glyph (hhea = typo = win =
 fallback runs ~7% narrower per line and 1.15-spaced. Subset to Latin + Latin
 Extended + punctuation/currency, advances and vertical metrics **unmodified**
 (`tools/build-dm-sans-font.py`), checked in as
-`GenOfficeDMSans-{Regular,Bold}-subset.woff2`. Renamed (no Reserved Font Name
+`NawaDMSans-{Regular,Bold}-subset.woff2`. Renamed (no Reserved Font Name
 of its own upstream) so a locally installed DM Sans wins by chain order.
 Italic synthesizes oblique from these faces.
 
 ## Tamil fallback
 
-| Font                    | Role                                     |
-| ----------------------- | ---------------------------------------- |
-| GenOffice Tamil (woff2) | Latha-metric stand-in for Tamil families |
+| Font               | Role                                     |
+| ------------------ | ---------------------------------------- |
+| Nawa Tamil (woff2) | Latha-metric stand-in for Tamil families |
 
 Source: Noto Sans Tamil Regular from [notofonts](https://github.com/notofonts/notofonts.github.io)
 (SIL OFL 1.1). Word substitutes missing Tamil families with Latha; Chromium's
@@ -206,9 +208,9 @@ serif, so unknown Arabic families default to the Naskh chain.
 
 ## PUA blanker
 
-| Font                              | Role                                             |
-| --------------------------------- | ------------------------------------------------ |
-| GenOffice PUA Blank (woff2, 312B) | blank 1em glyph for all of U+E000-F8FF (BMP PUA) |
+| Font                         | Role                                             |
+| ---------------------------- | ------------------------------------------------ |
+| Nawa PUA Blank (woff2, 312B) | blank 1em glyph for all of U+E000-F8FF (BMP PUA) |
 
 Generated from scratch by `tools/build-pua-blank-font.py` (no upstream font;
 two glyphs, both empty). Chromium never system-falls-back for Private Use

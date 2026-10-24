@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { spawn } from 'node:child_process'
 import { extname } from 'node:path'
 import { flagString, type ParsedArgs } from '../args'
@@ -72,7 +73,7 @@ export const openCommand: CommandDef = {
 async function spawnApp(path: string, ctx: CommandContext): Promise<string> {
   const launch = appLaunch(ctx.env)
   if (!launch) {
-    throw new CliError(EXIT.app, 'GenOffice app not found', { hint: 'set GENOFFICE_APP_BIN' })
+    throw new CliError(EXIT.app, 'Nawa app not found', { hint: 'set NAWA_APP_BIN' })
   }
   const env = { ...ctx.env }
   delete env.ELECTRON_RUN_AS_NODE
@@ -83,7 +84,7 @@ async function spawnApp(path: string, ctx: CommandContext): Promise<string> {
       env,
     })
     child.once('error', (err) =>
-      reject(new CliError(EXIT.app, `failed to start genoffice: ${err.message}`)),
+      reject(new CliError(EXIT.app, `failed to start nawa: ${err.message}`)),
     )
     child.once('spawn', () => {
       child.unref()
@@ -161,7 +162,7 @@ export function parseTarget(args: ParsedArgs, path: string): ControlTarget | und
     EXIT.usage,
     `targets are supported for pptx, docx, xlsx and pdf files, not ${ext || 'this file'}`,
     { supported: ['.pptx', '.docx', '.xlsx', '.pdf'] },
-    { reason: 'unsupported', suggestion: 'run `genoffice open <file>` without a target' },
+    { reason: 'unsupported', suggestion: 'run `nawa open <file>` without a target' },
   )
 }
 

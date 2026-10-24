@@ -1,7 +1,8 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import type {
   ChartRecommendations,
   RecommendedKind,
-} from '@genoffice/xlsx-gateway/domain/chart-recommend'
+} from '@nawa/xlsx-gateway/domain/chart-recommend'
 import { useI18n, type StringKey } from './i18n/locale'
 import { useModalDialog } from './modal-dialog'
 

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -13,11 +14,11 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn(), removeHandler: vi.fn(), rawListeners: () => [] },
   protocol: { handle: vi.fn() },
 }))
-vi.mock('@genoffice/electron-utils', () => ({ setDefaultSaveDirProvider: vi.fn() }))
-vi.mock('@genoffice/ai-provider', () => ({ defaultAiSettings: () => ({}) }))
-vi.mock('@genoffice/docx-engine', () => ({ buildBlankDocx: vi.fn() }))
-vi.mock('@genoffice/pptx-engine', () => ({ createBlankPptx: vi.fn() }))
-vi.mock('@genoffice/xlsx-gateway/gateway/csv-import', () => ({ blankXlsxBuffer: vi.fn() }))
+vi.mock('@nawa/electron-utils', () => ({ setDefaultSaveDirProvider: vi.fn() }))
+vi.mock('@nawa/ai-provider', () => ({ defaultAiSettings: () => ({}) }))
+vi.mock('@nawa/docx-engine', () => ({ buildBlankDocx: vi.fn() }))
+vi.mock('@nawa/pptx-engine', () => ({ createBlankPptx: vi.fn() }))
+vi.mock('@nawa/xlsx-gateway/gateway/csv-import', () => ({ blankXlsxBuffer: vi.fn() }))
 vi.mock('../../pdf/src/main/blank-pdf', () => ({ blankPdfBuffer: vi.fn() }))
 vi.mock('../../docs/src/main/docs-main', () => ({
   configureDocsRuntime: vi.fn(),

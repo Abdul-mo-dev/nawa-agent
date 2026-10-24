@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { useSidebarText } from './sidebar-i18n'
-import { useAiPanelPrefs } from '@genoffice/ui'
+import { useAiPanelPrefs } from '@nawa/ui'
 import type { PanelActivity } from './panel-state'
 import { WorkspaceControlPanel } from './WorkspaceControlPanel'
 import { PanelDialog } from './PanelDialog'
@@ -110,8 +111,8 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
   const [dialogError, setDialogError] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [fileTools, setFileTools] = useState<'search' | 'tables' | null>(null)
-  const [settingsSection, setSettingsSection] = useState<SettingsSection>('account')
-  const openSettings = (section: typeof settingsSection = 'account') => {
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('general')
+  const openSettings = (section: typeof settingsSection = 'general') => {
     setSettingsSection(section)
     setSettingsOpen(true)
   }

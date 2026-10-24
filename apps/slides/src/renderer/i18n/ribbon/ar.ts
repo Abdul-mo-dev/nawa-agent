@@ -1,3 +1,4 @@
+// Modified for Nawa: remove hosted-service integrations.
 import type { en } from './en'
 
 export const ar = {
@@ -178,7 +179,7 @@ export const ar = {
   ribbonFlipH: 'انعكاس أفقي',
   ribbonFlipV: 'انعكاس رأسي',
   ribbonDistributeHint: '{title} (حدد 3 عناصر على الأقل)',
-  ribbonAiAssistant: 'Genspark',
+  ribbonAiAssistant: 'Nawa',
   ribbonAiAssistantTip: 'إظهار أو إخفاء لوحة مساعد الذكاء الاصطناعي',
   ribbonGroupTable: 'جدول',
   ribbonInsertTableTip: 'إدراج جدول (نمط افتراضي؛ اختر الصفوف والأعمدة)',

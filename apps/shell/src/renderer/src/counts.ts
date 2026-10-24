@@ -1,4 +1,5 @@
-import type { Lang, Params } from '@genoffice/i18n'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { Lang, Params } from '@nawa/i18n'
 import type { RecentPage } from '../../shared/home-api'
 import type { StringKey } from './locale'
 

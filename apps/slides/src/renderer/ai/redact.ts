@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Withheld content for the deck editor: slides the reader keeps but does not
  * want a model to read.
@@ -29,7 +30,7 @@ import {
   placeholderInstruction as buildInstruction,
   placeholderSource,
   type PlaceholderSpec,
-} from '@genoffice/agent-core/redact-core'
+} from '@nawa/agent-core/redact-core'
 
 /** What this editor's markers need that another's do not. */
 const SLIDES_SPEC: PlaceholderSpec = {
@@ -152,4 +153,4 @@ export {
   readPlaceholderLabel,
   sanitizeLabel,
   type PlaceholderIssue,
-} from '@genoffice/agent-core/redact-core'
+} from '@nawa/agent-core/redact-core'

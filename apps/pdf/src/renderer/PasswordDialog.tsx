@@ -1,11 +1,4 @@
-/**
- * Password prompt dialog shown when opening an encrypted PDF, matching the
- * docs PasswordDialog (mockups/protect-dialogs-genspark.html §1/2): top-left
- * title, description with the quoted file name, labelled password field with
- * a reveal toggle, inline error, cancel / open footer buttons.
- *
- * Value / wrong state live in App's retry loop (status === 'password').
- */
+// Modified for Nawa: remove hosted-service integrations.
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useI18n } from './i18n/locale'
 import { IconAlert, IconEye, IconEyeOff } from './icons'

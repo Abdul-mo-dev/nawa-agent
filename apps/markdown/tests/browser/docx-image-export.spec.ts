@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { expect, test } from '@playwright/test'
-import { parseDocx } from '@genoffice/docx-engine'
+import { parseDocx } from '@nawa/docx-engine'
 import { openSource } from './helpers'
 
 const SVG =

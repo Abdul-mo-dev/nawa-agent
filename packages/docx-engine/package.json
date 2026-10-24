@@ -1,5 +1,5 @@
 {
-  "name": "@genoffice/docx-engine",
+  "name": "@nawa/docx-engine",
   "version": "0.1.0",
   "license": "Apache-2.0",
   "private": true,
@@ -19,9 +19,9 @@
     "fixtures": "tsx scripts/generate-fixtures.ts"
   },
   "dependencies": {
-    "@genoffice/file-formats": "*",
-    "@genoffice/pptx-engine": "*",
-    "@genoffice/zip-gate": "*",
+    "@nawa/file-formats": "*",
+    "@nawa/pptx-engine": "*",
+    "@nawa/zip-gate": "*",
     "fast-xml-parser": "^5.3.4",
     "jszip": "^3.10.1",
     "utif2": "^4.1.0"
@@ -31,5 +31,6 @@
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.11"
-  }
+  },
+  "x-nawa-modified": "Product branding and upgrade compatibility."
 }

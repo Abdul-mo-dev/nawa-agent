@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Typed line grid and in-line objects: Word lays a picture or chart line over
  * whole grid cells with the object centred (a 279pt chart on an 18pt grid holds
@@ -5,8 +6,8 @@
  * expose the object height as --doc-obj-h; docStyleCss turns it into padding.
  */
 import { Editor } from '@tiptap/core'
-import { parseDocx } from '@genoffice/docx-engine'
-import type { ParsedDocFull } from '@genoffice/docx-engine'
+import { parseDocx } from '@nawa/docx-engine'
+import type { ParsedDocFull } from '@nawa/docx-engine'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   buildDocx,

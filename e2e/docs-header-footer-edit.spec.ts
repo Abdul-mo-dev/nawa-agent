@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { test, expect } from '@playwright/test'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -63,7 +64,7 @@ test.describe('docs header/footer rich editing', () => {
   let docPath: string
 
   test.beforeEach(async () => {
-    dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-hf-')))
+    dir = realpathSync(mkdtempSync(join(tmpdir(), 'nawa-e2e-hf-')))
     docPath = join(dir, 'sections.docx')
     writeFileSync(docPath, await twoSectionDocx())
   })

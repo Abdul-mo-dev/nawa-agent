@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -5,7 +6,7 @@ import {
   applySheetProtection,
   applyWorkbookProtection,
   SheetProtectionError,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-protection'
+} from '@nawa/xlsx-gateway/gateway/xlsx-protection'
 
 const BARE = '<worksheet><sheetData/><autoFilter ref="A1:C4"/></worksheet>'
 

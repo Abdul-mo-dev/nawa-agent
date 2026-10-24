@@ -1,3 +1,5 @@
+<!-- Modified for Nawa: product branding and upgrade compatibility. -->
+
 # Local chat with llama.cpp on a 4 GB GPU
 
 Nawa can use a local OpenAI-compatible chat server to choose tools and write answers. Its native file readers, OCR, retrieval index and SQLite analysis supply evidence. The model receives selected-file context and bounded tool results; table calculations run in the native analysis engine.
@@ -96,7 +98,7 @@ The repeatable live transport test is opt-in:
 ```powershell
 $env:NAWA_LLAMA_TEST_URL = 'http://127.0.0.1:8082/v1'
 $env:NAWA_LLAMA_TEST_MODEL = 'Agent-A1-4B'
-npm exec --workspace @genoffice/ai-provider -- vitest run tests/local-llama.integration.test.ts
+npm exec --workspace @nawa/ai-provider -- vitest run tests/local-llama.integration.test.ts
 ```
 
 The directory-table benchmark runs the actual agent loop, provider streaming, SQLite calculations and source verification against temporary prepared CSV files. It compares the current workflow with schema prefetch disabled and enabled, and checks exact decimal totals, including a value beyond JavaScript's safe integer range. Native editors and the application UI are outside this benchmark's scope.
@@ -106,7 +108,7 @@ $env:NAWA_LLAMA_TEST_URL = 'http://127.0.0.1:8083/v1'
 $env:NAWA_LLAMA_TEST_MODEL = 'gemma-4-e4b'
 $env:NAWA_LLAMA_TEST_CONTEXT = '16384'
 $env:NAWA_ANALYTICS_BENCHMARK_REPORT = "$PWD/.task/analytics-live/benchmark.json"
-npm run test -w @genoffice/shell -- tests/analytics-live.test.ts
+npm run test -w @nawa/shell -- tests/analytics-live.test.ts
 ```
 
 Ordinary tests skip this live benchmark. Its token counts come from the server's streaming usage, including cached prompt tokens. The optimized workflow must produce correct results; a failed observational baseline is recorded and cannot establish a percentage saving between successful answers. Run order and prompt caching affect wall time. The context setting above is the application's request budget; the running server must support it independently.

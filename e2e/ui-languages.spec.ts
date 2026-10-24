@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { test, expect } from '@playwright/test'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -9,7 +10,7 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
   const launched = await launchShell({
     onboardingSeen: true,
     settings: { language: 'fr' },
-    env: { GENOFFICE_LANG: '' },
+    env: { NAWA_LANG: '' },
     videoDir: 'ui-languages',
   })
   const { page, userDataDir } = launched

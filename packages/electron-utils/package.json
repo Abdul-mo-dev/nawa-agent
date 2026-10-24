@@ -1,5 +1,5 @@
 {
-  "name": "@genoffice/electron-utils",
+  "name": "@nawa/electron-utils",
   "version": "0.1.0",
   "license": "Apache-2.0",
   "private": true,
@@ -24,7 +24,11 @@
     "./renderer-protocol": "./src/renderer-protocol.ts",
     "./renderer-scheme": "./src/renderer-scheme.ts",
     "./safe-external-url": "./src/safe-external-url.ts",
-    "./safe-remote-url": "./src/safe-remote-url.ts"
+    "./safe-remote-url": "./src/safe-remote-url.ts",
+    "./brand-paths": {
+      "types": "./src/brand-paths.d.mts",
+      "default": "./src/brand-paths.mjs"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -36,9 +40,10 @@
     "vitest": "^4.1.11"
   },
   "dependencies": {
-    "@genoffice/file-formats": "*",
-    "@genoffice/zip-gate": "*",
+    "@nawa/file-formats": "*",
+    "@nawa/zip-gate": "*",
     "jszip": "^3.10.2",
     "parse5": "^8.0.1"
-  }
+  },
+  "x-nawa-modified": "Product branding and upgrade compatibility."
 }

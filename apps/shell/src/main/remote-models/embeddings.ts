@@ -1,7 +1,8 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { AiKeyStorage } from '@genoffice/electron-utils/ai-settings-store'
+import type { AiKeyStorage } from '@nawa/electron-utils/ai-settings-store'
 import { DEFAULT_RAG_SETTINGS, type RagSettings } from '../../shared/rag-api'
 import type {
   RemoteEmbeddingProfile,

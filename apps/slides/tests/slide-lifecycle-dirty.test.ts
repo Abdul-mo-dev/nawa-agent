@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { copyFile, mkdtemp, readFile, rm } from 'node:fs/promises'
@@ -59,13 +60,13 @@ vi.mock('../src/main/shaped-metrics', () => ({
 }))
 // Mock the LibreOffice converter so CI covers the legacy dirty/save-blocked path
 // without requiring an installed LibreOffice.
-vi.mock('@genoffice/electron-utils/legacy-office', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@genoffice/electron-utils/legacy-office')>()
+vi.mock('@nawa/electron-utils/legacy-office', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@nawa/electron-utils/legacy-office')>()
   return {
     ...actual,
     findLibreOffice: async () => '/mock/soffice',
     importLegacyOffice: async (sourcePath: string) => {
-      const { createBlankPptx } = await import('@genoffice/pptx-engine')
+      const { createBlankPptx } = await import('@nawa/pptx-engine')
       const extension = sourcePath.split('.').pop()?.toLowerCase() ?? 'ppt'
       return {
         bytes: Buffer.from(await createBlankPptx()),
@@ -76,7 +77,7 @@ vi.mock('@genoffice/electron-utils/legacy-office', async (importOriginal) => {
   }
 })
 
-import { createBlankPptx, openPptx } from '@genoffice/pptx-engine'
+import { createBlankPptx, openPptx } from '@nawa/pptx-engine'
 import { registerSlidesIpc, slidesIsDirty } from '../src/main/slides-main'
 import { sessions, type Session } from '../src/main/session-state'
 import { dialog } from 'electron'

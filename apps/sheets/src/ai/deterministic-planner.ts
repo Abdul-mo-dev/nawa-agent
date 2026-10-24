@@ -1,4 +1,5 @@
-import type { WorkbookCommandBatch } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { WorkbookCommandBatch } from '@nawa/xlsx-gateway/domain/workbook-dsl'
 
 export class UnsupportedPromptError extends Error {
   constructor() {

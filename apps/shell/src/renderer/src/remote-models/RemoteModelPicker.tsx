@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { useEffect, useId, useState } from 'react'
-import { REDACTED_AI_KEY } from '@genoffice/ai-provider/browser'
+import { REDACTED_AI_KEY } from '@nawa/ai-provider/browser'
 import type { RemoteEmbeddingProfile } from '../../../shared/remote-models-api'
 import { remoteModelStrings } from '../i18n/strings-remote-models'
 import { useI18n } from '../locale'

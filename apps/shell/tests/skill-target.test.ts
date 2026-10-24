@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 import { isInstallableSkillDir } from '../src/main/skill-target'
 
@@ -18,7 +19,7 @@ describe('isInstallableSkillDir', () => {
     expect(isInstallableSkillDir('/etc/cron.d', vouched)).toBe(false)
     expect(isInstallableSkillDir('/Users/me/.ssh', vouched)).toBe(false)
     expect(isInstallableSkillDir('/home/me/.claude/skills-extra', vouched)).toBe(false)
-    expect(isInstallableSkillDir('/home/me/.claude/skills/genoffice', vouched)).toBe(false)
+    expect(isInstallableSkillDir('/home/me/.claude/skills/nawa', vouched)).toBe(false)
   })
 
   it('tolerates malformed input defensively', () => {

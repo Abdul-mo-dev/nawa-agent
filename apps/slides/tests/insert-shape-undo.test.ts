@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { tmpdir } from 'node:os'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -39,12 +40,12 @@ vi.mock('../src/main/shaped-metrics', () => ({
   shapedMeasure: () => ({ width: 0 }),
 }))
 
-import { createBlankPptx, openPptx } from '@genoffice/pptx-engine'
+import { createBlankPptx, openPptx } from '@nawa/pptx-engine'
 import { registerSlidesIpc } from '../src/main/slides-main'
 import { sessions, type Session } from '../src/main/session-state'
 import { insertShapeAt } from '../src/renderer/insert-actions'
 import type { ActionCtx } from '../src/renderer/action-context'
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { RenderSlide } from '@nawa/pptx-render'
 
 const WC = 1
 const event = { sender: { id: WC } } as never

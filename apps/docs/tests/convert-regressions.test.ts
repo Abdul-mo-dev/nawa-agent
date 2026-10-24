@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
-import type { Block, GeneratedBlock, SectionInfo, TableModel } from '@genoffice/docx-engine'
+import type { Block, GeneratedBlock, SectionInfo, TableModel } from '@nawa/docx-engine'
 import {
   blocksToPmDoc,
   capTableRowHeights,

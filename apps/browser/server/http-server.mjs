@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import http from 'node:http'
 import path from 'node:path'
 import * as fs from 'node:fs/promises'
@@ -174,7 +175,7 @@ export async function createBrowserServer({
   engine?.attach(services)
 
   async function authenticate(req, mutating) {
-    const id = cookieValue(req, 'genoffice_session')
+    const id = cookieValue(req, 'nawa_session')
     const session = sessions.get(id)
     requireValue(
       session && session.expires > Date.now(),
@@ -184,7 +185,7 @@ export async function createBrowserServer({
     )
     if (mutating)
       requireValue(
-        same(req.headers['x-genoffice-csrf'], session.csrf),
+        same(req.headers['x-nawa-csrf'], session.csrf),
         403,
         'The security token is missing or expired.',
         'CSRF_FAILED',
@@ -274,7 +275,7 @@ export async function createBrowserServer({
     if (pathname === '/api/session' && method === 'POST') {
       const data = await jsonBody(req, 4096)
       requireValue(same(data.token, token), 401, 'The connection token is not valid.', 'BAD_TOKEN')
-      const old = cookieValue(req, 'genoffice_session')
+      const old = cookieValue(req, 'nawa_session')
       let session = sessions.get(old)
       if (!session || session.expires <= Date.now()) {
         session = {
@@ -290,7 +291,7 @@ export async function createBrowserServer({
       }
       res.setHeader(
         'Set-Cookie',
-        `genoffice_session=${session.id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400`,
+        `nawa_session=${session.id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400`,
       )
       json(res, { csrf: session.csrf })
       return

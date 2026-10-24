@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, it, expect } from 'vitest'
-import type { ShapeRenderNode } from '@genoffice/pptx-render'
+import type { ShapeRenderNode } from '@nawa/pptx-render'
 import { isPromptPlaceholder, textHitAtPoint } from '../src/renderer/text-hit-area'
 
 const run = (text: string, x: number, widthPx: number) => ({

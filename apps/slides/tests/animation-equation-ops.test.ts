@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
   addElement,
@@ -7,8 +8,8 @@ import {
   savePptx,
   type OpenedPptx,
   type TextElement,
-} from '@genoffice/pptx-engine'
-import { listSlideAnimations, runTxn } from '@genoffice/pptx-ops'
+} from '@nawa/pptx-engine'
+import { listSlideAnimations, runTxn } from '@nawa/pptx-ops'
 
 let opened: OpenedPptx
 let titleId: string

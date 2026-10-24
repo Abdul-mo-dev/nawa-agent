@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Word-style dark page: authored document colors get a remapped `--dk-*` twin
  * next to the untouched authored declaration, and the generated document
@@ -9,12 +10,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import type {
-  ParsedDocFull,
-  StyleDisplay,
-  StyleInfo,
-  TableStyleDisplay,
-} from '@genoffice/docx-engine'
+import type { ParsedDocFull, StyleDisplay, StyleInfo, TableStyleDisplay } from '@nawa/docx-engine'
 import {
   DARK_PAPER_HEX,
   darkPageBorderCss,

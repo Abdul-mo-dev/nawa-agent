@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 export {
   buildContextMenuItems,
   contextMenuLabels,
@@ -111,3 +112,8 @@ export {
   type PrintDocumentOptions,
 } from './print-window'
 export { abortOnDestroyed, type DestroyableSender } from './abort-on-destroyed'
+
+export {
+  LEGACY_RENDERER_SCHEME_PRIVILEGE,
+  LEGACY_DOCX_MEDIA_SCHEME_PRIVILEGE,
+} from './renderer-scheme'

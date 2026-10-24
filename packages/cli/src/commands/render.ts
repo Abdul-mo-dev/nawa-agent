@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { flagBool, flagString } from '../args'
@@ -128,7 +129,7 @@ export const renderCommand: CommandDef = {
     const detail: Record<string, unknown> = {
       files: [...files, ...crops].map((f) => ({ ...f, page: f.page + 1 })),
       formats: RENDERABLE,
-      via: path.toLowerCase().endsWith('.pdf') ? 'pdfium' : 'genoffice --headless-export + pdfium',
+      via: path.toLowerCase().endsWith('.pdf') ? 'pdfium' : 'nawa --headless-export + pdfium',
     }
     if (flagBool(args, 'grid')) {
       const sheet = contactSheet(
@@ -227,9 +228,7 @@ function locate(
       { available: ids.slice(0, 50) },
       {
         reason: 'target_not_found',
-        suggestion: guess
-          ? `did you mean ${guess}?`
-          : 'run `genoffice slides read <file>` for the ids',
+        suggestion: guess ? `did you mean ${guess}?` : 'run `nawa slides read <file>` for the ids',
       },
     )
   }

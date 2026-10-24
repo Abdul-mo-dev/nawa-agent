@@ -1,6 +1,7 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import type { IRange } from '@univerjs/core'
 
-import { rangeCellCount } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { rangeCellCount } from '@nawa/xlsx-gateway/domain/cell-address'
 
 import { REORDER_JOURNAL_MAX_CELLS } from './app-constants'
 import { fitsFullLoad, type WorkbookCellCounts } from './load-budget'

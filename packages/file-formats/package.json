@@ -1,5 +1,5 @@
 {
-  "name": "@genoffice/file-formats",
+  "name": "@nawa/file-formats",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -18,5 +18,6 @@
   },
   "dependencies": {
     "@xmldom/xmldom": "^0.8.15"
-  }
+  },
+  "x-nawa-modified": "Product branding and upgrade compatibility."
 }

@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { useEffect, useState } from 'react'
-import { ChatConversationSelector } from '@genoffice/ui'
+import { ChatConversationSelector } from '@nawa/ui'
 import type { ConversationSummary } from '../../../shared/conversation-api'
 import '../directory-actions/approvals.css'
 import { useSidebarText } from '../explorer/sidebar-i18n'

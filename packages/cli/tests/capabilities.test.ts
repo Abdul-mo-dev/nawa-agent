@@ -1,23 +1,8 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import * as aiSearch from '@genoffice/ai-search'
+import { describe, expect, it } from 'vitest'
 import { run, tempDir } from './helpers'
-
-// hasGskAuth reads process.env, not the command context: isolate the login state per test
-const saved: Record<string, string | undefined> = {}
-beforeEach(() => {
-  for (const k of ['GENOFFICE_AUTH_DIR', 'AI_SEARCH_DISABLE_GSK']) saved[k] = process.env[k]
-  process.env.GENOFFICE_AUTH_DIR = join(tempDir(), 'no-auth')
-  process.env.AI_SEARCH_DISABLE_GSK = '1'
-})
-afterEach(() => {
-  vi.restoreAllMocks()
-  for (const [k, v] of Object.entries(saved)) {
-    if (v === undefined) delete process.env[k]
-    else process.env[k] = v
-  }
-})
 
 // a real settings file always carries the chat provider block; without it every section resets to defaults
 function settingsFile(dir: string, settings: Record<string, unknown>): string {
@@ -26,20 +11,20 @@ function settingsFile(dir: string, settings: Record<string, unknown>): string {
   return path
 }
 
-describe('genoffice capabilities', () => {
-  it('reports nothing configured when signed out with default settings', async () => {
+describe('nawa capabilities', () => {
+  it('reports free search with media tools disabled by default', async () => {
     const dir = tempDir()
     const r = await run(['capabilities', '--json'], {
       env: {
         ...process.env,
-        GENOFFICE_AI_SETTINGS: join(dir, 'missing.json'),
-        GENOFFICE_APP_BIN: '',
+        NAWA_AI_SETTINGS: join(dir, 'missing.json'),
+        NAWA_APP_BIN: '',
       },
     })
     expect(r.code).toBe(0)
     const d = r.json().detail
-    expect(d.search.available).toBe(false)
-    expect(d.image_search.available).toBe(false)
+    expect(d.search).toEqual({ available: true, via: 'auto' })
+    expect(d.image_search).toEqual({ available: true, via: 'auto' })
     expect(d.image_generation.available).toBe(false)
     expect(d.media_analysis.available).toBe(false)
   })
@@ -60,8 +45,8 @@ describe('genoffice capabilities', () => {
     const r = await run(['capabilities', '--json'], {
       env: {
         ...process.env,
-        GENOFFICE_AI_SETTINGS: settings,
-        GENOFFICE_APP_BIN: join(dir, 'bin', 'app'),
+        NAWA_AI_SETTINGS: settings,
+        NAWA_APP_BIN: join(dir, 'bin', 'app'),
       },
     })
     expect(r.code).toBe(0)
@@ -79,44 +64,29 @@ describe('genoffice capabilities', () => {
       search: { provider: 'serply', providers: { serply: { apiKey: 'k' } } },
     })
     const r = await run(['capabilities', '--json'], {
-      env: { ...process.env, GENOFFICE_AI_SETTINGS: settings },
+      env: { ...process.env, NAWA_AI_SETTINGS: settings },
     })
     const d = r.json().detail
     expect(d.search).toEqual({ available: true, via: 'serply' })
     expect(d.image_search).toEqual({ available: true, via: 'serply' })
   })
 
-  it.each(['tavily', 'parallel'])('%s gives web search but no image search', async (provider) => {
-    const dir = tempDir()
-    const settings = settingsFile(dir, {
-      search: {
-        provider,
-        providers: { [provider]: { apiKey: 'test-key' } },
-      },
-    })
-    const r = await run(['capabilities', '--json'], {
-      env: { ...process.env, GENOFFICE_AI_SETTINGS: settings },
-    })
-    const d = r.json().detail
-    expect(d.search).toEqual({ available: true, via: provider })
-    expect(d.image_search.available).toBe(false)
-  })
-
   it.each(['tavily', 'parallel'])(
-    '%s does not advertise Genspark image search when signed in',
+    '%s supplies web search while images use free fallback sources',
     async (provider) => {
-      vi.spyOn(aiSearch, 'hasGskAuth').mockReturnValue(true)
-      const settings = settingsFile(tempDir(), {
-        search: { provider, providers: { [provider]: { apiKey: 'test-key' } } },
+      const dir = tempDir()
+      const settings = settingsFile(dir, {
+        search: {
+          provider,
+          providers: { [provider]: { apiKey: 'test-key' } },
+        },
       })
       const r = await run(['capabilities', '--json'], {
-        env: { ...process.env, GENOFFICE_AI_SETTINGS: settings },
+        env: { ...process.env, NAWA_AI_SETTINGS: settings },
       })
       const d = r.json().detail
       expect(d.search).toEqual({ available: true, via: provider })
-      expect(d.image_search).toEqual({ available: false, via: null })
-      expect(d.image_generation).toEqual({ available: true, via: 'genspark' })
-      expect(d.media_analysis).toEqual({ available: true, via: 'genspark' })
+      expect(d.image_search).toEqual({ available: true, via: 'auto' })
     },
   )
 
@@ -125,9 +95,9 @@ describe('genoffice capabilities', () => {
       search: { provider: 'parallel', providers: { parallel: { apiKey: '' } } },
     })
     const r = await run(['capabilities', '--json'], {
-      env: { ...process.env, GENOFFICE_AI_SETTINGS: settings },
+      env: { ...process.env, NAWA_AI_SETTINGS: settings },
     })
     expect(r.json().detail.search).toEqual({ available: true, via: 'parallel' })
-    expect(r.json().detail.image_search).toEqual({ available: false, via: null })
+    expect(r.json().detail.image_search).toEqual({ available: true, via: 'auto' })
   })
 })

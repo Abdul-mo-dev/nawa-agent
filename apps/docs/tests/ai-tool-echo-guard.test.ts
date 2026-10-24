@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
 import {
@@ -5,7 +6,7 @@ import {
   BLANK_ORDERED_NUM_ID,
   buildBlankDocx,
   parseDocx,
-} from '@genoffice/docx-engine'
+} from '@nawa/docx-engine'
 import { blocksToPmDoc } from '../src/renderer/editor/convert'
 import { executeTool } from '../src/renderer/ai/tools'
 

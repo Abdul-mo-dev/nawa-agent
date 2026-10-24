@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { Editor } from '@tiptap/core'
-import { parseDocx, patchChartPartXml, saveDocx } from '@genoffice/docx-engine'
+import { parseDocx, patchChartPartXml, saveDocx } from '@nawa/docx-engine'
 import { describe, expect, it } from 'vitest'
 import { buildChartDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'

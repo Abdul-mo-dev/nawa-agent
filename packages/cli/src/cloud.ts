@@ -1,23 +1,19 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { existsSync, readFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { join, resolve } from 'node:path'
-import { readAiSettingsFile, setGskProxyUrl } from '@genoffice/ai-search'
-import type { AiSettings } from '@genoffice/ai-provider'
-import { PROTECTED_AI_KEY_PREFIX } from '@genoffice/electron-utils/ai-settings-store'
-import { genofficeUserDataDir } from './gui'
-import { packagedResourcesDir } from './resources'
+import { readAiSettingsFile } from '@nawa/ai-search'
+import type { AiSettings } from '@nawa/ai-provider'
+import { PROTECTED_AI_KEY_PREFIX } from '@nawa/electron-utils/ai-settings-store'
+import { nawaUserDataDir } from './gui'
 import { appLaunch } from './resources'
 import { CliError, EXIT } from './result'
 
-/**
- * The cloud commands (search / image / media) reuse the editors' provider
- * routing: Genspark when signed in (~/.genoffice/auth.json) and cloud tools
- * are on, otherwise the BYOK provider chosen in the app's AI settings. That
- * settings file lives in the shell's Electron userData directory, which Nawa
- * has to locate without Electron.
- */
 export function aiSettingsPath(env: NodeJS.ProcessEnv): string {
-  return env.GENOFFICE_AI_SETTINGS || join(genofficeUserDataDir(env), 'ai-settings.json')
+  return (
+    (env.NAWA_AI_SETTINGS ?? env.GENOFFICE_AI_SETTINGS) ||
+    join(nawaUserDataDir(env), 'ai-settings.json')
+  )
 }
 
 /** Ask the app to unlock protected BYOK keys for this one CLI process. */
@@ -26,8 +22,8 @@ export async function loadCloudSettings(env: NodeJS.ProcessEnv): Promise<AiSetti
   if (!existsSync(path) || !readFileSync(path, 'utf8').includes(PROTECTED_AI_KEY_PREFIX))
     return readAiSettingsFile(path)
   if (
-    env.GENOFFICE_AI_SETTINGS &&
-    resolve(path) !== resolve(join(genofficeUserDataDir(env), 'ai-settings.json'))
+    (env.NAWA_AI_SETTINGS ?? env.GENOFFICE_AI_SETTINGS) &&
+    resolve(path) !== resolve(join(nawaUserDataDir(env), 'ai-settings.json'))
   ) {
     throw new CliError(
       EXIT.app,
@@ -37,7 +33,7 @@ export async function loadCloudSettings(env: NodeJS.ProcessEnv): Promise<AiSetti
   const launch = appLaunch(env)
   if (!launch)
     throw new CliError(EXIT.app, 'Nawa is required to unlock its protected AI settings.', {
-      hint: 'Install Nawa or set GENOFFICE_APP_BIN.',
+      hint: 'Install Nawa or set NAWA_APP_BIN.',
     })
   const childEnv = { ...env }
   delete childEnv.ELECTRON_RUN_AS_NODE
@@ -92,7 +88,7 @@ export async function loadCloudSettings(env: NodeJS.ProcessEnv): Promise<AiSetti
     }
     throw new CliError(
       EXIT.app,
-      'Nawa did not return unlocked AI settings. Update the installed app or set GENOFFICE_APP_BIN.',
+      'Nawa did not return unlocked AI settings. Update the installed app or set NAWA_APP_BIN.',
     )
   } catch (error) {
     if (error instanceof CliError) throw error
@@ -121,13 +117,11 @@ export function proxyUrlFromEnv(env: NodeJS.ProcessEnv): string | null {
 
 let prepared = false
 
-/** Once per process: proxy for fetch and the gsk children, and the packaged gsk CLI location. */
 export async function prepareCloud(env: NodeJS.ProcessEnv): Promise<void> {
   if (prepared) return
   prepared = true
   const proxy = proxyUrlFromEnv(env)
   if (proxy) {
-    setGskProxyUrl(proxy)
     const { EnvHttpProxyAgent, setGlobalDispatcher } = await import('undici')
     // Cloud commands also run inside the long-lived MCP process. A plain
     // ProxyAgent would send its local transport (and local model providers)
@@ -141,10 +135,5 @@ export async function prepareCloud(env: NodeJS.ProcessEnv): Promise<void> {
           .join(','),
       }),
     )
-  }
-  const packaged = packagedResourcesDir()
-  if (packaged && !env.GSK_CLI_PATH) {
-    const entry = join(packaged, 'gsk', 'node_modules', '@genspark', 'cli', 'dist', 'index.js')
-    if (existsSync(entry)) process.env.GSK_CLI_PATH = entry
   }
 }

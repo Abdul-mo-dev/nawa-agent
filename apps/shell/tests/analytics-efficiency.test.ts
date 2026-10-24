@@ -1,8 +1,9 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { AgentLoop, type AgentSkill, type AgentStreamRequest } from '@genoffice/agent-core'
+import { AgentLoop, type AgentSkill, type AgentStreamRequest } from '@nawa/agent-core'
 import { AnalyticsEngine } from '../src/main/analytics/engine'
 import {
   DEFAULT_ANALYTICS_SETTINGS,

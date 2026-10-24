@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /// Univer glue for the sheet-tab context menu. Every structural change goes
 /// through the stock sheet commands so the mutation listener in App journals
 /// it (insert/remove/order/hidden/tab-color) exactly like the ribbon paths.
@@ -113,7 +114,7 @@ export function createSheetTabActions(deps: {
         .__getInjector()
         .get(IConfirmService)
         .confirm({
-          id: 'genoffice.sheet-tab.delete',
+          id: 'nawa.sheet-tab.delete',
           title: { title: t('dlgSheetDeleteTitle') },
           children: { title: t('dlgSheetDeleteBody', { count: ids.length }) },
           cancelText: t('dlgCancel'),

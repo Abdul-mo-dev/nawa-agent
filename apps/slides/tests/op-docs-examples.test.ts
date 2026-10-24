@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Every ```json example in prompts/ops/*.md must validate against the op
  * registry: the docs are what the model copies from, so a stale example is a
@@ -22,9 +23,9 @@ import {
   type GroupElement,
   type OpenedPptx,
   type SlideElement,
-} from '@genoffice/pptx-engine'
-import { runTxn } from '@genoffice/pptx-ops'
-import { OP_DOCS } from '@genoffice/pptx-ops'
+} from '@nawa/pptx-engine'
+import { runTxn } from '@nawa/pptx-ops'
+import { OP_DOCS } from '@nawa/pptx-ops'
 
 const PNG_B64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='

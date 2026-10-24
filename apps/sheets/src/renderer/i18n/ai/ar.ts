@@ -1,10 +1,10 @@
+// Modified for Nawa: remove hosted-service integrations.
 import type { en } from './en'
 
 export const ar = {
   aiComposerPlaceholderBuild: 'صف الجدول أو البيانات أو المخطط المطلوب إنشاؤه…',
   aiEmptyBuildTitle: 'دع الذكاء الاصطناعي ينشئ هذا المصنف لك',
   aiEmptyBuildBody: 'صف الجدول أو البيانات أو المخطط الذي تريده — ينشئه الذكاء الاصطناعي مباشرة.',
-  aiGskLoginBtn: 'تسجيل الدخول إلى Genspark',
   aiUndelivered: 'لم يتم الإرسال',
   aiRetry: 'إعادة المحاولة',
   aiOpenAssistant: 'فتح مساعد الذكاء الاصطناعي',
@@ -48,13 +48,10 @@ export const ar = {
   aiFileTooltip:
     'SHA-256 {sha}\nعند الحفظ تتم إعادة كتابة الإدخالات المحرَّرة فقط؛ ويُحتفظ بكل ما عداها كما هو.',
   aiFileMeta: '{sheets} أوراق · {entries} إدخالات',
-  aiGensparkAccount: 'حساب Genspark',
   aiAccountChecking: 'جارٍ التحقق…',
   aiLoggedIn: 'تم تسجيل الدخول',
   aiLoggedInAs: 'تم تسجيل الدخول: {email}',
-  aiNotLoggedIn: 'لم يتم تسجيل الدخول (تتطلب ميزات الذكاء الاصطناعي حساب Genspark)',
   aiWaitingBrowserLogin: 'في انتظار تسجيل الدخول من المتصفح…',
-  aiLoginGenspark: 'تسجيل الدخول إلى Genspark',
   aiModel: 'النموذج',
   aiCancel: 'إلغاء',
   aiSave: 'حفظ',
@@ -65,7 +62,7 @@ export const ar = {
   aiNetworkError:
     'مشكلة في الشبكة: تعذّر الوصول إلى خدمة الذكاء الاصطناعي. تحقق من الاتصال وحاول مجددًا',
   aiCreditsExhausted:
-    'نفدت أرصدة Genspark لديك. يرجى إعادة الشحن عبر genspark.ai/pricing ثم المحاولة مجددًا',
+    'تم استنفاد حصة مزود الخدمة. راجع إعدادات الاستخدام أو الفوترة ثم أعد المحاولة.',
   aiToolWorkbookContext: 'قراءة معلومات المصنف',
   aiToolReadRange: 'قراءة النطاق',
   aiToolReadRangeOf: 'قراءة النطاق {range}',

@@ -1,8 +1,9 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 
 import { sessionAfterRename, xlsxSiblingOf } from '../src/main/session-rename'
 
-const base = { path: '/tmp/genoffice/import/report.xlsx', snapshotPath: '/tmp/snap', sha256: 'abc' }
+const base = { path: '/tmp/nawa/import/report.xlsx', snapshotPath: '/tmp/snap', sha256: 'abc' }
 
 describe('sessionAfterRename', () => {
   it('moves a plain workbook session with its file', () => {

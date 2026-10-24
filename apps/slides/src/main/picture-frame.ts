@@ -1,4 +1,5 @@
-import type { ImageDpi } from '@genoffice/pptx-render'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { ImageDpi } from '@nawa/pptx-render'
 import type { Size } from './video-size'
 
 /** PowerPoint for Mac lays untagged bitmaps out at 2 px per point; Windows at 96 dpi. */

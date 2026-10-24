@@ -1,4 +1,5 @@
-import { LAZY_MEDIA_SCHEME } from '@genoffice/docx-engine/lazy-media'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { LAZY_MEDIA_SCHEME } from '@nawa/docx-engine/lazy-media'
 
 /**
  * Exported HTML leaves the app: every lazily served picture it references

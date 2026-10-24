@@ -1,4 +1,5 @@
-import { parseDocx } from '@genoffice/docx-engine'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { parseDocx } from '@nawa/docx-engine'
 
 /** flatten a parsed docx into readable text (structure markers preserved) */
 export async function docxToText(bytes: Uint8Array): Promise<string> {

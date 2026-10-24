@@ -1,16 +1,17 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 // Protect Document dialog (Review > Protect): the dialog turns form state into
 // a diff (ProtectDialogResult) — untouched sections must stay undefined, and
 // removing a password-protected restriction must verify the password first.
 import { describe, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { hashProtectionPassword, verifyProtectionPassword } from '@genoffice/docx-engine'
+import { hashProtectionPassword, verifyProtectionPassword } from '@nawa/docx-engine'
 import { ProtectDialog, type ProtectDialogResult } from '../src/renderer/components/ProtectDialog'
 
 // Dialog behavior is tested here; the engine suite covers the 100,000-round
 // default hash. Keep UI tests fast under the full parallel Docs test run.
-vi.mock('@genoffice/docx-engine', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@genoffice/docx-engine')>()
+vi.mock('@nawa/docx-engine', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@nawa/docx-engine')>()
   return {
     ...actual,
     hashProtectionPassword: (password: string, spinCount = 1000) =>

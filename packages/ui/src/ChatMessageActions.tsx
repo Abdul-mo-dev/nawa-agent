@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import type { Lang } from '@genoffice/i18n'
+import type { Lang } from '@nawa/i18n'
 import { IconBranch, IconCheck, IconCopy, IconPencil, IconRefresh, IconTrash } from './icons'
 import './chat-management.css'
 

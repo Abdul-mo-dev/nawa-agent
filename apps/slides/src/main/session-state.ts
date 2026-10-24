@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Shared main-process state for Nawa Slides, extracted from slides-main.ts so
  * the IPC modules (slides-main, ai-ipc, presenter-show) can share it:
@@ -14,12 +15,8 @@ import {
   resolveSchemeColor,
   type OpenedPptx,
   type Slide,
-} from '@genoffice/pptx-engine'
-import {
-  buildRenderSlide,
-  type FontMetricsProvider,
-  type RenderSlide,
-} from '@genoffice/pptx-render'
+} from '@nawa/pptx-engine'
+import { buildRenderSlide, type FontMetricsProvider, type RenderSlide } from '@nawa/pptx-render'
 import { createSystemFontMetrics, resetFontRegistry } from './fonts'
 import { tiffToPng } from './tiff-decode'
 import { neutralizeJpegOrientation } from './jpeg-orientation'

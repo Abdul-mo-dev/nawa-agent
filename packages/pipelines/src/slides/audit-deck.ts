@@ -1,11 +1,12 @@
-import { elementDurableId, openPptx, slideDurableId } from '@genoffice/pptx-engine'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { elementDurableId, openPptx, slideDurableId } from '@nawa/pptx-engine'
 import {
   buildRenderSlide,
   EMU_PER_PX_96,
   imageSizeFromBytes,
   type FontMetricsProvider,
   type ImageSize,
-} from '@genoffice/pptx-render'
+} from '@nawa/pptx-render'
 import { auditSlideFindings, type AuditFinding } from './layout-audit'
 
 export interface DeckAuditPage {

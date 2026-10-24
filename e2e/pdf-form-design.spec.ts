@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { test, expect } from '@playwright/test'
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -6,7 +7,7 @@ import { PDFDocument, PDFName } from 'pdf-lib'
 import { launchShell, waitForPageWithUrl, closeAndSaveVideo } from './helpers'
 
 test('Form Design authors text, checkbox and signature fields that save as real AcroForm widgets', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-pdf-formdesign-'))
+  const dir = await mkdtemp(join(tmpdir(), 'nawa-pdf-formdesign-'))
   const pdfPath = join(dir, 'blank.pdf')
   const blank = await PDFDocument.create()
   blank.addPage([612, 792])

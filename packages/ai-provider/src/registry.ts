@@ -1,6 +1,7 @@
+// Modified for Nawa: remove hosted-service integrations.
 import { ANTHROPIC_BASE_URL } from './protocols/anthropic'
 import { GEMINI_BASE_URL } from './protocols/gemini'
-import { AI_PROVIDERS, DEEPSEEK_V41_FLASH, GENSPARK_LLM_BASE_URLS } from './providers'
+import { AI_PROVIDERS, DEEPSEEK_V41_FLASH } from './providers'
 import type { AiProviderConfig, AiProviderId, AiProviderMeta } from './types'
 import { isLocalModelConnection } from './local-endpoint'
 import { AI_PROVIDER_VISION } from './model-vision'
@@ -11,7 +12,7 @@ export type AiProtocol = 'anthropic' | 'gemini' | 'openai-compatible' | 'codex-a
 
 export interface ProviderCapabilities {
   /** How the provider authenticates: app login, user key, or the Codex CLI's existing login. */
-  auth: 'gsk-login' | 'api-key' | 'codex-chatgpt'
+  auth: 'api-key' | 'codex-chatgpt'
   /** Provider defaults; selected-model policy and capability tests refine these. */
   vision: boolean
 }
@@ -40,17 +41,6 @@ function metaOf(id: AiProviderId): AiProviderMeta {
   return AI_PROVIDERS.find((m) => m.id === id)!
 }
 
-/**
- * Model families that fix sampling and reject a temperature field, on any
- * route — vendor API, the Genspark proxy, OpenRouter's vendor-prefixed ids,
- * or a mirror behind a custom base URL. Kimi K3 answers "only 1 is allowed";
- * OpenAI's GPT-5 and GPT-6 reasoning families reject any temperature other
- * than the default outright, and the o-series reasoning models (o1/o3/o4) likewise
- * only accept the default. Google's Gemini 3 docs strongly recommend keeping
- * the default temperature of 1.0 for the whole Gemini 3 family, since lower
- * values may cause looping or degraded reasoning, so our hard-coded 0.3
- * must not be sent there either.
- */
 export function modelHasFixedSampling(model: string): boolean {
   return /(^|\/)(kimi-k3([^\w]|$)|gpt-[5-9]([^\w]|$)|gemini-3([^\w]|$)|o1(-mini|-preview)?([^\w]|$)|o3(-mini)?([^\w]|$)|o4-mini([^\w]|$))/i.test(
     model,
@@ -177,23 +167,6 @@ function fixedEndpoint(
 }
 
 export const AI_PROVIDER_ADAPTERS: Record<AiProviderId, ProviderAdapter> = {
-  genspark: {
-    meta: metaOf('genspark'),
-    capabilities: { auth: 'gsk-login', vision: AI_PROVIDER_VISION['genspark'] },
-    // Route by model id prefix: claude uses the Anthropic protocol (preserves image
-    // input fidelity), the rest OpenAI-compatible. The proxy's gemini endpoint was
-    // removed server-side (405 as of 2026-08-31) along with its gemini models.
-    resolveEndpoint(config) {
-      if (config.model.startsWith('claude')) {
-        return { protocol: 'anthropic', baseUrl: GENSPARK_LLM_BASE_URLS.anthropic }
-      }
-      return {
-        protocol: 'openai-compatible',
-        baseUrl: GENSPARK_LLM_BASE_URLS.openai,
-        ...(modelHasFixedSampling(config.model) ? { omitTemperature: true } : {}),
-      }
-    },
-  },
   codex: {
     meta: metaOf('codex'),
     capabilities: { auth: 'codex-chatgpt', vision: AI_PROVIDER_VISION['codex'] },
@@ -227,7 +200,7 @@ export const AI_PROVIDER_ADAPTERS: Record<AiProviderId, ProviderAdapter> = {
     meta: metaOf('openai'),
     capabilities: { auth: 'api-key', vision: AI_PROVIDER_VISION['openai'] },
     // every current OpenAI model accepts the renamed field, so it is safe endpoint-wide;
-    // other openai-compatible vendors (and the LiteLLM-backed Genspark proxy) still expect `max_tokens`
+
     resolveEndpoint: fixedEndpoint('openai-compatible', 'https://api.openai.com/v1', {
       useMaxCompletionTokens: true,
     }),

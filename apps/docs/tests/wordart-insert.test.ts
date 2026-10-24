@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * WordArt insertion tests - Item 3: WordArt (simplified) → save → re-parse
  *
@@ -15,8 +16,8 @@ import {
   parseDocx,
   saveDocx,
   type TextboxDisplay,
-} from '@genoffice/docx-engine'
-import { WORDART_PRESETS, wordArtSolidColor, type WordArtPreset } from '@genoffice/ui'
+} from '@nawa/docx-engine'
+import { WORDART_PRESETS, wordArtSolidColor, type WordArtPreset } from '@nawa/ui'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'
 import { editorExtensions } from '../src/renderer/editor/extensions'

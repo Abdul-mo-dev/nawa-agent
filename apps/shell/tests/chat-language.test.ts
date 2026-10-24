@@ -1,13 +1,14 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /** @vitest-environment jsdom */
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { IpcStreamChunk, IpcStreamStart } from '@genoffice/agent-core'
-import { defaultAiSettings, type AiSettings } from '@genoffice/ai-provider'
-import type { Lang } from '@genoffice/i18n'
+import type { IpcStreamChunk, IpcStreamStart } from '@nawa/agent-core'
+import { defaultAiSettings, type AiSettings } from '@nawa/ai-provider'
+import type { Lang } from '@nawa/i18n'
 import type { ConversationRecord, HistorySave } from '../src/shared/conversation-api'
 import { WorkspaceChat } from '../src/renderer/src/WorkspaceChat'
-import { agentStatusText } from '@genoffice/ui'
+import { agentStatusText } from '@nawa/ui'
 import { LocaleProvider, useI18n } from '../src/renderer/src/locale'
 
 const cleanup: (() => Promise<void>)[] = []

@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * AI edit queue anchoring: a queued item stores element ids plus a page hint,
  * so it must survive page reordering, follow the durable id after a re-render,
  * and be reported as unrunnable when its element is gone or too deeply nested.
  */
 import { describe, it, expect } from 'vitest'
-import type { PlacedBox, RenderSlide } from '@genoffice/pptx-render'
+import type { PlacedBox, RenderSlide } from '@nawa/pptx-render'
 import {
   buildPageInstruction,
   buildSelectionInstruction,

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,7 +14,7 @@ import { cliErrorMessage, type CliRunOutcome, type CliRunner } from './cli-runne
 
 /** run `fn` with a scratch directory that is always removed afterwards */
 async function withTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-mcp-'))
+  const dir = await mkdtemp(join(tmpdir(), 'nawa-mcp-'))
   try {
     return await fn(dir)
   } finally {

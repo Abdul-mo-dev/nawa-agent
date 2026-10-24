@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -5,7 +6,7 @@ import {
   monthKeyParts,
   timelineDomainOf,
   timelineSelection,
-} from '@genoffice/xlsx-gateway/domain/pivot-timeline'
+} from '@nawa/xlsx-gateway/domain/pivot-timeline'
 
 const item = (x: number | null, hidden = false) => ({ x, hidden })
 

@@ -1,3 +1,5 @@
+<!-- Modified for Nawa: product branding and upgrade compatibility. -->
+
 # Directory chat activity and debugging
 
 Directory chat follows the opened-file chat layout: a neutral user bubble, plain assistant text, and the shared auto-growing input with compact send/stop controls. Model and timestamp information remains available on message hover instead of repeated author headers.
@@ -43,14 +45,14 @@ Filesystem actions have a dedicated one-step review rather than a native editing
 ## Validation
 
 ```powershell
-npm run test -w @genoffice/shell -- tests/directory-activity.test.ts tests/directory-activity-history.test.ts tests/history-cancellation.test.ts tests/myagent-directory.test.ts tests/myagent-skill.test.ts
-npm run test -w @genoffice/shell -- tests/directory-review-fixes.test.ts tests/myagent-rag.test.ts tests/directory-inspection-evidence.test.ts
-npm run test -w @genoffice/shell -- tests/directory-routing.test.ts tests/workbook-metadata.test.ts
-npm run test -w @genoffice/agent-core
+npm run test -w @nawa/shell -- tests/directory-activity.test.ts tests/directory-activity-history.test.ts tests/history-cancellation.test.ts tests/myagent-directory.test.ts tests/myagent-skill.test.ts
+npm run test -w @nawa/shell -- tests/directory-review-fixes.test.ts tests/myagent-rag.test.ts tests/directory-inspection-evidence.test.ts
+npm run test -w @nawa/shell -- tests/directory-routing.test.ts tests/workbook-metadata.test.ts
+npm run test -w @nawa/agent-core
 node tools/sidebar-review/activity-test.mjs
 node tools/sidebar-review/test.mjs
-npm run typecheck -w @genoffice/shell
-npm run build -w @genoffice/shell
+npm run typecheck -w @nawa/shell
+npm run build -w @nawa/shell
 ```
 
 The browser fixture uses real directory-chat components with synthetic file, model and tool responses. It exercises request completion, capability routing, prepared and reused workbook metadata, catalog caching, persisted activity/citations, copied diagnostics, stale citation sources, incomplete-answer continuation, failed-history exclusion, failed/stopped operations, native editing, approval decisions and narrow/RTL layouts. It does not send prompts to a provider or edit real documents. Screenshots are written under `.task/directory-chat-review/`. See [implementation and validation](reviews/directory-chat-fixes.md) for the local server check and remaining limits.

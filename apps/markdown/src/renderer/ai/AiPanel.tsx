@@ -1,21 +1,22 @@
-import { AiPanelResizer } from '@genoffice/ui'
-import { ChatPanelHeader } from '@genoffice/ui'
-import { useEditorConversations } from '@genoffice/ui'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { AiPanelResizer } from '@nawa/ui'
+import { ChatPanelHeader } from '@nawa/ui'
+import { useEditorConversations } from '@nawa/ui'
 import {
   registerDirectoryEditor,
   directoryWorkflowActive,
   directoryModelSettings,
   directoryProgress,
   directoryPartial,
-} from '@genoffice/agent-core'
-import { ChatModelPicker } from '@genoffice/ui'
-import { setRendererChatModel, getRendererChatModel } from '@genoffice/ai-provider/browser'
-import '@genoffice/ui/chat-model-picker.css'
-import { AiPanelSideButton, useAiPanelWidth } from '@genoffice/ui'
+} from '@nawa/agent-core'
+import { ChatModelPicker } from '@nawa/ui'
+import { setRendererChatModel, getRendererChatModel } from '@nawa/ai-provider/browser'
+import '@nawa/ui/chat-model-picker.css'
+import { AiPanelSideButton, useAiPanelWidth } from '@nawa/ui'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { AgentLoop, composeSkills, streamText, type AgentSkill } from '@genoffice/agent-core'
-import { imageGenerationAvailable, type AiSettings } from '@genoffice/ai-provider/browser'
+import { AgentLoop, composeSkills, streamText, type AgentSkill } from '@nawa/agent-core'
+import { imageGenerationAvailable, type AiSettings } from '@nawa/ai-provider/browser'
 import {
   AiComposer,
   AiQueueStrip,
@@ -26,7 +27,7 @@ import {
   Markdown,
   useChatRunQueue,
   type AiScopeQuoteData,
-} from '@genoffice/ui'
+} from '@nawa/ui'
 import type { Editor } from '@tiptap/core'
 import { aiLangDirective, t as tGlobal, useI18n } from '../i18n/locale'
 import { clearAiHighlights } from '../editor/aiHighlight'
@@ -191,25 +192,6 @@ export function AiPanel({
   const mountedRef = useRef(true)
 
   const settingsRef = useRef<AiSettings | null>(null)
-  /** gsk login state for the generate_image gate (refreshed on mount and window focus) */
-  const gskLoggedInRef = useRef(false)
-  useEffect(() => {
-    let alive = true
-    const refresh = () => {
-      void window.markdownApi
-        .aiGskStatus?.()
-        .then((s) => {
-          if (alive) gskLoggedInRef.current = !!s?.loggedIn
-        })
-        .catch(() => {})
-    }
-    refresh()
-    window.addEventListener('focus', refresh)
-    return () => {
-      alive = false
-      window.removeEventListener('focus', refresh)
-    }
-  }, [])
   const langRef = useRef(lang)
   langRef.current = lang
   const depsRef = useRef(deps)
@@ -386,7 +368,7 @@ export function AiPanel({
         read: () => depsRef.current.getFrontmatter(),
         write: (inner) => depsRef.current.setFrontmatter(inner),
       },
-      () => imageGenerationAvailable(settingsRef.current, gskLoggedInRef.current),
+      () => imageGenerationAvailable(settingsRef.current),
       () => ({
         write: (spec, onProgress, signal) => runDocWriterRef.current(spec, onProgress, signal),
       }),

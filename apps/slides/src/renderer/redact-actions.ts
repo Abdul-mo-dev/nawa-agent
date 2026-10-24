@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Withholding content from the model, for the two things a reader can withhold.
  *
@@ -20,7 +21,7 @@
  * for it. A failure reports the op layer's own guided message.
  */
 import type { ActionCtx } from './action-context'
-import type { PictureRenderNode } from '@genoffice/pptx-render'
+import type { PictureRenderNode } from '@nawa/pptx-render'
 import { mediaLabelOf, sanitizeLabel } from './ai/redact'
 import { applySelectionRedaction, saveEditSelection, selectionRedaction } from './TextEditOverlay'
 

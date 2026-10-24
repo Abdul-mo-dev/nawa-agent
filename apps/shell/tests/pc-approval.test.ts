@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -15,7 +16,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('electron', () => ({ app: mocks.app, dialog: mocks.dialog }))
 vi.mock('node:fs', () => ({ readFileSync: mocks.read }))
 vi.mock('node:child_process', () => ({ execFile: mocks.exec }))
-vi.mock('@genoffice/electron-utils/offline-license', () => ({
+vi.mock('@nawa/electron-utils/offline-license', () => ({
   assertOfflineLicense: mocks.assertLicense,
   offlineLicenseHelper: mocks.helper,
   parseOfflineLicensePolicy: mocks.parse,
@@ -30,7 +31,7 @@ describe.skipIf(process.platform !== 'win32')('packaged Windows startup approval
     mocks.read.mockReturnValue(JSON.stringify({ nawaOfflineLicense: policy }))
     mocks.assertLicense.mockReset()
     mocks.exec.mockImplementation((_file, _args, _options, callback) => callback(null, '', ''))
-    vi.stubEnv('GENOFFICE_LANG', '')
+    vi.stubEnv('NAWA_LANG', '')
   })
   afterEach(() => {
     vi.restoreAllMocks()

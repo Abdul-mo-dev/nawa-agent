@@ -1,9 +1,10 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import JSZip, { type JSZipObject } from 'jszip'
 import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { extname } from 'node:path'
 import type { Readable } from 'node:stream'
-import { SOURCE_TEXT_EXTENSIONS } from '@genoffice/file-formats'
+import { SOURCE_TEXT_EXTENSIONS } from '@nawa/file-formats'
 import { decodeSource } from './source-text'
 
 export interface FileReviewEntry {

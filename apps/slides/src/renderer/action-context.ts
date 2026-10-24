@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Shared context for action modules extracted from App.tsx.
  *
@@ -7,7 +8,7 @@
  */
 import type { PathCmd } from './edit-points'
 import type React from 'react'
-import type { GroupRenderNode, RenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { GroupRenderNode, RenderNode, RenderSlide } from '@nawa/pptx-render'
 import type {
   AnimationItem,
   GetLayoutsResult,

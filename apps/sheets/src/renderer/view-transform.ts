@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /// Screen ↔ file coordinate mapping for streamed sheets with journaled
 /// structural operations. "File" space is the original xlsx the sidecar
 /// reads; "screen" space is Univer's post-operation model. Viewport requests
 /// translate screen → file, streamed results translate file → screen; rows
 /// and columns inserted this session have no file backing (`null`).
 
-import type { StructuralOp } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
+import type { StructuralOp } from '@nawa/xlsx-gateway/gateway/xlsx-structure'
 import type { WorkbookRangeResult } from '../shared/desktop-api'
 
 export type Axis = 'row' | 'column'

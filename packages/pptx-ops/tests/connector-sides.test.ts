@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, it, expect } from 'vitest'
-import { addElement, createBlankPptx, openPptx } from '@genoffice/pptx-engine'
+import { addElement, createBlankPptx, openPptx } from '@nawa/pptx-engine'
 import { runTxn } from '../src/ops/executor'
 import '../src/ops/index'
 

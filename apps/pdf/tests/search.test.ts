@@ -1,6 +1,7 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import { foldCase } from '@genoffice/ui'
+import { foldCase } from '@nawa/ui'
 import { buildSearchIndex, searchInIndex, type SearchIndex } from '../src/renderer/search'
 
 interface FakeItem {

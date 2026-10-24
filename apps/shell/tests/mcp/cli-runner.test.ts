@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,7 +10,7 @@ import {
 } from '../../src/main/mcp/cli-runner'
 
 function script(body: string): string {
-  const dir = mkdtempSync(join(tmpdir(), 'genoffice-cli-runner-'))
+  const dir = mkdtempSync(join(tmpdir(), 'nawa-cli-runner-'))
   const file = join(dir, 'child.js')
   writeFileSync(file, body)
   return file

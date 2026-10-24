@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /** Browser transport for the original, unmodified Electron preloads. No Node API
  * or filesystem path capability is installed in the browser. */
 type Listener = (event: unknown, ...args: any[]) => void
@@ -19,7 +20,7 @@ addEventListener(
 )
 
 function notify(type: string, details: Record<string, unknown> = {}): void {
-  parent.postMessage({ source: 'genoffice-browser', tabId, type, ...details }, location.origin)
+  parent.postMessage({ source: 'nawa-browser', tabId, type, ...details }, location.origin)
 }
 function setDirty(value: boolean): void {
   if (dirty === value) return
@@ -39,7 +40,7 @@ export function encode(value: any): any {
         ? new Uint8Array(value)
         : new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
     return {
-      $genofficeBytes: bytesToBase64(view),
+      $nawaBytes: bytesToBase64(view),
       type: value instanceof ArrayBuffer ? 'ArrayBuffer' : value.constructor.name,
     }
   }
@@ -49,8 +50,8 @@ export function encode(value: any): any {
   return value
 }
 export function decode(value: any): any {
-  if (value && typeof value === 'object' && typeof value.$genofficeBytes === 'string') {
-    const binary = atob(value.$genofficeBytes)
+  if (value && typeof value === 'object' && typeof value.$nawaBytes === 'string') {
+    const binary = atob(value.$nawaBytes)
     const bytes = new Uint8Array(binary.length)
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
     if (value.type === 'ArrayBuffer') return bytes.buffer
@@ -79,8 +80,7 @@ async function request(route: string, data?: unknown): Promise<any> {
   const response = await fetch(route, {
     method: data === undefined ? 'GET' : 'POST',
     credentials: 'same-origin',
-    headers:
-      data === undefined ? {} : { 'Content-Type': 'application/json', 'X-GenOffice-CSRF': csrf },
+    headers: data === undefined ? {} : { 'Content-Type': 'application/json', 'X-Nawa-CSRF': csrf },
     body: data === undefined ? undefined : JSON.stringify(data),
   })
   const value = await response.json()
@@ -113,7 +113,7 @@ function deliver(channel: string, args: any[], queue = true): void {
   }
 }
 async function showDialog(dialog: any): Promise<void> {
-  const host = (parent as any).genofficeWorkspace
+  const host = (parent as any).nawaWorkspace
   if (!host?.dialog) throw new Error('Open this editor from the Nawa browser workspace.')
   while (true) {
     const value = await host.dialog(tabId, dialog)
@@ -172,7 +172,7 @@ export const ready = (async () => {
       notify('error', { message: String(error) })
     }
   }
-  const host = (parent as any).genofficeWorkspace
+  const host = (parent as any).nawaWorkspace
   if (!host?.subscribe)
     throw new Error('Open this editor from the Nawa workspace, not as a standalone URL.')
   const unsubscribe = host.subscribe(tabId, onPacket)
@@ -292,7 +292,7 @@ const bridge = {
     }
   },
 }
-Object.defineProperty(window, 'genofficeBridge', { value: bridge })
+Object.defineProperty(window, 'nawaBridge', { value: bridge })
 addEventListener(
   'keydown',
   (event) => {

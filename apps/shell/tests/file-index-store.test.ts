@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,7 +9,7 @@ let dir: string
 let store: FileIndexStore
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'genoffice-index-'))
+  dir = mkdtempSync(join(tmpdir(), 'nawa-index-'))
   store = new FileIndexStore(join(dir, 'index.db'))
 })
 afterEach(() => {

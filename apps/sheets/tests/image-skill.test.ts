@@ -1,3 +1,4 @@
+// Modified for Nawa: remove hosted-service integrations.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createImageSkill } from '../src/renderer/ai/image-skill'
@@ -63,15 +64,17 @@ describe('image skill: generate_image', () => {
     expect(result.isError).toBe(true)
   })
 
-  it('propagates generation errors (e.g. not logged in)', async () => {
+  it('propagates provider configuration errors', async () => {
     stubDesktopApi({
-      generateImage: vi.fn().mockResolvedValue({ error: 'Genspark account is not logged in' }),
+      generateImage: vi
+        .fn()
+        .mockResolvedValue({ error: 'Configure an image provider in Settings' }),
     })
     const result = await createImageSkill().executeTool(
       call('generate_image', { prompt: 'a chart mascot' }),
     )
     expect(result.isError).toBe(true)
-    expect(result.output).toContain('not logged in')
+    expect(result.output).toContain('image provider')
   })
 
   it('returns the generated URL with insertion guidance', async () => {

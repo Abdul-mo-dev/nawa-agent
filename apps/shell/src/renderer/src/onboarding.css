@@ -1,11 +1,5 @@
-/* First-run onboarding: full-window overlay above the home screen.
- * Layout follows the design spec: 540×420 white
- * card, left-aligned content column, slide-2 credits offer panel, and a
- * dots-left / Skip-Back-Next-right footer. Genspark tokens: black pill primary,
- * gray ramp, brand blue #0f7fff only on the credits line. */
-
+/* Modified for Nawa: remove hosted-service styling. */
 .onb-overlay {
-  /* Genspark tokens, scoped to the overlay (home.css keeps its own --accent) */
   --onb-font-sans:
     'Arial', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
     sans-serif;
@@ -21,7 +15,7 @@
   --onb-bg-panel: #f0f7ff;
   --onb-border-default: #eaeaea;
   --onb-border-strong: #d0d3d8;
-  /* outline-CTA seat (shared by the GenTeam join and GitHub star buttons) */
+
   --onb-cta-bg: #fff;
   --onb-cta-hover-text: #fff;
   --onb-cta-shadow: 0 1px 3px rgba(15, 127, 255, 0.18);

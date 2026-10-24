@@ -1,6 +1,7 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import type { Node as PmNode } from '@tiptap/pm/model'
 import type { CSSProperties } from 'react'
-import type { DocDefaults, StyleInfo } from '@genoffice/docx-engine'
+import type { DocDefaults, StyleInfo } from '@nawa/docx-engine'
 import type { StringKey, TFunc } from './i18n/locale'
 import { cssFontFamily } from './line-metrics'
 

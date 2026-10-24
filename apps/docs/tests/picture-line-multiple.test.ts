@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * A picture-only paragraph under an auto line multiple is the picture extent
  * plus (m - 1) x the paragraph mark's single line below it (Word probe: Calibri
@@ -8,7 +9,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Editor } from '@tiptap/core'
-import { parseDocx } from '@genoffice/docx-engine'
+import { parseDocx } from '@nawa/docx-engine'
 import { describe, expect, it } from 'vitest'
 import {
   buildDocx,

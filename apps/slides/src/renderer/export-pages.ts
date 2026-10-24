@@ -1,9 +1,10 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * PDF export pages: every visible slide as vector SVG (text stays text), with
  * the whole-page PNG raster as the safety net for a page the SVG backend
  * cannot build, plus the @font-face CSS the print window needs for them.
  */
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { RenderSlide } from '@nawa/pptx-render'
 import type { ExportPdfPage } from '../shared/ipc'
 import { collectExportFontCss } from './export-fonts'
 import { rasterizeSlideNode, renderSlidesToPngBase64 } from './export-render'

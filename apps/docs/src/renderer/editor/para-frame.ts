@@ -1,4 +1,5 @@
-import type { ParaFrame, TextFlowDirection } from '@genoffice/docx-engine'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { ParaFrame, TextFlowDirection } from '@nawa/docx-engine'
 
 /** CSS writing mode for a w:textDirection value (frames and section blocks share it) */
 export function textFlowCss(dir: TextFlowDirection | null | undefined): string[] {

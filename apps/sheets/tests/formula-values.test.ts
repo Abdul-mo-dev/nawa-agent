@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { CellState } from '@genoffice/xlsx-gateway/domain/workbook.types'
+import type { CellState } from '@nawa/xlsx-gateway/domain/workbook.types'
 import {
   clearVerifiedFormulaValues,
   formulaTargetsFromOps,

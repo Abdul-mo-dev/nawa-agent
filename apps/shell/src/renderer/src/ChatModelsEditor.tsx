@@ -1,17 +1,18 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { useState } from 'react'
 import { useSidebarText } from './explorer/sidebar-i18n'
-import type { AiSettings, AiProviderId } from '@genoffice/ai-provider'
+import type { AiSettings, AiProviderId } from '@nawa/ai-provider'
 import {
   REDACTED_AI_KEY,
   applyChatModel,
   validateChatModels,
   modelPolicyOf,
   type AiChatModel,
-} from '@genoffice/ai-provider/browser'
+} from '@nawa/ai-provider/browser'
 import type { AiCatalogEntry } from '../../shared/home-api'
 import './chat-models-settings.css'
 import { ModelPolicyEditor } from './ModelPolicyEditor'
-import type { AiModelPolicy } from '@genoffice/ai-provider/browser'
+import type { AiModelPolicy } from '@nawa/ai-provider/browser'
 
 export function ChatModelsEditor({
   settings,
@@ -154,7 +155,7 @@ export function ChatModelsEditor({
                       onChange={(event) => config({ cliPath: event.target.value })}
                     />
                   </label>
-                ) : model.provider !== 'genspark' ? (
+                ) : (
                   <>
                     <label>
                       {s('Base URL')}
@@ -193,8 +194,6 @@ export function ChatModelsEditor({
                       </button>
                     )}
                   </>
-                ) : (
-                  <small>{s('Uses the external provider’s existing sign-in.')}</small>
                 )}
               </div>
               <ModelPolicyEditor

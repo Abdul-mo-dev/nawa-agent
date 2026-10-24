@@ -1,10 +1,10 @@
 {
-  "name": "@genoffice/cli",
+  "name": "@nawa/cli",
   "version": "0.10.0",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
-  "description": "genoffice: the GenOffice command line (create, convert, read, edit and render documents) built on the same engines as the app; runs headless on the app's bundled Node runtime",
+  "description": "nawa: the Nawa command line (create, convert, read, edit and render documents) built on the same engines as the app; runs headless on the app's bundled Node runtime",
   "exports": {
     ".": "./src/index.ts",
     "./install": "./src/install.ts",
@@ -13,6 +13,7 @@
     "./control-protocol": "./src/control-protocol.ts"
   },
   "bin": {
+    "nawa": "./bin/nawa",
     "genoffice": "./bin/genoffice"
   },
   "scripts": {
@@ -22,16 +23,16 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@genoffice/ai-provider": "*",
-    "@genoffice/ai-search": "*",
-    "@genoffice/docx-engine": "*",
-    "@genoffice/electron-utils": "*",
-    "@genoffice/pdf2docx": "*",
-    "@genoffice/pipelines": "*",
-    "@genoffice/pptx-engine": "*",
-    "@genoffice/pptx-ops": "*",
-    "@genoffice/pptx-render": "*",
-    "@genoffice/xlsx-gateway": "*",
+    "@nawa/ai-provider": "*",
+    "@nawa/ai-search": "*",
+    "@nawa/docx-engine": "*",
+    "@nawa/electron-utils": "*",
+    "@nawa/pdf2docx": "*",
+    "@nawa/pipelines": "*",
+    "@nawa/pptx-engine": "*",
+    "@nawa/pptx-ops": "*",
+    "@nawa/pptx-render": "*",
+    "@nawa/xlsx-gateway": "*",
     "@modelcontextprotocol/sdk": "^1.32.1",
     "@tiptap/core": "3.31.0",
     "jsdom": "^28.0.0",
@@ -46,5 +47,6 @@
     "esbuild": "^0.25.12",
     "typescript": "^5.9.3",
     "vitest": "^4.1.11"
-  }
+  },
+  "x-nawa-modified": "Product branding and upgrade compatibility."
 }

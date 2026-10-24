@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 // Implementation lives in the engine (parse-time TOC numbering reuses it);
 // this module keeps the historical import path for the editor.
 export {
@@ -10,4 +11,4 @@ export {
   markerTabAdvance,
   type ListItemRef,
   type ListMarkerInfo,
-} from '@genoffice/docx-engine'
+} from '@nawa/docx-engine'

@@ -1,4 +1,5 @@
-import type { NewImage } from '@genoffice/docx-engine'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { NewImage } from '@nawa/docx-engine'
 import type { ImageData } from '../../shared/ipc'
 import { exportImageMime } from '../../shared/export-image-mime'
 import { parseSvgViewBox, pinSvgIntrinsicSize } from '../editor/diagrams'

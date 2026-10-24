@@ -1,12 +1,14 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { realizedPath } from './fs'
 import { CliError, EXIT } from './result'
 
-/** The shell's Electron userData directory, located without Electron (GENOFFICE_USER_DATA overrides). */
-export function genofficeUserDataDir(env: NodeJS.ProcessEnv): string {
-  if (env.GENOFFICE_USER_DATA) return env.GENOFFICE_USER_DATA
+/** The shell's Electron userData directory, located without Electron (NAWA_USER_DATA overrides). */
+export function nawaUserDataDir(env: NodeJS.ProcessEnv): string {
+  const override = env.NAWA_USER_DATA ?? env.GENOFFICE_USER_DATA
+  if (override) return override
   // Resolve the home from the env we were given (as os.homedir() does with process.env.HOME), so
   // an in-process caller with a substituted HOME never lands in the real user directories.
   const home = env.HOME || homedir()
@@ -31,9 +33,9 @@ export interface GuiOpenDocuments {
  */
 export function guiOpenDocuments(
   env: NodeJS.ProcessEnv,
-  dirs = env.GENOFFICE_USER_DATA
-    ? [env.GENOFFICE_USER_DATA]
-    : [genofficeUserDataDir(env), `${genofficeUserDataDir(env)} Dev`],
+  dirs = (env.NAWA_USER_DATA ?? env.GENOFFICE_USER_DATA)
+    ? [(env.NAWA_USER_DATA ?? env.GENOFFICE_USER_DATA)!]
+    : [nawaUserDataDir(env), `${nawaUserDataDir(env)} Dev`],
 ): GuiOpenDocuments[] {
   const live: GuiOpenDocuments[] = []
   for (const dir of dirs) {

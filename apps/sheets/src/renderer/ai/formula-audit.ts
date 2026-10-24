@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Formula auditing for the AI skill layer (trace_precedents /
  * trace_dependents). Precedents parse the target formula's references (same
@@ -6,9 +7,9 @@
  * model via the readWorkbookFormulas sidecar channel with session edits
  * overlaid from the journal — for references covering the target cell.
  */
-import { formatAddress, parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
-import type { CellScalar } from '@genoffice/xlsx-gateway/domain/workbook.types'
-import { qualifierMatches, type StructuralOp } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
+import { formatAddress, parseAddress } from '@nawa/xlsx-gateway/domain/cell-address'
+import type { CellScalar } from '@nawa/xlsx-gateway/domain/workbook.types'
+import { qualifierMatches, type StructuralOp } from '@nawa/xlsx-gateway/gateway/xlsx-structure'
 import { containsUnresolvedNames, parseFormulaReferences } from '../formula-closure'
 import { lazySheetScreenExtent } from '../univer-state'
 import { readSheetRangeMapped } from '../univer-sync'

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { app } from 'electron'
 import { existsSync } from 'node:fs'
 import { lstat, mkdir, readFile } from 'node:fs/promises'
@@ -7,23 +8,23 @@ import { conversionSupported } from '../../../../../packages/cli/src/conversion-
 import type { DirectoryConversion, DirectoryQuality } from '../../shared/directory-actions-api'
 import { regularFile, within } from './file-safety'
 import { assertConversionResources } from './assets'
-import { SOURCE_TEXT_EXTENSIONS } from '@genoffice/file-formats'
-import { decodeSource } from '@genoffice/file-parse'
+import { SOURCE_TEXT_EXTENSIONS } from '@nawa/file-formats'
+import { decodeSource } from '@nawa/file-parse'
 export function directoryCliEntry(): string {
   if (app.isPackaged) {
-    const path = join(process.resourcesPath, 'cli', 'genoffice.cjs')
+    const path = join(process.resourcesPath, 'cli', 'nawa.cjs')
     if (existsSync(path)) return path
   }
   let root = app.getAppPath()
   for (let i = 0; i < 7; i++) {
-    const path = join(root, 'packages', 'cli', 'dist', 'genoffice.cjs')
+    const path = join(root, 'packages', 'cli', 'dist', 'nawa.cjs')
     if (existsSync(path)) return path
     const parent = dirname(root)
     if (parent === root) break
     root = parent
   }
   throw new Error(
-    'The bundled GenOffice CLI is missing. Run npm run build:all, including @genoffice/cli, and restart Nawa.',
+    'The bundled Nawa CLI is missing. Run npm run build:all, including @nawa/cli, and restart Nawa.',
   )
 }
 function runner(): CliRunner {

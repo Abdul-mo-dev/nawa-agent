@@ -1,10 +1,11 @@
-import { RAG_FILE_EXTENSIONS, RAG_IMAGE_EXTENSIONS } from '@genoffice/file-parse/formats'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { RAG_FILE_EXTENSIONS, RAG_IMAGE_EXTENSIONS } from '@nawa/file-parse/formats'
 import {
   OFFICE_IMPORT_EXTENSIONS,
   legacyOfficeTarget,
   officeImportTarget,
   SOURCE_TEXT_EXTENSIONS,
-} from '@genoffice/file-formats'
+} from '@nawa/file-formats'
 
 export const SPREADSHEET_COPY_EXTENSIONS = ['xls', 'ods', 'xlsb', 'csv', 'tsv'] as const
 export const MODERN_OFFICE_COPY_EXTENSIONS = ['dotx', 'xltx', 'xltm', 'ppsx', 'potx'] as const

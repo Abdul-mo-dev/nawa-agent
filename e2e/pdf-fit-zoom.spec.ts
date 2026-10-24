@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { test, expect } from '@playwright/test'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -25,7 +26,7 @@ function hugePagePdf(): Buffer {
 }
 
 test('image-sized PDF opens at true fit-to-width, not the old 50% zoom floor', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-pdf-fit-'))
+  const dir = await mkdtemp(join(tmpdir(), 'nawa-pdf-fit-'))
   const pdfPath = join(dir, 'huge.pdf')
   await writeFile(pdfPath, hugePagePdf())
 

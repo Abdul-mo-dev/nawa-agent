@@ -1,10 +1,11 @@
-import { parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
-import { splitSheetRef } from '@genoffice/xlsx-gateway/domain/chart-visual'
-import { parseRelationships, parseSheetElements } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { parseRange } from '@nawa/xlsx-gateway/domain/cell-address'
+import { splitSheetRef } from '@nawa/xlsx-gateway/domain/chart-visual'
+import { parseRelationships, parseSheetElements } from '@nawa/xlsx-gateway/gateway/xlsx-sheets'
 import {
   FORMULA_REFERENCE_PATTERN,
   qualifierMatches,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
+} from '@nawa/xlsx-gateway/gateway/xlsx-structure'
 import JSZip from 'jszip'
 import { excerpt, PLACEHOLDER, textWidthPx, type IssueDraft } from '../check'
 import { displayText } from './xlsx'

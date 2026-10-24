@@ -1,3 +1,4 @@
+// Modified for Nawa: remove hosted-service integrations.
 import { afterEach, describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { editorExtensions } from '../src/renderer/editor/extensions'
@@ -74,13 +75,16 @@ describe('generate_image', () => {
     expect(called).toBe(false)
   })
 
-  it('surfaces the channel error (not logged in / cloud tools off / generation failure)', async () => {
+  it('surfaces a provider configuration error', async () => {
     const { exec, editor } = await runWithDesktop(
-      { aiGenerateImage: () => Promise.resolve({ error: 'Genspark account is not logged in' }) },
+      {
+        aiGenerateImage: () =>
+          Promise.resolve({ error: 'Configure an image provider in Settings' }),
+      },
       { prompt: 'a watercolor fox' },
     )
     expect(exec.isError).toBe(true)
-    expect(exec.output).toContain('not logged in')
+    expect(exec.output).toContain('image provider')
     expect(editor.state.doc.childCount).toBe(1) // nothing inserted
   })
 

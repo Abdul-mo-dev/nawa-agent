@@ -1,5 +1,5 @@
 {
-  "name": "@genoffice/ui",
+  "name": "@nawa/ui",
   "version": "0.1.0",
   "license": "Apache-2.0",
   "private": true,
@@ -23,7 +23,8 @@
     "./image-dialogs.css": "./src/image-dialogs.css",
     "./image-viewer.css": "./src/image-viewer.css",
     "./fonts/*": "./src/fonts/*",
-    "./ai-model-picker.css": "./src/ai-model-picker.css"
+    "./ai-model-picker.css": "./src/ai-model-picker.css",
+    "./brand-storage": "./src/brand-storage.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -38,9 +39,10 @@
     "vitest": "^4.1.11"
   },
   "dependencies": {
-    "@genoffice/i18n": "*",
-    "@genoffice/pptx-render": "*",
-    "@genoffice/agent-core": "*",
-    "@genoffice/ai-provider": "*"
-  }
+    "@nawa/i18n": "*",
+    "@nawa/pptx-render": "*",
+    "@nawa/agent-core": "*",
+    "@nawa/ai-provider": "*"
+  },
+  "x-nawa-modified": "Product branding and upgrade compatibility."
 }

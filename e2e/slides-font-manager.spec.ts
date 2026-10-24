@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { test, expect } from '@playwright/test'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -10,17 +11,14 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl, zipDirectory } from
  * lives in the repo; zip them into a real .pptx at test time.
  */
 async function buildRubikFixture(): Promise<string> {
-  const out = join(
-    await mkdtemp(join(tmpdir(), 'genoffice-font-manager-')),
-    'font-manager-rubik.pptx',
-  )
+  const out = join(await mkdtemp(join(tmpdir(), 'nawa-font-manager-')), 'font-manager-rubik.pptx')
   await zipDirectory(resolve(__dirname, 'assets/font-manager-rubik'), out)
   return out
 }
 
 /**
  * Font manager smoke: source builds without an injected font CDN hide download
- * prompts. Providing GENOFFICE_FONT_CDN_URL enables the catalog/banner; the
+ * prompts. Providing NAWA_FONT_CDN_URL enables the catalog/banner; the
  * actual network download runs only with E2E_FONT_CDN=1.
  */
 test('font download UI follows CDN configuration', async () => {
@@ -49,7 +47,9 @@ test('font download UI follows CDN configuration', async () => {
         missing: await api.fontMissing(),
       }
     })
-    const configured = Boolean(process.env.GENOFFICE_FONT_CDN_URL?.trim())
+    const configured = Boolean(
+      (process.env.NAWA_FONT_CDN_URL ?? process.env.GENOFFICE_FONT_CDN_URL)?.trim(),
+    )
     if (!configured) {
       expect(fontState.catalog).toEqual([])
       expect(fontState.missing).toEqual([])

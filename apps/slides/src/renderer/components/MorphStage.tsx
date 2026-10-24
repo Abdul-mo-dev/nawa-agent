@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Show tween for the Morph transition — a Konva approximation of PowerPoint "Morph".
  *
@@ -10,7 +11,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Stage, Layer, Rect, Group } from 'react-konva'
-import type { RenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { RenderNode, RenderSlide } from '@nawa/pptx-render'
 import type { ShapeKey } from '../../shared/ipc'
 import { fillToKonva } from '../konva-adapter'
 import { StaticNode } from '../NodeBody'

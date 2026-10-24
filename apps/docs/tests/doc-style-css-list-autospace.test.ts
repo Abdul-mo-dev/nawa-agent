@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Word zeroes HTML auto spacing (beforeAutospacing/afterAutospacing) only
  * between adjacent items of the same list definition: same abstractNum, any
@@ -7,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
-import type { NumberingDef, ParsedDocFull } from '@genoffice/docx-engine'
+import type { NumberingDef, ParsedDocFull } from '@nawa/docx-engine'
 import { docStyleCss } from '../src/renderer/doc-style-css'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 

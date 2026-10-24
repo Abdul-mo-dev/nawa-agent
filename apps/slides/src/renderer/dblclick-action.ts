@@ -1,4 +1,5 @@
-import type { RenderNode } from '@genoffice/pptx-render'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { RenderNode } from '@nawa/pptx-render'
 import { contextualTabFor, type ContextTab } from './components/context-tabs'
 
 export type DblClickAction =

@@ -1,4 +1,6 @@
-import { EDITOR_EXTENSIONS } from '@genoffice/file-formats'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { loadRendererUrl } from '@nawa/electron-utils/renderer-protocol'
+import { EDITOR_EXTENSIONS } from '@nawa/file-formats'
 import {
   CONVERTED_WORKBOOK_EXTENSIONS,
   prepareConvertedWorkbookForOpen,
@@ -13,7 +15,7 @@ import {
   assertDirectoryStageLocalRead,
   directoryStageFor,
 } from '../../../../packages/electron-utils/src/directory-stage'
-import { testModelCapabilities } from '@genoffice/ai-provider'
+import { testModelCapabilities } from '@nawa/ai-provider'
 import { assertDirectoryStageCapability } from '../../../../packages/electron-utils/src/directory-stage'
 import { createHash, randomUUID } from 'node:crypto'
 import {
@@ -76,10 +78,10 @@ import {
   installRendererProtocol,
   registerRendererScheme,
   rendererUrl,
-} from '@genoffice/electron-utils'
-import { createAiSettingsStore } from '@genoffice/electron-utils/ai-settings-store'
-import { createI18n, getUiLang, type Lang, normalizeLang, setUiLang } from '@genoffice/i18n'
-import { ProjectStore } from '@genoffice/project-store'
+} from '@nawa/electron-utils'
+import { createAiSettingsStore } from '@nawa/electron-utils/ai-settings-store'
+import { createI18n, getUiLang, type Lang, normalizeLang, setUiLang } from '@nawa/i18n'
+import { ProjectStore } from '@nawa/project-store'
 
 import {
   AiCreditsError,
@@ -101,34 +103,23 @@ import {
   type AiProviderId,
   type AiSettings,
   type AiStreamChunk,
-  type GenSparkAccountStatus,
   type LegacyAiSettings,
-} from '@genoffice/ai-provider'
-import { shutdownCodexAppServers } from '@genoffice/ai-provider/codex-app-server'
+} from '@nawa/ai-provider'
+import { shutdownCodexAppServers } from '@nawa/ai-provider/codex-app-server'
 import {
   csvToXlsxBufferForOpen,
   decodeCsvBuffer,
   sheetCsvToXlsxBuffer,
-} from '@genoffice/xlsx-gateway/gateway/csv-import'
-import {
-  ensureGenofficeLogin,
-  gskApiKey,
-  gskLoginInfo,
-  hasGskAuth,
-  setGskProxyUrl,
-  webSearchTool,
-  imageSearchTool,
-  generateImageTool,
-  localMediaRoots,
-} from '@genoffice/ai-search'
-import { parseFileToText } from '@genoffice/file-parse'
-import type { CellEdit, SheetStructuralOps } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
+} from '@nawa/xlsx-gateway/gateway/csv-import'
+import { webSearchTool, imageSearchTool, generateImageTool, localMediaRoots } from '@nawa/ai-search'
+import { parseFileToText } from '@nawa/file-parse'
+import type { CellEdit, SheetStructuralOps } from '@nawa/xlsx-gateway/gateway/xlsx-gateway'
 import {
   readArchiveEntryText,
   saveWorkbookViaSidecar,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-package-io'
-import { parsePivotDefinition } from '@genoffice/xlsx-gateway/gateway/xlsx-pivot'
-import type { SheetEditPlan } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
+} from '@nawa/xlsx-gateway/gateway/xlsx-package-io'
+import { parsePivotDefinition } from '@nawa/xlsx-gateway/gateway/xlsx-pivot'
+import type { SheetEditPlan } from '@nawa/xlsx-gateway/gateway/xlsx-sheets'
 import type {
   AttachmentAddResult,
   AttachmentImageResult,
@@ -181,7 +172,7 @@ import { allowsAutomaticWorkbookRecovery } from './recovery-policy'
 import {
   setSystemShortDate,
   shortDatePatternForSystemLocale,
-} from '@genoffice/xlsx-gateway/shared/short-date'
+} from '@nawa/xlsx-gateway/shared/short-date'
 import {
   cleanupExpiredPastedFiles,
   cleanupImportTempDirectory,
@@ -215,8 +206,6 @@ const tMain = createI18n({
     errParseFailed: 'Failed to parse file',
     errImageNoText: 'Image attachments have no text; the image is sent along with the user message',
     errNotImage: 'not a supported image type',
-    errGskNotLoggedIn:
-      'Not signed in to Genspark: click “Sign in to Genspark” below, sign in, then retry',
     errNoApiKey: 'No API key configured for {provider}',
     errAiBusy: 'The AI service is busy right now — please try again in a moment',
     errNoModel: 'No model name configured',
@@ -276,8 +265,6 @@ const tMain = createI18n({
     errImageNoText:
       '画像添付にはテキストがありません。画像はユーザー メッセージと一緒に送信されるため、そのまま画像をご確認ください',
     errNotImage: 'サポートされていない画像形式です',
-    errGskNotLoggedIn:
-      'Genspark にサインインしていません。下の「Genspark にサインイン」からサインインして再試行してください',
     errNoApiKey: '{provider} の API キーが設定されていません',
     errAiBusy: 'AI サービスが混み合っています。しばらくしてからもう一度お試しください',
     errNoModel: 'モデル名が設定されていません',
@@ -338,8 +325,6 @@ const tMain = createI18n({
     errParseFailed: 'فشل تحليل الملف',
     errImageNoText: 'مرفقات الصور لا تحتوي على نص؛ تُرسل الصورة مع رسالة المستخدم',
     errNotImage: 'نوع صورة غير مدعوم',
-    errGskNotLoggedIn:
-      'لم تسجّل الدخول إلى Genspark: انقر على «تسجيل الدخول إلى Genspark» أدناه ثم أعد المحاولة',
     errNoApiKey: 'لم يتم تكوين مفتاح API لـ {provider}',
     errAiBusy: 'خدمة الذكاء الاصطناعي مشغولة حاليًا — يرجى المحاولة مرة أخرى بعد قليل',
     errNoModel: 'لم يتم تكوين اسم النموذج',
@@ -600,7 +585,7 @@ function sessionFor(event: IpcMainInvokeEvent): SheetsTabSession {
 function sheetsMediaRoots(wcId: number): string[] {
   const tab = sheetsTabs.get(wcId)
   const workbookDirs = tab ? [...tab.sessions.values()].map((s) => dirname(s.path)) : []
-  return localMediaRoots(...workbookDirs, join(app.getPath('temp'), 'genoffice-pasted'))
+  return localMediaRoots(...workbookDirs, join(app.getPath('temp'), 'nawa-pasted'))
 }
 
 /// A save request referencing a chunked edit transfer gets the accumulated
@@ -1146,7 +1131,7 @@ export async function createSheetsWindow(
     mainWindow = null
   })
 
-  await window.loadURL(rendererUrl(runtime.rendererUrl, 'sheets'))
+  await loadRendererUrl(window, rendererUrl(runtime.rendererUrl, 'sheets'))
   return window
 }
 
@@ -1212,7 +1197,7 @@ export async function exportSheetsPdfHeadless(
         () => resolve({ ok: false, error: `sheets export timed out after ${timeoutMs}ms` }),
         timeoutMs,
       )
-      void win.webContents.loadURL(rendererUrl(runtime.rendererUrl, 'sheets'))
+      void loadRendererUrl(win.webContents, rendererUrl(runtime.rendererUrl, 'sheets'))
     })
     if (!report.ok) throw new Error(report.error ?? 'sheets export failed')
   } finally {
@@ -1251,7 +1236,8 @@ export function createSheetsView(
   }
   // mode=tab: the shell's tab strip owns the traffic lights / caption buttons,
   // so the ribbon must not reserve space for them
-  void view.webContents.loadURL(
+  void loadRendererUrl(
+    view.webContents,
     rendererUrl(runtime.rendererUrl, 'sheets', {
       mode: 'tab',
       ...(options.openingWorkbook ? { openingWorkbook: '1' } : {}),
@@ -1294,7 +1280,7 @@ const ATTACHMENT_TEXT_EXTS = new Set([
   'sql',
   'css',
 ])
-/** office/pdf formats extract text via @genoffice/file-parse; images skip text
+/** office/pdf formats extract text via @nawa/file-parse; images skip text
  * extraction and go multimodal (sheets:files-read-image) */
 const ATTACHMENT_EXTS = new Set([
   ...ATTACHMENT_TEXT_EXTS,
@@ -1369,7 +1355,7 @@ function savePastedImage(data: unknown, ext: unknown): string | null {
         ? Buffer.from(data.buffer, data.byteOffset, data.byteLength)
         : null
   if (!bytes || bytes.byteLength === 0) return null
-  const dir = join(app.getPath('temp'), 'genoffice-pasted')
+  const dir = join(app.getPath('temp'), 'nawa-pasted')
   mkdirSync(dir, { recursive: true })
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')
   const filePath = join(dir, `pasted-${stamp}-${++pastedImageSeq}.${cleanExt}`)
@@ -1377,7 +1363,7 @@ function savePastedImage(data: unknown, ext: unknown): string | null {
   return filePath
 }
 
-/** Attachment text extraction via @genoffice/file-parse (docx/pdf/pptx/xlsx/plain text) */
+/** Attachment text extraction via @nawa/file-parse (docx/pdf/pptx/xlsx/plain text) */
 async function extractAttachmentText(filePath: string): Promise<string> {
   const stat = statSync(filePath)
   const stamp = `${stat.mtimeMs}:${stat.size}`
@@ -2617,24 +2603,6 @@ export function registerSheetsAiIpc(): void {
     return redactAiSettings(settings)
   })
 
-  // Genspark account (gsk login state): the auth source for AI features; the
-  // frontend uses it to guide sign-in when logged out
-  ipcMain.handle(
-    IPC_CHANNELS.aiGskStatus,
-    async (_event, withEmail?: unknown): Promise<GenSparkAccountStatus> => {
-      if (!hasGskAuth()) return { loggedIn: false }
-      if (!withEmail) return { loggedIn: true }
-      const info = await gskLoginInfo()
-      return info?.email ? { loggedIn: true, email: info.email } : { loggedIn: true }
-    },
-  )
-
-  ipcMain.handle(IPC_CHANNELS.aiGskLogin, (_stageEvent) => {
-    assertDirectoryStagePicker(_stageEvent.sender)
-
-    ensureGenofficeLogin((url) => void shell.openExternal(url))
-  })
-
   ipcMain.handle(IPC_CHANNELS.aiSetSettings, async (event, input: unknown) => {
     assertDirectoryStagePicker(event.sender)
 
@@ -2661,9 +2629,8 @@ export function registerSheetsAiIpc(): void {
       candidate.selectedChatModelId,
     )
     const provider = settings.provider
-    let config = settings.providers[provider]
+    const config = settings.providers[provider]
     if (!config) return { ok: false, error: 'Choose a configured model before testing.' }
-    if (provider === 'genspark' && !config.apiKey) config = { ...config, apiKey: gskApiKey() }
     return testModelCapabilities(provider, config)
   })
 
@@ -2672,14 +2639,11 @@ export function registerSheetsAiIpc(): void {
     const request = aiChatRequestSchema.parse(input)
     const settings = restoreRedactedAiKeys(request.settings as AiSettings, toolAiSettings())
     const provider = settings.provider as AiProviderId
-    let config = settings.providers[provider]
-    if (provider === 'genspark' && config && !config.apiKey) {
-      config = { ...config, apiKey: gskApiKey() }
-    }
+    const config = settings.providers[provider]
     if (!config || (provider !== 'codex' && provider !== 'custom' && !config.apiKey?.trim())) {
       return {
         ok: false,
-        error: provider === 'genspark' ? tm('errGskNotLoggedIn') : tm('errNoApiKey', { provider }),
+        error: tm('errNoApiKey', { provider }),
       }
     }
     if (provider !== 'codex' && !config.model) return { ok: false, error: tm('errNoModel') }
@@ -2709,12 +2673,7 @@ export function registerSheetsAiIpc(): void {
     const settings = chatAiSettings(request.settings.selectedChatModelId)
     const maxTokens = request.maxTokens ?? maxOutputTokensOf(settings)
     const provider = settings.provider as AiProviderId
-    let config = settings.providers[provider]
-    // Genspark's key never enters the settings file; it is read from the gsk
-    // login state per request
-    if (provider === 'genspark' && config && !config.apiKey) {
-      config = { ...config, apiKey: gskApiKey() }
-    }
+    const config = settings.providers[provider]
     const send = (chunk: AiStreamChunk) => {
       if (!event.sender.isDestroyed()) event.sender.send(IPC_CHANNELS.aiStreamChunk, chunk)
     }
@@ -2722,7 +2681,7 @@ export function registerSheetsAiIpc(): void {
       send({
         requestId,
         type: 'error',
-        error: provider === 'genspark' ? tm('errGskNotLoggedIn') : tm('errNoApiKey', { provider }),
+        error: tm('errNoApiKey', { provider }),
       })
       return
     }
@@ -3313,7 +3272,7 @@ async function writeWorkbookTo(
 /** Copies the workbook into the temp snapshot dir; the copy is the session's
  * save base (see SessionInfo.snapshotPath). */
 async function snapshotWorkbook(path: string): Promise<string> {
-  const dir = join(app.getPath('temp'), 'genoffice-sheets-sessions')
+  const dir = join(app.getPath('temp'), 'nawa-sheets-sessions')
   await mkdir(dir, { recursive: true })
   const snapshotPath = join(dir, `${randomUUID()}.xlsx`)
   await copyFile(path, snapshotPath)
@@ -3445,7 +3404,7 @@ async function openEmptyXlsx(path: string): Promise<{
   restoreTarget: string
   emptySource: true
 }> {
-  const directory = join(app.getPath('temp'), 'genoffice-imports', randomUUID())
+  const directory = join(app.getPath('temp'), 'nawa-imports', randomUUID())
   await mkdir(directory, { recursive: true })
   const openPath = join(directory, basename(path))
   try {
@@ -3549,7 +3508,7 @@ async function prepareWorkbookForOpen(
     return { openPath: path }
   }
   const stem = basename(path).replace(/\.[^.]+$/, '')
-  const directory = join(app.getPath('temp'), 'genoffice-imports', randomUUID())
+  const directory = join(app.getPath('temp'), 'nawa-imports', randomUUID())
   await mkdir(directory, { recursive: true })
   const openPath = join(directory, `${stem}.xlsx`)
   let emptyCsv: boolean
@@ -3719,9 +3678,7 @@ export {
  */
 async function applyMainProcessProxy(): Promise<void> {
   const setDispatcher = async (proxyUrl: string) => {
-    // spawned gsk CLI children do their own fetch and never see the
     // dispatcher below — forward the proxy to them via env
-    setGskProxyUrl(proxyUrl)
     try {
       const { EnvHttpProxyAgent, setGlobalDispatcher } = await import('undici')
       setGlobalDispatcher(
@@ -3758,8 +3715,8 @@ async function applyMainProcessProxy(): Promise<void> {
   try {
     await app.whenReady()
     // PAC/rule proxies answer per-host: probe the host the login flow, the
-    // Genspark LLM proxy and the gsk CLI actually target
-    const resolved = await electronSession.defaultSession.resolveProxy('https://www.genspark.ai/')
+
+    const resolved = await electronSession.defaultSession.resolveProxy('https://api.openai.com/')
     const m = /PROXY\s+([^;]+)/i.exec(resolved || '')
     if (m?.[1]) {
       await setDispatcher(`http://${m[1].trim()}`)
@@ -3775,17 +3732,17 @@ export function startSheetsStandalone(): void {
   registerRendererScheme()
   installNavigationGuard(app)
   installContextMenu(app, () => contextMenuLabels(getUiLang()))
-  // GENOFFICE_USER_DATA: test drivers point this at a scratch dir so automated
+  // NAWA_USER_DATA: test drivers point this at a scratch dir so automated
   // instances get their own userData AND single-instance lock (the lock is scoped
   // to userData), allowing parallel instances alongside a normal dev run.
   // Same dev-only hook as apps/slides/src/main/slides-main.ts.
-  if (!app.isPackaged && process.env.GENOFFICE_USER_DATA) {
-    app.setPath('userData', process.env.GENOFFICE_USER_DATA)
+  if (!app.isPackaged && (process.env.NAWA_USER_DATA ?? process.env.GENOFFICE_USER_DATA)) {
+    app.setPath('userData', (process.env.NAWA_USER_DATA ?? process.env.GENOFFICE_USER_DATA)!)
   }
   void applyMainProcessProxy()
   app.whenReady().then(() => {
     installRendererProtocol({ sheets: join(__dirname, '../renderer') })
-    setUiLang(normalizeLang(process.env.GENOFFICE_LANG ?? app.getLocale()))
+    setUiLang(normalizeLang(process.env.NAWA_LANG ?? process.env.GENOFFICE_LANG ?? app.getLocale()))
     app.setAccessibilitySupportEnabled(true)
     installApplicationMenu()
     startCaptureServer()

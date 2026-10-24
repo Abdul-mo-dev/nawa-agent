@@ -1,7 +1,12 @@
-import { directoryWorkflowActive, directoryModelSettings } from '@genoffice/agent-core'
-import { resolveRendererChatSettings, rememberChatModels, chatModelSessionKey } from '@genoffice/ai-provider/browser'
-import { createIpcTransport, type AgentTransport } from '@genoffice/agent-core'
-import type { AiSettings } from '@genoffice/ai-provider'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { directoryWorkflowActive, directoryModelSettings } from '@nawa/agent-core'
+import {
+  resolveRendererChatSettings,
+  rememberChatModels,
+  chatModelSessionKey,
+} from '@nawa/ai-provider/browser'
+import { createIpcTransport, type AgentTransport } from '@nawa/agent-core'
+import type { AiSettings } from '@nawa/ai-provider'
 import { t } from '../i18n/locale'
 
 /** The shared IPC transport wired to the sheets preload bridge (window.desktopApi). */
@@ -14,7 +19,10 @@ export function createElectronTransport(getSettings: () => AiSettings): AgentTra
     onStream: (listener) => window.desktopApi.onAiStream(listener),
     start: (request) => window.desktopApi.aiStream(request),
     cancel: (requestId) => void window.desktopApi.aiStreamCancel(requestId),
-    getSettings: () => directoryWorkflowActive() ? directoryModelSettings(getSettings()) : resolveRendererChatSettings(getSettings()),
+    getSettings: () =>
+      directoryWorkflowActive()
+        ? directoryModelSettings(getSettings())
+        : resolveRendererChatSettings(getSettings()),
     sessionKey: chatModelSessionKey,
     unknownErrorText: () => t('aiUnknownError'),
     timeoutErrorText: () => t('aiTimeoutError'),

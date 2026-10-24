@@ -1,6 +1,7 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
-import { buildBlankDocx, parseDocx } from '@genoffice/docx-engine'
+import { buildBlankDocx, parseDocx } from '@nawa/docx-engine'
 import { blocksToPmDoc } from '../src/renderer/editor/convert'
 import { AUTOCORRECT_KEY, setAutocorrectPref } from '../src/renderer/autocorrect-pref'
 import { autocorrectKey, parseListPrefix } from '../src/renderer/editor/autocorrect'

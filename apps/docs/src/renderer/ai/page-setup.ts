@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import {
   applyPageNumType,
   applySectionSettings,
   applyTitlePg,
   type SectionInfo,
   type SectionSettings,
-} from '@genoffice/docx-engine'
+} from '@nawa/docx-engine'
 import type { AgentToolDef } from '../../shared/ipc'
 
 /**

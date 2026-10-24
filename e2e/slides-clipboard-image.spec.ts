@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { test, expect, _electron as electron } from '@playwright/test'
 import { cp, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -10,7 +11,7 @@ import { zipDirectory } from './helpers'
 test('Slides copy provides an OS image while internal paste stays editable and stale captures are rejected', async ({
   browserName: _browserName,
 }, info) => {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-clipboard-'))
+  const dir = await mkdtemp(join(tmpdir(), 'nawa-clipboard-'))
   const fixture = join(dir, 'fixture')
   await cp(resolve('e2e/assets/font-manager-rubik'), fixture, { recursive: true })
   const xmlPath = join(fixture, 'ppt/slides/slide1.xml')
@@ -26,7 +27,7 @@ test('Slides copy provides an OS image while internal paste stays editable and s
       resolve('apps/slides'),
       pptx,
     ],
-    env: { ...env, GENOFFICE_USER_DATA: join(dir, 'user-data'), GENOFFICE_LANG: 'en' },
+    env: { ...env, NAWA_USER_DATA: join(dir, 'user-data'), NAWA_LANG: 'en' },
   })
   try {
     const page = await app.firstWindow()
@@ -49,7 +50,7 @@ test('Slides copy provides an OS image while internal paste stays editable and s
     expect([...png.data].some((n, i) => i % 4 === 3 && n === 0)).toBe(true)
     await info.attach('clipboard-selection.png', { body: bytes, contentType: 'image/png' })
 
-    // A plain Chromium editor has no GenOffice code or clipboard cache.
+    // A plain Chromium editor has no Nawa code or clipboard cache.
     const externalPagePromise = app.waitForEvent('window')
     const externalId = await app.evaluate(async ({ BrowserWindow }) => {
       const win = new BrowserWindow({ show: false })

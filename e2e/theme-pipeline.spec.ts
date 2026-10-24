@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -36,7 +37,7 @@ function setTheme(page: Page, theme: 'light' | 'dark' | 'system'): Promise<void>
 
 test.describe('theme pipeline', () => {
   test('setTheme reaches home and editor tabs, persists across relaunch', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'genoffice-theme-'))
+    const dir = await mkdtemp(join(tmpdir(), 'nawa-theme-'))
     const mdPath = join(dir, 'doc.md')
     await writeFile(mdPath, '# Doc\n\nBody.\n')
 

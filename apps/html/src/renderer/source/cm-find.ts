@@ -1,7 +1,8 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { SearchQuery } from '@codemirror/search'
 import { StateEffect, StateField, type Text } from '@codemirror/state'
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
-import type { FindOptions } from '@genoffice/ui'
+import type { FindOptions } from '@nawa/ui'
 
 export interface FindRange {
   from: number

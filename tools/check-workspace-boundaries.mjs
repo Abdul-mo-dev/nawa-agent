@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -39,7 +40,7 @@ for (const file of sourceFiles) {
 
   function check(specifier, node) {
     if (!specifier) return
-    const workspaceName = /^@genoffice\/([^/]+)/.exec(specifier)?.[1]
+    const workspaceName = /^@nawa\/([^/]+)/.exec(specifier)?.[1]
     const appPackage = workspaceName && appPackages.has(workspaceName)
     const target = specifier.startsWith('.') ? resolve(dirname(file), specifier) : null
     const parts = target ? relative(root, target).split(sep) : []

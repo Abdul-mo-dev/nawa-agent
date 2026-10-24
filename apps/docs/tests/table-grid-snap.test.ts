@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * settings.xml w:compat <w:adjustLineHeightInTable/> + typed w:docGrid
  * (Word probe 2026-09-02, prod-sas 086 package replicas):
@@ -12,7 +13,7 @@
  * existing grid line-height expressions then apply unchanged.
  */
 import { describe, expect, it } from 'vitest'
-import { parseDocx } from '@genoffice/docx-engine'
+import { parseDocx } from '@nawa/docx-engine'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { docStyleCss } from '../src/renderer/doc-style-css'
 

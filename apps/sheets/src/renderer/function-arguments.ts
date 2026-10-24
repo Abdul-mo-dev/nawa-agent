@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Pure helpers behind Excel's Function Arguments dialog: locating the call
  * under the caret, splitting/joining argument lists, laying out one row per
@@ -283,7 +284,7 @@ export const DEFAULT_RECENT_FUNCTIONS: readonly string[] = [
   'STDEV',
 ]
 
-export const RECENT_FUNCTIONS_KEY = 'genoffice.sheets.recentFunctions'
+export const RECENT_FUNCTIONS_KEY = 'nawa.sheets.recentFunctions'
 
 /// Sheet names need quoting unless they are a bare identifier that cannot be
 /// read as a cell reference.

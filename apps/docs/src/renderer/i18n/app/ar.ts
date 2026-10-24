@@ -1,3 +1,4 @@
+// Modified for Nawa: remove hosted-service integrations.
 import type { en } from './en'
 
 export const ar = {
@@ -295,13 +296,10 @@ export const ar = {
   appTabBar: 'شريط',
   appTabClear: 'مسح',
   appAiSettings: 'إعدادات الذكاء الاصطناعي',
-  appGensparkAccount: 'حساب Genspark',
   appChecking: 'جارٍ التحقق…',
   appLoggedIn: 'تم تسجيل الدخول',
   appLoggedInEmail: 'تم تسجيل الدخول: {email}',
-  appNotLoggedIn: 'لم يتم تسجيل الدخول (تتطلب ميزات الذكاء الاصطناعي حساب Genspark)',
   appWaitingBrowserLogin: 'في انتظار تسجيل الدخول عبر المتصفح…',
-  appLoginGenspark: 'تسجيل الدخول إلى Genspark',
   appModel: 'النموذج',
   appCut: 'قص',
   appCopy: 'نسخ',

@@ -1,9 +1,10 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 // @vitest-environment node
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { buildBlankDocx } from '@genoffice/docx-engine'
+import { buildBlankDocx } from '@nawa/docx-engine'
 import JSZip from 'jszip'
 
 const state = vi.hoisted(() => ({

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { ScriptFonts } from './script-fonts'
 import { Editor, Extension, Node } from '@tiptap/core'
 import { SHAPE_INLINE_WRAP } from './floating-z-order'
@@ -93,7 +94,7 @@ import {
   type TextboxListMarker,
   type ParaFrame,
   type TextFlowDirection,
-} from '@genoffice/docx-engine'
+} from '@nawa/docx-engine'
 import {
   substituteBullet,
   markerFallbackFace,

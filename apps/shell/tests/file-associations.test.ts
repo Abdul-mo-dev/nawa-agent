@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
@@ -23,7 +24,7 @@ it('packages only English, Japanese and Arabic runtime language resources', () =
 })
 
 describe('packaged file associations', () => {
-  // The OS can only offer GenOffice in "Open With" (mac CFBundleDocumentTypes,
+  // The OS can only offer Nawa in "Open With" (mac CFBundleDocumentTypes,
   // the Linux desktop MimeType list, the NSIS ProgIds) for types the bundle
   // declares. A routing entry without a matching declaration means a file the
   // app opens fine can never reach it from Finder/Explorer — the .txt/.json

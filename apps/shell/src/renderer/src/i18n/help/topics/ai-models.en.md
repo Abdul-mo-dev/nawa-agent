@@ -1,12 +1,11 @@
+<!-- Modified for Nawa: remove hosted-service integration guidance. -->
+
 # AI models and settings
 
 ## Providers and models
 
-Models and keys are configured in Settings (the account row at the bottom left of Home):
+Models and keys are configured in Settings (the Settings button at the bottom left of Home):
 
-![The Settings window](img/settings-general.png)
-
-- **Genspark hosted**: sign in (device-code flow) and use it — zero configuration.
 - **Custom endpoints (BYOK)**: Settings ▸ AI takes a base URL and API key per protocol — OpenAI-compatible, Anthropic, Gemini, DeepSeek, DashScope (qwen) and more. Keys are stored in the app's settings file on this machine and sent only in request headers.
 - A different model can be picked per capability: chat/generation, image generation, image analysis.
 - **Connection test**: verify endpoint reachability and model visibility before saving.

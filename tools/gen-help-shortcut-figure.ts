@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * One figure, on its own: Word's Keyboard Shortcuts sheet.
  * `npx tsx tools/gen-help-shortcut-figure.ts [lang …]`
@@ -102,10 +103,10 @@ async function main(): Promise<void> {
       env: {
         ...hostEnv,
         HOME: home,
-        GENOFFICE_USER_DATA: userData,
-        GENOFFICE_AUTH_DIR: join(home, '.genoffice'),
-        GENOFFICE_NO_SPARE_VIEW: '1',
-        GENOFFICE_LANG: lang,
+        NAWA_USER_DATA: userData,
+        NAWA_AUTH_DIR: join(home, '.nawa'),
+        NAWA_NO_SPARE_VIEW: '1',
+        NAWA_LANG: lang,
       },
     })
 

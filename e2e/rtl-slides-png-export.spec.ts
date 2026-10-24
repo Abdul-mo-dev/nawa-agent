@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { test, expect, _electron as electron } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { cp, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
@@ -44,7 +45,7 @@ interface Run {
 
 /** One deck, one language: the PNG bytes a selection copy puts on the clipboard. */
 async function run(lang: string): Promise<Run> {
-  const dir = await mkdtemp(join(tmpdir(), `genoffice-rtl-png-${lang}-`))
+  const dir = await mkdtemp(join(tmpdir(), `nawa-rtl-png-${lang}-`))
   try {
     const fixture = join(dir, 'fixture')
     await cp(resolve('e2e/assets/font-manager-rubik'), fixture, { recursive: true })
@@ -64,7 +65,7 @@ async function run(lang: string): Promise<Run> {
         resolve('apps/slides'),
         pptx,
       ],
-      env: { ...env, GENOFFICE_USER_DATA: join(dir, 'user-data'), GENOFFICE_LANG: lang },
+      env: { ...env, NAWA_USER_DATA: join(dir, 'user-data'), NAWA_LANG: lang },
     })
     try {
       const page = await app.firstWindow()

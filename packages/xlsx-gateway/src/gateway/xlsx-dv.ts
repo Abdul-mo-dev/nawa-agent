@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /// Declarative data-validation save: the renderer snapshots the full Univer
 /// rule set of a dirty sheet and this module rewrites the worksheet's
 /// `<dataValidations>` section from it (mirroring the CF/filter recipe).
@@ -257,7 +258,7 @@ function formulaText(type: string | undefined, raw: unknown): string | undefined
 /// keeps the original text instead of writing a silently wrong serial; a
 /// pre-1900 year throws DvEditError, because it has no serial to write.
 /// Serials 1-59 sit one day before the linear rule (Excel's phantom 1900-02-29);
-/// formatSerial in @genoffice/file-parse reverses the same shift.
+/// formatSerial in @nawa/file-parse reverses the same shift.
 function dateToSerial(text: string): number | undefined {
   const match =
     /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T ](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/.exec(

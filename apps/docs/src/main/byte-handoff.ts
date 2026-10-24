@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { randomUUID } from 'node:crypto'
-import { LAZY_MEDIA_SCHEME } from '@genoffice/docx-engine/lazy-media'
+import { LAZY_MEDIA_SCHEME } from '@nawa/docx-engine/lazy-media'
 
 /**
  * Document bytes cross to the renderer over the media protocol instead of an

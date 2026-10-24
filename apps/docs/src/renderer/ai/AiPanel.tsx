@@ -1,6 +1,7 @@
-import { AiPanelResizer } from '@genoffice/ui'
-import { ChatPanelHeader } from '@genoffice/ui'
-import { useEditorConversations } from '@genoffice/ui'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { AiPanelResizer } from '@nawa/ui'
+import { ChatPanelHeader } from '@nawa/ui'
+import { useEditorConversations } from '@nawa/ui'
 import {
   registerDirectoryEditor,
   directoryWorkflowActive,
@@ -8,15 +9,15 @@ import {
   directoryModelSettings,
   directoryProgress,
   directoryPartial,
-} from '@genoffice/agent-core'
-import { ChatModelPicker } from '@genoffice/ui'
-import { setRendererChatModel, getRendererChatModel } from '@genoffice/ai-provider/browser'
-import '@genoffice/ui/chat-model-picker.css'
-import { AiPanelSideButton, useAiPanelWidth } from '@genoffice/ui'
-import { AiQueueStrip, AI_QUEUE_LABELS, useChatRunQueue } from '@genoffice/ui'
+} from '@nawa/agent-core'
+import { ChatModelPicker } from '@nawa/ui'
+import { setRendererChatModel, getRendererChatModel } from '@nawa/ai-provider/browser'
+import '@nawa/ui/chat-model-picker.css'
+import { AiPanelSideButton, useAiPanelWidth } from '@nawa/ui'
+import { AiQueueStrip, AI_QUEUE_LABELS, useChatRunQueue } from '@nawa/ui'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Editor } from '@tiptap/core'
-import type { Block } from '@genoffice/docx-engine'
+import type { Block } from '@nawa/docx-engine'
 import {
   AgentLoop,
   composeSkills,
@@ -24,8 +25,8 @@ import {
   streamText,
   type AgentImage,
   type KbFileInfo,
-} from '@genoffice/agent-core'
-import { imageGenerationAvailable, mediaAnalysisAvailable } from '@genoffice/ai-provider/browser'
+} from '@nawa/agent-core'
+import { imageGenerationAvailable, mediaAnalysisAvailable } from '@nawa/ai-provider/browser'
 import type { AiSettings, AttachmentAddResult, AttachmentMeta } from '../../shared/ipc'
 import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
 import type { PmNode } from '../editor/convert'
@@ -66,8 +67,8 @@ import { createFilesSkill } from './files-skill'
 import { createElectronTransport, loadChatModelSettings } from './transport'
 import { boundChatHistory } from './chat-retention'
 import { useI18n, t as tModule, aiLangDirective, type StringKey } from '../i18n/locale'
-import { createFileNav, Markdown } from '@genoffice/ui'
-import { AiComposer, AiScopeQuote, AiTypingIndicator, type AiScopeQuoteData } from '@genoffice/ui'
+import { createFileNav, Markdown } from '@nawa/ui'
+import { AiComposer, AiScopeQuote, AiTypingIndicator, type AiScopeQuoteData } from '@nawa/ui'
 import { NawaMark } from '../components/icons'
 import attachIcon from '../assets/attach-icon.png'
 import filePdfIcon from '../assets/file-pdf.png'
@@ -117,8 +118,6 @@ interface ChatEntry {
   error?: string
   streaming?: boolean
   turnLimit?: boolean
-  /** the run failed because Genspark is signed out — render an inline sign-in button */
-  loginRequired?: boolean
   /** tool executions performed during this assistant turn */
   tools?: ToolActivity[]
   /** document state before this turn's first edit — rendered as an inline roll-back action */
@@ -159,8 +158,6 @@ const PASTE_MIME_EXT: Record<string, string> = {
   'image/webp': 'webp',
 }
 
-/** File-type icons for attachment cards (Genspark attachment icon set); exts the
- *  attachment allowlist doesn't accept yet are mapped ahead so they light up when added */
 const ATTACHMENT_CARD_ICON_GROUPS: [icon: string, exts: string[]][] = [
   [fileWordIcon, ['doc', 'docx']],
   [fileExcelIcon, ['xls', 'xlsx', 'xlsm', 'csv', 'tsv']],
@@ -392,7 +389,7 @@ export function AiPanel({
   )
   const [attachments, setAttachments] = useState<AttachmentMeta[]>([])
   const [attachNotice, setAttachNotice] = useState<string | null>(null)
-  /** data-URL previews for image attachments, keyed by path (Genspark composer thumbnails) */
+
   const [attachmentPreviews, setAttachmentPreviews] = useState<Record<string, string>>({})
   /** image paths with a read already issued — one readAttachmentImage per attach, even while pending */
   const previewRequestedRef = useRef(new Set<string>())
@@ -483,26 +480,6 @@ export function AiPanel({
   editorRef.current = editor
   const settingsRef = useRef(settings)
   settingsRef.current = directoryModelSettings(settings)
-  /** gsk login state for the generate_image gate (refreshed on mount and window focus) */
-  const gskLoggedInRef = useRef(false)
-  useEffect(() => {
-    let alive = true
-    const refresh = () => {
-      // tests render the panel without a preload bridge
-      void window.desktop
-        ?.aiGskStatus?.()
-        .then((s) => {
-          if (alive) gskLoggedInRef.current = !!s?.loggedIn
-        })
-        .catch(() => {})
-    }
-    refresh()
-    window.addEventListener('focus', refresh)
-    return () => {
-      alive = false
-      window.removeEventListener('focus', refresh)
-    }
-  }, [])
   const blocksRef = useRef(blocks)
   blocksRef.current = blocks
   const numIdFallbackRef = useRef(numIdFallback)
@@ -810,14 +787,14 @@ export function AiPanel({
           () => (trackChangesRef.current ? { author: AI_REVISION_AUTHOR } : undefined),
           () => commentsAccessRef.current,
           () => hfAccessRef.current,
-          () => imageGenerationAvailable(settingsRef.current, gskLoggedInRef.current),
+          () => imageGenerationAvailable(settingsRef.current),
           () => ({
             write: (spec, onProgress, signal) => runDocWriterRef.current(spec, onProgress, signal),
           }),
           () => pageSetupAccessRef.current,
           () => docExtrasRef.current,
           () => notesAccessRef.current,
-          () => mediaAnalysisAvailable(settingsRef.current, gskLoggedInRef.current),
+          () => mediaAnalysisAvailable(settingsRef.current),
         ),
         createFilesSkill(availableAttachments),
       ]),
@@ -920,22 +897,6 @@ export function AiPanel({
             }
             return boundChatHistory(next)
           })
-          // Signed-out failures get an inline sign-in button; detected via
-          // gsk status rather than matching the localized error text
-          void window.desktop
-            .aiGskStatus()
-            .then((status) => {
-              if (status.loggedIn) return
-              setChat((prev) => {
-                const next = [...prev]
-                const last = next.at(-1)
-                if (last?.role === 'assistant' && last.error) {
-                  next[next.length - 1] = { ...last, loginRequired: true }
-                }
-                return next
-              })
-            })
-            .catch(() => {})
           setBusy(false)
         },
       },
@@ -1462,11 +1423,7 @@ export function AiPanel({
               {entry.error && (
                 <div className="ai-msg-error">{t('aiErrorPrefix', { error: entry.error })}</div>
               )}
-              {entry.loginRequired && (
-                <button className="ai-login-btn" onClick={() => void window.desktop.aiGskLogin()}>
-                  {t('aiGskLoginBtn')}
-                </button>
-              )}
+
               {showToolbar && (
                 <div className="ai-msg-toolbar">
                   {entry.snapshot && (

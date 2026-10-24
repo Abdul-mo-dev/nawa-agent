@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -36,8 +37,7 @@ export function createContext(base: {
   scratchDir?: string
 }): McpContext {
   const scratchDir =
-    base.scratchDir ??
-    join(tmpdir(), `genoffice-mcp-${process.pid}-${randomBytes(4).toString('hex')}`)
+    base.scratchDir ?? join(tmpdir(), `nawa-mcp-${process.pid}-${randomBytes(4).toString('hex')}`)
   mkdirSync(scratchDir, { recursive: true })
   return {
     ...base,
@@ -51,14 +51,14 @@ export function disposeContext(ctx: McpContext): void {
   rmSync(ctx.scratchDir, { recursive: true, force: true })
 }
 
-/** GENOFFICE_ALLOWED_ROOTS stays in force for the caller's paths; the server's own scratch dir is added so inline ops can be read. */
+/** NAWA_ALLOWED_ROOTS stays in force for the caller's paths; the server's own scratch dir is added so inline ops can be read. */
 function allowScratch(env: NodeJS.ProcessEnv, scratchDir: string): NodeJS.ProcessEnv {
-  const roots = env.GENOFFICE_ALLOWED_ROOTS
+  const roots = env.NAWA_ALLOWED_ROOTS ?? env.GENOFFICE_ALLOWED_ROOTS
   if (roots === undefined || roots.trim() === '') return env
-  return { ...env, GENOFFICE_ALLOWED_ROOTS: `${roots}${delimiter}${scratchDir}` }
+  return { ...env, NAWA_ALLOWED_ROOTS: `${roots}${delimiter}${scratchDir}` }
 }
 
-/** One command, as `genoffice <argv> --json` would run it, with the JSON envelope parsed back. */
+/** One command, as `nawa <argv> --json` would run it, with the JSON envelope parsed back. */
 export async function runJson(argv: string[], ctx: McpContext): Promise<Outcome> {
   const out: string[] = []
   await runCli([...argv, '--json'], {
@@ -77,7 +77,7 @@ export async function runJson(argv: string[], ctx: McpContext): Promise<Outcome>
         command: argv[0] ?? null,
         code: 3,
         error: 'conversion_failed',
-        message: `genoffice printed no JSON: ${text.slice(0, 200)}`,
+        message: `nawa printed no JSON: ${text.slice(0, 200)}`,
       },
     }
   }

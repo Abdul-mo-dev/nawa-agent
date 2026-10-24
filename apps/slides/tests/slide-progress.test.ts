@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Generation progress checklist (todolist-style reminder) verification:
  * after plan_deck plans N pages, buildContext() should report them all unfinished; when a
@@ -8,7 +9,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { createSlidesSkill, type DeckAccess } from '../src/renderer/ai/slides-skill'
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { RenderSlide } from '@nawa/pptx-render'
 import type { AgentToolCall } from '../src/shared/ipc'
 
 /** Minimal mock: cloud page generation + landing that tracks the page count. */
@@ -23,8 +24,7 @@ function makeAccess(opts?: { failPages?: number[] }) {
     applyDeck: () => {},
     fitWidthPx: 1280,
     retryBackoffMs: 0,
-    isCloudPageGenEnabled: async () => true,
-    generatePageCloud: async (args) => {
+    generatePageLocal: async (args) => {
       if (failPages.has(args.pageIndex)) return { ok: false, error: 'mock fail' }
       return { ok: true, marker: `PAGE${args.pageIndex}:${args.title}` }
     },

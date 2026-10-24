@@ -1,6 +1,7 @@
-import { AiPanelResizer } from '@genoffice/ui'
-import { ChatPanelHeader } from '@genoffice/ui'
-import { useEditorConversations } from '@genoffice/ui'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { AiPanelResizer } from '@nawa/ui'
+import { ChatPanelHeader } from '@nawa/ui'
+import { useEditorConversations } from '@nawa/ui'
 import {
   registerDirectoryEditor,
   directoryWorkflowActive,
@@ -12,16 +13,16 @@ import {
   directoryQuestions,
   directoryBrief,
   directoryPartial,
-} from '@genoffice/agent-core'
-import { ChatModelPicker } from '@genoffice/ui'
-import { setRendererChatModel, getRendererChatModel } from '@genoffice/ai-provider/browser'
-import '@genoffice/ui/chat-model-picker.css'
-import { AiPanelSideButton, useAiPanelWidth } from '@genoffice/ui'
+} from '@nawa/agent-core'
+import { ChatModelPicker } from '@nawa/ui'
+import { setRendererChatModel, getRendererChatModel } from '@nawa/ai-provider/browser'
+import '@nawa/ui/chat-model-picker.css'
+import { AiPanelSideButton, useAiPanelWidth } from '@nawa/ui'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { AgentLoop, composeSkills } from '@genoffice/agent-core'
-import type { AgentImage } from '@genoffice/agent-core'
-import type { AiSettings } from '@genoffice/ai-provider'
+import { AgentLoop, composeSkills } from '@nawa/agent-core'
+import type { AgentImage } from '@nawa/agent-core'
+import type { AiSettings } from '@nawa/ai-provider'
 import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
 import type { AttachmentAddResult, AttachmentMeta } from '../../shared/ipc'
 import {
@@ -34,7 +35,7 @@ import {
   Markdown,
   useChatRunQueue,
   type AiScopeQuoteData,
-} from '@genoffice/ui'
+} from '@nawa/ui'
 import { aiLangDirective, t as tGlobal, useI18n } from '../i18n/locale'
 import attachIcon from '../assets/attach-icon.png'
 import fileDocumentIcon from '../assets/file-document.png'

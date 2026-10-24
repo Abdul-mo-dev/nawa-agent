@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Transaction executor: plan-then-execute with snapshot rollback (semantics
  * modeled on genpptx's production-proven ops executor).
@@ -20,7 +21,7 @@ import {
   patchSlideXml,
   type OpenedPptx,
   type Slide,
-} from '@genoffice/pptx-engine'
+} from '@nawa/pptx-engine'
 import { opUsage } from '../op-docs'
 import {
   assertXmlSafeStrings,

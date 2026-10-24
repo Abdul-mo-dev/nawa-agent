@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Excel-style worksheet protection in the editor. The file's
  * `<sheetProtection>` (or the session's desired state) gates Univer commands
@@ -10,8 +11,8 @@ import {
   DEFAULT_SHEET_PROTECTION_ALLOW,
   type SheetProtectionAllow,
   type SheetProtectionPermission,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-protection'
-import type { SheetPasswordHash } from '@genoffice/xlsx-gateway/gateway/xlsx-protection-hash'
+} from '@nawa/xlsx-gateway/gateway/xlsx-protection'
+import type { SheetPasswordHash } from '@nawa/xlsx-gateway/gateway/xlsx-protection-hash'
 
 import { t } from './i18n/locale'
 import { journalSuppression, type LazyWorkbookState, type UniverRuntime } from './univer-state'

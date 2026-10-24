@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type {
   GroupRenderNode,
@@ -8,7 +9,7 @@ import type {
   ChartRenderNode,
   PictureRenderNode,
   TableRenderNode,
-} from '@genoffice/pptx-render'
+} from '@nawa/pptx-render'
 import { animGalleryKind } from './animation-play'
 import { handleSlidesControl, type ControlRequest } from './control'
 import type {
@@ -105,14 +106,14 @@ import {
   type WordArtPreset,
   aiPanelInitiallyOpen,
   rememberAiPanelOpen,
-} from '@genoffice/ui'
+} from '@nawa/ui'
 import type { ChartPresetDef, IconDef, SmartArtDef } from './insert-presets'
 import { NawaMark, IconAiBeautify, IconAiFactCheck, IconAiImage } from './components/icons'
 import { ToastHost } from './components/toast'
 import { showToast } from './components/toast-bus'
 import { t, useI18n, getLang } from './i18n/locale'
-import { legacyOfficeMessage } from '@genoffice/i18n'
-import { officeImportTarget, type OfficeImportExtension } from '@genoffice/file-formats'
+import { legacyOfficeMessage } from '@nawa/i18n'
+import { officeImportTarget, type OfficeImportExtension } from '@nawa/file-formats'
 import { AiPanel } from './ai/AiPanel'
 import { ChartDataDialog } from './components/ChartDataDialog'
 import type { BrushFormat } from './format-brush'
@@ -3190,7 +3191,7 @@ export function App() {
 
   // Nawa CLI (`open --slide/--el`, `selection`): the shell evaluates this hook
   useEffect(() => {
-    ;(window as unknown as Record<string, unknown>).__genofficeControl = (req: ControlRequest) =>
+    ;(window as unknown as Record<string, unknown>).__nawaControl = (req: ControlRequest) =>
       handleSlidesControl(req, {
         slides,
         path,

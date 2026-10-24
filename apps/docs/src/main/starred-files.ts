@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { existsSync, readFileSync } from 'node:fs'
-import { writeJsonAtomic } from '@genoffice/electron-utils/atomic-write'
+import { writeJsonAtomic } from '@nawa/electron-utils/atomic-write'
 
 /**
  * The starred.json store behind the home screen's favorites. The path is the

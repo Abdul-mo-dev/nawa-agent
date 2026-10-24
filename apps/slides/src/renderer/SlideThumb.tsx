@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * #4 Thumbnail content rendering — draws a RenderSlide scaled down into a thumbnail (read-only, no interaction).
  * Shares NodeBody/StaticNode static rendering with the main canvas, keeping thumbnails and the full view identical.
@@ -5,7 +6,7 @@
 import React, { useEffect, useRef } from 'react'
 import { Stage, Layer, Rect } from 'react-konva'
 import type Konva from 'konva'
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { RenderSlide } from '@nawa/pptx-render'
 import { fillToKonva } from './konva-adapter'
 import { StaticNode } from './NodeBody'
 

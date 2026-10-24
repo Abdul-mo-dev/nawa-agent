@@ -1,10 +1,8 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { useEffect, useRef, useState } from 'react'
 
-import { Dropdown } from '@genoffice/ui'
-import type {
-  PivotAggregation,
-  PivotShowDataAs,
-} from '@genoffice/xlsx-gateway/domain/pivot-value-modes'
+import { Dropdown } from '@nawa/ui'
+import type { PivotAggregation, PivotShowDataAs } from '@nawa/xlsx-gateway/domain/pivot-value-modes'
 
 import { useI18n, type StringKey, type TFunc } from './i18n/locale'
 import { useModalDialog } from './modal-dialog'

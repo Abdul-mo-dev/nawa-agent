@@ -1,8 +1,9 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Editor } from '@tiptap/core'
-import { FindPanel, findInText, foldCase, type FindPanelStrings } from '@genoffice/ui'
+import { FindPanel, findInText, foldCase, type FindPanelStrings } from '@nawa/ui'
 import { buildExtensions } from '../src/renderer/editor/extensions'
 import { findMatches, tiptapFindTarget } from '../src/renderer/editor/findTarget'
 import { searchPluginKey } from '../src/renderer/editor/searchHighlight'

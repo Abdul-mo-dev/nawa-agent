@@ -58,7 +58,7 @@ $requiredFiles = @(
   'apps/shell/out/renderer/update.html',
   'apps/shell/out/renderer/pdf-password.html',
   'apps/sheets/native/xlsx-engine/target/release/xlsx-sidecar.exe',
-  'packages/cli/dist/genoffice.cjs'
+  'packages/cli/dist/nawa.cjs'
 )
 foreach ($module in @('shell', 'docs', 'sheets', 'slides', 'pdf', 'markdown', 'html')) {
   $requiredFiles += "apps/$module/out/preload/index.js"

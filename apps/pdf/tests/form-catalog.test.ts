@@ -1,3 +1,4 @@
+// Modified for Nawa: legacy document compatibility.
 import { describe, expect, it } from 'vitest'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { VISUAL_SIGNATURE_CONTENT_PREFIX } from '../src/shared/ipc'
@@ -134,6 +135,41 @@ describe('form catalog', () => {
     expect(widgets).toHaveLength(1)
     expect(widgets[0]?.kind).toBe('signature')
   })
+
+  it.each([
+    { contentsObj: { str: 'GenOffice visual signature field: signature' } },
+    { genOfficeFormField: 'signature' },
+    { nawaFormField: 'signature' },
+  ])(
+    'recognizes persisted signature associations across branding changes: %j',
+    async (association) => {
+      const catalog = await buildFormCatalog(
+        fakeDoc([
+          [
+            {
+              id: 'sig',
+              subtype: 'Widget',
+              fieldType: 'Sig',
+              fieldName: 'signature',
+              rect: [20, 20, 200, 60],
+            },
+            {
+              id: 'other',
+              subtype: 'Widget',
+              fieldType: 'Sig',
+              fieldName: 'otherSignature',
+              rect: [300, 300, 400, 350],
+            },
+            { subtype: 'Stamp', rect: [300, 300, 400, 350], ...association },
+          ],
+        ]),
+      )
+      expect(catalog.widgets.find((widget) => widget.fieldName === 'signature')?.signed).toBe(true)
+      expect(catalog.widgets.find((widget) => widget.fieldName === 'otherSignature')?.signed).toBe(
+        false,
+      )
+    },
+  )
 
   it('recognizes a saved visual signature inside a signature field', async () => {
     const catalog = await buildFormCatalog(

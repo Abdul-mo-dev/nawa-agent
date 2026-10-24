@@ -1,11 +1,11 @@
 {
-  "name": "@genoffice/shell",
+  "name": "@nawa/shell",
   "productName": "Nawa",
   "version": "0.11.4",
   "license": "Apache-2.0",
   "homepage": "https://github.com/Abdul-mo-dev/nawa-agent",
   "private": true,
-  "description": "Nawa desktop workspace with six GenOffice editors, folder agents, local knowledge and analytics",
+  "description": "Nawa desktop workspace with six Nawa editors, folder agents, local knowledge and analytics",
   "main": "out/main/index.js",
   "desktopName": "nawa.desktop",
   "scripts": {
@@ -22,22 +22,22 @@
     "dist:linux": "npm run notices && npm run build && electron-builder --linux"
   },
   "devDependencies": {
-    "@genoffice/file-formats": "*",
-    "@genoffice/agent-core": "*",
-    "@genoffice/ai-provider": "*",
-    "@genoffice/ai-search": "*",
-    "@genoffice/cli": "*",
-    "@genoffice/docs": "*",
-    "@genoffice/docx-engine": "*",
-    "@genoffice/electron-utils": "*",
-    "@genoffice/i18n": "*",
-    "@genoffice/pipelines": "*",
-    "@genoffice/pptx-engine": "*",
-    "@genoffice/pptx-render": "*",
-    "@genoffice/sheets": "*",
-    "@genoffice/slides": "*",
-    "@genoffice/ui": "*",
-    "@genoffice/xlsx-gateway": "*",
+    "@nawa/file-formats": "*",
+    "@nawa/agent-core": "*",
+    "@nawa/ai-provider": "*",
+    "@nawa/ai-search": "*",
+    "@nawa/cli": "*",
+    "@nawa/docs": "*",
+    "@nawa/docx-engine": "*",
+    "@nawa/electron-utils": "*",
+    "@nawa/i18n": "*",
+    "@nawa/pipelines": "*",
+    "@nawa/pptx-engine": "*",
+    "@nawa/pptx-render": "*",
+    "@nawa/sheets": "*",
+    "@nawa/slides": "*",
+    "@nawa/ui": "*",
+    "@nawa/xlsx-gateway": "*",
     "@modelcontextprotocol/sdk": "^1.32.1",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
@@ -53,12 +53,13 @@
     "vite": "^7.3.1",
     "vitest": "^4.1.11"
   },
-  "author": "GenOffice",
+  "author": "Nawa",
   "dependencies": {
     "@napi-rs/canvas": "1.0.3",
     "image-size": "2.0.3",
     "utif2": "4.1.0",
     "onnxruntime-node": "1.21.0",
     "onnxruntime-common": "1.21.0"
-  }
+  },
+  "x-nawa-modified": "Product branding and upgrade compatibility."
 }

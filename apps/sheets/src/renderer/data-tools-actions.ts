@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Cell navigation (Name Box / Go To / formula / symbol) and data tools
  * (advanced filter, subtotal, consolidate, outline, format-as-table).
@@ -6,12 +7,8 @@
  */
 import { ILayoutService } from '@univerjs/preset-sheets-core'
 
-import { columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
-import {
-  decodeCsvBuffer,
-  isNumericCell,
-  parseCsv,
-} from '@genoffice/xlsx-gateway/gateway/csv-import'
+import { columnLabel } from '@nawa/xlsx-gateway/domain/cell-address'
+import { decodeCsvBuffer, isNumericCell, parseCsv } from '@nawa/xlsx-gateway/gateway/csv-import'
 import type { AdvancedFilterColumn, AdvancedFilterCriteria } from './AdvancedFilterDialog'
 import {
   buildLabelMatrix,

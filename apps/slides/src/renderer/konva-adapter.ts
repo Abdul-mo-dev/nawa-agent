@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Thin Konva adapter — converts pptx-render's RenderTree (pure data) into primitives Konva can draw.
  *
@@ -16,8 +17,8 @@ import type {
   ShapeRenderNode,
   PictureRenderNode,
   GlyphRun,
-} from '@genoffice/pptx-render'
-import { patternGrid } from '@genoffice/pptx-render'
+} from '@nawa/pptx-render'
+import { patternGrid } from '@nawa/pptx-render'
 import { classifyCjkScript } from '../shared/cjk-script'
 
 /**

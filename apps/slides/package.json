@@ -1,6 +1,6 @@
 {
-  "name": "@genoffice/slides",
-  "productName": "GenOffice Slides",
+  "name": "@nawa/slides",
+  "productName": "Nawa Slides",
   "version": "0.1.0",
   "license": "Apache-2.0",
   "private": true,
@@ -18,16 +18,16 @@
     "dist:dir": "electron-vite build && electron-builder --dir"
   },
   "devDependencies": {
-    "@genoffice/agent-core": "*",
-    "@genoffice/ai-provider": "*",
-    "@genoffice/ai-search": "*",
-    "@genoffice/file-parse": "*",
-    "@genoffice/i18n": "*",
-    "@genoffice/pptx-engine": "*",
-    "@genoffice/pptx-ops": "*",
-    "@genoffice/pptx-render": "*",
-    "@genoffice/project-store": "*",
-    "@genoffice/ui": "*",
+    "@nawa/agent-core": "*",
+    "@nawa/ai-provider": "*",
+    "@nawa/ai-search": "*",
+    "@nawa/file-parse": "*",
+    "@nawa/i18n": "*",
+    "@nawa/pptx-engine": "*",
+    "@nawa/pptx-ops": "*",
+    "@nawa/pptx-render": "*",
+    "@nawa/project-store": "*",
+    "@nawa/ui": "*",
     "@types/opentype.js": "^1.3.8",
     "@types/pngjs": "^6.0.5",
     "@types/react": "^19.2.14",
@@ -46,10 +46,10 @@
     "vite": "^7.3.1",
     "vitest": "^4.1.11"
   },
-  "author": "GenOffice",
+  "author": "Nawa",
   "build": {
-    "appId": "com.genoffice.slides",
-    "productName": "GenOffice Slides",
+    "appId": "com.nawa.slides",
+    "productName": "Nawa Slides",
     "electronVersion": "43.3.0",
     "directories": {
       "output": "release"
@@ -88,12 +88,13 @@
     }
   },
   "dependencies": {
-    "@genoffice/file-formats": "*",
-    "@genoffice/electron-utils": "*",
+    "@nawa/file-formats": "*",
+    "@nawa/electron-utils": "*",
     "acorn": "^8.18.0",
     "harfbuzzjs": "^1.4.0",
     "pngjs": "^7.0.0",
     "utif2": "^4.1.0",
-    "@genoffice/agent-core": "*"
-  }
+    "@nawa/agent-core": "*"
+  },
+  "x-nawa-modified": "Product branding and upgrade compatibility."
 }

@@ -19,8 +19,8 @@ $ErrorActionPreference = 'Stop'
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
   throw 'Build-NawaInstaller.ps1 must run on Windows.'
 }
-if ($env:GENOFFICE_WIN_ARM64 -eq '1') {
-  throw 'This script builds x64. Unset GENOFFICE_WIN_ARM64 before running it.'
+if (($env:NAWA_WIN_ARM64 -eq '1') -or (-not $env:NAWA_WIN_ARM64 -and $env:GENOFFICE_WIN_ARM64 -eq '1')) {
+  throw 'This script builds x64. Unset NAWA_WIN_ARM64 before running it.'
 }
 
 $repoRoot = $PSScriptRoot
@@ -70,7 +70,7 @@ try {
       'Nawa.exe',
       'resources/native/xlsx-sidecar.exe',
       'resources/ocr/win-ocr.exe',
-      'resources/cli/genoffice.cjs'
+      'resources/cli/nawa.cjs'
     )) {
       $resource = Join-Path $unpacked $relativePath
       if (-not (Test-Path -LiteralPath $resource -PathType Leaf)) {

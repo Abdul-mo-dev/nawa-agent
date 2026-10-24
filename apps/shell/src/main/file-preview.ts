@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { ipcMain, type WebContents } from 'electron'
 import { readFile, stat } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
@@ -7,8 +8,8 @@ import {
   PREVIEW_FILE_EXTENSIONS,
   PREVIEW_IMAGE_EXTENSIONS,
   extensionPattern,
-} from '@genoffice/file-formats'
-import { readMessage } from '@genoffice/file-parse'
+} from '@nawa/file-formats'
+import { readMessage } from '@nawa/file-parse'
 import { FILE_PREVIEW_CHANNEL, type FilePreview } from '../shared/file-preview'
 import { ocrImage } from './rag/ocr'
 

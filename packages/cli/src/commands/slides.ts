@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { readFileSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import { flagBool, flagString } from '../args'
@@ -22,9 +23,9 @@ import {
   replaceSlideFromSpec,
   stageContext,
 } from '../formats/slide-spec'
-import { parseOutline } from '@genoffice/pipelines/slides'
+import { parseOutline } from '@nawa/pipelines/slides'
 import { readOpsInput } from '../ops-input'
-import type { TxnResult } from '@genoffice/pptx-ops'
+import type { TxnResult } from '@nawa/pptx-ops'
 import type { CommandContext, CommandDef } from '../registry'
 import { CliError, EXIT, type CommandResult } from '../result'
 import { txnDetail, txnFailure } from './txn'
@@ -118,7 +119,7 @@ export const slidesCommand: CommandDef = {
           undefined,
           {
             reason: verb === undefined ? 'missing_argument' : 'invalid_argument',
-            suggestion: 'run `genoffice help slides`',
+            suggestion: 'run `nawa help slides`',
           },
         )
     }
@@ -322,7 +323,7 @@ async function check(
       notes: style
         ? []
         : ['no style.md beside the outline: write the style sheet before the pages'],
-      next: 'write pages/01.json … one file per outline page, running `genoffice slides check <page.json>` on each',
+      next: 'write pages/01.json … one file per outline page, running `nawa slides check <page.json>` on each',
     }
     if (errors.length) {
       throw new CliError(
@@ -455,7 +456,7 @@ async function replace(
         : null,
       offPalette: r.stage?.offPalette ?? [],
       notes: stage.notes,
-      next: 'element ids on the rebuilt slide are new: run `genoffice slides read` before targeting them',
+      next: 'element ids on the rebuilt slide are new: run `nawa slides read` before targeting them',
     },
   }
 }

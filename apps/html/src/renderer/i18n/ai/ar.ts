@@ -1,10 +1,12 @@
+// Modified for Nawa: remove hosted-service integrations.
 import type { en } from './en'
 
 export const ar = {
   aiCollapsePanel: 'طي اللوحة',
   aiComposerPlaceholder: 'اطلب من الذكاء الاصطناعي الكتابة أو التعديل…',
   aiCopyReplyTitle: 'نسخ الرد',
-  aiCreditsExhausted: 'نفدت الأرصدة — أعد الشحن على genspark.ai',
+  aiCreditsExhausted:
+    'تم استنفاد حصة مزود الخدمة. راجع إعدادات الاستخدام أو الفوترة ثم أعد المحاولة.',
   aiEmptyTitle: 'صمّم صفحة بالذكاء الاصطناعي',
   aiEmptyBody:
     'صفحة هبوط أو تقرير أو ملصق: حدّد الغرض والجمهور، يقترح الذكاء الاصطناعي موجزًا أولًا ثم يبني الصفحة',

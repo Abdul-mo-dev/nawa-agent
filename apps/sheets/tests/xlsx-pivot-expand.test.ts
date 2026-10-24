@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Tests for pivot layout growth: when source data gains new row/column items,
  * applyPivotLayoutExpansions() widens the pivotTableDefinition location ref
@@ -10,10 +11,10 @@ import {
   PivotExpandError,
   createBufferEntrySource,
   planCellEditsToXlsx,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
-import type { PivotRefreshUpdate } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
-import { parsePivotDefinition } from '@genoffice/xlsx-gateway/gateway/xlsx-pivot'
-import { recomputePivotData } from '@genoffice/xlsx-gateway/domain/pivot-engine'
+} from '@nawa/xlsx-gateway/gateway/xlsx-gateway'
+import type { PivotRefreshUpdate } from '@nawa/xlsx-gateway/gateway/xlsx-gateway'
+import { parsePivotDefinition } from '@nawa/xlsx-gateway/gateway/xlsx-pivot'
+import { recomputePivotData } from '@nawa/xlsx-gateway/domain/pivot-engine'
 
 // ─── Minimal workbook fixture with one pivot table ───────────────────────────
 

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, clipboard, dialog, ipcMain, type BrowserWindow } from 'electron'
@@ -13,8 +14,8 @@ import {
   uninstallSkill,
   type BundledSkill,
   type SkillLedger,
-} from '@genoffice/cli/agent-skills'
-import { inspectCliLink } from '@genoffice/cli/install'
+} from '@nawa/cli/agent-skills'
+import { inspectCliLink } from '@nawa/cli/install'
 import { readAppSettings, writeAppSetting } from './app-settings'
 import { isEphemeralInstall } from './cli-link'
 import { isInstallableSkillDir } from './skill-target'
@@ -29,9 +30,9 @@ export interface IntegrationsDeps {
   settingsPath: () => string
   /** the shell window dialogs attach to */
   window: () => BrowserWindow | null
-  /** directory holding genoffice / genoffice.cmd and, packaged, skills/genoffice/SKILL.md */
+  /** directory holding nawa / nawa.cmd and, packaged, skills/nawa/SKILL.md */
   cliDir: string
-  /** skills/genoffice/SKILL.md (repo file in dev, Resources/cli/skills/... packaged) */
+  /** skills/nawa/SKILL.md (repo file in dev, Resources/cli/skills/... packaged) */
   skillPath: string
   /** packages/cli/package.json (its version is the CLI version) */
   cliPackageJson: string
@@ -41,14 +42,14 @@ export interface IntegrationsDeps {
 export function registerIntegrationsIpc(deps: IntegrationsDeps): void {
   const readBundled = (): Buffer => {
     // The rebrand renamed the skill directory in one call site before; try the
-    // configured path first, then the sibling genoffice/Nawa locations, so a
+    // configured path first, then the sibling nawa/Nawa locations, so a
     // missing file degrades the Integrations pane instead of throwing ENOENT.
     const alternatives = [deps.skillPath]
     if (deps.skillPath.includes('Nawa')) {
-      alternatives.push(deps.skillPath.split('Nawa').join('genoffice'))
+      alternatives.push(deps.skillPath.split('Nawa').join('nawa'))
     }
-    if (deps.skillPath.includes('genoffice')) {
-      alternatives.push(deps.skillPath.split('genoffice').join('Nawa'))
+    if (deps.skillPath.includes('nawa')) {
+      alternatives.push(deps.skillPath.split('nawa').join('Nawa'))
     }
     for (const candidate of new Set(alternatives)) {
       try {
@@ -72,7 +73,7 @@ export function registerIntegrationsIpc(deps: IntegrationsDeps): void {
     readInstallState(skillsDir, bundled(), ledger())
 
   ipcMain.handle(INTEGRATIONS_CHANNELS.status, (): IntegrationsStatus => {
-    const launcher = join(deps.cliDir, process.platform === 'win32' ? 'genoffice.cmd' : 'genoffice')
+    const launcher = join(deps.cliDir, process.platform === 'win32' ? 'nawa.cmd' : 'nawa')
     const cliBase = {
       ...inspectCliLink({ launcher }),
       launcherDir: deps.cliDir,
@@ -96,7 +97,7 @@ export function registerIntegrationsIpc(deps: IntegrationsDeps): void {
           ...a,
           state: {
             status: 'missing',
-            path: join(a.skillsDir, 'genoffice', 'SKILL.md'),
+            path: join(a.skillsDir, 'nawa', 'SKILL.md'),
           } as SkillInstallState,
         })),
       }
@@ -158,7 +159,7 @@ export function registerIntegrationsIpc(deps: IntegrationsDeps): void {
       const skill = bundled()
       const opts: Electron.SaveDialogOptions = {
         title: String(title ?? ''),
-        defaultPath: join(app.getPath('downloads'), `genoffice-skill-${skill.version}.zip`),
+        defaultPath: join(app.getPath('downloads'), `nawa-skill-${skill.version}.zip`),
         filters: [{ name: 'ZIP', extensions: ['zip'] }],
       }
       const win = deps.window()

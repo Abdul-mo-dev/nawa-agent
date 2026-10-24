@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 // @vitest-environment node
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -194,15 +195,13 @@ describe.skipIf(!hasNss || process.platform !== 'linux')('against a real NSS dat
 
   it('leaves no key material behind in the temp directory', async () => {
     const before = new Set(
-      (await import('node:fs'))
-        .readdirSync(tmpdir())
-        .filter((n) => n.startsWith('genoffice-cert-')),
+      (await import('node:fs')).readdirSync(tmpdir()).filter((n) => n.startsWith('nawa-cert-')),
     )
     const listing = await listSystemCertificates(undefined, env())
     await exportSystemCertificate(listing.certs[0]!.ref, undefined, env())
     const after = (await import('node:fs'))
       .readdirSync(tmpdir())
-      .filter((n) => n.startsWith('genoffice-cert-') && !before.has(n))
+      .filter((n) => n.startsWith('nawa-cert-') && !before.has(n))
     expect(after).toEqual([])
   }, 60_000)
 })

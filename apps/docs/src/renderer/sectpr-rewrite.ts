@@ -1,4 +1,5 @@
-import type { SaveBlock } from '@genoffice/docx-engine'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { SaveBlock } from '@nawa/docx-engine'
 
 export interface SectPrRewrite {
   /** the parsed sectPr fragment as it sits in the block's original bytes */

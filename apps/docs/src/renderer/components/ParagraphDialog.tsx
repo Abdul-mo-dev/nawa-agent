@@ -1,7 +1,8 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { useState } from 'react'
 import type { Editor } from '@tiptap/core'
-import type { StyleInfo } from '@genoffice/docx-engine'
-import { Dropdown } from '@genoffice/ui'
+import type { StyleInfo } from '@nawa/docx-engine'
+import { Dropdown } from '@nawa/ui'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { setParaAttrs, activeParaAttrs } from './ribbon-tabs'
 import { setSelectionAlign } from '../editor/direction'

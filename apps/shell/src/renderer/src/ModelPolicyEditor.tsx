@@ -1,9 +1,10 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import {
   modelPolicyOf,
   type AiModelPolicy,
   type AiProviderConfig,
   type AiProviderId,
-} from '@genoffice/ai-provider/browser'
+} from '@nawa/ai-provider/browser'
 import { useSidebarText } from './explorer/sidebar-i18n'
 
 /** Advanced connection controls stay in main settings, never in directory chat. */

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Element-scoped AI edit queue: the user annotates individual elements with a
  * short instruction, the annotations pile up in the AI panel, and the batch is
@@ -17,7 +18,7 @@ import type {
   RenderNodeType,
   RenderSlide,
   TableRenderNode,
-} from '@genoffice/pptx-render'
+} from '@nawa/pptx-render'
 import type { StringKey } from '../i18n/locale'
 
 /** Localized noun for an element kind, shared by the popover title and the queue rows */

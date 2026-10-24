@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import {
   captureMarkdownSource,
   roundTripMarkdownEnabled,
@@ -5,18 +6,10 @@ import {
   type MarkdownSourceSnapshot,
 } from './markdown/roundtripSerializer'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  ImageViewer,
-  aiPanelInitiallyOpen,
-  rememberAiPanelOpen,
-  useAutoSavePref,
-} from '@genoffice/ui'
-import {
-  pollUntilReady,
-  runHeadlessRendererExport,
-} from '@genoffice/electron-utils/headless-export'
+import { ImageViewer, aiPanelInitiallyOpen, rememberAiPanelOpen, useAutoSavePref } from '@nawa/ui'
+import { pollUntilReady, runHeadlessRendererExport } from '@nawa/electron-utils/headless-export'
 import { EditorContent, useEditor } from '@tiptap/react'
-import { FindPanel, type FindFocusRequest, type FindPanelStrings } from '@genoffice/ui'
+import { FindPanel, type FindFocusRequest, type FindPanelStrings } from '@nawa/ui'
 import type { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { exportImages } from './export/imageExport'

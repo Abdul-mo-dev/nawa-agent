@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { defineConfig } from '@playwright/test'
 
 const port = Number(process.env.MARKDOWN_DEV_PORT) || 5177
@@ -10,7 +11,7 @@ export default defineConfig({
   timeout: 30_000,
   workers: 1,
   webServer: {
-    command: 'npm run dev:renderer -w @genoffice/markdown',
+    command: 'npm run dev:renderer -w @nawa/markdown',
     url: `http://localhost:${port}`,
     reuseExistingServer: true,
     timeout: 60_000,

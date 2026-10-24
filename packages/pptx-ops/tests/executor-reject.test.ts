@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Executor rejection reasons: unknown op, target not found, out of range.
  * The executor validates the whole batch first (plan), then applies atomically
@@ -5,7 +6,7 @@
  * to fix it, with the op usage appended for known ops.
  */
 import { describe, it, expect, beforeAll } from 'vitest'
-import { addElement, createBlankPptx, openPptx, type OpenedPptx } from '@genoffice/pptx-engine'
+import { addElement, createBlankPptx, openPptx, type OpenedPptx } from '@nawa/pptx-engine'
 import { runTxn } from '../src/ops/executor'
 import '../src/ops/index'
 

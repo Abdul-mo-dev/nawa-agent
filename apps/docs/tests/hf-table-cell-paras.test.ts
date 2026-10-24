@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
-import type { HeaderFooter, HfImage, HfTextBox, SectionSettings } from '@genoffice/docx-engine'
+import type { HeaderFooter, HfImage, HfTextBox, SectionSettings } from '@nawa/docx-engine'
 import {
   hfCellParaStyle,
   hfFloatPagePos,

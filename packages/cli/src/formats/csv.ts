@@ -1,9 +1,10 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import {
   csvToXlsxBuffer,
   decodeCsvBuffer,
   parseCsv,
   sniffDelimiter,
-} from '@genoffice/xlsx-gateway/gateway/csv-import'
+} from '@nawa/xlsx-gateway/gateway/csv-import'
 
 export interface CsvInfo {
   rows: number

@@ -1,3 +1,4 @@
+// Modified for Nawa: remove hosted-service integrations.
 export const en = {
   redactMenuLabel: 'Hide the selection from AI',
   redactDialogDesc:
@@ -243,13 +244,10 @@ export const en = {
   appRehearseDiscard: "Don't Save",
   appRehearseSave: 'Save',
   appSettingsTitle: 'AI Settings',
-  appSettingsAccount: 'Genspark Account',
   appSettingsChecking: 'Checking…',
   appSettingsLoggedIn: 'Signed in',
   appSettingsLoggedInEmail: 'Signed in: {email}',
-  appSettingsLoggedOut: 'Not signed in (AI features require a Genspark account)',
   appSettingsLoginPending: 'Waiting for browser sign-in…',
-  appSettingsLogin: 'Sign in to Genspark',
   appSettingsModel: 'Model',
   appSettingsCancel: 'Cancel',
   appSettingsSave: 'Save',

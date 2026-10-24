@@ -1,4 +1,5 @@
-import { EDITOR_EXTENSIONS, extensionPattern } from '@genoffice/file-formats'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { EDITOR_EXTENSIONS, extensionPattern } from '@nawa/file-formats'
 
 const DOCS_RE = extensionPattern(EDITOR_EXTENSIONS.docs)
 

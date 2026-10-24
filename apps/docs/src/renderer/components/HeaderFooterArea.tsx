@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import React, { useEffect, useRef, useState } from 'react'
 import {
   PAGE_MARK,
@@ -5,7 +6,7 @@ import {
   type HfImage,
   type HfParagraph,
   type Run,
-} from '@genoffice/docx-engine'
+} from '@nawa/docx-engine'
 import { useI18n } from '../i18n/locale'
 import { spellcheckEnabled } from '../spellcheck-pref'
 import {

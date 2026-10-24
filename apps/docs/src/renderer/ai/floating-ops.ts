@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import type { Editor, JSONContent } from '@tiptap/core'
 import {
   buildAnchoredTextboxParagraphXml,
@@ -8,7 +9,7 @@ import {
   type TextboxDisplay,
   type Watermark,
   type WatermarkSpec,
-} from '@genoffice/docx-engine'
+} from '@nawa/docx-engine'
 import type { AgentToolDef } from '../../shared/ipc'
 import { blockRangePositions } from './doc-utils'
 import { emuToPx, parseEmu, parsePoints } from './lengths'

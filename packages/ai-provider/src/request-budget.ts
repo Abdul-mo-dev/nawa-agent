@@ -1,6 +1,7 @@
-import { boundedToolEvidence } from '@genoffice/agent-core'
-export { boundedToolEvidence } from '@genoffice/agent-core'
-import type { AgentMessage, AgentToolDef } from '@genoffice/agent-core'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { boundedToolEvidence } from '@nawa/agent-core'
+export { boundedToolEvidence } from '@nawa/agent-core'
+import type { AgentMessage, AgentToolDef } from '@nawa/agent-core'
 import type { AiProviderConfig, AiProviderId } from './types'
 import { modelPolicyOf } from './model-policy'
 import { openAiMessages } from './protocols/openai-compatible'

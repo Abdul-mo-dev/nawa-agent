@@ -1,7 +1,8 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import JSZip from 'jszip'
 import { DOMParser } from '@xmldom/xmldom'
-import { assertZipInflatesWithinLimits } from '@genoffice/zip-gate'
-import { openDocumentManifestEncrypted, openDocumentMimeForPath } from '@genoffice/file-formats'
+import { assertZipInflatesWithinLimits } from '@nawa/zip-gate'
+import { openDocumentManifestEncrypted, openDocumentMimeForPath } from '@nawa/file-formats'
 import type { RagBlock, RagDocument } from './rag-types'
 
 const OFFICE = 'urn:oasis:names:tc:opendocument:xmlns:office:1.0'

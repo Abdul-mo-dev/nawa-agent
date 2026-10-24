@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
-import { parseDocx, readSections, type Block, type TableModel } from '@genoffice/docx-engine'
+import { parseDocx, readSections, type Block, type TableModel } from '@nawa/docx-engine'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import {
   blocksToPmDoc,

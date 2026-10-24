@@ -1,6 +1,7 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 
-import { recommendCharts } from '@genoffice/xlsx-gateway/domain/chart-recommend'
+import { recommendCharts } from '@nawa/xlsx-gateway/domain/chart-recommend'
 
 describe('recommendCharts', () => {
   it('puts line first for a time series', () => {

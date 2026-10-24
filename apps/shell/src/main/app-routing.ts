@@ -1,4 +1,5 @@
-import { EDITOR_EXTENSIONS, extensionPattern } from '@genoffice/file-formats'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { EDITOR_EXTENSIONS, extensionPattern } from '@nawa/file-formats'
 import type { DocumentTabKind } from '../shared/tabs-api'
 
 // shared by the open route, the open-dialog filter and the rename gate so they cannot drift

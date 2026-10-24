@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { assertDirectoryStagePicker } from '../../../../packages/electron-utils/src/directory-stage'
-import { testModelCapabilities } from '@genoffice/ai-provider'
+import { testModelCapabilities } from '@nawa/ai-provider'
 import {
   assertDirectoryStageCapability,
   assertDirectoryStageMedia,
@@ -10,7 +11,7 @@ import {
  * to avoid renderer CORS), search tools, and the slides-only ai:* channels
  * (image generation, media analysis, style templates).
  */
-import { app, ipcMain, nativeImage, net, shell, safeStorage, webContents } from 'electron'
+import { app, ipcMain, nativeImage, net, safeStorage, webContents } from 'electron'
 import {
   appendFileSync,
   existsSync,
@@ -40,38 +41,33 @@ import {
   type AiSettings,
   type AiStreamChunk,
   type AiStreamRequest,
-  type GenSparkAccountStatus,
   type LegacyAiSettings,
-} from '@genoffice/ai-provider'
-import { shutdownCodexAppServers } from '@genoffice/ai-provider/codex-app-server'
+} from '@nawa/ai-provider'
+import { shutdownCodexAppServers } from '@nawa/ai-provider/codex-app-server'
 import {
   abortOnDestroyed,
   MAX_REMOTE_IMAGE_BYTES,
   fetchRemoteImage,
   readBodyCapped,
   writeJsonAtomic,
-} from '@genoffice/electron-utils'
-import { createAiSettingsStore } from '@genoffice/electron-utils/ai-settings-store'
+} from '@nawa/electron-utils'
+import { createAiSettingsStore } from '@nawa/electron-utils/ai-settings-store'
 import {
   webSearchTool,
   imageSearchTool,
-  ensureGenofficeLogin,
-  gskApiKey,
   generateImageTool,
   analyzeMediaTool,
   documentMediaRoots,
-  gskLoginInfo,
-  hasGskAuth,
-} from '@genoffice/ai-search'
-import { addPicture, editPictureSrcRect, replacePictureBytes } from '@genoffice/pptx-engine'
-import { matchesElementRef } from '@genoffice/pptx-engine/identity'
-import { coverCropFractions } from '@genoffice/pipelines/slides'
+} from '@nawa/ai-search'
+import { addPicture, editPictureSrcRect, replacePictureBytes } from '@nawa/pptx-engine'
+import { matchesElementRef } from '@nawa/pptx-engine/identity'
+import { coverCropFractions } from '@nawa/pipelines/slides'
 import type { AiRunFailure } from '../shared/ipc'
-import { EMU_PER_PX_96 } from '@genoffice/pptx-render'
+import { EMU_PER_PX_96 } from '@nawa/pptx-render'
 import { tm } from './i18n-main'
 import { pushHistory, rebuildSlide, scheduleHistoryNotify, sessions } from './session-state'
 
-// ---- AI settings + streaming proxy (the main process does the networking to avoid renderer CORS; implementation shared via @genoffice/ai-provider) ----
+// ---- AI settings + streaming proxy (the main process does the networking to avoid renderer CORS; implementation shared via @nawa/ai-provider) ----
 
 const AI_SETTINGS_PATH = () => join(app.getPath('userData'), 'ai-settings.json')
 const aiSettingsStore = createAiSettingsStore(safeStorage)
@@ -92,7 +88,7 @@ const chatAiSettings = (selectedId?: string) => {
  * user put next to the deck they are editing, and nothing else.
  */
 function slidesMediaRoots(wcId: number): string[] {
-  return documentMediaRoots(sessions.get(wcId)?.path, join(app.getPath('temp'), 'genoffice-pasted'))
+  return documentMediaRoots(sessions.get(wcId)?.path, join(app.getPath('temp'), 'nawa-pasted'))
 }
 
 function readJson<T>(path: string, fallback: T): T {
@@ -148,23 +144,6 @@ export function registerAiIpc(): void {
     return redactAiSettings(settings)
   })
 
-  // Genspark account (gsk login state): the auth source for AI features; when logged out the frontend uses this to guide login
-  ipcMain.handle(
-    'ai:gsk-status',
-    async (_event, withEmail?: boolean): Promise<GenSparkAccountStatus> => {
-      if (!hasGskAuth()) return { loggedIn: false }
-      if (!withEmail) return { loggedIn: true }
-      const info = await gskLoginInfo()
-      return info?.email ? { loggedIn: true, email: info.email } : { loggedIn: true }
-    },
-  )
-
-  ipcMain.handle('ai:gsk-login', (_stageEvent) => {
-    assertDirectoryStagePicker(_stageEvent.sender)
-
-    ensureGenofficeLogin((url) => void shell.openExternal(url))
-  })
-
   ipcMain.handle('ai:set-settings', (_event, input: AiSettings) => {
     assertDirectoryStagePicker(_event.sender)
 
@@ -190,9 +169,8 @@ export function registerAiIpc(): void {
       candidate.selectedChatModelId,
     )
     const provider = settings.provider
-    let config = settings.providers[provider]
+    const config = settings.providers[provider]
     if (!config) return { ok: false, error: 'Choose a configured model before testing.' }
-    if (provider === 'genspark' && !config.apiKey) config = { ...config, apiKey: gskApiKey() }
     return testModelCapabilities(provider, config)
   })
 
@@ -206,11 +184,7 @@ export function registerAiIpc(): void {
     const tools = request.tools ?? []
     const maxTokens = request.maxTokens ?? maxOutputTokensOf(settings)
     const provider = settings.provider
-    let config = settings.providers?.[provider]
-    // The genspark key never enters the settings file; it is fetched from the gsk login state per request
-    if (provider === 'genspark' && config && !config.apiKey) {
-      config = { ...config, apiKey: gskApiKey() }
-    }
+    const config = settings.providers?.[provider]
     const send = (chunk: AiStreamChunk) => {
       if (!event.sender.isDestroyed()) event.sender.send('ai:stream-chunk', chunk)
     }
@@ -218,7 +192,7 @@ export function registerAiIpc(): void {
       send({
         requestId,
         type: 'error',
-        error: provider === 'genspark' ? tm('errGskNotLoggedIn') : tm('errNoApiKey', { provider }),
+        error: tm('errNoApiKey', { provider }),
       })
       return
     }
@@ -324,17 +298,14 @@ export function registerAiIpc(): void {
 // never called; docs does not have these channels, so putting them in the wrong place raises
 // "No handler registered".
 export function registerSlidesOnlyAiIpc(): void {
-  // gsk (Genspark CLI) capabilities: AI image generation / media analysis. Returns an error prompt when not logged in.
   ipcMain.handle(
     'ai:generate-image',
     async (
       event,
       op: {
         prompt: string
-        model?: string
         referenceImageUrls?: string[]
         aspectRatio?: string
-        imageSize?: string
         transparentBackground?: boolean
       },
     ) => {
@@ -345,16 +316,13 @@ export function registerSlidesOnlyAiIpc(): void {
         toolAiSettings(),
         {
           prompt: String(op.prompt),
-          model: op.model ? String(op.model) : undefined,
           referenceImageUrls: Array.isArray(op.referenceImageUrls)
             ? op.referenceImageUrls.map(String)
             : undefined,
           aspectRatio: op.aspectRatio ? String(op.aspectRatio) : undefined,
-          imageSize: op.imageSize ? String(op.imageSize) : undefined,
           transparentBackground: op.transparentBackground === true,
         },
         {
-          notLoggedInError: tm('errGskCli'),
           mediaRoots: slidesMediaRoots(event.sender.id),
         },
       )
@@ -374,7 +342,6 @@ export function registerSlidesOnlyAiIpc(): void {
           requirements: String(op.requirements ?? ''),
         },
         {
-          notLoggedInError: tm('errGskCli'),
           mediaRoots: slidesMediaRoots(event.sender.id),
         },
       )

@@ -1,4 +1,5 @@
-import type { PictureRenderNode, RenderNode, RenderSlide } from '@genoffice/pptx-render'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { PictureRenderNode, RenderNode, RenderSlide } from '@nawa/pptx-render'
 
 /**
  * Freehand ink (Draw tab) — editor-side model. Same mechanism as apps/docs ink, but a

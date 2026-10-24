@@ -1,7 +1,8 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
-import { DOCX_ZIP_LIMITS } from '@genoffice/docx-engine'
-import { PPTX_ZIP_LIMITS } from '@genoffice/pptx-engine'
-import { XLSX_ZIP_LIMITS } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
+import { DOCX_ZIP_LIMITS } from '@nawa/docx-engine'
+import { PPTX_ZIP_LIMITS } from '@nawa/pptx-engine'
+import { XLSX_ZIP_LIMITS } from '@nawa/xlsx-gateway/gateway/xlsx-gateway'
 import { CliError, EXIT } from './result'
 
 export interface ZipDirectoryEntry {

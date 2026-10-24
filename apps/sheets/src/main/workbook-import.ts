@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, stat } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import { z } from 'zod'
 import { cleanupImportTempDirectory } from './temp-files'
 import type { WorkbookImportInfo } from '../shared/desktop-api'
-import { csvToXlsxBufferForOpen, decodeCsvBuffer } from '@genoffice/xlsx-gateway/gateway/csv-import'
+import { csvToXlsxBufferForOpen, decodeCsvBuffer } from '@nawa/xlsx-gateway/gateway/csv-import'
 
 export const CONVERTED_WORKBOOK_EXTENSIONS = new Set(['xls', 'ods', 'xlsb'])
 export const MAX_CONVERTED_IMPORT_BYTES = 64 * 1024 * 1024
@@ -59,7 +60,7 @@ export async function prepareConvertedWorkbookForOpen(
   const sourceStat = await stat(path)
   if (!sourceStat.isFile()) throw new Error('Workbook import requires an individual file.')
   if (sourceStat.size > MAX_CONVERTED_IMPORT_BYTES) throw new WorkbookImportTooLargeError()
-  const directory = join(tempRoot, 'genoffice-imports', randomUUID())
+  const directory = join(tempRoot, 'nawa-imports', randomUUID())
   await mkdir(directory, { recursive: true })
   const openPath = join(directory, basename(path).replace(/\.[^.]+$/, '.xlsx'))
   try {

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -8,11 +9,11 @@ import { run, tempDir } from './helpers'
 
 describe('cloud command plumbing', () => {
   it('locates the shell ai-settings.json without Electron and honours the override', () => {
-    expect(aiSettingsPath({ GENOFFICE_AI_SETTINGS: '/x/ai.json' })).toBe('/x/ai.json')
+    expect(aiSettingsPath({ NAWA_AI_SETTINGS: '/x/ai.json' })).toBe('/x/ai.json')
     const p = aiSettingsPath({})
     expect(p.endsWith(join('Nawa', 'ai-settings.json'))).toBe(true)
     if (process.platform === 'darwin') expect(p).toContain('Library/Application Support')
-    expect(aiSettingsPath({ GENOFFICE_USER_DATA: '/ud' })).toBe(join('/ud', 'ai-settings.json'))
+    expect(aiSettingsPath({ NAWA_USER_DATA: '/ud' })).toBe(join('/ud', 'ai-settings.json'))
   })
 
   it('picks the first http(s) proxy variable and ignores socks', () => {
@@ -44,12 +45,12 @@ describe('cloud command plumbing', () => {
     expect(r.json().message).toContain('output exists')
   })
 
-  it('applies GENOFFICE_ALLOWED_ROOTS to --out and local --ref before any network call', async () => {
+  it('applies NAWA_ALLOWED_ROOTS to --out and local --ref before any network call', async () => {
     const { writeFileSync } = await import('node:fs')
     const { tempDir } = await import('./helpers')
     const inside = tempDir()
     const outside = tempDir()
-    const env = { ...process.env, GENOFFICE_AUDIT_LOG: 'off', GENOFFICE_ALLOWED_ROOTS: inside }
+    const env = { ...process.env, NAWA_AUDIT_LOG: 'off', NAWA_ALLOWED_ROOTS: inside }
     const out = await run(['image', 'a cat', '--out', join(outside, 'x.png'), '--json'], { env })
     expect(out.code).toBe(2)
     expect(out.json().message).toContain('refusing to write')
@@ -103,7 +104,7 @@ describe('cloud command plumbing', () => {
     expect(missingUrl.json().message).toContain('photo.jpg')
   })
 
-  it('unwraps the Genspark per-file analysis map and leaves prose alone', () => {
+  it('unwraps a provider per-file analysis map and leaves prose alone', () => {
     expect(analysisText('A red square.')).toBe('A red square.')
     expect(
       analysisText(

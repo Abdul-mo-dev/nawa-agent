@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import JSZip from 'jszip'
@@ -43,7 +44,7 @@ async function apply(path: string, ops: unknown[], extra: string[] = []) {
   return run(['sheet', 'apply', path, '--ops', file, '--json', ...extra])
 }
 
-describe('genoffice sheet apply --ops: gateway-written features', () => {
+describe('nawa sheet apply --ops: gateway-written features', () => {
   it('writes freeze panes, hidden rows/cols, page setup, hyperlinks and a note', async () => {
     const dir = tempDir()
     const out = await book(dir)
@@ -438,7 +439,7 @@ describe('genoffice sheet apply --ops: gateway-written features', () => {
   })
 })
 
-describe('genoffice sheet read: features and --formats', () => {
+describe('nawa sheet read: features and --formats', () => {
   it.skipIf(!xlsxSidecarPath())(
     'reports panes, filter, merges, charts and cell formats',
     async () => {
@@ -497,7 +498,7 @@ describe('genoffice sheet read: features and --formats', () => {
   )
 })
 
-describe('genoffice sheet apply --ops: pivots, sparklines, print setup', () => {
+describe('nawa sheet apply --ops: pivots, sparklines, print setup', () => {
   const SALES = [
     ['region', 'product', 'amount'],
     ['North', 'A', 10],

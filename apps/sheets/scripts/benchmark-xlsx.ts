@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 import JSZip from 'jszip'
 
-import { applyPlanToXlsx } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
-import type { ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
+import { applyPlanToXlsx } from '@nawa/xlsx-gateway/gateway/xlsx-gateway'
+import type { ChangePlan } from '@nawa/xlsx-gateway/domain/workbook.types'
 import { buildCompatibilityFixture } from '../tests/fixture-builder'
 
 const ROW_COUNT = 10_000

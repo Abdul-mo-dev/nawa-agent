@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { test, expect } from '@playwright/test'
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -9,7 +10,7 @@ import {
   openPptx,
   savePptx,
   setSlideAnimations,
-} from '@genoffice/pptx-engine'
+} from '@nawa/pptx-engine'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 /**
@@ -41,7 +42,7 @@ async function clickSequenceVideoDeck(): Promise<string> {
       mediaKind: 'video',
     },
   ])
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-media-show-'))
+  const dir = await mkdtemp(join(tmpdir(), 'nawa-media-show-'))
   const file = join(dir, 'click-video.pptx')
   await writeFile(file, await savePptx(opened))
   return file

@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import type { ReactNode } from 'react'
-import { htmlDir, type Lang } from '@genoffice/i18n'
+import { htmlDir, type Lang } from '@nawa/i18n'
 import { CHAT_LABELS } from './ChatMessageActions'
 import './chat-panel.css'
 

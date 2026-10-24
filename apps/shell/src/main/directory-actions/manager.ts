@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import type { LinkedImage } from '../../shared/directory-actions-api'
 import type {
   MyAgentSource,
@@ -13,7 +14,7 @@ import type {
 import type { WorkspaceFileText } from '../../shared/home-api'
 import type { AnalyticsReadAction, AnalyticsEnvelope, SourceRef } from '../../shared/analytics-api'
 import { conversionSupported } from '../../../../../packages/cli/src/conversion-routes'
-import { directoryToolAllowed, DIRECTORY_PROTOCOL_VERSION } from '@genoffice/agent-core'
+import { directoryToolAllowed, DIRECTORY_PROTOCOL_VERSION } from '@nawa/agent-core'
 import { DirectoryInspectionManager } from './inspection-manager'
 import {
   DIRECTORY_FILE_EXTENSIONS,
@@ -33,7 +34,7 @@ import type {
   DirectoryWorkflowOptions,
   DirectoryWorkflowStatus,
   DirectoryInteractionReply,
-} from '@genoffice/agent-core'
+} from '@nawa/agent-core'
 import type {
   DirectoryActionScope,
   DirectoryApproval,
@@ -618,7 +619,7 @@ export class DirectoryActionManager {
           await this.validate(owner, item)
           item.operations.push({
             tool: 'convert',
-            summary: `Converted to ${item.workflow.conversion.to} with the GenOffice CLI`,
+            summary: `Converted to ${item.workflow.conversion.to} with the Nawa CLI`,
             ok: true,
             input: JSON.stringify(item.workflow.conversion),
           })

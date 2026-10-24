@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Right-click menu and Arrange-tab commands for floating objects: z-order,
  * align/distribute, rotate/flip, cut/copy/paste, and the dialogs' applies.
  * Every change journals (file visuals as drawing edits, session visuals in
  * place) and lands on the Univer undo stack as one step.
  */
-import { ADDABLE_SHAPE_TYPES } from '@genoffice/xlsx-gateway/shared/shape-types'
+import { ADDABLE_SHAPE_TYPES } from '@nawa/xlsx-gateway/shared/shape-types'
 import { BehaviorSubject } from 'rxjs'
 import type { WorkbookVisualObject } from '../shared/desktop-api'
 import {

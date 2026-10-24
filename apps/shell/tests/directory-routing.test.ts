@@ -1,6 +1,7 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { expect, it, vi } from 'vitest'
 import { directoryRoute, routedDirectorySkill } from '../src/renderer/src/directory-actions/routing'
-import { AgentLoop, type AgentSkill, type AgentStreamRequest } from '@genoffice/agent-core'
+import { AgentLoop, type AgentSkill, type AgentStreamRequest } from '@nawa/agent-core'
 import { analyticsSkill } from '../src/renderer/src/analytics/skill'
 import { prepareMyAgentKnowledgeSkill } from '../src/renderer/src/rag/myagent-skill'
 

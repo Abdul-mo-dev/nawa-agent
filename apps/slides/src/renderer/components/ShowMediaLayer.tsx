@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Audio/video layer during a show: DOM players stacked over video/audio nodes.
  * In the editor media only has poster frames; a show must be able to play, or decks
@@ -8,7 +9,7 @@
  * Everything stops when the page turns (the layer remounts per slide).
  */
 import React, { useEffect, useRef, useState } from 'react'
-import type { PictureRenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { PictureRenderNode, RenderSlide } from '@nawa/pptx-render'
 import type { MediaCommand } from '../animation-play'
 
 export function ShowMediaLayer({

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /// Lays a sheet out as printed pages from the live Univer model — display
 /// strings (number formats applied), cell styles, merges, and the sheet's
 /// effective page setup (print areas, repeated titles, manual breaks,
@@ -7,8 +8,8 @@
 /// several sheets with different paper or orientation.
 
 import { BorderStyleTypes } from '@univerjs/core'
-import { htmlLang, type Lang } from '@genoffice/i18n'
-import { columnIndex, columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { htmlLang, type Lang } from '@nawa/i18n'
+import { columnIndex, columnLabel } from '@nawa/xlsx-gateway/domain/cell-address'
 
 import type { WorkbookExportPdfRequest } from '../shared/desktop-api'
 import type { HeaderFooterParts } from './edit-journal'

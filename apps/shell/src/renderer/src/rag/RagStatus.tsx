@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import type { RagFileStatus, RagProgress } from '../../../shared/rag-api'
-import { RAG_IMAGE_EXTENSIONS, RAG_IMAGE_OCR_NOTICE } from '@genoffice/file-parse/formats'
+import { RAG_IMAGE_EXTENSIONS, RAG_IMAGE_OCR_NOTICE } from '@nawa/file-parse/formats'
 import { FileStatusIcon, type FileStatusState } from '../explorer/FileStatusIcon'
 import { pathKey } from '../explorer/model'
 import { useSidebarText } from '../explorer/sidebar-i18n'

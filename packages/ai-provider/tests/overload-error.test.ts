@@ -1,17 +1,8 @@
+// Modified for Nawa: remove hosted-service integrations.
 import { describe, expect, it } from 'vitest'
 import { isAiOverloadedError } from '../src/overload-error'
 
 describe('isAiOverloadedError', () => {
-  it('matches the Genspark gateway 429 engine-overloaded body', () => {
-    expect(
-      isAiOverloadedError(
-        new Error(
-          'HTTP 429: {"error":{"message":"The engine is currently overloaded, please try again later","type":"engine_overloaded_error"}}',
-        ),
-      ),
-    ).toBe(true)
-  })
-
   it('matches provider-prefixed capacity/rate-limit HTTP statuses', () => {
     expect(isAiOverloadedError(new Error('Claude HTTP 529: overloaded_error'))).toBe(true)
     expect(isAiOverloadedError(new Error('Gemini HTTP 429: resource exhausted'))).toBe(true)
@@ -33,7 +24,7 @@ describe('isAiOverloadedError', () => {
   it('never claims credits-exhausted notices (a separate error class)', () => {
     expect(
       isAiOverloadedError(
-        new Error('Your Genspark credits have been exhausted. Visit genspark.ai/pricing to top up'),
+        new Error('Your provider credits have been exhausted. Visit example.com/pricing to top up'),
       ),
     ).toBe(false)
   })
@@ -41,7 +32,7 @@ describe('isAiOverloadedError', () => {
   it('still exempts a credits-exhausted body that carries an HTTP status', () => {
     expect(
       isAiOverloadedError(
-        new Error('HTTP 429: {"error":{"message":"Your Genspark credits have been exhausted"}}'),
+        new Error('HTTP 429: {"error":{"message":"Your provider credits have been exhausted"}}'),
       ),
     ).toBe(false)
     expect(

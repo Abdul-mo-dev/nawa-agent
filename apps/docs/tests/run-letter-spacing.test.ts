@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * w:spacing / w:w on runs must reach the static render paths (textboxes,
  * header/footer DOM) as letter-spacing — PDF converters express word gaps as
@@ -5,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { DOMSerializer } from '@tiptap/pm/model'
-import type { TextboxDisplay } from '@genoffice/docx-engine'
+import type { TextboxDisplay } from '@nawa/docx-engine'
 import { renderTextboxSpec } from '../src/renderer/editor/protected-render'
 import { runLetterSpacingCss } from '../src/renderer/line-metrics'
 

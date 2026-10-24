@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Headless export mode: the renderer is hosted in a hidden window created by
  * `exportSlidesPdfHeadless` (main), with no user to open the deck, wait for
@@ -12,7 +13,7 @@ import {
   runHeadlessRendererExport,
   type HeadlessExportReport,
   type HeadlessWaitOptions,
-} from '@genoffice/electron-utils/headless-export'
+} from '@nawa/electron-utils/headless-export'
 
 export interface DeckReadiness {
   /** pages built from a deck that came from disk */
@@ -49,7 +50,7 @@ export async function waitForDeckSettled(
   )
   // The private Office FontFaces are registered asynchronously after the deck
   // settles (doc-fonts.ts); metafiles rasterized before that keep fallback faces.
-  while (window.__genofficeDocFontsSynced === false && Date.now() <= deadline) {
+  while (window.__nawaDocFontsSynced === false && Date.now() <= deadline) {
     await headlessSleep(pollMs)
   }
   await documentFontsSettled()

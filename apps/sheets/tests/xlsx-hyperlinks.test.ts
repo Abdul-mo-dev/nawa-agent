@@ -1,9 +1,10 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 
 import {
   applyHyperlinkEdits,
   ensureRelationshipNamespace,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-hyperlinks'
+} from '@nawa/xlsx-gateway/gateway/xlsx-hyperlinks'
 
 const WORKSHEET =
   '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"' +

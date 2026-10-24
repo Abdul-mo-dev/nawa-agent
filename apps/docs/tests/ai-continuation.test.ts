@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_MAX_TURNS } from '@genoffice/agent-core'
+import { DEFAULT_MAX_TURNS } from '@nawa/agent-core'
 import { DOCS_CONTINUE_INSTRUCTION } from '../src/renderer/ai/continuation'
 
 describe('Docs AI continuation', () => {

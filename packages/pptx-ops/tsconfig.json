@@ -3,11 +3,11 @@
   "compilerOptions": {
     "types": ["node"],
     "paths": {
-      "@genoffice/pptx-engine": ["../pptx-engine/src/index.ts"],
-      "@genoffice/pptx-engine/table-grid": ["../pptx-engine/src/table-grid.ts"],
-      "@genoffice/pptx-engine/identity": ["../pptx-engine/src/identity.ts"],
-      "@genoffice/pptx-engine/background-promote": ["../pptx-engine/src/background-promote.ts"],
-      "@genoffice/docx-engine/math": ["../docx-engine/src/math.ts"]
+      "@nawa/pptx-engine": ["../pptx-engine/src/index.ts"],
+      "@nawa/pptx-engine/table-grid": ["../pptx-engine/src/table-grid.ts"],
+      "@nawa/pptx-engine/identity": ["../pptx-engine/src/identity.ts"],
+      "@nawa/pptx-engine/background-promote": ["../pptx-engine/src/background-promote.ts"],
+      "@nawa/docx-engine/math": ["../docx-engine/src/math.ts"]
     }
   },
   "include": ["src"]

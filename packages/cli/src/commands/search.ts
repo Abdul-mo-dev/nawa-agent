@@ -1,4 +1,5 @@
-import { imageSearchTool, webSearchTool } from '@genoffice/ai-search'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { imageSearchTool, webSearchTool } from '@nawa/ai-search'
 import { flagBool, flagString } from '../args'
 import { loadCloudSettings, prepareCloud } from '../cloud'
 import type { CommandDef } from '../registry'
@@ -7,7 +8,7 @@ import { CliError, EXIT } from '../result'
 export const searchCommand: CommandDef = {
   name: 'search',
   summary:
-    'Web or image search through the provider configured in Nawa (Genspark, Serper, Serply, Tavily, Parallel).',
+    'Web or image search through the provider configured in Nawa (free sources or configured search providers).',
   usage: 'search <query> [--images] [--max <n>]',
   options: [
     { name: 'images', description: 'search images instead of web pages' },

@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
-import { AiPanelSideButton, ChatPanelHeader } from '@genoffice/ui'
+import { AiPanelSideButton, ChatPanelHeader } from '@nawa/ui'
 import { useI18n } from '../locale'
 import {
   PanelActivityContext,

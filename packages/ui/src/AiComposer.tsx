@@ -1,3 +1,4 @@
+// Modified for Nawa: remove hosted-service integrations.
 import React, { useEffect, useRef } from 'react'
 import { IconEnter, IconSend, IconStop } from './icons'
 import { useAiPanelPrefs } from './ai-panel-prefs-store'
@@ -48,13 +49,13 @@ export function AiComposer({
   readonly sendLabel: string
   readonly stopLabel: string
   readonly ariaLabel?: string | undefined
-  /** content inside the box above the textarea (attachment chips, …) — Genspark composer style */
+
   readonly header?: React.ReactNode
   /** queued-messages strip, rendered above the header while replies run */
   readonly queueStrip?: React.ReactNode
   /** extra controls at the left of the footer (attach button, toggles, …) */
   readonly footerStart?: React.ReactNode
-  /** compact variant: no hint text, icon-only enter/stop button (Genspark composer style) */
+
   readonly iconOnly?: boolean | undefined
   /** Keep the draft editable when the host has a recoverable send prerequisite. */
   readonly sendDisabled?: boolean | undefined

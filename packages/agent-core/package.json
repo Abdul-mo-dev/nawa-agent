@@ -1,5 +1,5 @@
 {
-  "name": "@genoffice/agent-core",
+  "name": "@nawa/agent-core",
   "version": "0.1.0",
   "license": "Apache-2.0",
   "private": true,
@@ -18,5 +18,6 @@
   "devDependencies": {
     "typescript": "^5.9.3",
     "vitest": "^4.1.11"
-  }
+  },
+  "x-nawa-modified": "Product branding and upgrade compatibility."
 }

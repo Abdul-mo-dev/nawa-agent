@@ -1,4 +1,10 @@
-import { DOCX_MEDIA_SCHEME_PRIVILEGE, RENDERER_SCHEME_PRIVILEGE } from '@genoffice/electron-utils'
+// Modified for Nawa: product branding and upgrade compatibility.
+import {
+  DOCX_MEDIA_SCHEME_PRIVILEGE,
+  RENDERER_SCHEME_PRIVILEGE,
+  LEGACY_RENDERER_SCHEME_PRIVILEGE,
+  LEGACY_DOCX_MEDIA_SCHEME_PRIVILEGE,
+} from '@nawa/electron-utils'
 import { protocol } from 'electron'
 import { ASSET_SCHEME, PREVIEW_SCHEME, buildPreviewDocument } from './preview-document'
 import { previewContentSecurityPolicy } from './preview-policy'
@@ -11,7 +17,9 @@ export { assetBaseHref, previewUrlFor } from './preview-document'
 export function registerPrivilegedSchemes(): void {
   protocol.registerSchemesAsPrivileged([
     RENDERER_SCHEME_PRIVILEGE,
+    LEGACY_RENDERER_SCHEME_PRIVILEGE,
     DOCX_MEDIA_SCHEME_PRIVILEGE,
+    LEGACY_DOCX_MEDIA_SCHEME_PRIVILEGE,
     {
       scheme: PREVIEW_SCHEME,
       privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },

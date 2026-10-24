@@ -1,4 +1,5 @@
-import { parseDocx } from '@genoffice/docx-engine'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { parseDocx } from '@nawa/docx-engine'
 
 type Parsed = Awaited<ReturnType<typeof parseDocx>>
 

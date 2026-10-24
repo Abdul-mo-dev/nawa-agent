@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Pictures with a pic a:xfrm rot: Word turns the bitmap about the centre of
  * its unrotated extent and lets the flow reserve the rotated bounding box, so
@@ -6,7 +7,7 @@
  * mixing text and anchors) must apply the turn.
  */
 import { Editor } from '@tiptap/core'
-import { parseDocx } from '@genoffice/docx-engine'
+import { parseDocx } from '@nawa/docx-engine'
 import { describe, expect, it } from 'vitest'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc } from '../src/renderer/editor/convert'

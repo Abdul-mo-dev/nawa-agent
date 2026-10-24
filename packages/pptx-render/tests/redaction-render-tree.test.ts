@@ -1,7 +1,8 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
-import { parseSlide } from '@genoffice/pptx-engine'
+import { parseSlide } from '@nawa/pptx-engine'
 import { buildRenderSlide } from '../src/index'
-import { setRedactExt } from '@genoffice/pptx-engine'
+import { setRedactExt } from '@nawa/pptx-engine'
 
 /**
  * The mark has to reach the render tree, because that is what the model's read

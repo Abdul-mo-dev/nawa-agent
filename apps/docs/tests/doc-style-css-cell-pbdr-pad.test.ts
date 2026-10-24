@@ -1,10 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
-import type {
-  ParaBorderSides,
-  ParsedDocFull,
-  StyleDisplay,
-  StyleInfo,
-} from '@genoffice/docx-engine'
+import type { ParaBorderSides, ParsedDocFull, StyleDisplay, StyleInfo } from '@nawa/docx-engine'
 import { docStyleCss } from '../src/renderer/doc-style-css'
 
 ;(globalThis as { CSS?: unknown }).CSS ??= { escape: (s: string) => s }

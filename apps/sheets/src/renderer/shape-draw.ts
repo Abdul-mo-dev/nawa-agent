@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Excel-parity shape draw mode for the grid: picking a shape in the ribbon
  * gallery arms a crosshair over the sheet; a single click inserts the
@@ -8,7 +9,7 @@
  */
 import { BooleanNumber } from '@univerjs/core'
 import { IRenderManagerService, SHEET_VIEWPORT_KEY } from '@univerjs/engine-render'
-import { shapeClipCss } from '@genoffice/ui'
+import { shapeClipCss } from '@nawa/ui'
 import type { UniverRuntime } from './univer-state'
 import { EMU_PER_PIXEL, walkMarker, type AnchorMarker } from './WorkbookVisuals'
 import type { WorkbookVisualObject } from '../shared/desktop-api'

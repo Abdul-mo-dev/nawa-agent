@@ -1,9 +1,10 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { expect, it } from 'vitest'
 import {
   completedPreviewHistory,
   interruptPreviewHistory,
 } from '../src/renderer/src/ai/preview-history'
-import { agentRunCompletion } from '@genoffice/agent-core'
+import { agentRunCompletion } from '@nawa/agent-core'
 import type { HistoryMessage } from '../src/shared/conversation-api'
 
 function pair(

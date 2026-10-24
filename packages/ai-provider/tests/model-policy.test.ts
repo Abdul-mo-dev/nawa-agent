@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defaultAiSettings, activeProvider } from '../src/providers'
 import { applyChatModel } from '../src/chat-models'
@@ -19,7 +20,7 @@ import { streamForProvider } from '../src/stream'
 import { chatForProvider } from '../src/chat'
 import { simplifyUnionTypeArrays } from '../src/protocols/openai-compatible'
 import { jsonResponse } from './test-utils'
-import type { AgentMessage } from '@genoffice/agent-core'
+import type { AgentMessage } from '@nawa/agent-core'
 
 afterEach(() => vi.unstubAllGlobals())
 const signal = () => new AbortController().signal

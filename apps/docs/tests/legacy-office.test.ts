@@ -1,11 +1,12 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 // @vitest-environment node
 import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
-import { parseDocx, saveDocx } from '@genoffice/docx-engine'
-import { findLibreOffice, importLegacyOffice } from '@genoffice/electron-utils/legacy-office'
+import { parseDocx, saveDocx } from '@nawa/docx-engine'
+import { findLibreOffice, importLegacyOffice } from '@nawa/electron-utils/legacy-office'
 
 const converter = await findLibreOffice()
 describe.skipIf(!converter)('legacy Word import into the Docs engine', () => {

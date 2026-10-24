@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Pure-logic tests for custom shows + rehearsal timing:
  * - computePlayOrder: hidden-page and out-of-range filtering for default/custom order
@@ -16,7 +17,7 @@ import {
   patchSlideAdvanceTimeXml,
   patchSlideTransitionXml,
   readSlideAdvanceTimeXml,
-} from '@genoffice/pptx-engine'
+} from '@nawa/pptx-engine'
 
 describe('computePlayOrder (playback order)', () => {
   const slides = [{}, { hidden: true }, {}, {}, { hidden: true }]

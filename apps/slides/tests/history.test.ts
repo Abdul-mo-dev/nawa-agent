@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it, vi } from 'vitest'
 import {
   addPicture,
@@ -5,7 +6,7 @@ import {
   openPptx,
   replacePictureBytes,
   type PictureElement,
-} from '@genoffice/pptx-engine'
+} from '@nawa/pptx-engine'
 import type { Session } from '../src/main/session-state'
 import {
   beginHistoryBatch,

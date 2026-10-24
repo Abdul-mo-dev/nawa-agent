@@ -1,7 +1,8 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import type { RunStyle } from '@genoffice/pptx-render'
+import type { RunStyle } from '@nawa/pptx-render'
 
 vi.mock('../src/main/shaped-metrics', () => ({
   initShapedMetrics: () => {},

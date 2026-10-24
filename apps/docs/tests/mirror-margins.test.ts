@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
-import type { SectionInfo, SectionSettings } from '@genoffice/docx-engine'
+import type { SectionInfo, SectionSettings } from '@nawa/docx-engine'
 import { mirrorShiftPx, pageMargins } from '../src/renderer/page-margins'
 import {
   insertParityBlanks,

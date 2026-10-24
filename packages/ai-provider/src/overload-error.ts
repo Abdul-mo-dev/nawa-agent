@@ -1,3 +1,4 @@
+// Modified for Nawa: remove hosted-service integrations.
 /**
  * Classifies capacity/rate-limit failures (HTTP 429/503/529, gateway
  * "engine overloaded" notices, provider rate limits…) so the apps can show a
@@ -19,7 +20,6 @@ const OVERLOADED_PATTERN = new RegExp(
   'i',
 )
 
-// Credits-exhausted notices ("Your Genspark credits have been exhausted…") are
 // a different failure class (errorCode 'credits', "top up" message) — never
 // misreport them as a transient capacity problem.
 const CREDITS_PATTERN = /credit|pricing/i

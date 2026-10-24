@@ -1,8 +1,9 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /** @vitest-environment jsdom */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { defaultAiSettings } from '@genoffice/ai-provider'
+import { defaultAiSettings } from '@nawa/ai-provider'
 import { RuntimeSetupPanel } from '../src/renderer/src/local-models/RuntimeSetupPanel'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { DEFAULT_RAG_SETTINGS } from '../src/shared/rag-api'

@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * setTableCell (the op behind edit_table_cell, the cell editor and script
  * setTableCell) used to write the caller's paragraphs into the cell verbatim.
@@ -14,8 +15,8 @@ import {
   savePptx,
   type OpenedPptx,
   type TableElement,
-} from '@genoffice/pptx-engine'
-import { runTxn } from '@genoffice/pptx-ops'
+} from '@nawa/pptx-engine'
+import { runTxn } from '@nawa/pptx-ops'
 
 let opened: OpenedPptx
 let tableId: string

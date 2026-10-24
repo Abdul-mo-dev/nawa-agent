@@ -1,5 +1,6 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { RenderNode, RenderSlide } from '@nawa/pptx-render'
 import {
   firstPlaceholderId,
   nextPlaceholder,

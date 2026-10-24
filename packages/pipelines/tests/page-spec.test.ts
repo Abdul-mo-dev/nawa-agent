@@ -1,11 +1,12 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Local page generation: LLM spec JSON → parse/validate → build a one-slide
  * pptx directly with pptx-engine primitives. The build tests reopen the bytes
  * with openPptx and assert on the parsed model (true roundtrip, no mocks).
  */
 import { describe, it, expect } from 'vitest'
-import { openPptx, type TextElement, type PictureElement } from '@genoffice/pptx-engine'
-import { HeuristicMetrics } from '@genoffice/pptx-render'
+import { openPptx, type TextElement, type PictureElement } from '@nawa/pptx-engine'
+import { HeuristicMetrics } from '@nawa/pptx-render'
 import { parsePageSpec, buildPagePptx, type PageSpec } from '../src/slides/page-spec'
 
 // 1x1 red PNG

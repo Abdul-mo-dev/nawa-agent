@@ -1,6 +1,7 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 import { createSlidesSkill, type DeckAccess } from '../src/renderer/ai/slides-skill'
-import type { PictureRenderNode, RenderSlide, ShapeRenderNode } from '@genoffice/pptx-render'
+import type { PictureRenderNode, RenderSlide, ShapeRenderNode } from '@nawa/pptx-render'
 
 /**
  * The first line of defence. The write guard stops a model from *damaging* a

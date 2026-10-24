@@ -1,4 +1,5 @@
-/** Nawa permission-aware worker around GenOffice's FTS5 store and file parser.
+// Modified for Nawa: product branding and upgrade compatibility.
+/** Nawa permission-aware worker around Nawa's FTS5 store and file parser.
  * Extraction, hashing and SQLite stay off Electron's main/UI thread. No network calls. */
 import { parentPort, workerData } from 'node:worker_threads'
 import { mkdir, readdir, lstat } from 'node:fs/promises'

@@ -1,4 +1,5 @@
-import type { ShapeRenderNode } from '@genoffice/pptx-render'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { ShapeRenderNode } from '@nawa/pptx-render'
 import { describe, expect, it } from 'vitest'
 import { needsTextFrameHitArea } from '../src/renderer/text-hit-area'
 

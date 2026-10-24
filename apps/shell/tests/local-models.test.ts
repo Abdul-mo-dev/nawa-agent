@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { mkdtemp, writeFile, readFile, rm, mkdir, stat } from 'node:fs/promises'
@@ -10,7 +11,7 @@ import { LocalModelsService } from '../src/main/local-models/service'
 import { localModelArguments, validateLocalModels } from '../src/shared/local-model-command'
 import type { LocalModelProfile, LocalModelsConfig } from '../src/shared/local-models-api'
 import { chatConnection, embeddingConnection } from '../src/renderer/src/local-models/connections'
-import { defaultAiSettings } from '@genoffice/ai-provider'
+import { defaultAiSettings } from '@nawa/ai-provider'
 import { DEFAULT_RAG_SETTINGS } from '../src/shared/rag-api'
 
 let directory: string, model: string, executable: string, service: LocalModelsService

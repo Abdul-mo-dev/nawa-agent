@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -7,8 +8,8 @@ import {
   type AgentRunResult,
   type AgentSkill,
   type AgentToolCall,
-} from '@genoffice/agent-core'
-import { streamForProvider } from '@genoffice/ai-provider'
+} from '@nawa/agent-core'
+import { streamForProvider } from '@nawa/ai-provider'
 import { AnalyticsEngine } from '../src/main/analytics/engine'
 import {
   DEFAULT_ANALYTICS_SETTINGS,

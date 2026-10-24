@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Excel's cell / row-header / column-header right-click entries that Univer's
  * context menu does not ship: Paste Special…, Filter ▸, Number Format ▸,
@@ -16,7 +17,7 @@ import {
   getDisplayValueFromCell,
 } from '@univerjs/core'
 import type { IAccessor, ICommand, IDisposable, ILocales } from '@univerjs/core'
-import type { Lang } from '@genoffice/i18n'
+import type { Lang } from '@nawa/i18n'
 import { SheetsSelectionsService, getSheetCommandTarget } from '@univerjs/sheets'
 import {
   ClearSheetsFilterCriteriaCommand,
@@ -42,13 +43,13 @@ import type { UniverRuntime } from './univer-state'
 import { visualPasteDisabled$ } from './visual-arrange-actions'
 import type { Observable } from 'rxjs'
 
-export const SHELL_COMMAND_ID = 'genoffice.ctx.shell-command'
+export const SHELL_COMMAND_ID = 'nawa.ctx.shell-command'
 export const PASTE_SPECIAL_OPEN_COMMAND_ID = 'sheets.paste-special.open'
-export const FILTER_BY_COMMAND_ID = 'genoffice.ctx.filter-by'
-export const PICK_FROM_LIST_COMMAND_ID = 'genoffice.ctx.pick-from-list'
-export const FILTER_MENU_ID = 'genoffice.ctx.filter'
-export const NUMBER_FORMAT_MENU_ID = 'genoffice.ctx.number-format'
-export const CLEAR_FILTER_MENU_ID = 'genoffice.ctx.clear-filter'
+export const FILTER_BY_COMMAND_ID = 'nawa.ctx.filter-by'
+export const PICK_FROM_LIST_COMMAND_ID = 'nawa.ctx.pick-from-list'
+export const FILTER_MENU_ID = 'nawa.ctx.filter'
+export const NUMBER_FORMAT_MENU_ID = 'nawa.ctx.number-format'
+export const CLEAR_FILTER_MENU_ID = 'nawa.ctx.clear-filter'
 
 export type FilterBy = 'value' | 'fill' | 'font'
 
@@ -108,7 +109,7 @@ export function cellContextMenuLayout(): readonly ContextMenuNode[] {
     },
     {
       ...shell(
-        'genoffice.ctx.paste-visual',
+        'nawa.ctx.paste-visual',
         'appCtxPasteVisual',
         'visual:paste',
         ContextMenuGroup.FORMAT,
@@ -135,29 +136,23 @@ export function cellContextMenuLayout(): readonly ContextMenuNode[] {
       ],
     },
     // Threaded comments sit beside Univer's note entries (OTHERS, order 0).
+    shell('nawa.ctx.new-comment', 'appCtxNewComment', 'comment-new', ContextMenuGroup.OTHERS, 0.1),
     shell(
-      'genoffice.ctx.new-comment',
-      'appCtxNewComment',
-      'comment-new',
-      ContextMenuGroup.OTHERS,
-      0.1,
-    ),
-    shell(
-      'genoffice.ctx.reply-comment',
+      'nawa.ctx.reply-comment',
       'appCtxReplyComment',
       'comment-reply',
       ContextMenuGroup.OTHERS,
       0.2,
     ),
     shell(
-      'genoffice.ctx.delete-comment',
+      'nawa.ctx.delete-comment',
       'appCtxDeleteComment',
       'comment-delete',
       ContextMenuGroup.OTHERS,
       0.3,
     ),
     shell(
-      'genoffice.ctx.resolve-comment',
+      'nawa.ctx.resolve-comment',
       'appCtxResolveComment',
       'comment-resolve',
       ContextMenuGroup.OTHERS,
@@ -189,13 +184,7 @@ export function cellContextMenuLayout(): readonly ContextMenuNode[] {
         },
       ],
     },
-    shell(
-      'genoffice.ctx.format-cells',
-      'appCtxFormatCells',
-      'format-cells',
-      ContextMenuGroup.OTHERS,
-      2,
-    ),
+    shell('nawa.ctx.format-cells', 'appCtxFormatCells', 'format-cells', ContextMenuGroup.OTHERS, 2),
     {
       id: PICK_FROM_LIST_COMMAND_ID,
       title: t('appCtxPickFromList'),
@@ -205,15 +194,15 @@ export function cellContextMenuLayout(): readonly ContextMenuNode[] {
       commandId: PICK_FROM_LIST_COMMAND_ID,
     },
     shell(
-      'genoffice.ctx.define-name',
+      'nawa.ctx.define-name',
       'appCtxDefineName',
       'name-manager-open',
       ContextMenuGroup.OTHERS,
       4,
     ),
-    shell('genoffice.ctx.link', 'appCtxLink', 'link-open', ContextMenuGroup.OTHERS, 5),
+    shell('nawa.ctx.link', 'appCtxLink', 'link-open', ContextMenuGroup.OTHERS, 5),
     shell(
-      'genoffice.ctx.insert-function',
+      'nawa.ctx.insert-function',
       'appCtxInsertFunction',
       'insert-function-open',
       ContextMenuGroup.OTHERS,
@@ -226,7 +215,7 @@ export function cellContextMenuLayout(): readonly ContextMenuNode[] {
 export function headerContextMenuLayout(): readonly ContextMenuNode[] {
   return [
     shell(
-      'genoffice.ctx.format-cells',
+      'nawa.ctx.format-cells',
       'appCtxFormatCells',
       'format-cells',
       ContextMenuGroup.LAYOUT,
@@ -348,7 +337,7 @@ function pickFromList(accessor: IAccessor, runtime: UniverRuntime): boolean {
   return true
 }
 
-const LOCALE_NAMESPACE = 'genofficeCtx'
+const LOCALE_NAMESPACE = 'nawaCtx'
 const localeKey = (key: StringKey): string => `${LOCALE_NAMESPACE}.${key}`
 
 /**

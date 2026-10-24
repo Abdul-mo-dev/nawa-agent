@@ -1,6 +1,6 @@
 {
-  "name": "GenOffice browser Windows refactor overlay",
-  "applyTo": "The uploaded genoffice.zip / genoffice-main repository root",
+  "name": "Nawa browser Windows refactor overlay",
+  "applyTo": "The uploaded nawa.zip / nawa-main repository root",
   "delivery": "Source changes only; not a prebuilt executable; original project required",
   "validation": "22 Node tests passed. Source-only DOM harness passed. Full native rich-editor integration and Windows build not executed.",
   "files": [
@@ -20,12 +20,12 @@
       "sha256": "c9ce71f23e2dddefe818d51705759bfe8e8b89a5afb786f59c7257a52adcbf3b"
     },
     {
-      "path": "Start GenOffice Source Only.cmd",
+      "path": "Start Nawa Source Only.cmd",
       "change": "added",
       "sha256": "78ab0ccc06f1ecb383d9d80cccdb73218b3d8707577aa83e8b197de37a7a7290"
     },
     {
-      "path": "Start GenOffice.cmd",
+      "path": "Start Nawa.cmd",
       "change": "added",
       "sha256": "ca2cc11bae837b9b8a4e1d2a339b948de88be477c9aa3a107316b61a7387ee94"
     },
@@ -200,12 +200,12 @@
       "sha256": "29ef916cfe231e62059ef8e8be42d5b865cbbd045d35648c4e1ef6911dc28083"
     },
     {
-      "path": "validation/genoffice-core-tests.tap",
+      "path": "validation/nawa-core-tests.tap",
       "change": "added",
       "sha256": "c5786c89e79a11da3b868f6989957aea3918fa0925e3f0c92d44f8faf6a93b10"
     },
     {
-      "path": "validation/genoffice-syntax-check.json",
+      "path": "validation/nawa-syntax-check.json",
       "change": "added",
       "sha256": "39972876218e1ffebe78b6e59e56af42ae66eaaa287c151a7c5fc9d0f610e970"
     },

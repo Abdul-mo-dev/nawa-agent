@@ -1,10 +1,11 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 // @vitest-environment node
 import { copyFile, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { findLibreOffice } from '@genoffice/electron-utils/legacy-office'
-import { parseDocx, saveDocx } from '@genoffice/docx-engine'
+import { findLibreOffice } from '@nawa/electron-utils/legacy-office'
+import { parseDocx, saveDocx } from '@nawa/docx-engine'
 
 const state = vi.hoisted(() => ({
   root: '',

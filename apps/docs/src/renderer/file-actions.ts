@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Document lifecycle: open/new (full state reset from a parsed docx), the
  * save pipeline (PM doc → save plan → docx bytes → reparse), and PDF export.
@@ -6,8 +7,8 @@
  * so state never goes stale.
  */
 import type { Editor } from '@tiptap/core'
-import { officeImportTarget } from '@genoffice/file-formats'
-import { legacyOfficeMessage } from '@genoffice/i18n'
+import { officeImportTarget } from '@nawa/file-formats'
+import { legacyOfficeMessage } from '@nawa/i18n'
 import { history } from '@tiptap/pm/history'
 import {
   applyPageNumType,
@@ -44,7 +45,7 @@ import {
   type WriteProtection,
   type PictureWatermarkSpec,
   type WatermarkSpec,
-} from '@genoffice/docx-engine'
+} from '@nawa/docx-engine'
 import type { Dispatch, SetStateAction } from 'react'
 import type { AiDocContent, OpenDocxResult } from '../shared/ipc'
 import {
@@ -95,7 +96,7 @@ import { hasPrintableHeaderFooter } from './pagination'
 import { clearPrintZoom, setPrintZoom } from './print-zoom'
 import { showToast } from './components/toast-bus'
 import { buildStandaloneHtml } from './html-export'
-import { aiPanelInitiallyOpen } from '@genoffice/ui'
+import { aiPanelInitiallyOpen } from '@nawa/ui'
 
 /** An export waiting for the pagination preview to mount; resolve settles the caller's exportPdf promise. */
 export type PendingPdfExport = { outPath?: string; resolve: (ok: boolean) => void }

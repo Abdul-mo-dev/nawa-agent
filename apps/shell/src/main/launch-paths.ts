@@ -1,4 +1,5 @@
-import { OPENABLE_FILE_EXTENSIONS, extensionPattern } from '@genoffice/file-formats'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { OPENABLE_FILE_EXTENSIONS, extensionPattern } from '@nawa/file-formats'
 import { existsSync } from 'node:fs'
 
 /** Every extension the suite opens; also the contract the packaged file

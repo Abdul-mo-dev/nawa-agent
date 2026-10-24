@@ -1,4 +1,5 @@
-import { composeSkills, type AgentSkill, type AgentToolDef } from '@genoffice/agent-core'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { composeSkills, type AgentSkill, type AgentToolDef } from '@nawa/agent-core'
 import type { DirectorySelection } from '../ai/directory-selection'
 
 export type DirectoryIntent =

@@ -1,6 +1,7 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 
-import { applyCfRules } from '@genoffice/xlsx-gateway/gateway/xlsx-cf'
+import { applyCfRules } from '@nawa/xlsx-gateway/gateway/xlsx-cf'
 
 class FakeDxfs {
   internDxf(): number {

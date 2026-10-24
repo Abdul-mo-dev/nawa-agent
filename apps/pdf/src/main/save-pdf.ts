@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { readFile } from 'node:fs/promises'
 import {
   PDFArray,
@@ -38,7 +39,8 @@ import { writePdfAtomically } from './atomic-write'
 import { redactPdf } from './redaction'
 
 const num = (v: number) => Math.round(v * 100) / 100
-const STATIC_FORM_FILLS_KEY = PDFName.of('GenOfficeStaticFormFills')
+const STATIC_FORM_FILLS_KEY = PDFName.of('NawaStaticFormFills')
+const LEGACY_STATIC_FORM_FILLS_KEY = PDFName.of('GenOfficeStaticFormFills')
 
 const rectsIntersect = (a: readonly number[], b: readonly number[]): boolean =>
   Math.min(a[0]!, a[2]!) < Math.max(b[0]!, b[2]!) &&
@@ -61,7 +63,8 @@ function validStaticFormFill(value: unknown): value is StaticFormFillRecord {
 
 export async function readStaticFormFills(bytes: Uint8Array): Promise<StaticFormFillRecord[]> {
   const pdfDoc = await PDFDocument.load(bytes, { updateMetadata: false })
-  const value = pdfDoc.catalog.get(STATIC_FORM_FILLS_KEY)
+  const value =
+    pdfDoc.catalog.get(STATIC_FORM_FILLS_KEY) ?? pdfDoc.catalog.get(LEGACY_STATIC_FORM_FILLS_KEY)
   if (!(value instanceof PDFHexString)) return []
   try {
     const parsed: unknown = JSON.parse(value.decodeText())
@@ -100,7 +103,7 @@ function resultingStaticFormFills(
 
 function setVisualSignatureMetadata(annot: PDFDict, fieldName: string | undefined): void {
   if (!fieldName) return
-  annot.set(PDFName.of('GenOfficeFormField'), PDFHexString.fromText(fieldName))
+  annot.set(PDFName.of('NawaFormField'), PDFHexString.fromText(fieldName))
   annot.set(
     PDFName.of('Contents'),
     PDFHexString.fromText(`${VISUAL_SIGNATURE_CONTENT_PREFIX}${fieldName}`),
@@ -1335,6 +1338,7 @@ export async function applySaveRequest(
   }
   const staticFormFills = resultingStaticFormFills(request, pages.length)
   if (staticFormFills !== undefined) {
+    pdfDoc.catalog.delete(LEGACY_STATIC_FORM_FILLS_KEY)
     if (staticFormFills.length === 0) pdfDoc.catalog.delete(STATIC_FORM_FILLS_KEY)
     else
       pdfDoc.catalog.set(

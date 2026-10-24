@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import type { FileSearchResult } from './file-search-api'
 import type { DirectoryEvidence, DirectoryRead, DirectoryValidation } from './directory-evidence'
 import type { AnalyticsReadAction } from './analytics-api'
@@ -7,7 +8,7 @@ import type {
   DirectoryEditorDescription,
   DirectoryWorkflowStatus,
   DirectoryInteractionReply,
-} from '@genoffice/agent-core'
+} from '@nawa/agent-core'
 
 export interface DirectoryReviewEntry {
   location: string

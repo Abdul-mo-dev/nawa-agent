@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { chmodSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
@@ -11,7 +12,7 @@ import {
   type ControlEnvelope,
   type ControlReply,
   type ControlRequest,
-} from '@genoffice/cli/control-protocol'
+} from '@nawa/cli/control-protocol'
 
 /**
  * Local request/reply channel for the Nawa CLI (`open --slide`,

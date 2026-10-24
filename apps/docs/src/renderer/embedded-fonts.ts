@@ -1,4 +1,5 @@
-import type { EmbeddedFont, EmbeddedFontLineMetrics } from '@genoffice/docx-engine'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { EmbeddedFont, EmbeddedFontLineMetrics } from '@nawa/docx-engine'
 import { noteEmbeddedFontsChanged, setEmbeddedLineMetrics } from './line-metrics'
 
 let active: FontFace[] = []

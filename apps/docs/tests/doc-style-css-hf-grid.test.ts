@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Word's typed line grid (w:docGrid lines/linesAndChars) governs the body flow
  * only: header/footer strip lines keep their natural heights and the reserved
@@ -6,7 +7,7 @@
  * margin while the snapped strip height would have pushed it down a line+).
  */
 import { describe, expect, it } from 'vitest'
-import type { ParsedDocFull } from '@genoffice/docx-engine'
+import type { ParsedDocFull } from '@nawa/docx-engine'
 import { docStyleCss } from '../src/renderer/doc-style-css'
 
 ;(globalThis as { CSS?: unknown }).CSS ??= { escape: (s: string) => s }

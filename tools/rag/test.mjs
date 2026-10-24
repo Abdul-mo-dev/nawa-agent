@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Modified for Nawa: product branding and upgrade compatibility.
 /** Run focused RAG tests using the project's TypeScript and parser dependencies. No shell quoting. */
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -32,7 +33,7 @@ async function emit(relative) {
   })
   const dependencies = []
   const update = (spec) => {
-    if (spec === '@genoffice/file-parse') {
+    if (spec === '@nawa/file-parse') {
       const dep = 'packages/file-parse/src/rag.ts'
       dependencies.push(dep)
       let value = path.posix.relative(path.posix.dirname(relative), dep).replace(/\.ts$/, '.mjs')
@@ -44,10 +45,7 @@ async function emit(relative) {
       dependencies.push(path.posix.normalize(path.posix.join(path.posix.dirname(relative), spec)))
       return spec
     }
-    if (
-      (spec.startsWith('.') || spec.startsWith('@genoffice/')) &&
-      !/\.(?:mjs|json|css)$/.test(spec)
-    ) {
+    if ((spec.startsWith('.') || spec.startsWith('@nawa/')) && !/\.(?:mjs|json|css)$/.test(spec)) {
       // Follow TypeScript's real resolution (including directory/index.ts and
       // .js specifiers backed by .ts), including workspace package exports,
       // instead of assuming every import is a file.

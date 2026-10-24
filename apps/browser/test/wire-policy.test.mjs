@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { encodeWire, decodeWire } from '../server/wire.mjs'
@@ -20,9 +21,9 @@ test('binary IPC roundtrips nested buffers, slices and typed arrays', () => {
 test('wire rejects prototype injection, invalid base64 and malformed typed lengths', () => {
   for (const bad of [
     JSON.parse('{"__proto__":{"polluted":true}}'),
-    { $genofficeBytes: 'AA==', type: 'Uint16Array' },
-    { $genofficeBytes: 'NOT BASE64', type: 'Uint8Array' },
-    { $genofficeBytes: '', type: 'Function' },
+    { $nawaBytes: 'AA==', type: 'Uint16Array' },
+    { $nawaBytes: 'NOT BASE64', type: 'Uint8Array' },
+    { $nawaBytes: '', type: 'Function' },
   ])
     assert.throws(() => decodeWire(bad))
   assert.equal({}.polluted, undefined)

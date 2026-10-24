@@ -1,7 +1,8 @@
-import { createIpcTransport, type AgentTransport } from '@genoffice/agent-core'
-import type { AiSettings } from '@genoffice/ai-provider'
-import type { Lang } from '@genoffice/i18n'
-import { agentStatusText } from '@genoffice/ui'
+// Modified for Nawa: product branding and upgrade compatibility.
+import { createIpcTransport, type AgentTransport } from '@nawa/agent-core'
+import type { AiSettings } from '@nawa/ai-provider'
+import type { Lang } from '@nawa/i18n'
+import { agentStatusText } from '@nawa/ui'
 
 export function createShellTransport(
   getSettings: () => AiSettings,

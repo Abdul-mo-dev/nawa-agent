@@ -1,3 +1,4 @@
+// Modified for Nawa: remove hosted-service integrations.
 import { normalizeChatModels } from './chat-models'
 import { resolveCustomEndpoints } from './custom-endpoints'
 import { defaultAiMediaSettings, resolveAiMediaSettings } from './media'
@@ -5,29 +6,6 @@ import { defaultAiSearchSettings, resolveAiSearchSettings } from './search-setti
 import type { AiProviderId, AiProviderMeta, AiSettings, LegacyAiSettings } from './types'
 import { modelPolicyOf, normalizeModelPolicy } from './model-policy'
 import { isLoopbackApiUrl } from './local-endpoint'
-
-/**
- * Genspark server-side LLM proxy endpoints. All three protocols share the
- * api_key from the gsk login; model ids follow the proxy's own naming scheme,
- * which differs from the official vendor ids.
- */
-export const GENSPARK_LLM_BASE_URLS = {
-  anthropic: 'https://www.genspark.ai/api/anthropic',
-  openai: 'https://www.genspark.ai/api/llm_proxy/v1',
-} as const
-
-/**
- * Splits Nawa usage out of the proxy's default "Claw" billing bucket
- * (the backend attributes gsk-key traffic by X-Agent-Type). Only sent to the
- * Genspark proxy — never to direct vendor APIs.
- */
-export const GENSPARK_AGENT_TYPE = 'genoffice'
-
-export function gensparkAttributionHeaders(baseUrl?: string): Record<string, string> {
-  return baseUrl?.startsWith('https://www.genspark.ai')
-    ? { 'X-Agent-Type': GENSPARK_AGENT_TYPE }
-    : {}
-}
 
 /**
  * OpenCode Zen / Go route and cache per conversation and answer 400
@@ -43,33 +21,9 @@ export function opencodeSessionHeaders(
     : {}
 }
 
-/** DeepSeek V4.1 Flash under the Genspark pool spelling, shared by the direct provider so the two lists read alike */
 export const DEEPSEEK_V41_FLASH = 'deep-seek-v4.1-flash'
 
 export const AI_PROVIDERS: AiProviderMeta[] = [
-  {
-    id: 'genspark',
-    label: 'Cloud',
-    // must stay within the proxy's served set (GET /api/llm_proxy/v1/models);
-    // bare gpt-5.6 and the gemini family dropped off it (verified 2026-08-31).
-    // DeepSeek goes by the proxy's hyphenated pool id; V4.1 Flash takes images
-    // (live-verified 2026-09-15). gpt-6-astra: chat, tool call and image
-    // input all live-verified through the proxy 2026-09-17; claude-opus-5-5,
-    // gpt-6-sol and gpt-6-luna the same way 2026-09-24. Opus 4.7/4.8 dropped
-    // 2026-10-09: 5.5 is cheaper and supersedes both.
-    models: [
-      'claude-opus-5-5',
-      'claude-sonnet-4-6',
-      'gpt-6-astra',
-      'gpt-6-sol',
-      'gpt-6-luna',
-      'gpt-5.6-terra',
-      'gpt-5.6-luna',
-      DEEPSEEK_V41_FLASH,
-    ],
-    defaultModel: 'claude-opus-5-5',
-    keyPlaceholder: 'Not required - sign in',
-  },
   {
     id: 'codex',
     label: 'Codex CLI',
@@ -119,7 +73,7 @@ export const AI_PROVIDERS: AiProviderMeta[] = [
     label: 'DeepSeek',
     // GET api.deepseek.com/v1/models serves `deepseek-v4-pro` and
     // `deepseek-flash` (verified 2026-09-21); the latter is V4.1 Flash with
-    // native vision. We list it under the Genspark pool spelling so both
+
     // providers show the same versioned name; the adapter maps it back to
     // the unversioned wire id (see DEEPSEEK_WIRE_IDS in registry.ts).
     models: ['deepseek-v4-pro', DEEPSEEK_V41_FLASH],
@@ -447,17 +401,12 @@ export function defaultAiSettings(
     }
   }
   return {
-    provider: 'genspark',
+    provider: 'custom',
     providers,
-    gskToolsEnabled: true,
+
     media: defaultAiMediaSettings(),
     search: defaultAiSearchSettings(),
   }
-}
-
-/** false only on an explicit opt-out; absent (pre-toggle settings files) means on */
-export function cloudToolsEnabled(settings: Pick<AiSettings, 'gskToolsEnabled'>): boolean {
-  return settings.gskToolsEnabled !== false
 }
 
 /**
@@ -490,14 +439,6 @@ const RETIRED_MODELS: Partial<Record<AiProviderId, Record<string, string>>> = {
   // provider default since no gemini id is served at all
   // 5-Turbo left the Z.ai price card late 2026-08; 5.3 Flash is the cheap tier now
   glm: { 'glm-5-turbo': 'glm-5.3-flash' },
-  genspark: {
-    'gpt-5.6': 'gpt-5.6-terra',
-    'gemini-3.1-pro-preview': 'claude-opus-5-5',
-    'gemini-3-flash-preview': 'claude-opus-5-5',
-    'gemini-3.7-flash': 'claude-opus-5-5',
-    'claude-opus-4-7': 'claude-opus-5-5',
-    'claude-opus-4-8': 'claude-opus-5-5',
-  },
 }
 
 /**
@@ -553,7 +494,7 @@ function mergeProviderConfigs(
 ): Record<string, unknown> {
   const merged: Record<string, unknown> = { ...defaults }
   for (const [id, config] of Object.entries(stored)) {
-    if (isRecord(config)) merged[id] = config
+    if (Object.hasOwn(defaults, id) && isRecord(config)) merged[id] = config
   }
   return merged
 }
@@ -591,6 +532,10 @@ function migrateRetiredModels(providers: AiSettings['providers']): AiSettings['p
  * "custom" provider slot. `stored` is whatever the caller read from its
  * settings file (already JSON-parsed); this function does no file I/O.
  */
+function knownProvider(value: unknown, fallback: AiProviderId): AiProviderId {
+  return AI_PROVIDERS.some((meta) => meta.id === value) ? (value as AiProviderId) : fallback
+}
+
 export function resolveAiSettings(stored: unknown, defaults: AiSettings): AiSettings {
   const settings = (isRecord(stored) ? stored : {}) as Partial<AiSettings> & LegacyAiSettings
   const storedProviders = isRecord(settings.providers) ? settings.providers : undefined
@@ -603,22 +548,29 @@ export function resolveAiSettings(stored: unknown, defaults: AiSettings): AiSett
       }
       return resolveCustomEndpoints({
         ...defaults,
-        provider: settings.provider ?? 'custom',
+        provider: knownProvider(settings.provider, defaults.provider),
         providers: { ...defaults.providers, custom },
       })
     }
-    return resolveCustomEndpoints({ ...defaults, provider: settings.provider ?? defaults.provider })
+    return resolveCustomEndpoints({
+      ...defaults,
+      provider: knownProvider(settings.provider, defaults.provider),
+    })
   }
+  const chatModels = normalizeChatModels(
+    settings.chatModels ?? defaults.chatModels,
+    Object.keys(defaults.providers),
+  )
+  const defaultChatModelId =
+    typeof settings.defaultChatModelId === 'string'
+      ? settings.defaultChatModelId
+      : defaults.defaultChatModelId
   return resolveCustomEndpoints({
-    chatModels: normalizeChatModels(
-      settings.chatModels ?? defaults.chatModels,
-      Object.keys(defaults.providers),
-    ),
-    defaultChatModelId:
-      typeof settings.defaultChatModelId === 'string'
-        ? settings.defaultChatModelId
-        : defaults.defaultChatModelId,
-    provider: settings.provider ?? defaults.provider,
+    chatModels,
+    defaultChatModelId: chatModels.some((model) => model.id === defaultChatModelId)
+      ? defaultChatModelId
+      : undefined,
+    provider: knownProvider(settings.provider, defaults.provider),
     customEndpoints: settings.customEndpoints,
     customEndpoint: settings.customEndpoint,
     // Trim before migrating: a pasted " deepseek-reasoner " must still hit
@@ -626,7 +578,7 @@ export function resolveAiSettings(stored: unknown, defaults: AiSettings): AiSett
     providers: migrateRetiredModels(
       trimConfigs(mergeProviderConfigs(defaults.providers, storedProviders)),
     ),
-    gskToolsEnabled: settings.gskToolsEnabled ?? defaults.gskToolsEnabled ?? true,
+
     media: resolveAiMediaSettings(settings.media ?? defaults.media),
     search: resolveAiSearchSettings(settings.search ?? defaults.search),
     // clamped on read: a hand-edited settings file with an absurd cap must not be

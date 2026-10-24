@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { appBinaryForResources } from '../src/resources'
@@ -30,8 +31,8 @@ describe('appBinaryForResources', () => {
   })
 
   it('keeps legacy GenOffice executable discovery explicit', () => {
-    expect(
-      appBinaryForResources(join('/legacy/GenOffice', 'resources'), 'win32', 'GenOffice'),
-    ).toBe(join('/legacy/GenOffice', 'GenOffice.exe'))
+    expect(appBinaryForResources(join('/legacy/Nawa', 'resources'), 'win32', 'GenOffice')).toBe(
+      join('/legacy/Nawa', 'GenOffice.exe'),
+    )
   })
 })

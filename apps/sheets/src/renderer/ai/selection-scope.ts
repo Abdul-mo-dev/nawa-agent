@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * What the composer's scope chip shows, and how a raw grid selection becomes
  * one. The chip describes the request the user is waiting on, not the grid:
@@ -13,7 +14,7 @@
  * labelled from the header row rather than by coordinates.
  */
 
-import { columnLabel, type RangeBounds } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { columnLabel, type RangeBounds } from '@nawa/xlsx-gateway/domain/cell-address'
 import type { FrozenSelection } from './tools'
 
 export interface ScopeChip {

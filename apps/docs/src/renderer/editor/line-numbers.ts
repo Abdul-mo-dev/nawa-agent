@@ -1,4 +1,5 @@
-import type { LineNumbering, SectionInfo } from '@genoffice/docx-engine'
+// Modified for Nawa: product branding and upgrade compatibility.
+import type { LineNumbering, SectionInfo } from '@nawa/docx-engine'
 import { sectionBidi, sectionColGeom } from '../pagination-sections'
 import type { BlockBox, BlockMetaOf } from '../pagination-types'
 import { pageFramesFromGaps } from './pagination-gaps'

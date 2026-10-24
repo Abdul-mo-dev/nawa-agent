@@ -1,3 +1,4 @@
+/* Modified for Nawa: product branding and upgrade compatibility. */
 /* Settings modal (opened from the account menu): two-pane dialog matched to
    GenMail's settings window (values read from its packaged CSS) — borderless
    header/nav, label-left / control-right rows with hairline dividers.
@@ -549,7 +550,7 @@
   background: var(--surface);
 }
 
-/* Shared dropdown (@genoffice/ui gs-dd) in settings rows: borderless text
+/* Shared dropdown (@nawa/ui gs-dd) in settings rows: borderless text
  * trigger matching the old .set-select-wrap look */
 .set-dd {
   flex-shrink: 0;

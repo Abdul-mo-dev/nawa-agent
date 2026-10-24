@@ -1,36 +1,37 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import {
   columnIndex,
   parseAddress,
   parseRange,
   rangeAddresses,
   type RangeBounds,
-} from '@genoffice/xlsx-gateway/domain/cell-address'
-import { InMemoryWorkbookAdapter } from '@genoffice/xlsx-gateway/domain/in-memory-workbook'
-import type { ChangePlan, WorkbookSnapshot } from '@genoffice/xlsx-gateway/domain/workbook.types'
+} from '@nawa/xlsx-gateway/domain/cell-address'
+import { InMemoryWorkbookAdapter } from '@nawa/xlsx-gateway/domain/in-memory-workbook'
+import type { ChangePlan, WorkbookSnapshot } from '@nawa/xlsx-gateway/domain/workbook.types'
 import type {
   CellFormatPatch,
   FillPatch,
   StyleColorInput,
-} from '@genoffice/xlsx-gateway/domain/workbook-dsl'
+} from '@nawa/xlsx-gateway/domain/workbook-dsl'
 import {
   normalizeStyleColor,
   type FillSpec,
   type StyleColor,
-} from '@genoffice/xlsx-gateway/domain/style-color'
+} from '@nawa/xlsx-gateway/domain/style-color'
 import {
   readBasicWorkbook,
   type CellEdit,
   type SheetStructuralOps,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
+} from '@nawa/xlsx-gateway/gateway/xlsx-gateway'
 import {
   parseRelationships,
   parseSheetElements,
   type SheetEditPlan,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
-import type { StructuralOp } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
-import type { DefinedNameEntry } from '@genoffice/xlsx-gateway/gateway/xlsx-defined-names'
-import type { SheetNote } from '@genoffice/xlsx-gateway/gateway/xlsx-notes'
-import type { WorkbookStyleEdit } from '@genoffice/xlsx-gateway/shared/edit-schemas'
+} from '@nawa/xlsx-gateway/gateway/xlsx-sheets'
+import type { StructuralOp } from '@nawa/xlsx-gateway/gateway/xlsx-structure'
+import type { DefinedNameEntry } from '@nawa/xlsx-gateway/gateway/xlsx-defined-names'
+import type { SheetNote } from '@nawa/xlsx-gateway/gateway/xlsx-notes'
+import type { WorkbookStyleEdit } from '@nawa/xlsx-gateway/shared/edit-schemas'
 import {
   expandToPrimitiveOps,
   isLayoutOp,
@@ -38,7 +39,7 @@ import {
   structuralOpLabel,
   workbookOperationSchema,
   type WorkbookOperation,
-} from '@genoffice/xlsx-gateway/domain/workbook-dsl'
+} from '@nawa/xlsx-gateway/domain/workbook-dsl'
 import JSZip from 'jszip'
 import type { PathContext } from '../fs'
 import { classifyOpError } from '../op-errors'
@@ -48,7 +49,7 @@ import { computedValues } from './xlsx'
 
 const OP_REJECTED: ErrorHints = {
   reason: 'op_rejected',
-  suggestion: 'fix the op against `genoffice guide sheets`, then resend the whole batch',
+  suggestion: 'fix the op against `nawa guide sheets`, then resend the whole batch',
 }
 /** Pins a rejection to one op so a non-atomic `sheet apply` can drop that op and rerun the rest. */
 function pinned(
@@ -65,8 +66,8 @@ function pinned(
 function unknownOpSuggestion(op: string): string {
   const guess = didYouMean(op, SUPPORTED_DSL_OPS)
   return guess
-    ? `did you mean "${guess}"? (\`genoffice guide sheets\` lists every op), then resend the whole batch`
-    : 'run `genoffice guide sheets` for the op list, then resend the whole batch'
+    ? `did you mean "${guess}"? (\`nawa guide sheets\` lists every op), then resend the whole batch`
+    : 'run `nawa guide sheets` for the op list, then resend the whole batch'
 }
 const TWO_BATCHES: ErrorHints = {
   reason: 'op_rejected',
@@ -279,7 +280,7 @@ export async function runWorkbookDsl(
           dslVersion: 1,
           transactionId: `Nawa-${Date.now()}-${position}`,
           baseRevision: adapter.getSnapshot().revision,
-          summary: 'genoffice sheet apply',
+          summary: 'nawa sheet apply',
           operations: [op],
         })
       } catch (err) {

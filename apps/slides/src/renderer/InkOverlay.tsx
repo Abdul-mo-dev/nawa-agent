@@ -1,6 +1,7 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import React, { useCallback, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { RenderSlide } from '@nawa/pptx-render'
 import {
   HIGHLIGHTER_ALPHA,
   inkNodeHitTest,

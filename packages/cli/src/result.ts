@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /** Process exit codes; the JSON error payload carries the same number. */
 export const EXIT = {
   ok: 0,
@@ -149,7 +150,7 @@ export function formatHuman(r: CommandResult): string {
 }
 
 export function formatHumanError(err: CliError): string {
-  const lines = [`genoffice: ${err.message}`]
+  const lines = [`nawa: ${err.message}`]
   if (err.suggestion) lines.push(`  hint: ${err.suggestion}`)
   if (err.detail) {
     const { batch, ...rest } = err.detail

@@ -1,3 +1,5 @@
+<!-- Modified for Nawa: product branding and upgrade compatibility. -->
+
 # Browser refactor validation
 
 ## Result and limitations
@@ -11,8 +13,8 @@ The review used a Linux filesystem with the repository's npm dependencies instal
 | Check                                        | Result                 | Scope                                                                                           |
 | -------------------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------- |
 | `node tools/browser/test.mjs`                | 25 passed              | Actual Node HTTP service and filesystem operations                                              |
-| `npm run test:native -w @genoffice/browser`  | 8 passed               | NativeHost with real Workspace and mocked editor handlers; actual workspace JavaScript in JSDOM |
-| `npm run build -w @genoffice/browser`        | Passed                 | Bundled native host and empty identity preload                                                  |
+| `npm run test:native -w @nawa/browser`       | 8 passed               | NativeHost with real Workspace and mocked editor handlers; actual workspace JavaScript in JSDOM |
+| `npm run build -w @nawa/browser`             | Passed                 | Bundled native host and empty identity preload                                                  |
 | `node tools/browser/build-editors.mjs`       | Passed                 | Docs, Sheets, Slides, PDF, Markdown and HTML browser renderer/preload bundles                   |
 | Real-browser loopback navigation regression  | Not run                | No installed Chromium; browser downloads returned invalid archives                              |
 | Windows execution and C++/Rust sidecar build | Not run                | No Windows runtime in review environment                                                        |

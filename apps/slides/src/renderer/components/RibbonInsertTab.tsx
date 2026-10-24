@@ -1,7 +1,8 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /** Insert tab of the slides ribbon. Extracted from Ribbon.tsx. */
 import type { InsertKind } from '../../shared/ipc'
-import { platformShortcuts } from '@genoffice/i18n'
-import { WORDART_PRESETS, wordArtStrokePx } from '@genoffice/ui'
+import { platformShortcuts } from '@nawa/i18n'
+import { WORDART_PRESETS, wordArtStrokePx } from '@nawa/ui'
 import {
   CHART_GALLERY,
   ICON_COLORS,

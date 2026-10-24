@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Text-family ops (batch 2): setText / setFont / setParagraphFormat, extracted
  * from their IPC handlers. Session/render concerns (autofit resize, RenderSlide
@@ -34,7 +35,7 @@ import {
   type ParagraphFormatPatch,
   type TextBody,
   type TextElement,
-} from '@genoffice/pptx-engine'
+} from '@nawa/pptx-engine'
 import type { EditParagraph } from '../types'
 import {
   applyEditParagraphs,

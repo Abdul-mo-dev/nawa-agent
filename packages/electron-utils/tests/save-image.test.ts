@@ -1,3 +1,4 @@
+// Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 
 import { decodeDataUrl, isSavableImageUrl, suggestImageFileName } from '../src/index'
@@ -11,7 +12,7 @@ describe('isSavableImageUrl', () => {
   })
   it('refuses local files, renderer blobs and non-URLs', () => {
     expect(isSavableImageUrl('file:///etc/passwd')).toBe(false)
-    expect(isSavableImageUrl('blob:genoffice-app://docs/1234')).toBe(false)
+    expect(isSavableImageUrl('blob:nawa-app://docs/1234')).toBe(false)
     expect(isSavableImageUrl('assets/image.png')).toBe(false)
   })
 })
