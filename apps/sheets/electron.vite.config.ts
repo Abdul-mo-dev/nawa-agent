@@ -11,6 +11,7 @@ export default defineConfig({
     plugins: [
       externalizeDepsPlugin({
         exclude: [
+          '@nawa/branding',
           '@nawa/file-formats',
           '@nawa/ai-provider',
           '@nawa/agent-core',
@@ -28,7 +29,11 @@ export default defineConfig({
   preload: {
     // Sandboxed preload scripts cannot require arbitrary npm packages at
     // runtime, so the drop-open bridge must be bundled, not externalized.
-    plugins: [externalizeDepsPlugin({ exclude: ['@nawa/file-formats', '@nawa/electron-utils'] })],
+    plugins: [
+      externalizeDepsPlugin({
+        exclude: ['@nawa/branding', '@nawa/file-formats', '@nawa/electron-utils'],
+      }),
+    ],
   },
   renderer: {
     build: { minify: 'esbuild' },

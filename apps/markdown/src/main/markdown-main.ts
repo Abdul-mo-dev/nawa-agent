@@ -720,7 +720,7 @@ function registerMarkdownIpc(): void {
     },
   )
 
-  // ---- image host (genoffice#388): bring-your-own storage for pasted images,
+  // ---- image host (upstream issue #388): bring-your-own storage for pasted images,
   // with the local assets/ copy kept as the renderer's fallback ----
   const imageHostConfigPath = (): string => join(app.getPath('userData'), 'markdown-settings.json')
 

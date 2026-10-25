@@ -11,11 +11,11 @@ const webResponse = () =>
     results: [
       {
         title: 'Nawa',
-        link: 'https://genoffice.ai/',
+        link: 'https://nawa.ai/',
         description: 'A free, open-source office suite.',
       },
       { title: 'Not a page', link: 'javascript:void(0)', description: 'dropped' },
-      { title: 'Docs', link: 'https://genoffice.ai/docs', description: 'Documentation.' },
+      { title: 'Docs', link: 'https://nawa.ai/docs', description: 'Documentation.' },
     ],
     answers: [],
   })
@@ -51,10 +51,10 @@ describe('Serply web search', () => {
       results: [
         {
           title: 'Nawa',
-          url: 'https://genoffice.ai/',
+          url: 'https://nawa.ai/',
           snippet: 'A free, open-source office suite.',
         },
-        { title: 'Docs', url: 'https://genoffice.ai/docs', snippet: 'Documentation.' },
+        { title: 'Docs', url: 'https://nawa.ai/docs', snippet: 'Documentation.' },
       ],
       method: 'serply',
     })
@@ -76,7 +76,7 @@ describe('Serply web search', () => {
     )
     const r = await webSearch('nawa', 1)
     expect(r.method).toBe('serply')
-    expect(r.results.map((x) => x.url)).toEqual(['https://genoffice.ai/'])
+    expect(r.results.map((x) => x.url)).toEqual(['https://nawa.ai/'])
   })
 
   it('falls through to the next backend when Serply rejects the key', async () => {

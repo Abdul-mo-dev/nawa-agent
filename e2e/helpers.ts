@@ -241,8 +241,7 @@ export async function waitForPageWithUrl(
   timeoutMs = 30_000,
 ): Promise<Page> {
   const deadline = Date.now() + timeoutMs
-  const matchesEditor = (url: string) =>
-    url.includes(urlPart) && !url.includes('/__nawa_brand_migration__')
+  const matchesEditor = (url: string) => url.includes(urlPart)
   for (;;) {
     for (const candidate of app.windows()) {
       if (matchesEditor(candidate.url())) return candidate

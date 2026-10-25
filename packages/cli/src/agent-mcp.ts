@@ -1,3 +1,4 @@
+import { NAWA, nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join } from 'node:path'
@@ -150,7 +151,7 @@ export function mcpConfigFile(id: AgentId, opts: McpConfigOptions = {}): string 
 }
 
 function homeOf(env: NodeJS.ProcessEnv): string {
-  return (env.NAWA_HOME ?? env.GENOFFICE_HOME) || env.HOME || env.USERPROFILE || ''
+  return nawaEnv(env, 'HOME') || env.HOME || env.USERPROFILE || ''
 }
 
 /** What a person pastes when the file cannot be edited for them. */
@@ -227,14 +228,7 @@ export function removeMcpEntry(id: AgentId, file: string): boolean {
   return true
 }
 
-const LAUNCHER_NAMES = new Set([
-  'nawa',
-  'nawa.cmd',
-  'nawa.exe',
-  'genoffice',
-  'genoffice.cmd',
-  'genoffice.exe',
-])
+const LAUNCHER_NAMES = new Set([NAWA.command, `${NAWA.command}.cmd`, `${NAWA.command}.exe`])
 
 /**
  * Any nawa launcher, whatever install it came from (an older app path is
@@ -242,7 +236,7 @@ const LAUNCHER_NAMES = new Set([
  */
 export function isNawaLauncher(command: string | null, args: string[] = []): boolean {
   if (command && LAUNCHER_NAMES.has(fileName(command))) return true
-  return args.some((a) => ['nawa.cjs', 'genoffice.cjs'].includes(fileName(a)))
+  return args.some((a) => fileName(a) === NAWA.cliBundle)
 }
 
 /** basename for either path flavour: Windows entries are read on any host */

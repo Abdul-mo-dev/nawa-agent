@@ -8,12 +8,11 @@ case "$1" in
   0|remove|purge) ;;
   *) exit 0 ;;
 esac
-for link in /usr/bin/nawa /usr/bin/genoffice; do
+link=/usr/bin/nawa
 # same ownership rule as the post-install: only a link into our install dir is ours
 if [ -L "$link" ]; then
   case "$(readlink "$link")" in
     /opt/Nawa/*) rm -f "$link" ;;
   esac
 fi
-done
 exit 0

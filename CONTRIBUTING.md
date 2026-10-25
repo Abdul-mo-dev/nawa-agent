@@ -8,7 +8,7 @@ repository.
 
 ## Source and contributions
 
-This repository is the Nawa fork of [GenOffice](NOTICE).
+This repository contains the Nawa office workspace. See [NOTICE](NOTICE) for upstream attribution.
 Submit Nawa issues and pull requests to
 [Abdul-mo-dev/nawa-agent](https://github.com/Abdul-mo-dev/nawa-agent). Preserve
 upstream attribution and the existing Apache-2.0 license when importing changes.

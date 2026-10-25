@@ -1,3 +1,4 @@
+import { nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { loadRendererUrl } from '@nawa/electron-utils/renderer-protocol'
 import { EDITOR_EXTENSIONS } from '@nawa/file-formats'
@@ -457,7 +458,7 @@ export function configureSheetsRuntime(config: SheetsRuntimeConfig): void {
  * not report the write itself as failed — the file is already persisted. */
 function openGeneratedFile(path: string): void {
   // Headless export must stay silent: no tab, no file-manager window
-  // (same guard as markdown-main's openExportedPdf, genoffice#1815).
+  // (same guard as markdown-main's openExportedPdf, upstream issue #1815).
   if (isHeadlessMode()) return
   try {
     if (runtime.openGeneratedPath?.(path)) return
@@ -3736,13 +3737,13 @@ export function startSheetsStandalone(): void {
   // instances get their own userData AND single-instance lock (the lock is scoped
   // to userData), allowing parallel instances alongside a normal dev run.
   // Same dev-only hook as apps/slides/src/main/slides-main.ts.
-  if (!app.isPackaged && (process.env.NAWA_USER_DATA ?? process.env.GENOFFICE_USER_DATA)) {
-    app.setPath('userData', (process.env.NAWA_USER_DATA ?? process.env.GENOFFICE_USER_DATA)!)
+  if (!app.isPackaged && nawaEnv(process.env, 'USER_DATA')) {
+    app.setPath('userData', nawaEnv(process.env, 'USER_DATA')!)
   }
   void applyMainProcessProxy()
   app.whenReady().then(() => {
     installRendererProtocol({ sheets: join(__dirname, '../renderer') })
-    setUiLang(normalizeLang(process.env.NAWA_LANG ?? process.env.GENOFFICE_LANG ?? app.getLocale()))
+    setUiLang(normalizeLang(nawaEnv(process.env, 'LANG') ?? app.getLocale()))
     app.setAccessibilitySupportEnabled(true)
     installApplicationMenu()
     startCaptureServer()

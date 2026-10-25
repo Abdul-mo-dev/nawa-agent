@@ -1727,7 +1727,7 @@ export function App({
   useEffect(() => {
     // Univer paints the grid on canvas, so it can't follow the CSS tokens —
     // mirror the canvas state into its official darkMode flag: an explicit
-    // <html data-doc-theme> pin (genoffice#1811) wins, otherwise the <html data-theme>
+    // <html data-doc-theme> pin (upstream issue #1811) wins, otherwise the <html data-theme>
     // state as before
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)')
     const isDarkTheme = () => {

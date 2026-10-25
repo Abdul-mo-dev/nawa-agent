@@ -1,3 +1,4 @@
+import { nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { existsSync, readFileSync } from 'node:fs'
 import { connect } from 'node:net'
@@ -16,10 +17,9 @@ import { CliError, EXIT, type ErrorReason } from './result'
 
 /** The running shell's control endpoint, or null when no live shell published one. */
 export function controlEndpoint(env: NodeJS.ProcessEnv): ControlEndpoint | null {
-  const dirs =
-    (env.NAWA_USER_DATA ?? env.GENOFFICE_USER_DATA)
-      ? [(env.NAWA_USER_DATA ?? env.GENOFFICE_USER_DATA)!]
-      : [nawaUserDataDir(env), `${nawaUserDataDir(env)} Dev`]
+  const dirs = nawaEnv(env, 'USER_DATA')
+    ? [nawaEnv(env, 'USER_DATA')!]
+    : [nawaUserDataDir(env), `${nawaUserDataDir(env)} Dev`]
   for (const dir of dirs) {
     const file = join(dir, CONTROL_FILE)
     if (!existsSync(file)) continue

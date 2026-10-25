@@ -1,3 +1,4 @@
+import { DOCUMENT_COMPATIBILITY } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { VISUAL_SIGNATURE_CONTENT_PREFIX } from '../shared/ipc'
@@ -84,7 +85,7 @@ export interface RawFormAnnotation {
   contents?: string
   contentsObj?: { str?: string }
   nawaFormField?: string
-  genOfficeFormField?: string
+  [DOCUMENT_COMPATIBILITY.formFieldProperty]?: string
 }
 
 function fieldValueStr(value: unknown): string {
@@ -261,10 +262,11 @@ export async function buildFormCatalog(doc: PDFDocumentProxy): Promise<FormCatal
 
 function visualSignatureFieldName(annotation: RawFormAnnotation): string | null {
   if (annotation.nawaFormField) return annotation.nawaFormField
-  if (annotation.genOfficeFormField) return annotation.genOfficeFormField
+  if (annotation[DOCUMENT_COMPATIBILITY.formFieldProperty])
+    return annotation[DOCUMENT_COMPATIBILITY.formFieldProperty]!
   const contents = annotation.contentsObj?.str ?? annotation.contents
   if (!contents) return null
-  const prefix = [VISUAL_SIGNATURE_CONTENT_PREFIX, 'GenOffice visual signature field: '].find(
+  const prefix = [VISUAL_SIGNATURE_CONTENT_PREFIX, DOCUMENT_COMPATIBILITY.signaturePrefix].find(
     (value) => contents.startsWith(value),
   )
   return prefix ? contents.slice(prefix.length) : null

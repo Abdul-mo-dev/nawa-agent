@@ -1,3 +1,4 @@
+import { DOCUMENT_COMPATIBILITY, NAWA } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { clipboard, nativeImage } from 'electron'
 
@@ -25,7 +26,12 @@ function markerHtmlMatches(token: string): boolean {
     const encodedToken = encodeURIComponent(token)
     const images = clipboard
       .readHTML()
-      .matchAll(/<img\b[^>]*\bdata-(?:nawa|genoffice)-slides-elements\s*=\s*"([^"]*)"[^>]*>/gi)
+      .matchAll(
+        new RegExp(
+          String.raw`<img\b[^>]*\bdata-(?:${NAWA.command}|${DOCUMENT_COMPATIBILITY.markerPrefix})-slides-elements\s*=\s*"([^"]*)"[^>]*>`,
+          'gi',
+        ),
+      )
     return [...images].some((match) => match[1] === encodedToken)
   } catch {
     return false

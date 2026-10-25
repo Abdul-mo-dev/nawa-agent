@@ -1,5 +1,4 @@
 // Modified for Nawa: product branding and upgrade compatibility.
-import '@nawa/ui/brand-storage'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { htmlDir, htmlLang, type Lang } from '@nawa/i18n'

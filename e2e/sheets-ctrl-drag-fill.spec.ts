@@ -11,7 +11,7 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 process.env.NAWA_DEBUG_HOOKS = '1'
 
 /**
- * Excel's Ctrl+drag on the fill handle (genoffice#808): a lone number fills
+ * Excel's Ctrl+drag on the fill handle (upstream issue #808): a lone number fills
  * a series instead of repeating, a two-cell series repeats instead of
  * extending. Plain drags keep Univer's defaults.
  */

@@ -1,3 +1,4 @@
+import { NAWA, nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -50,7 +51,7 @@ export function repoRoot(): string | null {
 }
 
 export function pdfiumWasmPath(): string {
-  const override = process.env.NAWA_PDFIUM_WASM ?? process.env.GENOFFICE_PDFIUM_WASM
+  const override = nawaEnv(process.env, 'PDFIUM_WASM')
   if (override) return override
   const packaged = packagedResourcesDir()
   if (packaged) return join(packaged, 'wasm', 'pdfium.wasm')
@@ -103,7 +104,7 @@ export interface AppLaunch {
 
 /** How to start the Nawa GUI: the app binary that hosts this CLI, an installed app, or the dev checkout. */
 export function appLaunch(env: NodeJS.ProcessEnv = process.env): AppLaunch | null {
-  const override = env.NAWA_APP_BIN ?? env.GENOFFICE_APP_BIN
+  const override = nawaEnv(env, 'APP_BIN')
   if (override) return { command: override, args: [] }
   if (packagedResourcesDir() && process.versions.electron) {
     return { command: process.execPath, args: [] }
@@ -124,44 +125,29 @@ function installedAppBinaries(
   platform: NodeJS.Platform = process.platform,
   resources: string | null = packagedResourcesDir(),
 ): string[] {
-  const shipped = resources
-    ? [
-        appBinaryForResources(resources, platform),
-        appBinaryForResources(resources, platform, 'GenOffice'),
-      ]
-    : []
+  const shipped = resources ? [appBinaryForResources(resources, platform)] : []
   switch (platform) {
     case 'darwin':
       return [
         ...shipped,
-        '/Applications/Nawa.app/Contents/MacOS/Nawa',
-        join(homedir(), 'Applications/Nawa.app/Contents/MacOS/Nawa'),
-        '/Applications/GenOffice.app/Contents/MacOS/GenOffice',
-        join(homedir(), 'Applications/GenOffice.app/Contents/MacOS/GenOffice'),
+        `/Applications/${NAWA.name}.app/Contents/MacOS/${NAWA.name}`,
+        join(homedir(), `Applications/${NAWA.name}.app/Contents/MacOS/${NAWA.name}`),
       ]
     case 'win32':
       return [
         ...shipped,
-        env.LOCALAPPDATA ? join(env.LOCALAPPDATA, 'Programs', 'Nawa', 'Nawa.exe') : '',
-        env.ProgramFiles ? join(env.ProgramFiles, 'Nawa', 'Nawa.exe') : '',
-        env.LOCALAPPDATA ? join(env.LOCALAPPDATA, 'Programs', 'GenOffice', 'GenOffice.exe') : '',
-        env.ProgramFiles ? join(env.ProgramFiles, 'GenOffice', 'GenOffice.exe') : '',
+        env.LOCALAPPDATA ? join(env.LOCALAPPDATA, 'Programs', NAWA.name, `${NAWA.name}.exe`) : '',
+        env.ProgramFiles ? join(env.ProgramFiles, NAWA.name, `${NAWA.name}.exe`) : '',
       ].filter(Boolean)
     default:
-      return [
-        ...shipped,
-        '/opt/Nawa/nawa',
-        '/usr/bin/nawa',
-        '/opt/GenOffice/genoffice',
-        '/usr/bin/genoffice',
-      ]
+      return [...shipped, `/opt/${NAWA.name}/${NAWA.command}`, `/usr/bin/${NAWA.command}`]
   }
 }
 
 export function appBinaryForResources(
   resources: string,
   platform: NodeJS.Platform,
-  product: 'Nawa' | 'GenOffice' = 'Nawa',
+  product: string = NAWA.name,
 ): string {
   const install = dirname(resources)
   if (platform === 'darwin') return join(install, 'MacOS', product)

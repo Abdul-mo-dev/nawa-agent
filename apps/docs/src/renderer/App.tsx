@@ -803,7 +803,7 @@ export function App() {
   const multipageActiveRef = useRef<number | null>(null)
   const mpFramesRef = useRef<PageFrame[]>([])
   // Word-style dark page (editor/dark-page.ts): the shell's document-page-theme
-  // setting (genoffice#1811) decides which theme the page follows; a light
+  // setting (upstream issue #1811) decides which theme the page follows; a light
   // page theme never shows a dark page, in the dark one it is on by default
   // until the user switches it off, and that choice sticks (dark-page-pref.ts)
   const themeDark = useUiThemeIsDark()

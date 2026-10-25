@@ -70,7 +70,8 @@
     "mermaid": "^11.17.2",
     "wavedrom": "^3.7.0",
     "pdfjs-dist": "^6.2.108",
-    "@nawa/agent-core": "*"
+    "@nawa/agent-core": "*",
+    "@nawa/branding": "*"
   },
   "x-nawa-modified": "Product branding and upgrade compatibility."
 }

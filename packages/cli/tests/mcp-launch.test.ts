@@ -15,16 +15,14 @@ const WIN_APP: McpLaunch = {
 
 describe('mcp launch entry', () => {
   it('is the absolute launcher on macOS and Linux', () => {
-    expect(
-      mcpLaunchFromLauncher('/Applications/GenOffice.app/Contents/Resources/cli/genoffice'),
-    ).toEqual({
-      command: '/Applications/GenOffice.app/Contents/Resources/cli/genoffice',
+    expect(mcpLaunchFromLauncher('/Applications/Nawa.app/Contents/Resources/cli/nawa')).toEqual({
+      command: '/Applications/Nawa.app/Contents/Resources/cli/nawa',
       args: ['mcp'],
     })
   })
 
-  it('uses the absolute launcher while the linked dir is still off the PATH (genoffice#1019)', () => {
-    const launcherDir = '/Applications/GenOffice.app/Contents/Resources/cli'
+  it('uses the absolute launcher while the linked dir is still off the PATH (upstream issue #1019)', () => {
+    const launcherDir = '/Applications/Nawa.app/Contents/Resources/cli'
     expect(mcpLaunch({ status: 'present', launcherDir })).toEqual({
       command: 'nawa',
       args: ['mcp'],
@@ -81,7 +79,7 @@ describe('mcp launch entry', () => {
   it('recognises every launcher shape as ours', () => {
     expect(isNawaLauncher('/opt/Nawa/resources/cli/nawa')).toBe(true)
     expect(isNawaLauncher('C:\\Nawa\\resources\\cli\\nawa.cmd')).toBe(true)
-    expect(isNawaLauncher('C:\\Program Files\\GenOffice\\GenOffice.exe')).toBe(true)
+    expect(isNawaLauncher('C:\\Program Files\\Nawa\\Nawa.exe')).toBe(true)
     expect(isNawaLauncher('C:\\Program Files\\Nawa\\Nawa.exe')).toBe(true)
     expect(isNawaLauncher(WIN_APP.command, WIN_APP.args)).toBe(true)
     expect(isNawaLauncher('node', ['C:\\src\\packages\\cli\\dist\\nawa.cjs', 'mcp'])).toBe(true)
@@ -141,7 +139,7 @@ describe('mcp launch entry', () => {
     expect(mcpSnippet('codex', WIN_APP)).toContain('[mcp_servers.nawa.env]')
   })
 
-  it('treats the app snippet entry (GenOffice.exe on genoffice.cjs) as ours, not occupied', () => {
+  it('treats the app snippet entry (Nawa.exe on nawa.cjs) as ours, not occupied', () => {
     const home = tempDir()
     const file = join(home, 'mcp.json')
     writeFileSync(file, JSON.stringify({ mcpServers: { nawa: WIN_APP } }))

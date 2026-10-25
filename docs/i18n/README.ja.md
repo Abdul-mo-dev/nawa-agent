@@ -2,7 +2,7 @@
 
 <!-- Modified for Nawa: replaces the inherited Japanese Nawa README. -->
 
-Nawa は [GenOffice](../../NOTICE) から派生したオフィスワークスペースです。文書、表計算、スライド、PDF、Markdown、HTML の編集に、フォルダー内の選択ファイルを対象とするチャットと、開いているファイル専用のアシスタントを組み合わせています。
+Nawa は [上流プロジェクト](../../NOTICE) から派生したオフィスワークスペースです。文書、表計算、スライド、PDF、Markdown、HTML の編集に、フォルダー内の選択ファイルを対象とするチャットと、開いているファイル専用のアシスタントを組み合わせています。
 
 [English](../../README.md) · [العربية](README.ar.md)
 

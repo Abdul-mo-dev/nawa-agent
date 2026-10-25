@@ -29,7 +29,7 @@
  *
  * ## Where it lives
  *
- * `<a:extLst><a:ext uri="…"><go:redact label="…"/></a:ext></a:extLst>` inside
+ * `<a:extLst><a:ext uri="…"><nawa:redact label="…"/></a:ext></a:extLst>` inside
  * the run's `<a:rPr>`, or inside the element's `nvPr` for a picture. `a:extLst`
  * is the OOXML extension list — the schema's own slot for things it does not
  * know — so PowerPoint round-trips the file without noticing, and fast-xml-parser
@@ -41,6 +41,7 @@
  * character border there.
  */
 
+import { DOCUMENT_COMPATIBILITY } from '@nawa/branding'
 import { asXmlNode, escapeXmlAttr, xmlArray, type XmlNode } from './xml-utils'
 
 /**
@@ -109,8 +110,11 @@ function ourExt(extLst: unknown): XmlNode | null {
 export function readRedactLabel(node: unknown): string | undefined {
   const ext = ourExt(asXmlNode(node)['a:extLst'])
   if (!ext) return undefined
-  const label = asXmlNode(ext[REDACT_EL])['@_label']
-  return typeof label === 'string' && label !== '' ? label : undefined
+  for (const name of [REDACT_EL, `${DOCUMENT_COMPATIBILITY.redactionPrefix}:redact`]) {
+    const label = asXmlNode(ext[name])['@_label']
+    if (typeof label === 'string' && label !== '') return label
+  }
+  return undefined
 }
 
 /** Our `<a:ext>` as raw bytes, whether self-closing or paired. */

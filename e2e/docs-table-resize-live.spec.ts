@@ -2,7 +2,7 @@
 /**
  * Dragging a column border previews the new grid while the mouse is still
  * down: the dragged cell widens and the text reflows before mouseup, for
- * tables with and without a saved tblGrid (genoffice#1156).
+ * tables with and without a saved tblGrid (upstream issue #1156).
  */
 import { test, expect } from '@playwright/test'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'

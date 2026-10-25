@@ -24,7 +24,13 @@ export default defineConfig({
   main: {
     plugins: [
       externalizeDepsPlugin({
-        exclude: ['@nawa/file-formats', '@nawa/file-parse', '@nawa/i18n', '@nawa/electron-utils'],
+        exclude: [
+          '@nawa/branding',
+          '@nawa/file-formats',
+          '@nawa/file-parse',
+          '@nawa/i18n',
+          '@nawa/electron-utils',
+        ],
       }),
     ],
   },
@@ -32,7 +38,7 @@ export default defineConfig({
     // same bundling requirement as main (see comment above)
     plugins: [
       externalizeDepsPlugin({
-        exclude: ['@nawa/file-formats', '@nawa/i18n', '@nawa/electron-utils'],
+        exclude: ['@nawa/branding', '@nawa/file-formats', '@nawa/i18n', '@nawa/electron-utils'],
       }),
     ],
   },

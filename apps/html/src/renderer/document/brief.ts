@@ -1,3 +1,4 @@
+import { DOCUMENT_COMPATIBILITY, NAWA } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 /**
  * The generation brief: core hook + style + sections, agreed with the user
@@ -38,10 +39,13 @@ export interface Brief {
   version: 1
 }
 
-export const BRIEF_META_NAME = 'Nawa:brief'
+export const BRIEF_META_NAME = NAWA.briefMeta
 
 // Continue reading briefs from documents created before the product rename.
-const META_RE = /<meta\s+[^>]*name\s*=\s*["'](?:nawa|genoffice):brief["'][^>]*>/i
+const META_RE = new RegExp(
+  String.raw`<meta\s+[^>]*name\s*=\s*["'](?:${NAWA.command}|${DOCUMENT_COMPATIBILITY.markerPrefix}):brief["'][^>]*>`,
+  'i',
+)
 
 function decodeAttr(value: string): string {
   return value

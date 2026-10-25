@@ -1,3 +1,4 @@
+// Modified for Nawa: bundle shared product identity into standalone builds.
 import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'electron-vite'
@@ -8,6 +9,7 @@ export default defineConfig({
   // so externalizing them would break Node ESM resolution at runtime.
   main: {
     build: {
+      externalizeDeps: { exclude: ['@nawa/branding'] },
       rollupOptions: { external: ['node:sqlite', '@napi-rs/canvas'] },
     },
     // node:sqlite is a Node 22+ builtin the bundler's builtin list may predate

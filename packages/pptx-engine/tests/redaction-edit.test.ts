@@ -51,7 +51,7 @@ describe('withholding a picture', () => {
     expect(setElementRedaction(s, picOf(s).id, LABEL)).toBe(true)
     const pic = picOf(s)
     expect(pic.redact).toBe(LABEL)
-    expect(pic.anchor.originalXml).toContain('go:redact')
+    expect(pic.anchor.originalXml).toContain('nawa:redact')
     expect(pic.anchor.originalXml).toContain(REDACT_EXT_URI)
     // the picture's own bytes are otherwise untouched
     expect(pic.anchor.originalXml).toContain('r:embed="rId2"')
@@ -83,7 +83,7 @@ describe('withholding a picture', () => {
     setElementRedaction(s, picOf(s).id, 'first')
     setElementRedaction(s, picOf(s).id, 'second')
     const xml = picOf(s).anchor.originalXml
-    expect(xml.match(/go:redact/g)).toHaveLength(1)
+    expect(xml.match(/<nawa:redact\b/g)).toHaveLength(1)
     expect(xml).toContain('label="second"')
   })
 

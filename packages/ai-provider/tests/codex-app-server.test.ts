@@ -278,7 +278,7 @@ describe('Codex app-server bridge', () => {
     ).resolves.toBe('done')
   })
 
-  it('interrupts the server turn when the abort lands before the turn id is known (genoffice#1110)', async () => {
+  it('interrupts the server turn when the abort lands before the turn id is known (upstream issue #1110)', async () => {
     const calls: { method: string; params: unknown }[] = []
     let releaseStart: (() => void) | undefined
     const transport: CodexTurnTransport = {

@@ -1,3 +1,4 @@
+import { nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { AI_SEARCH_PROVIDERS, AI_MEDIA_PROVIDERS } from '@nawa/ai-provider'
 import { loadRendererUrl } from '@nawa/electron-utils/renderer-protocol'
@@ -993,8 +994,7 @@ function allowPdfWrite(wcId: number, filePath: string): void {
 // Fidelity-harness escape hatch: headless runs have no save dialog to authorize
 // paths, so an explicitly configured directory (set only by our test scripts)
 // is treated as pre-authorized for PDF export.
-const testExportDir =
-  (process.env.NAWA_TEST_EXPORT_DIR ?? process.env.GENOFFICE_TEST_EXPORT_DIR) || null
+const testExportDir = nawaEnv(process.env, 'TEST_EXPORT_DIR') || null
 
 function canPdfWrite(wcId: number, filePath: string): boolean {
   if (testExportDir && filePath.startsWith(testExportDir + '/')) return true
@@ -3983,7 +3983,7 @@ export function startDocsStandalone(): void {
 
   app.whenReady().then(() => {
     installRendererProtocol({ docs: join(__dirname, '../renderer') })
-    setUiLang(normalizeLang(process.env.NAWA_LANG ?? process.env.GENOFFICE_LANG ?? app.getLocale()))
+    setUiLang(normalizeLang(nawaEnv(process.env, 'LANG') ?? app.getLocale()))
     // packaged builds get the Dock icon from icon.icns; dev shows Electron's default
     if (isDev && process.platform === 'darwin') {
       app.dock?.setIcon(join(app.getAppPath(), 'build/icon.png'))

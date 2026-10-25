@@ -42,7 +42,7 @@ describe('the withheld-span marker in OOXML', () => {
     const out = setRedactExt(RPR_SELF, 'client phone')
     expect(out).toContain('lang="en-US"')
     expect(out).toContain('</a:rPr>')
-    expect(out).toContain('go:redact')
+    expect(out).toContain('nawa:redact')
     // exactly one open, one close
     expect(out.match(/<a:rPr\b/g)).toHaveLength(1)
     expect(out.match(/<\/a:rPr>/g)).toHaveLength(1)
@@ -58,7 +58,7 @@ describe('the withheld-span marker in OOXML', () => {
   it('replaces rather than duplicates when applied twice', () => {
     const once = setRedactExt(RPR, 'first label')
     const twice = setRedactExt(once, 'second label')
-    expect(twice.match(/go:redact/g)).toHaveLength(1)
+    expect(twice.match(/<nawa:redact\b/g)).toHaveLength(1)
     expect(twice).toContain('label="second label"')
     expect(twice).not.toContain('first label')
   })
@@ -69,7 +69,7 @@ describe('the withheld-span marker in OOXML', () => {
     const out = setRedactExt(withOther, 'client phone')
     expect(out.match(/<a:extLst>/g)).toHaveLength(1)
     expect(out).toContain('{OTHER}')
-    expect(out).toContain('go:redact')
+    expect(out).toContain('nawa:redact')
   })
 
   it('reads the label back off the parse tree', () => {
@@ -90,7 +90,7 @@ describe('the withheld-span marker in OOXML', () => {
 
   it('ignores another extension in the same list', () => {
     const foreign =
-      '<a:rPr><a:extLst><a:ext uri="{SOMEONE-ELSE}"><go:redact label="decoy"/></a:ext></a:extLst></a:rPr>'
+      '<a:rPr><a:extLst><a:ext uri="{SOMEONE-ELSE}"><nawa:redact label="decoy"/></a:ext></a:extLst></a:rPr>'
     expect(readRedactLabel(parser.parse(foreign)['a:rPr'])).toBeUndefined()
   })
 
@@ -104,7 +104,7 @@ describe('the withheld-span marker in OOXML', () => {
   it('strips the mark and leaves the rest of the node intact', () => {
     const marked = setRedactExt(RPR, 'client phone')
     const clean = stripRedactExt(marked)
-    expect(clean).not.toContain('go:redact')
+    expect(clean).not.toContain('nawa:redact')
     expect(clean).not.toContain('extLst')
     expect(clean).toContain('lang="en-US"')
     expect(clean).toContain('<a:latin typeface="Calibri"/>')
@@ -116,7 +116,7 @@ describe('the withheld-span marker in OOXML', () => {
     const clean = stripRedactExt(marked)
     expect(clean).toContain('{OTHER}')
     expect(clean).toContain('x:thing')
-    expect(clean).not.toContain('go:redact')
+    expect(clean).not.toContain('nawa:redact')
   })
 
   it('escapes a label that carries markup', () => {
@@ -132,7 +132,7 @@ describe('the withheld-span marker in OOXML', () => {
     const out = setRedactExt(RPR, 'client phone')
     expect(() => parser.parse(out)).not.toThrow()
     const node = parser.parse(`<a:r>${out}</a:r>`)['a:r']
-    expect(node['a:rPr']['a:extLst']['a:ext']['go:redact']['@_label']).toBe('client phone')
+    expect(node['a:rPr']['a:extLst']['a:ext']['nawa:redact']['@_label']).toBe('client phone')
   })
 
   it('keeps a stable uri, since a round-tripped deck has to land on the same value', () => {

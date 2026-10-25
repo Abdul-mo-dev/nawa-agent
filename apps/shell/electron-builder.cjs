@@ -1,3 +1,4 @@
+const { nawaEnv } = require('@nawa/branding')
 // Modified for Nawa: product branding and upgrade compatibility.
 /**
  * electron-builder configuration (moved out of package.json "build" so the
@@ -179,21 +180,17 @@ function normalizeHttpsBaseUrl(name, value) {
   }
 }
 
-const updateUrl = process.env.NAWA_UPDATE_URL ?? process.env.GENOFFICE_UPDATE_URL
-const ga4MeasurementId =
-  process.env.NAWA_GA4_MEASUREMENT_ID ?? process.env.GENOFFICE_GA4_MEASUREMENT_ID
-const ga4ApiSecret = process.env.NAWA_GA4_API_SECRET ?? process.env.GENOFFICE_GA4_API_SECRET
-const fontCdnUrl = normalizeHttpsBaseUrl(
-  'NAWA_FONT_CDN_URL',
-  process.env.NAWA_FONT_CDN_URL ?? process.env.GENOFFICE_FONT_CDN_URL,
-)
+const updateUrl = nawaEnv(process.env, 'UPDATE_URL')
+const ga4MeasurementId = nawaEnv(process.env, 'GA4_MEASUREMENT_ID')
+const ga4ApiSecret = nawaEnv(process.env, 'GA4_API_SECRET')
+const fontCdnUrl = normalizeHttpsBaseUrl('NAWA_FONT_CDN_URL', nawaEnv(process.env, 'FONT_CDN_URL'))
 
 // NAWA_MAC_X64=1 — opt into packaging the Intel (x64) dmg/zip alongside
 // arm64. Off by default: Intel packages must only ever ship signed with the
 // company certificate (planned dual-track pipeline), so the current release
 // pipeline stays arm64-only. A Nawa distributor must configure its own
 // signing identity before publishing either architecture.
-const includeMacX64 = (process.env.NAWA_MAC_X64 ?? process.env.GENOFFICE_MAC_X64) === '1'
+const includeMacX64 = nawaEnv(process.env, 'MAC_X64') === '1'
 
 // NAWA_WIN_ARM64=1 — package the Windows ARM64 installer instead of x64.
 // CI runs it as a second electron-builder pass (own BUILD_DIR) after the
@@ -201,7 +198,7 @@ const includeMacX64 = (process.env.NAWA_MAC_X64 ?? process.env.GENOFFICE_MAC_X64
 // the sidecar comes from the matching cargo target dir and is checked to
 // exist at beforePack because electron-builder exits 0 on a missing
 // extraResources source (Sheets would ship dead on every ARM install).
-const winArm64 = (process.env.NAWA_WIN_ARM64 ?? process.env.GENOFFICE_WIN_ARM64) === '1'
+const winArm64 = nawaEnv(process.env, 'WIN_ARM64') === '1'
 // 7-Zip packs ARM64 executables with its ARM64 branch filter, which the NSIS
 // install-time extractor (Nsis7z) cannot decode: it silently skips
 // Nawa.exe and every dll (electron-builder#9983). BCJ it can decode.
@@ -545,9 +542,6 @@ const config = {
     { from: '../../LICENSE', to: 'LICENSE' },
     { from: '../../NOTICE', to: 'NOTICE' },
     { from: '../../LICENSE-UNICODE.txt', to: 'LICENSE-UNICODE.txt' },
-    { from: '../../packages/cli/bin/genoffice', to: 'cli/genoffice' },
-    { from: '../../packages/cli/bin/genoffice.cmd', to: 'cli/genoffice.cmd' },
-    { from: '../../packages/cli/dist/genoffice.cjs', to: 'cli/genoffice.cjs' },
     {
       from: 'build/THIRD-PARTY-NOTICES.txt',
       to: 'THIRD-PARTY-NOTICES.txt',
@@ -725,7 +719,7 @@ const config = {
       mimeType: 'text/csv',
     },
     {
-      // opens as a converted copy and saves as .xlsx (genoffice#1146)
+      // opens as a converted copy and saves as .xlsx (upstream issue #1146)
       ext: 'tsv',
       name: 'TSV Document',
       role: 'Editor',
@@ -908,7 +902,7 @@ const config = {
     // rpmbuild links every packaged ELF file into /usr/lib/.build-id/<hash>.
     // Two Electron apps built on the same Electron release ship identical
     // binaries, so the links are identical too and dnf refuses the install
-    // with a file conflict against the other app (genoffice#1145). The links exist only
+    // with a file conflict against the other app (upstream issue #1145). The links exist only
     // to locate detached debuginfo, which this package does not ship, so turn
     // them off. rpm-level `fpm` (not linux-level) keeps it away from the deb.
     fpm: ['--rpm-rpmbuild-define=_build_id_links none'],
@@ -978,7 +972,7 @@ const config = {
 // workflow before packaging since electron-builder does not sign
 // extraResources. Unset (local / fork builds) keeps the old behavior:
 // electron-builder has no signing config and packages everything unsigned.
-const winSignMode = process.env.NAWA_WIN_SIGN_MODE ?? process.env.GENOFFICE_WIN_SIGN_MODE
+const winSignMode = nawaEnv(process.env, 'WIN_SIGN_MODE')
 if (winSignMode) {
   if (winSignMode !== 'test' && winSignMode !== 'production') {
     throw new Error(`NAWA_WIN_SIGN_MODE must be "test" or "production", got "${winSignMode}"`)

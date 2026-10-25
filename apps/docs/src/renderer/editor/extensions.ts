@@ -3591,7 +3591,7 @@ export const DocTable = Node.create({
         },
         // prosemirror-tables previews a column drag by writing px widths onto the
         // colgroup and table; without this ProseMirror treats that as foreign DOM
-        // and redraws the table from the model on every mousemove (genoffice#1156)
+        // and redraws the table from the model on every mousemove (upstream issue #1156)
         ignoreMutation: (mutation) => {
           if (mutation.type === 'selection') return false
           const { target } = mutation

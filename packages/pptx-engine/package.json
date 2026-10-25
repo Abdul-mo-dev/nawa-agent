@@ -19,6 +19,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@nawa/branding": "*",
     "@nawa/electron-utils": "*",
     "@nawa/file-formats": "*",
     "@nawa/zip-gate": "*",

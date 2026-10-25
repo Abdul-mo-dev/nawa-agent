@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const { nawaEnv } = require('../packages/branding/src/index.mjs')
 // Modified for Nawa: product branding and upgrade compatibility.
 
 /**
@@ -32,8 +33,8 @@ const DEFAULT_PORT = 3093
 const DEFAULT_HOST = '127.0.0.1'
 
 function parseArgs(argv) {
-  let port = Number(process.env.NAWA_MCP_PORT ?? process.env.GENOFFICE_MCP_PORT) || DEFAULT_PORT
-  let host = (process.env.NAWA_MCP_HOST ?? process.env.GENOFFICE_MCP_HOST) || DEFAULT_HOST
+  let port = Number(nawaEnv(process.env, 'MCP_PORT')) || DEFAULT_PORT
+  let host = nawaEnv(process.env, 'MCP_HOST') || DEFAULT_HOST
   for (let i = 2; i < argv.length; i++) {
     if (argv[i] === '--port' && argv[i + 1]) port = parseInt(argv[++i], 10)
     else if (argv[i] === '--host' && argv[i + 1]) host = argv[++i]

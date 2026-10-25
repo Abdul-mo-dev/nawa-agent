@@ -46,7 +46,7 @@ interface Props {
   onToggleAutoSave: (on: boolean) => void
   imageEnabled: boolean
   onInsertImage: () => void
-  /** open the image host configuration (genoffice#388) */
+  /** open the image host configuration (upstream issue #388) */
   onImageHost: () => void
   frontmatterOpen: boolean
   onToggleFrontmatter: () => void

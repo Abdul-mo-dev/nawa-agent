@@ -432,7 +432,7 @@ export async function imageSearch(
 
 /** Icons, buttons and avatars render as junk when a slide crops them into a
  * content frame — anything a backend reports smaller than this is dropped
- * (genoffice#1819). Entries without dimension metadata are kept (no evidence, no verdict). */
+ * (upstream issue #1819). Entries without dimension metadata are kept (no evidence, no verdict). */
 export const MIN_USABLE_IMAGE_PX = 200
 
 export function filterUsableImages(images: ImageSearchResult[]): ImageSearchResult[] {

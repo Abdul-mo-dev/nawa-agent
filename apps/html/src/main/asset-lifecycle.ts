@@ -1,3 +1,4 @@
+import { DOCUMENT_COMPATIBILITY, NAWA } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
@@ -15,8 +16,8 @@ import {
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { atomicWriteFile } from './atomic-write'
 
-export const ASSET_MANIFEST_FILENAME = '.nawa-assets.json'
-const LEGACY_ASSET_MANIFEST_FILENAME = '.genoffice-assets.json'
+export const ASSET_MANIFEST_FILENAME = NAWA.assetManifest
+const LEGACY_ASSET_MANIFEST_FILENAME = DOCUMENT_COMPATIBILITY.assetManifest
 
 export interface OwnedAssetRecord {
   name: string

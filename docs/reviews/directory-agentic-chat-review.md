@@ -1,5 +1,9 @@
 # Directory agentic chat and tool-use review
 
+<!-- Modified for Nawa: workspace command names updated; original review findings and results preserved. -->
+
+Command examples use the current Nawa package scope. The review findings and test counts remain historical results from the revision described below.
+
 Reviewed 2026-09-27 against the working tree based on `e577fb2`, including the uncommitted directory chat, MyAgent, and counting improvements. This is a review; no application behavior was changed during it.
 
 Follow-up: the recommended changes are implemented; see [fixes and validation](directory-chat-fixes.md). The findings below describe the pre-fix behavior.
@@ -157,17 +161,17 @@ The activity distinguishes model and tool calls, which is useful. However, final
 
 Counts below are ordinary model-driven paths, assuming necessary schemas are active and no retries. Preparation and integrity checks are separate from semantic tool calls.
 
-| Request | Preferred tools | Typical model requests | Avoid |
-| --- | --- | ---: | --- |
-| List the opened directory | `list_directory` | 2 | MyAgent readiness, content hashing on the critical path, dataset discovery |
-| List selected filenames | Existing selection context or `list_files` for pagination | 1–2 | Content retrieval |
-| List all knowledge tool names | `discover_knowledge_tools(scope=server, namesOnly=true)`; page if needed | 2+ | Indexing prerequisites or per-file readiness |
-| Find a person's name across files | `search_contents`; targeted exact verification when needed | 2+ | Analytics discovery, guessed query fields, exhaustive claims from top-k hits |
-| Count records in a known indexed workbook | Scoped dataset catalog → SQL aggregate; describe only if metadata is insufficient | 3; 2 with verified prepared/reused metadata | Native editor startup, duplicate context reads, used-range arithmetic |
-| Count unique employees | Same route, checking non-empty/distinct identifiers and population | 3; 2 with verified prepared/reused metadata | Treating rows as people without checking identity |
-| Reviewed financial/statistical calculation | Nawa discovery/description → `query_data`/`analyze_data`; receipt inspection as needed | Depends on metadata | Silently substituting different MyAgent policies |
-| Inspect saved formulas/formatting | `inspect_file` → relevant `query_file` reader | 3+ | Re-querying unchanged initial context, using RAG samples as exhaustive evidence |
-| Edit a file | Root action → prepare approval → native child → preview/save approval → commit receipt | Task dependent | Success claims based on child prose or a declined proposal |
+| Request                                    | Preferred tools                                                                        |                      Typical model requests | Avoid                                                                           |
+| ------------------------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------: | ------------------------------------------------------------------------------- |
+| List the opened directory                  | `list_directory`                                                                       |                                           2 | MyAgent readiness, content hashing on the critical path, dataset discovery      |
+| List selected filenames                    | Existing selection context or `list_files` for pagination                              |                                         1–2 | Content retrieval                                                               |
+| List all knowledge tool names              | `discover_knowledge_tools(scope=server, namesOnly=true)`; page if needed               |                                          2+ | Indexing prerequisites or per-file readiness                                    |
+| Find a person's name across files          | `search_contents`; targeted exact verification when needed                             |                                          2+ | Analytics discovery, guessed query fields, exhaustive claims from top-k hits    |
+| Count records in a known indexed workbook  | Scoped dataset catalog → SQL aggregate; describe only if metadata is insufficient      | 3; 2 with verified prepared/reused metadata | Native editor startup, duplicate context reads, used-range arithmetic           |
+| Count unique employees                     | Same route, checking non-empty/distinct identifiers and population                     | 3; 2 with verified prepared/reused metadata | Treating rows as people without checking identity                               |
+| Reviewed financial/statistical calculation | Nawa discovery/description → `query_data`/`analyze_data`; receipt inspection as needed |                         Depends on metadata | Silently substituting different MyAgent policies                                |
+| Inspect saved formulas/formatting          | `inspect_file` → relevant `query_file` reader                                          |                                          3+ | Re-querying unchanged initial context, using RAG samples as exhaustive evidence |
+| Edit a file                                | Root action → prepare approval → native child → preview/save approval → commit receipt |                              Task dependent | Success claims based on child prose or a declined proposal                      |
 
 MyAgent's own metadata shortcut is described in [RAG_SYSTEM.md, preparation and routing](C:/Dev/my-agent-feat-service/docs/RAG_SYSTEM.md#73-example-employee-count). Nawa currently shares tools through the API, but does not inherit that entire server-agent preparation/history policy.
 
@@ -184,7 +188,7 @@ Avoid another broad prompt-only patch. A shared routing/evidence contract will r
 
 Executed against the current working tree:
 
-- `npm run test -w @genoffice/agent-core`: **92 tests passed** in 6 files.
+- `npm run test -w @nawa/agent-core`: **92 tests passed** in 6 files.
 - Targeted shell MyAgent, RAG, inspection, activity, history-cancellation, and analytics-service suites: **64 tests passed** in 9 files.
 - An isolated executable probe using actual AgentLoop, directory skills/client/manager, MyAgent adapter, history fingerprint code, and Markdown renderer. Files and transport responses were synthetic. It reproduced F1–F3, F5–F7, F9, and F11; measured F8; demonstrated the missing action-claim hook in F10; and confirmed AgentLoop's truncation signal for F4.
 

@@ -641,7 +641,7 @@ export function ExcelShell({
     // right-clicking anywhere in it outside the tab strip opens our menu.
     // Everything else the decision covers is sheet-context-menu.ts's: the
     // grid right-click must cancel the DOM event or Electron's native menu
-    // stacks on top of Univer's own (genoffice#1816).
+    // stacks on top of Univer's own (upstream issue #1816).
     const onContextMenu = (event: MouseEvent): void => {
       const action = sheetContextMenuAction(event.target)
       if (action.statsMenu) openStatsMenu(event)

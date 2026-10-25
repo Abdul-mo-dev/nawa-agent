@@ -1,3 +1,4 @@
+import { nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { existsSync, readFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
@@ -10,10 +11,7 @@ import { appLaunch } from './resources'
 import { CliError, EXIT } from './result'
 
 export function aiSettingsPath(env: NodeJS.ProcessEnv): string {
-  return (
-    (env.NAWA_AI_SETTINGS ?? env.GENOFFICE_AI_SETTINGS) ||
-    join(nawaUserDataDir(env), 'ai-settings.json')
-  )
+  return nawaEnv(env, 'AI_SETTINGS') || join(nawaUserDataDir(env), 'ai-settings.json')
 }
 
 /** Ask the app to unlock protected BYOK keys for this one CLI process. */
@@ -22,7 +20,7 @@ export async function loadCloudSettings(env: NodeJS.ProcessEnv): Promise<AiSetti
   if (!existsSync(path) || !readFileSync(path, 'utf8').includes(PROTECTED_AI_KEY_PREFIX))
     return readAiSettingsFile(path)
   if (
-    (env.NAWA_AI_SETTINGS ?? env.GENOFFICE_AI_SETTINGS) &&
+    nawaEnv(env, 'AI_SETTINGS') &&
     resolve(path) !== resolve(join(nawaUserDataDir(env), 'ai-settings.json'))
   ) {
     throw new CliError(

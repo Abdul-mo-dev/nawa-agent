@@ -44,5 +44,8 @@
     "vitest": "^4.1.11"
   },
   "author": "Nawa",
-  "x-nawa-modified": "Product branding and upgrade compatibility."
+  "x-nawa-modified": "Product branding and upgrade compatibility.",
+  "dependencies": {
+    "@nawa/branding": "*"
+  }
 }

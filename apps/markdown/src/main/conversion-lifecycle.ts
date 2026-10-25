@@ -1,10 +1,11 @@
+import { DOCUMENT_COMPATIBILITY, NAWA } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 export const MARKDOWN_CONVERSION_TTL_MS = 7 * 24 * 60 * 60 * 1000
-const SESSION_MARKER = '.nawa-markdown-conversion.json'
+const SESSION_MARKER = NAWA.conversionManifest
 
 interface ConversionSessionMarker {
   version: 1
@@ -49,7 +50,7 @@ async function readSessionMarker(directory: string): Promise<ConversionSessionMa
       text = await readFile(join(directory, SESSION_MARKER), 'utf8')
     } catch (error) {
       if (errorCode(error) !== 'ENOENT') throw error
-      text = await readFile(join(directory, '.genoffice-markdown-conversion.json'), 'utf8')
+      text = await readFile(join(directory, DOCUMENT_COMPATIBILITY.conversionManifest), 'utf8')
     }
     const value = JSON.parse(text) as {
       version?: unknown

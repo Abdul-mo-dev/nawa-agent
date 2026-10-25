@@ -16,7 +16,6 @@ describe.skipIf(process.platform === 'win32')('packaged CLI shell launcher', () 
     ['Nawa.app/Contents/Resources/cli', 'Nawa.app/Contents/MacOS/Nawa'],
     ['Nawa/resources/cli', 'Nawa/nawa'],
     ['Nawa Windows/resources/cli', 'Nawa Windows/Nawa.exe'],
-    ['GenOffice.app/Contents/Resources/cli', 'GenOffice.app/Contents/MacOS/GenOffice'],
     ['Nawa/resources/cli', 'Nawa/nawa'],
   ] as const) {
     it(`uses the bundled runtime at ${appRelative} with argument and exit-code preservation`, () => {

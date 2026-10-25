@@ -1,3 +1,4 @@
+import { DOCUMENT_COMPATIBILITY, nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
@@ -77,7 +78,7 @@ export async function openLazyDocx(
   wcId: number,
 ): Promise<{ bytes: Buffer; hash: string } | null> {
   // Browser transport uses scoped bytes, never Electron-only media URLs.
-  if ((process.env.NAWA_BROWSER_MODE ?? process.env.GENOFFICE_BROWSER_MODE) === '1') return null
+  if (nawaEnv(process.env, 'BROWSER_MODE') === '1') return null
   let zip: ZipFile
   try {
     zip = await openZipFile(filePath)
@@ -258,7 +259,7 @@ export function registerLazyMediaProtocol(): void {
     if (!media) return new Response(null, { status: 404 })
     return new Response(new Uint8Array(media.body), { headers: { 'Content-Type': media.mime } })
   }
-  for (const scheme of [LAZY_MEDIA_SCHEME, 'genoffice-docx-media']) {
+  for (const scheme of [LAZY_MEDIA_SCHEME, DOCUMENT_COMPATIBILITY.mediaScheme]) {
     if (!protocol.isProtocolHandled(scheme)) protocol.handle(scheme, serve)
   }
 }

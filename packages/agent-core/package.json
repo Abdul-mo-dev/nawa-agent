@@ -19,5 +19,8 @@
     "typescript": "^5.9.3",
     "vitest": "^4.1.11"
   },
-  "x-nawa-modified": "Product branding and upgrade compatibility."
+  "x-nawa-modified": "Product branding and upgrade compatibility.",
+  "dependencies": {
+    "@nawa/branding": "*"
+  }
 }

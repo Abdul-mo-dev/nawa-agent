@@ -1,3 +1,4 @@
+import { NAWA } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 /**
  * How an MCP client starts `nawa mcp`. Shared by the app's Settings snippet
@@ -56,10 +57,8 @@ export function mcpLaunchFromLauncher(
   const sep = isWindowsPath(launcher) ? '\\' : '/'
   const dir = launcher.slice(0, Math.max(launcher.lastIndexOf('\\'), launcher.lastIndexOf('/')))
   const exists = opts.exists ?? (() => false)
-  for (const executable of ['Nawa.exe', 'GenOffice.exe']) {
-    if (exists(`${dir}${sep}..${sep}..${sep}${executable}`))
-      return windowsAppLaunch(dir, executable)
-  }
+  const executable = `${NAWA.name}.exe`
+  if (exists(`${dir}${sep}..${sep}..${sep}${executable}`)) return windowsAppLaunch(dir, executable)
   const bundle = exists(`${dir}${sep}nawa.cjs`)
     ? `${dir}${sep}nawa.cjs`
     : `${dir}${sep}..${sep}dist${sep}nawa.cjs`

@@ -47,54 +47,57 @@ function makeRoot() {
   }
 }
 
-describe.skipIf(process.platform === 'win32')('linux cli link scripts (genoffice#893)', () => {
-  it('links a free name, a dead link and a link into the old install', () => {
-    const t = makeRoot()
-    expect(t.install()).toEqual({ code: 0, stderr: '' })
-    expect(readlinkSync(t.link)).toBe(t.launcher)
+describe.skipIf(process.platform === 'win32')(
+  'linux cli link scripts (upstream issue #893)',
+  () => {
+    it('links a free name, a dead link and a link into the old install', () => {
+      const t = makeRoot()
+      expect(t.install()).toEqual({ code: 0, stderr: '' })
+      expect(readlinkSync(t.link)).toBe(t.launcher)
 
-    expect(t.remove('remove').code).toBe(0)
-    expect(existsSync(t.link)).toBe(false)
-    symlinkSync('/nowhere/cli/nawa', t.link)
-    expect(t.install()).toEqual({ code: 0, stderr: '' })
-    expect(readlinkSync(t.link)).toBe(t.launcher)
+      expect(t.remove('remove').code).toBe(0)
+      expect(existsSync(t.link)).toBe(false)
+      symlinkSync('/nowhere/cli/nawa', t.link)
+      expect(t.install()).toEqual({ code: 0, stderr: '' })
+      expect(readlinkSync(t.link)).toBe(t.launcher)
 
-    rmSync(t.link)
-    symlinkSync(t.launcher.replace('/resources/', '/old-resources/'), t.link)
-    expect(t.install()).toEqual({ code: 0, stderr: '' })
-    expect(readlinkSync(t.link)).toBe(t.launcher)
-  })
+      rmSync(t.link)
+      symlinkSync(t.launcher.replace('/resources/', '/old-resources/'), t.link)
+      expect(t.install()).toEqual({ code: 0, stderr: '' })
+      expect(readlinkSync(t.link)).toBe(t.launcher)
+    })
 
-  it('leaves a foreign command or symlink alone and says so', () => {
-    const t = makeRoot()
-    writeFileSync(t.link, '#!/bin/sh\necho other\n')
-    const r = t.install()
-    expect(r.code).toBe(0)
-    expect(r.stderr).toContain('another program')
-    expect(lstatSync(t.link).isSymbolicLink()).toBe(false)
-    expect(readFileSync(t.link, 'utf-8')).toContain('other')
-    expect(t.remove('remove').code).toBe(0)
-    expect(existsSync(t.link)).toBe(true)
+    it('leaves a foreign command or symlink alone and says so', () => {
+      const t = makeRoot()
+      writeFileSync(t.link, '#!/bin/sh\necho other\n')
+      const r = t.install()
+      expect(r.code).toBe(0)
+      expect(r.stderr).toContain('another program')
+      expect(lstatSync(t.link).isSymbolicLink()).toBe(false)
+      expect(readFileSync(t.link, 'utf-8')).toContain('other')
+      expect(t.remove('remove').code).toBe(0)
+      expect(existsSync(t.link)).toBe(true)
 
-    rmSync(t.link)
-    const vendor = join(t.launcher, '..', '..', '..', '..', 'vendor', 'cli', 'nawa')
-    mkdirSync(join(vendor, '..'), { recursive: true })
-    writeFileSync(vendor, '#!/bin/sh\n')
-    symlinkSync(vendor, t.link)
-    expect(t.install().stderr).toContain('another program')
-    expect(readlinkSync(t.link)).toBe(vendor)
-    expect(t.remove('remove').code).toBe(0)
-    expect(readlinkSync(t.link)).toBe(vendor)
-  })
+      rmSync(t.link)
+      const vendor = join(t.launcher, '..', '..', '..', '..', 'vendor', 'cli', 'nawa')
+      mkdirSync(join(vendor, '..'), { recursive: true })
+      writeFileSync(vendor, '#!/bin/sh\n')
+      symlinkSync(vendor, t.link)
+      expect(t.install().stderr).toContain('another program')
+      expect(readlinkSync(t.link)).toBe(vendor)
+      expect(t.remove('remove').code).toBe(0)
+      expect(readlinkSync(t.link)).toBe(vendor)
+    })
 
-  it('keeps the link on an upgrade and drops only ours on uninstall', () => {
-    const t = makeRoot()
-    t.install()
-    expect(t.remove('1').code).toBe(0)
-    expect(readlinkSync(t.link)).toBe(t.launcher)
-    expect(t.remove('upgrade').code).toBe(0)
-    expect(existsSync(t.link)).toBe(true)
-    expect(t.remove('0').code).toBe(0)
-    expect(existsSync(t.link)).toBe(false)
-  })
-})
+    it('keeps the link on an upgrade and drops only ours on uninstall', () => {
+      const t = makeRoot()
+      t.install()
+      expect(t.remove('1').code).toBe(0)
+      expect(readlinkSync(t.link)).toBe(t.launcher)
+      expect(t.remove('upgrade').code).toBe(0)
+      expect(existsSync(t.link)).toBe(true)
+      expect(t.remove('0').code).toBe(0)
+      expect(existsSync(t.link)).toBe(false)
+    })
+  },
+)

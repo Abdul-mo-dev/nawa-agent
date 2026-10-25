@@ -1289,7 +1289,7 @@ fn opens_backslash_and_case_drifted_package() {
     assert_eq!(metadata.sheets[0].column_count, 2);
 }
 
-/// genoffice#196: a producer wrote every entry as `/xl/...`. The names never
+/// upstream issue #196: a producer wrote every entry as `/xl/...`. The names never
 /// leave the archive, so they only need to stay inside the package root.
 #[test]
 fn opens_leading_slash_package() {
@@ -4783,7 +4783,7 @@ fn an_uncancelled_open_completes_and_keeps_its_cache_directory() {
 /// `validate_entries` checks the entry *count* and the paths, never the bytes.
 /// A workbook therefore gets a full unbounded allocation out of one crafted
 /// entry, where every other ingest path in the product refuses it
-/// (genoffice#781, genoffice#1386).
+/// (upstream issue #781, upstream issue #1386).
 #[test]
 fn rejects_xml_entry_that_inflates_past_its_declared_size() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,3 +1,4 @@
+import { NAWA } from '@nawa/branding'
 // Modified for Nawa: remove hosted-service integrations.
 /**
  * The model-facing text of a document *range*.
@@ -197,7 +198,7 @@ function walkInline(
  * The namespace the "withheld from the model" label lives in, and the prefix
  * bound to it.
  *
- * Both file carriers write into it — a `go:redact` element in a docx run's rPr
+ * Both file carriers write into it — a `nawa:redact` element in a docx run's rPr
  * and the same element inside a pptx `<a:ext>` — and an undeclared prefix is a
  * parse error rather than a warning: Word and PowerPoint both offer to repair
  * the file, and repair drops the run carrying the mark, so the span quietly
@@ -206,7 +207,7 @@ function walkInline(
  * It lives here rather than in either engine because the two of them need it,
  * and a per-app stack has to build with only the core and one app present.
  */
-// Immutable identity in existing saved documents; this URL is never requested.
-export const REDACT_NS = 'https://genspark.ai/genoffice/redaction/2026'
-export const REDACT_PREFIX = 'go'
+// New saves use the Nawa identity; engine readers retain earlier markers.
+export const REDACT_NS = NAWA.redactionNamespace
+export const REDACT_PREFIX = NAWA.redactionPrefix
 export const REDACT_EL = `${REDACT_PREFIX}:redact`

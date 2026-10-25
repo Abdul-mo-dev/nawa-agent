@@ -1,3 +1,4 @@
+import { nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -242,7 +243,7 @@ function row(target: AgentTarget | null, detected: boolean, state: SkillInstallS
 
 /** test seam: the home the agent dotfolders are probed under */
 function home(env: NodeJS.ProcessEnv): string {
-  return (env.NAWA_HOME ?? env.GENOFFICE_HOME) || homedir()
+  return nawaEnv(env, 'HOME') || homedir()
 }
 
 function skillFile(): string {

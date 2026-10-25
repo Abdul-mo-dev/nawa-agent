@@ -1,3 +1,4 @@
+import { nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -53,7 +54,7 @@ export function disposeContext(ctx: McpContext): void {
 
 /** NAWA_ALLOWED_ROOTS stays in force for the caller's paths; the server's own scratch dir is added so inline ops can be read. */
 function allowScratch(env: NodeJS.ProcessEnv, scratchDir: string): NodeJS.ProcessEnv {
-  const roots = env.NAWA_ALLOWED_ROOTS ?? env.GENOFFICE_ALLOWED_ROOTS
+  const roots = nawaEnv(env, 'ALLOWED_ROOTS')
   if (roots === undefined || roots.trim() === '') return env
   return { ...env, NAWA_ALLOWED_ROOTS: `${roots}${delimiter}${scratchDir}` }
 }

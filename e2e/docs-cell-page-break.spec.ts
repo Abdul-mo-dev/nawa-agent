@@ -2,7 +2,7 @@
 /**
  * A page break typed inside a table cell has to turn the page.
  *
- * genoffice#1902: in a two-column layout built from a table, Ctrl+Enter inside a cell
+ * upstream issue #1902: in a two-column layout built from a table, Ctrl+Enter inside a cell
  * rendered its marker and did nothing else — no page turn, and the new page
  * missing from print and PDF export for the same reason.
  *
@@ -95,7 +95,7 @@ test.describe('page break inside a table cell', () => {
     try {
       await page.locator('.doc-page p', { hasText: 'Anchor paragraph.' }).first().waitFor()
 
-      // 1×3 — two content columns and a narrow divider, the shape genoffice#1902 uses,
+      // 1×3 — two content columns and a narrow divider, the shape upstream issue #1902 uses,
       // appended at the end. Short enough that the row fits page 1 whole: the
       // only thing that can then add a page is the break itself
       await page.evaluate(() => {

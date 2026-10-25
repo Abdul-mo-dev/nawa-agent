@@ -85,7 +85,6 @@ describe('M3 docx tools', () => {
     expect(tools.map((t) => t.name).sort()).toEqual([
       'create_docx',
       'get_app_info',
-      'open_in_genoffice',
       'open_in_nawa',
       'read_docx',
     ])
@@ -198,9 +197,10 @@ describe('M3 docx tools', () => {
   })
 
   it('open_in_nawa calls the injected opener', async () => {
+    const name = 'open_in_nawa'
     await writeFile(join(dir, 'open.docx'), 'placeholder')
     const result = await client!.callTool({
-      name: 'open_in_nawa',
+      name,
       arguments: { path: join(dir, 'open.docx') },
     })
     expect(result.isError).toBeFalsy()
@@ -342,7 +342,6 @@ describe('M6 visible-editing tools (docs control wired)', () => {
       'create_session',
       'get_app_info',
       'insert_content',
-      'open_in_genoffice',
       'open_in_nawa',
       'read_document',
       'read_docx',

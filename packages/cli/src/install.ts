@@ -52,7 +52,7 @@ export interface InstallOutcome {
  * When it is not writable the user's own bin dir takes the link, so a
  * non-admin install still gets a `nawa` command.
  *
- * The Homebrew prefix is never a candidate (genoffice#1914): `/opt/homebrew/bin` on
+ * The Homebrew prefix is never a candidate (upstream issue #1914): `/opt/homebrew/bin` on
  * Apple Silicon, `/usr/local/bin` on an Intel Mac with a classic install,
  * `/home/linuxbrew/.linuxbrew/bin` on Linux. Homebrew manages and tracks that
  * directory itself; a link we leave there is untracked by brew, dangles once

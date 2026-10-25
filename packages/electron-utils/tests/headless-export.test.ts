@@ -13,7 +13,7 @@ import {
 
 /** argv as Electron delivers it: binary first, then the app's own switches. */
 const argv = (...rest: string[]): string[] => [
-  '/Applications/GenOffice.app/Contents/MacOS/GenOffice',
+  '/Applications/Nawa.app/Contents/MacOS/Nawa',
   ...rest,
 ]
 

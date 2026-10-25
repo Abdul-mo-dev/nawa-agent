@@ -1,3 +1,4 @@
+import { nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { saveFileWithStagingSync } from '@nawa/electron-utils/atomic-write'
@@ -30,7 +31,7 @@ export interface PathContext {
  * symlinks so a link inside a root cannot point out of it.
  */
 export function allowedRoots(env: NodeJS.ProcessEnv): string[] | null {
-  const raw = env.NAWA_ALLOWED_ROOTS ?? env.GENOFFICE_ALLOWED_ROOTS
+  const raw = nawaEnv(env, 'ALLOWED_ROOTS')
   if (raw === undefined || raw.trim() === '') return null
   return raw
     .split(delimiter)

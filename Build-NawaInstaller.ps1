@@ -19,7 +19,7 @@ $ErrorActionPreference = 'Stop'
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
   throw 'Build-NawaInstaller.ps1 must run on Windows.'
 }
-if (($env:NAWA_WIN_ARM64 -eq '1') -or (-not $env:NAWA_WIN_ARM64 -and $env:GENOFFICE_WIN_ARM64 -eq '1')) {
+if ($env:NAWA_WIN_ARM64 -eq '1') {
   throw 'This script builds x64. Unset NAWA_WIN_ARM64 before running it.'
 }
 

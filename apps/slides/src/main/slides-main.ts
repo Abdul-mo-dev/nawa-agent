@@ -1,3 +1,4 @@
+import { nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { loadRendererUrl } from '@nawa/electron-utils/renderer-protocol'
 import {
@@ -5228,8 +5229,8 @@ export function startSlidesStandalone(): void {
   // NAWA_USER_DATA: test drivers point this at a scratch dir so automated
   // instances get their own userData AND single-instance lock (the lock is scoped
   // to userData), allowing parallel instances alongside a normal dev run.
-  if (!app.isPackaged && (process.env.NAWA_USER_DATA ?? process.env.GENOFFICE_USER_DATA)) {
-    app.setPath('userData', (process.env.NAWA_USER_DATA ?? process.env.GENOFFICE_USER_DATA)!)
+  if (!app.isPackaged && nawaEnv(process.env, 'USER_DATA')) {
+    app.setPath('userData', nawaEnv(process.env, 'USER_DATA')!)
   }
   // The main process's Node fetch (undici) does not use the system proxy by default, so access
   // from mainland China to overseas LLM APIs like api.anthropic.com hits ETIMEDOUT on direct
@@ -5262,7 +5263,7 @@ export function startSlidesStandalone(): void {
 
   app.whenReady().then(async () => {
     installRendererProtocol({ slides: join(__dirname, '../renderer') })
-    setUiLang(normalizeLang(process.env.NAWA_LANG ?? process.env.GENOFFICE_LANG ?? app.getLocale()))
+    setUiLang(normalizeLang(nawaEnv(process.env, 'LANG') ?? app.getLocale()))
     registerSlidesIpc()
     registerAiIpc()
     registerProjectIpc()

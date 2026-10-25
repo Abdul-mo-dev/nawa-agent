@@ -1,5 +1,5 @@
+import { NAWA, nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
-import { resolveNawaDataDirectory } from '@nawa/electron-utils/brand-paths'
 import { app, shell } from 'electron'
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
@@ -12,20 +12,14 @@ const arg = (name: string) => {
   const at = process.argv.indexOf(name)
   return at < 0 ? undefined : process.argv[at + 1]
 }
-let stateDir = path.resolve(
+const stateDir = path.resolve(
   arg('--state-dir') ??
-    process.env.NAWA_BROWSER_STATE ??
-    process.env.GENOFFICE_BROWSER_STATE ??
-    path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), '.local/share'), 'NawaBrowser'),
+    nawaEnv(process.env, 'BROWSER_STATE') ??
+    path.join(
+      process.env.LOCALAPPDATA ?? path.join(os.homedir(), '.local/share'),
+      NAWA.browserDirectory,
+    ),
 )
-if (
-  !arg('--state-dir') &&
-  !(process.env.NAWA_BROWSER_STATE ?? process.env.GENOFFICE_BROWSER_STATE)
-) {
-  stateDir = resolveNawaDataDirectory(stateDir, [
-    path.join(path.dirname(stateDir), 'GenOfficeBrowser'),
-  ])
-}
 mkdirSync(stateDir, { recursive: true })
 // Never share desktop app state/recovery/credentials with browser mode.
 app.setPath('userData', path.join(stateDir, 'engine'))
@@ -60,12 +54,7 @@ else {
         stateDir,
         publicDir: path.join(browserRoot, 'public'),
         editorsDir: path.join(browserRoot, 'out/editors'),
-        port: Number(
-          arg('--port') ??
-            process.env.NAWA_BROWSER_PORT ??
-            process.env.GENOFFICE_BROWSER_PORT ??
-            3210,
-        ),
+        port: Number(arg('--port') ?? nawaEnv(process.env, 'BROWSER_PORT') ?? 3210),
         engine,
       } as any)
       const mount = arg('--mount')

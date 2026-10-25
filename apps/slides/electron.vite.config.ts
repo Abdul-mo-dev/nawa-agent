@@ -9,6 +9,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 // Pin resolution to this repo's workspace sources (matches tsconfig paths;
 // avoids bundling stale implementations when node_modules links point elsewhere)
 const workspaceAlias = {
+  '@nawa/branding': resolve(here, '../../packages/branding/src/index.mjs'),
   // Subpath before the bare name: string aliases are prefix replacements
   '@nawa/pptx-engine/table-grid': resolve(here, '../../packages/pptx-engine/src/table-grid.ts'),
   '@nawa/pptx-engine/identity': resolve(here, '../../packages/pptx-engine/src/identity.ts'),
@@ -47,6 +48,7 @@ export default defineConfig({
     plugins: [
       externalizeDepsPlugin({
         exclude: [
+          '@nawa/branding',
           '@nawa/agent-core',
           '@nawa/file-formats',
           '@nawa/pptx-engine',
@@ -63,7 +65,11 @@ export default defineConfig({
   },
   preload: {
     // electron-utils ships raw TS source — must be bundled, not left external
-    plugins: [externalizeDepsPlugin({ exclude: ['@nawa/file-formats', '@nawa/electron-utils'] })],
+    plugins: [
+      externalizeDepsPlugin({
+        exclude: ['@nawa/branding', '@nawa/file-formats', '@nawa/electron-utils'],
+      }),
+    ],
   },
   renderer: {
     build: { minify: 'esbuild' },

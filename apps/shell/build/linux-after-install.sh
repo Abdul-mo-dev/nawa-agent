@@ -2,7 +2,7 @@
 # Modified for Nawa: product branding and upgrade compatibility.
 # deb/rpm post-install: expose the nawa command line shipped inside the app.
 # Only an absent name, a dead link or a link into our own install dir is taken
-# over; anything else at /usr/bin/nawa belongs to another program (genoffice#893).
+# over; anything else at /usr/bin/nawa belongs to another program (upstream issue #893).
 set -e
 launcher="/opt/Nawa/resources/cli/nawa"
 link="/usr/bin/nawa"

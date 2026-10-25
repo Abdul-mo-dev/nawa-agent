@@ -50,7 +50,7 @@ describe('withholding text through the edit pipeline', () => {
     const xml = patchTextElementXml(el, el.anchor.originalXml)
     expect(xml).toContain(SECRET)
     expect(xml).not.toContain('{{')
-    expect(xml).toContain('go:redact')
+    expect(xml).toContain('nawa:redact')
   })
 
   it('an unmarked run in the same edit keeps the original state', () => {
@@ -80,7 +80,7 @@ describe('withholding text through the edit pipeline', () => {
     expect(cleared[0]!.runs[0]!.redact).toBeUndefined()
     const el = shapeOf(load(SP('<a:rPr lang="en-US"/>', SECRET)))
     el.text = { paragraphs: cleared }
-    expect(patchTextElementXml(el, el.anchor.originalXml)).not.toContain('go:redact')
+    expect(patchTextElementXml(el, el.anchor.originalXml)).not.toContain('nawa:redact')
   })
 
   it('an empty string clears too, matching how the editor DOM sends "off"', () => {

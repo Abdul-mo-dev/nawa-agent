@@ -1,3 +1,4 @@
+import { nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -116,8 +117,7 @@ export const mcpCommand: CommandDef = {
 async function serve(args: Parameters<CommandDef['run']>[0], ctx: CommandContext) {
   const http = flagString(args, 'http')
   const compactSchemas =
-    flagBool(args, 'compact-schemas') ||
-    envFlag(ctx.env.NAWA_MCP_COMPACT_SCHEMAS ?? ctx.env.GENOFFICE_MCP_COMPACT_SCHEMAS)
+    flagBool(args, 'compact-schemas') || envFlag(nawaEnv(ctx.env, 'MCP_COMPACT_SCHEMAS'))
   if (http === undefined) {
     // lazy: the server imports runCli, which registers this command
     const { serveStdio } = await import('../mcp/server')
@@ -159,8 +159,7 @@ async function serve(args: Parameters<CommandDef['run']>[0], ctx: CommandContext
     log: ctx.log,
     port,
     host: hostFlag,
-    token:
-      tokenFlag ?? ((ctx.env.NAWA_MCP_TOKEN ?? ctx.env.GENOFFICE_MCP_TOKEN)?.trim() || undefined),
+    token: tokenFlag ?? (nawaEnv(ctx.env, 'MCP_TOKEN')?.trim() || undefined),
     compactSchemas,
   })
   return { summary: 'mcp server stopped' }
@@ -191,7 +190,7 @@ interface Target {
 }
 
 function home(env: NodeJS.ProcessEnv): string {
-  return (env.NAWA_HOME ?? env.GENOFFICE_HOME) || homedir()
+  return nawaEnv(env, 'HOME') || homedir()
 }
 
 /** The entry every config gets: the absolute launcher, or on Windows the app run as Node on the bundle. */

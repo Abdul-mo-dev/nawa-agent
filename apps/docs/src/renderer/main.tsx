@@ -1,5 +1,4 @@
 // Modified for Nawa: product branding and upgrade compatibility.
-import '@nawa/ui/brand-storage'
 import { createRoot } from 'react-dom/client'
 import { htmlDir, htmlLang, type Lang } from '@nawa/i18n'
 import { App } from './App'
@@ -33,7 +32,7 @@ function applyTheme(theme: UiTheme): void {
 }
 
 function applyDocumentTheme(theme: DocTheme): void {
-  // data-doc-theme drives the canvas/paper (genoffice#1811); absent means 'follow' the UI theme
+  // data-doc-theme drives the canvas/paper (upstream issue #1811); absent means 'follow' the UI theme
   if (theme === 'follow') document.documentElement.removeAttribute('data-doc-theme')
   else document.documentElement.setAttribute('data-doc-theme', theme)
 }

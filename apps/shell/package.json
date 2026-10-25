@@ -59,7 +59,8 @@
     "image-size": "2.0.3",
     "utif2": "4.1.0",
     "onnxruntime-node": "1.21.0",
-    "onnxruntime-common": "1.21.0"
+    "onnxruntime-common": "1.21.0",
+    "@nawa/branding": "*"
   },
   "x-nawa-modified": "Product branding and upgrade compatibility."
 }

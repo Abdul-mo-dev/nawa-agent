@@ -1,3 +1,4 @@
+import { DOCUMENT_COMPATIBILITY, NAWA } from '../../../packages/branding/src/index.mjs'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
@@ -7,7 +8,10 @@ import { HttpError, requireValue } from './errors.mjs'
 
 export const DEFAULT_MAX_BYTES = 64 * 1024 * 1024
 const DEVICE = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i
-const PRIVATE = /^\.(?:nawa|genoffice)-(?:write|stage)-/i
+const PRIVATE = new RegExp(
+  String.raw`^\.(?:${NAWA.command}|${DOCUMENT_COMPATIBILITY.markerPrefix})-(?:write|stage)-`,
+  'i',
+)
 export const revisionOf = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
 /** Apply Windows filename rules on every platform, so tests cover Windows paths too. */

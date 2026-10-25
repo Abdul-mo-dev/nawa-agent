@@ -2,7 +2,7 @@
 
 <!-- Modified for Nawa: replaces the inherited Arabic Nawa README. -->
 
-Nawa مساحة عمل مكتبية مشتقة من [GenOffice](../../NOTICE). تجمع محررات المستندات والجداول والعروض وPDF وMarkdown وHTML مع محادثة حول الملفات المحددة في المجلد، ومساعد خاص بكل ملف مفتوح.
+Nawa مساحة عمل مكتبية مشتقة من [المشروع الأصلي](../../NOTICE). تجمع محررات المستندات والجداول والعروض وPDF وMarkdown وHTML مع محادثة حول الملفات المحددة في المجلد، ومساعد خاص بكل ملف مفتوح.
 
 [English](../../README.md) · [日本語](README.ja.md) <!-- lang-switcher -->
 

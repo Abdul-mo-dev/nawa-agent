@@ -1,4 +1,6 @@
+// Modified for Nawa: expose Nawa tools while preserving existing client calls.
 import { afterEach, describe, expect, it } from 'vitest'
+import { NAWA } from '@nawa/branding'
 import { z } from 'zod'
 import { request as httpRequest } from 'node:http'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -58,6 +60,50 @@ async function startService(): Promise<number> {
 }
 
 describe('MCP server core', () => {
+  it.each(['streamable', 'sse'] as const)(
+    'advertises and executes Nawa tools over %s',
+    async (mode) => {
+      const port = await freePort()
+      service = new McpServerService({
+        port,
+        tools: [
+          {
+            name: NAWA.openTool,
+            description: 'Open a document in Nawa',
+            inputSchema: { path: z.string() },
+            handler: (args) => ({ opened: args.path }),
+          },
+        ],
+      })
+      await service.start()
+      const client = new Client({ name: 'nawa-compatibility-test', version: '1.0.0' })
+      try {
+        await client.connect(
+          mode === 'sse'
+            ? new SSEClientTransport(new URL(`http://127.0.0.1:${port}/sse`))
+            : new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)),
+        )
+        const { tools } = await client.listTools()
+        expect(tools.map((tool) => tool.name)).toEqual([NAWA.openTool])
+        for (const name of [NAWA.openTool]) {
+          const result = await client.callTool({
+            name,
+            arguments: { path: 'A document with spaces.docx' },
+          })
+          expect(result.isError).toBeFalsy()
+          expect(result.content).toEqual([
+            {
+              type: 'text',
+              text: JSON.stringify({ opened: 'A document with spaces.docx' }, null, 2),
+            },
+          ])
+        }
+      } finally {
+        await client.close()
+      }
+    },
+  )
+
   it('answers /health on loopback', async () => {
     const port = await startService()
     const res = await fetch(`http://127.0.0.1:${port}/health`)

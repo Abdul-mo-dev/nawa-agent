@@ -3,7 +3,7 @@
 // ELECTRON_RUN_AS_NODE (no node_modules ship with the app). Runtime assets
 // (pdfium wasm, xlsx sidecar, OCR helper) are located by src/resources.ts.
 import { build } from 'esbuild'
-import { chmod, readFile, writeFile } from 'node:fs/promises'
+import { chmod, readFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -20,24 +20,8 @@ export const CLI_VERSION_ENV = 'NAWA_APP_VERSION'
 export const CLI_BUNDLE = join(here, 'dist/nawa.cjs')
 export const CLI_VERSION_BANNER_PREFIX = 'const __cliAppVersion = '
 
-/** Existing MCP configurations may execute the old bundle name directly. */
-export function legacyCliEntry() {
-  return [
-    '// Legacy entry for existing Nawa automation.',
-    "const cli = require('./nawa.cjs');",
-    'cli.runCli(process.argv.slice(2)).then(',
-    "  code => process.stdout.write('', () => process.exit(code)),",
-    "  error => { console.error('nawa:', error); process.exitCode = 3; },",
-    ');',
-    '',
-  ].join('\n')
-}
-
 export function resolveCliVersion(env, packageVersion) {
-  const injected =
-    typeof env[CLI_VERSION_ENV] === 'string'
-      ? env[CLI_VERSION_ENV].trim()
-      : env.GENOFFICE_APP_VERSION?.trim() || ''
+  const injected = typeof env[CLI_VERSION_ENV] === 'string' ? env[CLI_VERSION_ENV].trim() : ''
   return injected || packageVersion
 }
 
@@ -96,7 +80,6 @@ export function findElectronRequires(bundleText) {
 async function bundle() {
   if (process.platform !== 'win32') {
     await chmod(join(here, 'bin/nawa'), 0o755)
-    await chmod(join(here, 'bin/genoffice'), 0o755)
   }
   const cliVersion = resolveCliVersion(process.env, version)
   const licensePolicy = JSON.parse(process.env.NAWA_CLI_LICENSE_POLICY || 'null')
@@ -136,7 +119,6 @@ async function bundle() {
     },
     plugins: [rawText],
   })
-  await writeFile(join(here, 'dist/genoffice.cjs'), legacyCliEntry())
   const offenders = findElectronRequires(await readFile(CLI_BUNDLE, 'utf8'))
   if (offenders.length > 0) {
     throw new Error(

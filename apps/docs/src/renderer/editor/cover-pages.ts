@@ -1,3 +1,4 @@
+import { DOCUMENT_COMPATIBILITY, NAWA } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import type { Editor } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
@@ -5,8 +6,8 @@ import { DATE_LOCALES, getLang, t, type StringKey } from '../i18n/locale'
 import type { PmNode } from './convert'
 
 /** hidden bookmarks that let "Remove Current Cover Page" find a gallery cover after a save/reopen */
-export const COVER_START_MARK = '_NawaCoverPage'
-export const COVER_END_MARK = '_NawaCoverPageEnd'
+export const COVER_START_MARK = NAWA.coverStart
+export const COVER_END_MARK = NAWA.coverEnd
 
 /**
  * Built-in cover page library (the preset gallery behind Insert → Cover
@@ -353,9 +354,15 @@ export function coverPageRange(doc: ProseMirrorNode): { from: number; to: number
   for (let i = 0; i < doc.childCount; i++) {
     const child = doc.child(i)
     const marks = child.attrs.hiddenBookmarks as string[] | null | undefined
-    if (from < 0 && marks?.some((mark) => [COVER_START_MARK, '_GenOfficeCoverPage'].includes(mark)))
+    if (
+      from < 0 &&
+      marks?.some((mark) => [COVER_START_MARK, DOCUMENT_COMPATIBILITY.coverStart].includes(mark))
+    )
       from = pos
-    if (to < 0 && marks?.some((mark) => [COVER_END_MARK, '_GenOfficeCoverPageEnd'].includes(mark)))
+    if (
+      to < 0 &&
+      marks?.some((mark) => [COVER_END_MARK, DOCUMENT_COMPATIBILITY.coverEnd].includes(mark))
+    )
       to = pos + child.nodeSize
     pos += child.nodeSize
   }

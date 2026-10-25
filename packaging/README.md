@@ -1,6 +1,6 @@
 # Nawa packaging
 
-<!-- Modified for Nawa: replaces wrappers for upstream GenOffice binaries with native build guidance. -->
+<!-- Modified for Nawa: replaces inherited binary wrappers with native build guidance. -->
 
 Build Nawa from this checkout using the platform configuration in [electron-builder.cjs](../apps/shell/electron-builder.cjs).
 
@@ -21,4 +21,4 @@ The root distribution commands regenerate third-party notices. Signing, notariza
 - `renderer-budgets.json` defines renderer size limits used by validation.
 - `security-advisories.json` records reviewed dependency mitigations and their evidence. Preserve the referenced reports and tests when reorganizing documentation.
 
-Native Nawa packages are published separately from upstream GenOffice releases.
+Native Nawa packages are published separately from the upstream project's releases.

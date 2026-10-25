@@ -24,11 +24,7 @@
     "./renderer-protocol": "./src/renderer-protocol.ts",
     "./renderer-scheme": "./src/renderer-scheme.ts",
     "./safe-external-url": "./src/safe-external-url.ts",
-    "./safe-remote-url": "./src/safe-remote-url.ts",
-    "./brand-paths": {
-      "types": "./src/brand-paths.d.mts",
-      "default": "./src/brand-paths.mjs"
-    }
+    "./safe-remote-url": "./src/safe-remote-url.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -43,7 +39,8 @@
     "@nawa/file-formats": "*",
     "@nawa/zip-gate": "*",
     "jszip": "^3.10.2",
-    "parse5": "^8.0.1"
+    "parse5": "^8.0.1",
+    "@nawa/branding": "*"
   },
   "x-nawa-modified": "Product branding and upgrade compatibility."
 }

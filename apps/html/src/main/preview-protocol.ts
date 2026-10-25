@@ -2,7 +2,6 @@
 import {
   DOCX_MEDIA_SCHEME_PRIVILEGE,
   RENDERER_SCHEME_PRIVILEGE,
-  LEGACY_RENDERER_SCHEME_PRIVILEGE,
   LEGACY_DOCX_MEDIA_SCHEME_PRIVILEGE,
 } from '@nawa/electron-utils'
 import { protocol } from 'electron'
@@ -17,7 +16,6 @@ export { assetBaseHref, previewUrlFor } from './preview-document'
 export function registerPrivilegedSchemes(): void {
   protocol.registerSchemesAsPrivileged([
     RENDERER_SCHEME_PRIVILEGE,
-    LEGACY_RENDERER_SCHEME_PRIVILEGE,
     DOCX_MEDIA_SCHEME_PRIVILEGE,
     LEGACY_DOCX_MEDIA_SCHEME_PRIVILEGE,
     {

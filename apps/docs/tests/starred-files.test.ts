@@ -22,11 +22,14 @@ import {
  * remove, rename and grouping all work on paths, never on positions.
  */
 
-const LEGACY = ['/a/\u5408\u540c.docx', '/b/report.xlsx']
+const DOCUMENT_COMPATIBILITY = ['/a/\u5408\u540c.docx', '/b/report.xlsx']
 
 describe('parseStarredItems (the migration boundary)', () => {
   it('reads the legacy flat string[] into ungrouped entries', () => {
-    expect(parseStarredItems(LEGACY)).toEqual([{ path: LEGACY[0] }, { path: LEGACY[1] }])
+    expect(parseStarredItems(DOCUMENT_COMPATIBILITY)).toEqual([
+      { path: DOCUMENT_COMPATIBILITY[0] },
+      { path: DOCUMENT_COMPATIBILITY[1] },
+    ])
   })
 
   it('reads the versioned group shape and trims group names', () => {
@@ -59,25 +62,31 @@ describe('parseStarredItems (the migration boundary)', () => {
 describe('file round-trip', () => {
   it('writes the versioned shape and reads it back', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'nawa-starred-')), 'starred.json')
-    writeStarredItems(file, [{ path: LEGACY[0], group: '\u5408\u540c' }, { path: LEGACY[1] }])
+    writeStarredItems(file, [
+      { path: DOCUMENT_COMPATIBILITY[0], group: '\u5408\u540c' },
+      { path: DOCUMENT_COMPATIBILITY[1] },
+    ])
     const onDisk = JSON.parse(readFileSync(file, 'utf-8')) as { version: number; items: unknown[] }
     expect(onDisk.version).toBe(1)
     expect(onDisk.items).toHaveLength(2)
     expect(readStarredItems(file)).toEqual([
-      { path: LEGACY[0], group: '\u5408\u540c' },
-      { path: LEGACY[1] },
+      { path: DOCUMENT_COMPATIBILITY[0], group: '\u5408\u540c' },
+      { path: DOCUMENT_COMPATIBILITY[1] },
     ])
   })
 
   it('migrates a legacy file on read; the next write persists the new shape', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'nawa-starred-')), 'starred.json')
-    writeFileSync(file, JSON.stringify(LEGACY), 'utf-8')
-    expect(readStarredItems(file)).toEqual([{ path: LEGACY[0] }, { path: LEGACY[1] }])
+    writeFileSync(file, JSON.stringify(DOCUMENT_COMPATIBILITY), 'utf-8')
+    expect(readStarredItems(file)).toEqual([
+      { path: DOCUMENT_COMPATIBILITY[0] },
+      { path: DOCUMENT_COMPATIBILITY[1] },
+    ])
     const next = toggleStarredItem(readStarredItems(file), '/c/new.md')
     writeStarredItems(file, next)
     expect(readStarredItems(file)).toEqual([
-      { path: LEGACY[0] },
-      { path: LEGACY[1] },
+      { path: DOCUMENT_COMPATIBILITY[0] },
+      { path: DOCUMENT_COMPATIBILITY[1] },
       { path: '/c/new.md' },
     ])
   })

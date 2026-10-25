@@ -417,7 +417,7 @@ textarea:disabled {
 /* The ribbon's dropdown popovers render inside this header, so their z-index
  * is trapped in the header's stacking context (z-index: 10) and they paint
  * under the grid's float layers — the slicer stack and the watch window, both
- * z-index: 1000 in the root stacking order (genoffice#1767; docs/slides don't
+ * z-index: 1000 in the root stacking order (upstream issue #1767; docs/slides don't
  * hit this because their .ribbon creates no stacking context). Raising the
  * popovers instead cannot work: .menu-select-drop and .sheets-color-pop are
  * both already 1000, a tie the float layers win on DOM order, and the shared

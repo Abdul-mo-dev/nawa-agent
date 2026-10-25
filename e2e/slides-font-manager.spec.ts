@@ -47,9 +47,7 @@ test('font download UI follows CDN configuration', async () => {
         missing: await api.fontMissing(),
       }
     })
-    const configured = Boolean(
-      (process.env.NAWA_FONT_CDN_URL ?? process.env.GENOFFICE_FONT_CDN_URL)?.trim(),
-    )
+    const configured = Boolean(process.env.NAWA_FONT_CDN_URL?.trim())
     if (!configured) {
       expect(fontState.catalog).toEqual([])
       expect(fontState.missing).toEqual([])

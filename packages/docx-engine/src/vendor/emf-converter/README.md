@@ -1,11 +1,13 @@
 # Vendored: emf-converter
 
+<!-- Modified for Nawa: documentation branding updated; upstream component and inherited fix attribution preserved. -->
+
 Upstream: emf-converter 2.0.2 (Apache-2.0) — https://github.com/ChristopherVR/emf-converter
 
 `index.mjs` / `index.d.mts` are the published npm dist files, plus local WMF fixes
 (marked below); wrapper-level changes still go in `src/metafile.ts`.
 
-Local modifications to `index.mjs` (2026-08, GenOffice):
+Modifications to `index.mjs` inherited from the [upstream office project](../../../../../NOTICE) (2026-08):
 - LOGFONT16 FaceName read at offset +18 (upstream read +14, landing in the
   precision/quality bytes, so every WMF font family came out empty)
 - Font escapement parsed and applied (rotated text), TA_* text alignment honored

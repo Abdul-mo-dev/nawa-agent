@@ -1,3 +1,4 @@
+import { nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import type { AiPanelPrefs } from '@nawa/ui'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
@@ -731,7 +732,7 @@ contextBridge.exposeInMainWorld('projectApi', projectApi)
 // Off by default. e2e drivers launch the BUILT app with NAWA_DEBUG_HOOKS=1
 // so the renderer exposes window.__nawaDebug (see App.tsx) — the dev-only
 // __univerAPI hook does not exist in production bundles.
-if ((process.env.NAWA_DEBUG_HOOKS ?? process.env.GENOFFICE_DEBUG_HOOKS) === '1') {
+if ((process.env.NAWA_DEBUG_HOOKS ?? nawaEnv(process.env, 'DEBUG_HOOKS')) === '1') {
   contextBridge.exposeInMainWorld('__nawaDebugHooks', true)
 }
 

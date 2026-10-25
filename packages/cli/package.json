@@ -13,8 +13,7 @@
     "./control-protocol": "./src/control-protocol.ts"
   },
   "bin": {
-    "nawa": "./bin/nawa",
-    "genoffice": "./bin/genoffice"
+    "nawa": "./bin/nawa"
   },
   "scripts": {
     "build": "node build.mjs && node collect-deps.mjs",
@@ -40,7 +39,8 @@
     "numfmt": "^3.2.6",
     "pngjs": "^7.0.0",
     "undici": "^6.29.0",
-    "zod": "^4.3.6"
+    "zod": "^4.3.6",
+    "@nawa/branding": "*"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",

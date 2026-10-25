@@ -1,5 +1,5 @@
+import { NAWA, nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
-import { resolveNawaDataDirectory } from '@nawa/electron-utils/brand-paths'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -58,11 +58,7 @@ export function isEphemeralInstall(resourcesPath: string, env: NodeJS.ProcessEnv
 
 /** Same directory the Nawa CLI uses for auth.json and its audit log. */
 export function launcherFilePath(env: NodeJS.ProcessEnv): string {
-  return join(
-    (env.NAWA_AUTH_DIR ?? env.GENOFFICE_AUTH_DIR) ||
-      resolveNawaDataDirectory(join(homedir(), '.nawa'), [join(homedir(), '.genoffice')]),
-    'launcher',
-  )
+  return join(nawaEnv(env, 'AUTH_DIR') || join(homedir(), NAWA.dataDirectory), 'launcher')
 }
 
 /** One line, the directory holding Nawa / Nawa.cmd; rewritten only when it changed. */

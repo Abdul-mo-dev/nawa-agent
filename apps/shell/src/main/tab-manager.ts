@@ -1,3 +1,4 @@
+import { nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { loadRendererUrl } from '@nawa/electron-utils/renderer-protocol'
 import { basename, join } from 'node:path'
@@ -134,11 +135,7 @@ export class TabManager {
   }
 
   private scheduleSpareSheetsView(delayMs: number): void {
-    if (
-      (process.env.NAWA_NO_SPARE_VIEW ?? process.env.GENOFFICE_NO_SPARE_VIEW) ||
-      this.spareSheetsTimer ||
-      this.spareSheetsView
-    )
+    if (nawaEnv(process.env, 'NO_SPARE_VIEW') || this.spareSheetsTimer || this.spareSheetsView)
       return
     if (this.tabs.find((t) => t.id === this.activeId)?.kind !== 'sheets') return
     this.spareSheetsTimer = setTimeout(() => {

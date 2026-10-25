@@ -1,8 +1,8 @@
 # Nawa
 
-<!-- Modified for Nawa: replaces the inherited GenOffice promotional README. -->
+<!-- Modified for Nawa: replaces the inherited promotional README. -->
 
-Nawa is an office workspace forked from [GenOffice](NOTICE). It combines Docs, Sheets, Slides, PDF, Markdown and HTML editors with directory chat, file chat, local knowledge and reviewed file operations.
+Nawa is an office workspace built on an [upstream open-source project](NOTICE). It combines Docs, Sheets, Slides, PDF, Markdown and HTML editors with directory chat, file chat, local knowledge and reviewed file operations.
 
 [日本語](docs/i18n/README.ja.md) · [العربية](docs/i18n/README.ar.md) <!-- lang-switcher -->
 

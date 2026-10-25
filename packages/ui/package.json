@@ -23,8 +23,7 @@
     "./image-dialogs.css": "./src/image-dialogs.css",
     "./image-viewer.css": "./src/image-viewer.css",
     "./fonts/*": "./src/fonts/*",
-    "./ai-model-picker.css": "./src/ai-model-picker.css",
-    "./brand-storage": "./src/brand-storage.ts"
+    "./ai-model-picker.css": "./src/ai-model-picker.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

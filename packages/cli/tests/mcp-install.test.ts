@@ -114,14 +114,14 @@ describe('nawa mcp install', () => {
 
     writeFileSync(
       file,
-      '[mcp_servers.nawa]\ncommand = "/old/GenOffice.app/Contents/Resources/cli/genoffice"\nargs = ${JSON.stringify(MCP_ARGS)}\n\n' +
+      '[mcp_servers.nawa]\ncommand = "/old/Nawa.app/Contents/Resources/cli/nawa"\nargs = ${JSON.stringify(MCP_ARGS)}\n\n' +
         '[mcp_servers.nawa.env]\nFOO = "1"\n\n[mcp_servers.other]\ncommand = "npx"\n\n[projects."/tmp/x"]\ntrust_level = "trusted"\n',
     )
     const listed = await run(['mcp', 'list', '--json'], { env: m.env })
     expect(listed.json().detail.agents.find((a: any) => a.agent === 'codex')).toMatchObject({
       status: 'stale',
       registered: true,
-      command: '/old/GenOffice.app/Contents/Resources/cli/genoffice',
+      command: '/old/Nawa.app/Contents/Resources/cli/nawa',
     })
     const replaced = await run(['mcp', 'install', 'codex', '--json'], { env: m.env })
     expect(replaced.code).toBe(0)

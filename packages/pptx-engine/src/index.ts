@@ -1876,7 +1876,7 @@ export function setElementImageFill(
 
 /**
  * Withhold a picture, video or audio shape from the model, or stop withholding it
- * (`label` null/empty clears). A `label` puts `go:redact` in the element's
+ * (`label` null/empty clears). A `label` puts `nawa:redact` in the element's
  * `<a:spPr><a:extLst>` — the one extension slot a picture has, since `p:nvPicPr`
  * admits only `cNvPr` + `cNvPicPr` and `cNvPr` takes attributes alone, which the
  * reader's own alt text already uses.
@@ -2206,7 +2206,7 @@ function ensureDefaultContentType(archive: PackageArchive, ext: string, contentT
   // Insert before </Types>. indexOf('>') finds the XML declaration's closing
   // angle bracket first, so splicing there would put the Default between the
   // declaration and <Types> — outside the root element — and every OPC reader
-  // would then reject the package (genoffice#1518).
+  // would then reject the package (upstream issue #1518).
   const def = `<Default Extension="${ext}" ContentType="${contentType}"/>`
   archive.entries.set(
     ctPath,

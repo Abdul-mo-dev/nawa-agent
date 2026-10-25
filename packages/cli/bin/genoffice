@@ -1,9 +1,0 @@
-#!/bin/sh
-# Legacy command alias for existing Nawa automation.
-self="$0"
-while [ -L "$self" ]; do
-  target=$(readlink "$self")
-  case "$target" in /*) self="$target" ;; *) self="$(dirname "$self")/$target" ;; esac
-done
-here=$(cd "$(dirname "$self")" && pwd)
-exec "$here/nawa" "$@"

@@ -1,5 +1,5 @@
+import { nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
-import { resolveNawaDataDirectory } from '@nawa/electron-utils/brand-paths'
 import {
   EDITOR_EXTENSIONS,
   EDITOR_DIALOG_EXTENSIONS,
@@ -362,7 +362,7 @@ import { isUpdateChannel, type UpdateChannel } from '../shared/update-api'
 // run silently quits and forwards its argv to the running installed Nawa.
 // NAWA_USER_DATA: test drivers point this at a scratch dir so an
 // A single profile path preserves Nawa settings and history across development updates.
-const userDataOverride = (process.env.NAWA_USER_DATA ?? process.env.GENOFFICE_USER_DATA)?.trim()
+const userDataOverride = nawaEnv(process.env, 'USER_DATA')?.trim()
 if (userDataOverride) {
   app.setPath('userData', userDataOverride)
 } else if (!app.isPackaged) {
@@ -390,18 +390,6 @@ const headlessAiSettings = process.argv.includes('--headless-ai-settings')
 if (headlessArgv.kind !== 'none' || headlessAiSettings) {
   setHeadlessMode(true)
   app.dock?.hide()
-}
-
-// The product rename from "AI Office" to Nawa changed the userData path; migrate old user data once
-if (app.isPackaged && !(process.env.NAWA_USER_DATA ?? process.env.GENOFFICE_USER_DATA)) {
-  const current = app.getPath('userData')
-  app.setPath(
-    'userData',
-    resolveNawaDataDirectory(current, [
-      join(app.getPath('appData'), 'AI Office'),
-      join(app.getPath('appData'), 'GenOffice'),
-    ]),
-  )
 }
 
 // module build outputs: packaged builds carry them as extraResources
@@ -496,8 +484,8 @@ let uiLang: Lang | null = null
 
 function currentLang(): Lang {
   if (uiLang) return uiLang
-  if (process.env.NAWA_LANG ?? process.env.GENOFFICE_LANG) {
-    uiLang = normalizeLang(process.env.NAWA_LANG ?? process.env.GENOFFICE_LANG)
+  if (nawaEnv(process.env, 'LANG')) {
+    uiLang = normalizeLang(nawaEnv(process.env, 'LANG'))
     setUiLang(uiLang)
     return uiLang
   }

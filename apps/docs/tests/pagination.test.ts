@@ -684,7 +684,7 @@ describe('sectionWidthSpecs — differing-width sections wrap at their own conte
     expect(specs[1].widthPx).toBeCloseTo(((11906 - 1701 - 1417) / 1440) * 96, 1)
   })
 
-  it('pages narrower than the widest section are centered on the shared paper (genoffice#246)', () => {
+  it('pages narrower than the widest section are centered on the shared paper (upstream issue #246)', () => {
     // portrait pages in a document with a landscape section: the canvas paper is
     // the landscape width, so every portrait block carries the centering offset
     const landscape = sec({ pageWidth: 16838, pageHeight: 11906, orientation: 'landscape' })
@@ -5718,7 +5718,7 @@ describe('a forced cut inside a cell (page-break-before paragraph)', () => {
   })
 
   it('turns the page at the instruction even when the whole row fits', () => {
-    // the reporter's case in genoffice#1902: a layout table shorter than the
+    // the reporter's case in upstream issue #1902: a layout table shorter than the
     // page, a page-break-before paragraph mid-cell. Word starts that paragraph
     // on the next page regardless of the row fitting — two fragments, the
     // break at the instruction's top edge.
@@ -5746,7 +5746,7 @@ describe('a forced cut inside a cell (page-break-before paragraph)', () => {
     }
   })
 
-  it('the genoffice#1902 repro shape: an ultra-tall row splits at the cut, then by lines', () => {
+  it('the upstream issue #1902 repro shape: an ultra-tall row splits at the cut, then by lines', () => {
     // 92 x 22px lines over an 864px page, forced cut at 798: the fragment on
     // the first page ends at the cut, the next page starts there and the rest
     // splits by lines (widow rules still apply within each fragment)

@@ -7,6 +7,7 @@ import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 // node_modules is a symlink into the main checkout, so bare specifiers would
 // silently bundle the other checkout's (possibly stale) code.
 const localAlias = {
+  '@nawa/branding': resolve(__dirname, '../../packages/branding/src/index.mjs'),
   '@nawa/docx-engine/lazy-media': resolve(
     __dirname,
     '../../packages/docx-engine/src/lazy-media.ts',
@@ -34,10 +35,6 @@ const localAlias = {
 //
 // instead of the actual generated-images.ts source file.
 const mainAlias = {
-  '@nawa/electron-utils/brand-paths': resolve(
-    __dirname,
-    '../../packages/electron-utils/src/brand-paths.mjs',
-  ),
   '@nawa/electron-utils/file-transaction': resolve(
     __dirname,
     '../../packages/electron-utils/src/file-transaction.ts',
@@ -132,6 +129,7 @@ export default defineConfig({
     plugins: [
       externalizeDepsPlugin({
         exclude: [
+          '@nawa/branding',
           '@nawa/file-formats',
           '@nawa/docx-engine',
           '@nawa/electron-utils',
@@ -152,7 +150,7 @@ export default defineConfig({
     // runtime, so the drop-open bridge must be bundled, not externalized.
     plugins: [
       externalizeDepsPlugin({
-        exclude: ['@nawa/file-formats', '@nawa/electron-utils'],
+        exclude: ['@nawa/branding', '@nawa/file-formats', '@nawa/electron-utils'],
       }),
     ],
     resolve: { alias: mainAlias },

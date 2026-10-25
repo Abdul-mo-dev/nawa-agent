@@ -115,10 +115,10 @@ describe('installCliLink', () => {
   )
 
   it.skipIf(process.platform === 'win32')(
-    'owns only launchers shipped with the app, not any path ending in /cli/nawa (genoffice#895)',
+    'owns only launchers shipped with the app, not any path ending in /cli/nawa (upstream issue #895)',
     () => {
       const dir = tempDir()
-      const launcher = join(dir, 'GenOffice.app', 'Contents', 'Resources', 'cli', 'nawa')
+      const launcher = join(dir, 'Nawa.app', 'Contents', 'Resources', 'cli', 'nawa')
       mkdirSync(join(launcher, '..'), { recursive: true })
       writeFileSync(launcher, '#!/bin/sh\n')
       writeFileSync(join(launcher, '..', 'nawa.cjs'), '')
@@ -162,7 +162,7 @@ describe('installCliLink', () => {
       expect(readlinkSync(join(upgraded, 'nawa'))).toBe(launcher)
 
       const alias = join(dir, 'Applications')
-      symlinkSync(join(dir, 'GenOffice.app'), alias, 'dir')
+      symlinkSync(join(dir, 'Nawa.app'), alias, 'dir')
       const viaAlias = join(alias, 'Contents', 'Resources', 'cli', 'nawa')
       expect(isOurLauncher(viaAlias, launcher)).toBe(true)
       const relative = join(dir, 'relative-bin')
@@ -201,7 +201,7 @@ describe('installCliLink', () => {
   })
 
   it.skipIf(process.platform === 'win32')(
-    'falls back to $XDG_BIN_HOME, then ~/.local/bin, when the system dirs refuse (genoffice#1019)',
+    'falls back to $XDG_BIN_HOME, then ~/.local/bin, when the system dirs refuse (upstream issue #1019)',
     () => {
       const home = tempDir()
       expect(defaultCandidateDirs('linux', { HOME: home })).toEqual([
@@ -317,7 +317,7 @@ describe('installCliLink', () => {
   })
 })
 
-describe('the Homebrew prefix is never written uninvited (genoffice#1914)', () => {
+describe('the Homebrew prefix is never written uninvited (upstream issue #1914)', () => {
   const none = () => false
 
   it('never offers /opt/homebrew/bin, and keeps the user directory', () => {

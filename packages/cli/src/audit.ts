@@ -1,5 +1,5 @@
+import { NAWA, nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
-import { resolveNawaDataDirectory } from '@nawa/electron-utils/brand-paths'
 import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -23,14 +23,10 @@ export interface AuditRecord {
 const MAX_BYTES = 2_000_000
 
 export function auditLogPath(env: NodeJS.ProcessEnv): string | null {
-  const raw = (env.NAWA_AUDIT_LOG ?? env.GENOFFICE_AUDIT_LOG)?.trim()
+  const raw = nawaEnv(env, 'AUDIT_LOG')?.trim()
   if (raw?.toLowerCase() === 'off') return null
   if (raw) return raw
-  return join(
-    (env.NAWA_AUTH_DIR ?? env.GENOFFICE_AUTH_DIR) ||
-      resolveNawaDataDirectory(join(homedir(), '.nawa'), [join(homedir(), '.genoffice')]),
-    'cli-audit.jsonl',
-  )
+  return join(nawaEnv(env, 'AUTH_DIR') || join(homedir(), NAWA.dataDirectory), 'cli-audit.jsonl')
 }
 
 export function appendAudit(env: NodeJS.ProcessEnv, record: AuditRecord): void {

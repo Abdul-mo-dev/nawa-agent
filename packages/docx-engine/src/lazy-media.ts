@@ -1,3 +1,4 @@
+import { DOCUMENT_COMPATIBILITY, NAWA } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Lazy media: a large document's browser-renderable pictures stay in the file
@@ -8,10 +9,10 @@
  * original bytes (see zip-splice.ts).
  */
 
-export const LAZY_MEDIA_SCHEME = 'nawa-docx-media'
+export const LAZY_MEDIA_SCHEME = NAWA.mediaScheme
 
-const MAGIC = 'NAWA-LAZY-MEDIA\n'
-const LEGACY_MAGIC = 'GENOFFICE-LAZY-MEDIA\n'
+const MAGIC = NAWA.mediaMagic
+const LEGACY_MAGIC = DOCUMENT_COMPATIBILITY.mediaMagic
 const HASH_RE = /^[0-9a-f]{64}$/
 
 export const LAZY_MEDIA_PLACEHOLDER_BYTES = MAGIC.length + 64 + 1
@@ -47,7 +48,7 @@ export function lazyMediaUrl(hash: string, partPath: string): string {
 
 export function parseLazyMediaUrl(url: string): { hash: string; partPath: string } | null {
   const m = new RegExp(
-    `^(?:${LAZY_MEDIA_SCHEME}|genoffice-docx-media)://([0-9a-f]{64})/(.+)$`,
+    `^(?:${LAZY_MEDIA_SCHEME}|${DOCUMENT_COMPATIBILITY.mediaScheme})://([0-9a-f]{64})/(.+)$`,
   ).exec(url)
   if (!m) return null
   let partPath: string

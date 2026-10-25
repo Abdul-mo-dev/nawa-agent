@@ -1,3 +1,4 @@
+import { nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { execFile } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -29,11 +30,7 @@ export async function requirePcApproval(headless: boolean): Promise<boolean> {
     try {
       await promisify(execFile)(
         helper,
-        [
-          'activate',
-          '--lang',
-          (process.env.NAWA_LANG ?? process.env.GENOFFICE_LANG) || app.getLocale().split('-')[0],
-        ],
+        ['activate', '--lang', nawaEnv(process.env, 'LANG') || app.getLocale().split('-')[0]],
         {
           // This is an interactive activation window, not a background helper.
           windowsHide: false,

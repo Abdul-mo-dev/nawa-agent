@@ -1,3 +1,4 @@
+import { nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 /** The download/install half of the font store, wired to Electron. */
 import { join } from 'node:path'
@@ -33,8 +34,7 @@ export function extractFontCdnBaseUrl(pkg: unknown): string | null {
  * all downloadable-font UI stays disabled while local font installation works.
  */
 export function fontCdnBaseUrl(): string | null {
-  if (!app.isPackaged)
-    return normalizeCdnBaseUrl(process.env.NAWA_FONT_CDN_URL ?? process.env.GENOFFICE_FONT_CDN_URL)
+  if (!app.isPackaged) return normalizeCdnBaseUrl(nawaEnv(process.env, 'FONT_CDN_URL'))
   try {
     const pkg = JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as unknown
     return extractFontCdnBaseUrl(pkg)

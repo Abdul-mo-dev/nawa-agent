@@ -77,7 +77,7 @@ function makeUpdater(stallTimeoutMs?: number, responseTimeoutMs?: number) {
   return { executor, fallbackCalls: calls }
 }
 
-const url = new URL('https://cdn.example.test/genoffice-setup-1.2.3.exe')
+const url = new URL('https://cdn.example.test/nawa-setup-1.2.3.exe')
 /** what electron-updater passes as the destination: inside <cacheDir>/pending/ */
 const destOf = (): string => join(dir, 'pending', 'installer.exe')
 /** where the wrapper keeps the part: a `resume/` sibling of `pending/` */

@@ -30,9 +30,9 @@ describe('appBinaryForResources', () => {
     )
   })
 
-  it('keeps legacy GenOffice executable discovery explicit', () => {
-    expect(appBinaryForResources(join('/legacy/Nawa', 'resources'), 'win32', 'GenOffice')).toBe(
-      join('/legacy/Nawa', 'GenOffice.exe'),
+  it('supports an explicitly named runtime', () => {
+    expect(appBinaryForResources(join('/custom/Nawa', 'resources'), 'win32', 'CustomRuntime')).toBe(
+      join('/custom/Nawa', 'CustomRuntime.exe'),
     )
   })
 })

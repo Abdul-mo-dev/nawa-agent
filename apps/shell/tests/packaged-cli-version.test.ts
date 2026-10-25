@@ -50,11 +50,11 @@ function loadConfig(opts: {
           execFileSync: (_file: string, args: string[], runOpts: { env?: NodeJS.ProcessEnv }) => {
             rebuilds.push({
               script: args[0],
-              appVersion: runOpts.env?.NAWA_APP_VERSION ?? runOpts.env.GENOFFICE_APP_VERSION,
+              appVersion: runOpts.env?.NAWA_APP_VERSION,
             })
             if (opts.rebuildApplies !== false) {
-              baked = runOpts.env?.NAWA_APP_VERSION ?? runOpts.env.GENOFFICE_APP_VERSION ?? baked
-              licenseBanner = `const __cliLicensePolicy = ${runOpts.env?.NAWA_CLI_LICENSE_POLICY ?? runOpts.env.GENOFFICE_CLI_LICENSE_POLICY ?? 'null'};\n`
+              baked = runOpts.env?.NAWA_APP_VERSION ?? baked
+              licenseBanner = `const __cliLicensePolicy = ${runOpts.env?.NAWA_CLI_LICENSE_POLICY ?? 'null'};\n`
             }
             return Buffer.from('')
           },

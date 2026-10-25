@@ -3,7 +3,6 @@
 # app's own Node runtime (ELECTRON_RUN_AS_NODE); in a dev checkout it falls
 # back to the system node and the local build output. Usually reached through
 # a symlink on the PATH, so the real location is resolved first.
-if [ -z "$NAWA_NODE" ]; then NAWA_NODE="$GENOFFICE_NODE"; fi
 export NAWA_NODE
 self="$0"
 while [ -L "$self" ]; do
@@ -22,12 +21,11 @@ fi
 case "$here" in
   */Contents/Resources/cli)
     app="$here/../../MacOS/Nawa"
-    [ -x "$app" ] || app="$here/../../MacOS/GenOffice"
     ;;
   */resources/cli)
     # Linux install, or the Windows install reached from Git Bash / MSYS
     app=""
-    for name in Nawa.exe nawa GenOffice.exe genoffice; do
+    for name in Nawa.exe nawa; do
       candidate="$here/../../$name"
       if [ -x "$candidate" ]; then app="$candidate"; break; fi
     done

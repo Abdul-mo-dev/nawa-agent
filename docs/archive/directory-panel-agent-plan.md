@@ -5,6 +5,8 @@
 > [selected-file chat guide](../SELECTED_FILES_CHAT_FLOW.md) and
 > [directory file operations](../DIRECTORY_FILE_OPERATIONS.md).
 
+<!-- Modified for Nawa: package examples use the current workspace scope; the architectural snapshot remains historical. -->
+
 ## 1. Goal
 
 Upgrade the shell directory/folder chat (`apps/shell/src/renderer/src/WorkspaceChat.tsx`)
@@ -65,7 +67,7 @@ messages, tools})` → `skill.executeTool(call, signal)` → append `tool` resul
   live editor runtimes (`editorRef`, `univerRef`) and mutate only the currently open
   document. They cannot edit arbitrary closed files on disk.
 
-Shell already depends on `@genoffice/agent-core`
+Shell already depends on `@nawa/agent-core`
 (`apps/shell/package.json:22`), so no new package dependency is needed.
 
 ## 3. Target architecture
@@ -91,13 +93,13 @@ Key change: stop stuffing file text into the prompt. Let the model call
 
 ## 4. Reuse vs. new code
 
-| Capability                                                                                                                         | Reuse directly                           | Notes                                                                                                                                                                                                      |
-| ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AgentLoop`, `composeSkills`, `createIpcTransport`, types                                                                          | Yes, import from `@genoffice/agent-core` | Same version shell already uses                                                                                                                                                                            |
-| `ai:stream` / `ai:stream-cancel` / `ai:stream-chunk` main handlers                                                                 | Yes, unchanged                           | Already accept `tools` (`docs-main.ts:2963-3034`)                                                                                                                                                          |
-| `createFilesSkill` (`read_attachment`), `createSearchSkill` (`web_search`)                                                         | Yes, with extraction                     | Currently duplicated per app; extract to shared module or copy into `apps/shell/src/renderer/src/ai/` and rewire preload calls (`window.aiOffice.webSearch` does not exist yet — add or drop search in v1) |
-| `createDocsSkill` / workbook / deck edit tools                                                                                     | No                                       | Bound to open editor instance; directory agent needs file-system tools instead                                                                                                                             |
-| `folderChatFiles`, `listWorkspaceDirectories`, `searchWorkspaceFiles`, `readFolderChatFile` preload + IPC + `WorkspaceFolderStore` | Yes, as tool executors                   | Add offset paging to `read-file` if needed (currently `maxChars` from start only)                                                                                                                          |
+| Capability                                                                                                                         | Reuse directly                      | Notes                                                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AgentLoop`, `composeSkills`, `createIpcTransport`, types                                                                          | Yes, import from `@nawa/agent-core` | Same version shell already uses                                                                                                                                                                            |
+| `ai:stream` / `ai:stream-cancel` / `ai:stream-chunk` main handlers                                                                 | Yes, unchanged                      | Already accept `tools` (`docs-main.ts:2963-3034`)                                                                                                                                                          |
+| `createFilesSkill` (`read_attachment`), `createSearchSkill` (`web_search`)                                                         | Yes, with extraction                | Currently duplicated per app; extract to shared module or copy into `apps/shell/src/renderer/src/ai/` and rewire preload calls (`window.aiOffice.webSearch` does not exist yet — add or drop search in v1) |
+| `createDocsSkill` / workbook / deck edit tools                                                                                     | No                                  | Bound to open editor instance; directory agent needs file-system tools instead                                                                                                                             |
+| `folderChatFiles`, `listWorkspaceDirectories`, `searchWorkspaceFiles`, `readFolderChatFile` preload + IPC + `WorkspaceFolderStore` | Yes, as tool executors              | Add offset paging to `read-file` if needed (currently `maxChars` from start only)                                                                                                                          |
 
 ## 5. Detailed design
 
@@ -261,4 +263,4 @@ either add `ai:web-search` passthrough to shell preload or omit search skill in 
 - [ ] Unchecked files/dirs are never sent to the model (allowlist + server auth).
 - [ ] Stop button aborts mid-tool with no orphan `ai:stream`; folder switch resets loop.
 - [ ] Existing per-folder history/drafts still load; no edits occur (read-only prompt).
-- [ ] `npm run test/typecheck -w @genoffice/shell` green.
+- [ ] `npm test -w @nawa/shell` and `npm run typecheck -w @nawa/shell` green.

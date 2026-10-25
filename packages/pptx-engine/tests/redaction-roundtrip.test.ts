@@ -1,7 +1,9 @@
+// Modified for Nawa: use Nawa metadata while preserving existing redaction protection.
 import { describe, expect, it } from 'vitest'
+import { DOCUMENT_COMPATIBILITY, NAWA } from '@nawa/branding'
 import { parseSlide, patchTextElementXml } from '../src/index'
 import { rebuildTxBody } from '../src/generate'
-import { setRedactExt, stripRedactExt } from '../src/redaction-xml'
+import { REDACT_EXT_URI, setRedactExt, stripRedactExt } from '../src/redaction-xml'
 import type { Slide, TextElement, TextRun } from '../src/types'
 
 /**
@@ -20,6 +22,7 @@ import type { Slide, TextElement, TextRun } from '../src/types'
  * would not know about the mark, and would (correctly) clear it.
  */
 
+const EARLIER_REDACTION_NAMESPACE = 'https://genspark.ai/genoffice/redaction/2026'
 const LABEL = 'client phone'
 const SECRET = '13800138000'
 
@@ -49,6 +52,26 @@ const markedShape = () => load(run(MARKED, `Call ${SECRET}`))
 const shapeXml = (el: TextElement) => el.anchor.originalXml
 
 describe('a withheld run, through the real parser', () => {
+  it('reads an earlier marker and keeps its protection through both save paths', () => {
+    const prefix = DOCUMENT_COMPATIBILITY.redactionPrefix
+    const marked = `<a:rPr><a:extLst><a:ext uri="${REDACT_EXT_URI}" xmlns:${prefix}="${EARLIER_REDACTION_NAMESPACE}"><${prefix}:redact label="${LABEL}"/></a:ext></a:extLst></a:rPr>`
+    const { shape } = load(run(marked, SECRET))
+    expect(runs(shape)[0]!.redact).toBe(LABEL)
+    for (const save of [patchTextElementXml, rebuildTxBody]) {
+      const saved = save(shape, shapeXml(shape))
+      expect(saved).toContain(NAWA.redactionNamespace)
+      expect(saved).not.toContain(EARLIER_REDACTION_NAMESPACE)
+      const reopened = parseSlide({
+        path: 'ppt/slides/slide1.xml',
+        slideXml: slideWith(saved),
+        ctx: {},
+      })
+      const text = reopened.elements[0] as TextElement
+      expect(runs(text)[0]!.redact).toBe(LABEL)
+      expect(runs(text)[0]!.text).toBe(SECRET)
+    }
+  })
+
   it('parse reads the label off the run and leaves the words alone', () => {
     const { shape } = markedShape()
     expect(runs(shape)[0]!.redact).toBe(LABEL)
@@ -65,7 +88,7 @@ describe('a withheld run, through the real parser', () => {
     const r = runs(shape)[0]!
     r.text = `Call ${SECRET} now`
     const out = patchTextElementXml(shape, shapeXml(shape))
-    expect(out).toContain('go:redact')
+    expect(out).toContain('nawa:redact')
     expect(out).toContain(SECRET)
   })
 
@@ -75,7 +98,7 @@ describe('a withheld run, through the real parser', () => {
     // split the run, which is what marking half a word does
     runList(shape).splice(0, 1, { text: 'Call ' } as TextRun, { ...r, text: SECRET })
     const out = patchTextElementXml(shape, shapeXml(shape))
-    expect(out).toContain('go:redact')
+    expect(out).toContain('nawa:redact')
     expect(out).toContain(SECRET)
   })
 
@@ -83,13 +106,13 @@ describe('a withheld run, through the real parser', () => {
     const { shape } = markedShape()
     runList(shape).splice(0, 1, { text: 'Call ' } as TextRun, { text: SECRET })
     const out = patchTextElementXml(shape, shapeXml(shape))
-    expect(out).not.toContain('go:redact')
+    expect(out).not.toContain('nawa:redact')
   })
 
   it('rebuildTxBody alone writes the mark back from the model', () => {
     const { shape } = markedShape()
     const out = rebuildTxBody(shape, shapeXml(shape))
-    expect(out).toContain('go:redact')
+    expect(out).toContain('nawa:redact')
     expect(out).toContain(SECRET)
   })
 
@@ -103,7 +126,7 @@ describe('a withheld run, through the real parser', () => {
     const { shape } = markedShape()
     delete runs(shape)[0]!.redact
     const out = patchTextElementXml(shape, shapeXml(shape))
-    expect(out).not.toContain('go:redact')
+    expect(out).not.toContain('nawa:redact')
     expect(out).not.toContain('extLst')
     expect(out).toContain(SECRET)
   })
@@ -112,7 +135,7 @@ describe('a withheld run, through the real parser', () => {
     const { shape } = load(run(RPR, SECRET))
     runs(shape)[0]!.redact = LABEL
     const out = rebuildTxBody(shape, shapeXml(shape))
-    expect(out).toContain('go:redact')
+    expect(out).toContain('nawa:redact')
     expect(out).toContain(SECRET)
   })
 
@@ -123,7 +146,7 @@ describe('a withheld run, through the real parser', () => {
     const { shape: again } = markedShape()
     runs(again)[0]!.redact = LABEL
     const out = rebuildTxBody(again, cleared)
-    expect(out).toContain('go:redact')
+    expect(out).toContain('nawa:redact')
     expect(out).toContain(SECRET)
   })
 
@@ -158,14 +181,14 @@ describe('a withheld run, through the real parser', () => {
     expect(patched).toContain('lang="en-US"')
     expect(patched).toContain('sz="1800"')
     expect(patched).toContain('Calibri')
-    expect(patched).toContain('go:redact')
+    expect(patched).toContain('nawa:redact')
     // the rebuild path is the engine's lossy fallback by design — it does not
     // model `lang` — so assert only what it does carry
     const rebuilt = rebuildTxBody(shape, shapeXml(shape))
     expect(rebuilt).toContain('sz="1800"')
     expect(rebuilt).toContain('b="1"')
     expect(rebuilt).toContain('Calibri')
-    expect(rebuilt).toContain('go:redact')
+    expect(rebuilt).toContain('nawa:redact')
   })
 
   it('saving many marked runs in a row does not drift', () => {
@@ -176,7 +199,7 @@ describe('a withheld run, through the real parser', () => {
       const r = runList(shape)[0]!
       r.text = `${SECRET} pass ${i}`
       const out = patchTextElementXml(shape, shapeXml(shape))
-      expect(out, `pass ${i}`).toContain('go:redact')
+      expect(out, `pass ${i}`).toContain('nawa:redact')
       shape.anchor.originalXml = out
     }
   })

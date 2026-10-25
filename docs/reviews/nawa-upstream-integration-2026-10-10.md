@@ -1,32 +1,34 @@
-# Nawa / GenOffice integration and defect review
+# Nawa upstream integration and defect review
+
+<!-- Modified for Nawa: report naming and product references updated; source provenance, findings and historical validation results preserved. -->
 
 Reviewed source: 10 October 2026. This report describes the source update prepared for `Abdul-mo-dev/nawa-agent`, its validation, and the remaining release and platform limits.
 
 ## Result
 
-The fetched Nawa revision did not contain all of the current GenOffice changes. This update integrates the current upstream implementations of the six local office editors and their shared engines, then repairs the conflicts and defects identified in Nawa's desktop, directory-agent, local-knowledge, browser, CLI, updater and packaging paths.
+The fetched Nawa revision did not contain all of the current upstream changes. This update integrates the current upstream implementations of the six local office editors and their shared engines, then repairs the conflicts and defects identified in Nawa's desktop, directory-agent, local-knowledge, browser, CLI, updater and packaging paths.
 
 The resulting tree has complete source coverage for the six local editors against the pinned upstream revision. This is a source-integration conclusion, supported by extensive automated checks. It is not a claim that every feature, cloud service, document variant or operating system has been exercised. A signed or Windows-tested installer was not produced.
 
-The local review branch is `review/genoffice-parity-2026-10-10`. The update package records its exact target commit in `manifest.json`. GitHub access available during this review was read-only, so the remote `main` branch was not changed.
+The historical local review branch and exact upstream source identity are recorded in the [source provenance record](nawa-upstream-integration-2026-10-10.provenance.json). The update package records its exact target commit in `manifest.json`. GitHub access available during this review was read-only, so the remote `main` branch was not changed.
 
 ### Source baseline
 
-| Source                 | Exact revision                             | Meaning                                                                  |
-| ---------------------- | ------------------------------------------ | ------------------------------------------------------------------------ |
-| Nawa                   | `ded5bd48f88678cdaa9b6890f9702a87de553cb1` | Fetched user revision, “optimize for local models”                       |
-| GenOffice              | `c8e9467c4101818e070644e1667bad48d4a2e1df` | Pinned upstream revision integrated by this update                       |
-| Inferred fork baseline | `476e5023c9a4bc459ca6de7b1d697ab25d94850e` | Source comparison baseline; 3,155 original files had identical Git blobs |
+| Source                  | Exact revision                             | Meaning                                                                  |
+| ----------------------- | ------------------------------------------ | ------------------------------------------------------------------------ |
+| Nawa                    | `ded5bd48f88678cdaa9b6890f9702a87de553cb1` | Fetched user revision, “optimize for local models”                       |
+| Upstream office project | `c8e9467c4101818e070644e1667bad48d4a2e1df` | Pinned upstream revision integrated by this update                       |
+| Inferred fork baseline  | `476e5023c9a4bc459ca6de7b1d697ab25d94850e` | Source comparison baseline; 3,155 original files had identical Git blobs |
 
 The repositories have disjoint Git ancestry. The fork baseline was inferred from source identity rather than represented as a shared ancestor. An explicit-base merge identified 78 conflicts; those were resolved by combining the new upstream APIs with Nawa's existing workflows. The resulting review commit is based on the fetched Nawa revision. It does not rewrite either project's history.
 
-The final source audit checked all 4,306 upstream paths under `apps/` and `packages/`. No editor or office-engine source path is missing. The six deliberate omissions are the shell's GitHub-star prompt implementation, component, stylesheet and test; the upstream GenOffice logo; and the shared GitHub menu helper. These are branding and promotional UI exclusions.
+The final source audit checked all 4,306 upstream paths under `apps/` and `packages/`. No editor or office-engine source path is missing. The six deliberate omissions are the shell's GitHub-star prompt implementation, component, stylesheet and test; the upstream logo; and the shared GitHub menu helper. These are branding and promotional UI exclusions.
 
 ## Capability assessment
 
 | Area                  | Integrated capability                                                                                                                                                              | Practical qualification                                                                                                                               |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Docs                  | DOCX engine and rich editor; layout, pagination, styles, fields, tables, headers/footers, comments and revisions; document AI operations and conversion/export paths               | Compatibility is the implemented GenOffice scope. Unusual Word documents and OS printing still need representative acceptance files.                  |
+| Docs                  | DOCX engine and rich editor; layout, pagination, styles, fields, tables, headers/footers, comments and revisions; document AI operations and conversion/export paths               | Compatibility is the implemented upstream scope. Unusual Word documents and OS printing still need representative acceptance files.                   |
 | Sheets                | XLSX gateway, streaming workbook editor, formulas and native calculation sidecar, styles, charts, tables, validation and structural operations; CSV and legacy-format import paths | This does not claim every Excel feature or formula. Native tests ran on Linux; Windows native packaging and LibreOffice comparison remain unverified. |
 | Slides                | PPTX engine, renderer and operation schemas; editable text/shapes/images, notes and layout handling; AI editing, deck construction and quality checks                              | Rendering and export depend on the installed runtime and fonts. Full visual fidelity across imported decks was not established.                       |
 | PDF                   | PDF renderer/content editing, page operations, annotations and forms; conversion, signing and signature-verification paths                                                         | Signature integrity is distinct from certificate trust. Full PKI policy and revocation validation are not implemented.                                |
@@ -74,7 +76,7 @@ Context trimming preserves the active user instruction, relevant tool receipts a
 
 Provider and settings integration preserves local/custom policies, saved credentials, profile selection and revision checks. Legacy custom endpoints receive stable migration identifiers, fixing a first-save failure. Model-catalog refreshes retain policy metadata, and unblurred token-limit drafts are included when settings are saved. A redacted saved credential can be resolved only for the exact matching endpoint; edited URLs and ambiguous accounts are rejected.
 
-Gemini response handling validates a complete signed turn before emitting tools and retains the required response ordering. Current model vision defaults, including MiniMax M3 support, are integrated; local/custom endpoints keep their explicit opt-in behavior. No implicit fallback to a Genspark provider was introduced.
+Gemini response handling validates a complete signed turn before emitting tools and retains the required response ordering. Current model vision defaults, including MiniMax M3 support, are integrated; local/custom endpoints keep their explicit opt-in behavior. No implicit hosted-provider fallback was introduced.
 
 The final MCP run exposed a separate proxy defect. Cloud preparation installed a plain global `ProxyAgent`, which ignored `NO_PROXY`; later local MCP and model requests could be routed through a remote proxy. The CLI, shell, standalone Sheets and standalone Slides now use `EnvHttpProxyAgent`, preserve user bypass entries, and always keep `localhost`, `127.0.0.1` and `[::1]` direct. Real HTTP tests cover uppercase and lowercase bypass variables, plus a GUI-like environment with neither variable set.
 
@@ -92,7 +94,7 @@ Docs pagination now reacts when a text watermark changes or is removed. PDF font
 
 A Docs Vite subpath alias that produced `ENOTDIR` during a production build was corrected. A missing shell CSS closing brace was restored. The default Explorer entry exposes Search, Ask AI and User Guide routes while retaining Nawa's current Chat and Knowledge/Models workflow. Duplicate preload stream aliases, obsolete star-prompt wiring and unused UI state were removed.
 
-CLI launching now recognizes Nawa executable names on Windows, macOS and Linux while retaining a GenOffice fallback. Arguments and exit statuses are preserved. The shell uses Nawa application identifiers and update-release defaults. The development profile uses a space-free name with a guarded migration from the prior directory, preserving the old location if migration cannot complete.
+CLI launching now recognizes Nawa executable names on Windows, macOS and Linux while retaining a legacy-installation fallback. Arguments and exit statuses are preserved. The shell uses Nawa application identifiers and update-release defaults. The development profile uses a space-free name with a guarded migration from the prior directory, preserving the old location if migration cannot complete.
 
 ### Updates, native assets and source launchers
 
@@ -102,7 +104,7 @@ The update downloader now observes output-stream failures, aborts input on write
 
 Sharp's new package entry is resolved through its manifest rather than a hard-coded `lib/index.js` path. Real PNG, JPEG, WebP and GIF inputs exercise decoding, normalization, limits and malformed-input behavior, including the Transformers path. Only OS OCR is mocked in those tests.
 
-The README no longer sends Nawa users to upstream installers as if they were Nawa builds, or claims a signed installer was produced. Inherited Flatpak, Nix and Docker definitions are explicitly described as consuming pinned upstream GenOffice binaries. The contributor instructions describe the actual Nawa repository workflow. The comment checker now includes new source files and handles deleted or moved tracked files without crashing before staging.
+The README no longer sends Nawa users to upstream installers as if they were Nawa builds, or claims a signed installer was produced. At the time of this review, inherited Flatpak, Nix and Docker definitions were explicitly described as consuming pinned upstream binaries. The contributor instructions describe the actual Nawa repository workflow. The comment checker now includes new source files and handles deleted or moved tracked files without crashing before staging.
 
 ## Dependency security assessment
 
@@ -208,10 +210,10 @@ The delivered archive includes this report, `manifest.json`, the exact changed s
 
 Repository evidence is in the six editor workspaces, `packages/agent-core`, `packages/ai-provider`, `packages/cli`, `packages/electron-utils`, shell directory/index/RAG modules, browser policy/host tests and the source launch/packaging scripts. Test logs are included to distinguish executed checks from the acceptance work that remains.
 
-Primary external references used for the dependency review:
+Source provenance and external references used for the dependency review:
 
 - [Nawa source](https://github.com/Abdul-mo-dev/nawa-agent/tree/ded5bd48f88678cdaa9b6890f9702a87de553cb1)
-- [GenOffice source](https://github.com/genspark-ai/genoffice/tree/c8e9467c4101818e070644e1667bad48d4a2e1df)
+- [Pinned upstream source provenance](nawa-upstream-integration-2026-10-10.provenance.json)
 - [Sharp advisory GHSA-wq5f-xc86-pv6w](https://github.com/advisories/GHSA-wq5f-xc86-pv6w)
 - [image-size advisory GHSA-5p2g-fcmc-qvqq](https://github.com/advisories/GHSA-5p2g-fcmc-qvqq)
 - [node-forge advisory GHSA-86w9-cpqp-85rv](https://github.com/advisories/GHSA-86w9-cpqp-85rv)

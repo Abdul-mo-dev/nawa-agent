@@ -113,7 +113,4 @@ export {
 } from './print-window'
 export { abortOnDestroyed, type DestroyableSender } from './abort-on-destroyed'
 
-export {
-  LEGACY_RENDERER_SCHEME_PRIVILEGE,
-  LEGACY_DOCX_MEDIA_SCHEME_PRIVILEGE,
-} from './renderer-scheme'
+export { LEGACY_DOCX_MEDIA_SCHEME_PRIVILEGE } from './renderer-scheme'

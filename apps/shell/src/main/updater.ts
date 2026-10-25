@@ -1,3 +1,4 @@
+import { nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -299,8 +300,8 @@ export function initAutoUpdater(
   setUpdateParentWindow(getWindow)
 
   // dev preview of the update window with a simulated download
-  if (!app.isPackaged && (process.env.NAWA_FAKE_UPDATE ?? process.env.GENOFFICE_FAKE_UPDATE)) {
-    initFakeUpdate(getWindow, (process.env.NAWA_FAKE_UPDATE ?? process.env.GENOFFICE_FAKE_UPDATE)!)
+  if (!app.isPackaged && nawaEnv(process.env, 'FAKE_UPDATE')) {
+    initFakeUpdate(getWindow, nawaEnv(process.env, 'FAKE_UPDATE')!)
     return
   }
   // Unpacked runs have no app-update.yml and must not hit the CDN with a

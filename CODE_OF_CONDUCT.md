@@ -63,8 +63,7 @@ Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the Nawa repository maintainer. Request a private contact method
 through [Nawa Issues](https://github.com/Abdul-mo-dev/nawa-agent/issues), without
 posting incident details or personal information. Share the report through the
-agreed private channel. Reports are handled by Nawa's maintainer rather than
-the upstream GenOffice team.
+agreed private channel. Reports are handled by Nawa's maintainer.
 
 All community leaders are obligated to respect the privacy and security of the
 reporter of any incident.

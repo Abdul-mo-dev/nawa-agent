@@ -18,6 +18,7 @@ export default defineConfig({
     plugins: [
       externalizeDepsPlugin({
         exclude: [
+          '@nawa/branding',
           '@nawa/file-formats',
           '@nawa/i18n',
           'pdf-lib',
@@ -31,7 +32,7 @@ export default defineConfig({
     // i18n and electron-utils ship as TS source — must be bundled, not left external
     plugins: [
       externalizeDepsPlugin({
-        exclude: ['@nawa/file-formats', '@nawa/i18n', '@nawa/electron-utils'],
+        exclude: ['@nawa/branding', '@nawa/file-formats', '@nawa/i18n', '@nawa/electron-utils'],
       }),
     ],
   },

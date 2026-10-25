@@ -1,3 +1,4 @@
+import { DOCUMENT_COMPATIBILITY, NAWA } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { readFile } from 'node:fs/promises'
 import {
@@ -39,8 +40,8 @@ import { writePdfAtomically } from './atomic-write'
 import { redactPdf } from './redaction'
 
 const num = (v: number) => Math.round(v * 100) / 100
-const STATIC_FORM_FILLS_KEY = PDFName.of('NawaStaticFormFills')
-const LEGACY_STATIC_FORM_FILLS_KEY = PDFName.of('GenOfficeStaticFormFills')
+const STATIC_FORM_FILLS_KEY = PDFName.of(NAWA.staticFormFills)
+const LEGACY_STATIC_FORM_FILLS_KEY = PDFName.of(DOCUMENT_COMPATIBILITY.staticFormFills)
 
 const rectsIntersect = (a: readonly number[], b: readonly number[]): boolean =>
   Math.min(a[0]!, a[2]!) < Math.max(b[0]!, b[2]!) &&

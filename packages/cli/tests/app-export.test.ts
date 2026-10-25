@@ -62,7 +62,7 @@ function fakeSpawn(script: Script, calls: { command: string; args: string[] }[])
   }) as unknown as typeof import('node:child_process').spawn
 }
 
-const env = { NAWA_APP_BIN: '/Applications/GenOffice.app/Contents/MacOS/GenOffice' }
+const env = { NAWA_APP_BIN: '/Applications/Nawa.app/Contents/MacOS/Nawa' }
 
 describe('exportViaApp', () => {
   it('spawns the app in headless-export mode and returns the envelope', async () => {
