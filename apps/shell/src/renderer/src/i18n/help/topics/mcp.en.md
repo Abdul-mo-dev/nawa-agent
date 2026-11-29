@@ -40,7 +40,7 @@ For a client on another machine, serve it over HTTP instead:
 nawa mcp --http 8765 --token <secret>
 ```
 
-`--host <addr>` changes where it listens. Pass the same token to the client.
+`--host <addr>` changes where it listens. A non-loopback address requires `--token` or `NAWA_MCP_TOKEN`. Send the bearer token with MCP calls, uploads, and downloads.
 
 Over HTTP files travel too: `PUT /files/<name>` uploads one, every tool takes an `http(s)` URL in place of a path, and outputs come back as download URLs — and, when they are small enough, as embedded resources. Ops, specs and Markdown are passed inline either way.
 
@@ -81,3 +81,5 @@ Two things stay out of reach: there is no AI panel, and the in-app update dialog
 ## The Local HTTP server panel
 
 Under **Local HTTP server** the app can run the server itself instead of leaving it to the assistant: an enable switch, a **Port** field, a **Running / Not running** indicator, **Background generation** (write documents straight to a path without opening the UI), and the **Client configuration example** to copy into your client. Opening **Advanced** adds the two connection URLs — Streamable HTTP and the legacy SSE one — a **Health check** URL, and a **Logging** switch that records server and tool activity to a local file you can **Open**, **Refresh** or **Clear** from there. It listens on localhost only.
+
+The desktop server is off by default. When enabled, it accepts local clients without credentials, including requests to read unsaved content and save or close open tabs. Enable it when you trust the programs on this computer. The standalone CLI token applies only to `nawa mcp --http`.

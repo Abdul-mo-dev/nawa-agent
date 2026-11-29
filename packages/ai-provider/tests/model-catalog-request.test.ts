@@ -1,7 +1,7 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
-import { defaultAiSettings, REDACTED_AI_KEY } from '@nawa/ai-provider'
-import { resolveModelCatalogRequest } from '../src/main/model-catalog-request'
+import { defaultAiSettings, REDACTED_AI_KEY } from '../src'
+import { resolveModelCatalogRequest } from '../src/custom-models'
 
 describe('saved credentials for model discovery', () => {
   it('uses a saved key for its exact server without sending it to an edited address', () => {

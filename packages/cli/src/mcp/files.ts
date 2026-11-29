@@ -1,22 +1,28 @@
 import { randomBytes } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
 import { createWriteStream, existsSync, mkdirSync, rmSync, statSync } from 'node:fs'
+import { copyFile } from 'node:fs/promises'
 import { request as httpRequest, type IncomingMessage } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { BlockList, isIP } from 'node:net'
-import { basename, extname, join } from 'node:path'
+import { basename, dirname, extname, join } from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
 /**
- * Files that travel between a remote MCP client and this server. Uploads land
- * under `<root>/uploads`; outputs a tool wrote anywhere are exposed under an id
- * so the client can download them. Entries expire after `ttlMs` without access.
+ * An expiring transfer link. A session owns its outputs and any uploads made
+ * with its session id. An upload made before connecting is a handoff link.
  */
 export interface StoredFile {
   id: string
   name: string
   path: string
+}
+
+interface Transfer extends StoredFile {
+  sessionId?: string
+  uploaded: boolean
+  touched: number
 }
 
 export const MAX_TRANSFER_BYTES = 256 * 1024 * 1024
@@ -66,7 +72,7 @@ export function safeName(raw: string | undefined, fallback = 'file'): string {
 }
 
 export class FileStore {
-  private readonly entries = new Map<string, StoredFile & { touched: number }>()
+  private readonly entries = new Map<string, Transfer>()
   private readonly idsByPath = new Map<string, string>()
   private readonly sweeper: NodeJS.Timeout
 
@@ -86,20 +92,29 @@ export class FileStore {
     return join(dir, safeName(name, 'upload.bin'))
   }
 
-  /** Make a file on disk downloadable; the same path always gets the same id. */
-  expose(path: string): StoredFile {
-    const known = this.idsByPath.get(path)
-    if (known) return this.get(known)!
-    const entry = { id: newId(), name: basename(path), path, touched: Date.now() }
+  /** Exposing the same path twice in one session reuses its live link. */
+  expose(path: string, owner: { sessionId?: string; uploaded?: boolean }): StoredFile {
+    const key = this.pathKey(path, owner.sessionId)
+    const known = this.idsByPath.get(key)
+    const active = known && this.get(known)
+    if (active) return active
+    const entry = {
+      id: newId(),
+      name: basename(path),
+      path,
+      sessionId: owner.sessionId,
+      uploaded: owner.uploaded === true,
+      touched: Date.now(),
+    }
     this.entries.set(entry.id, entry)
-    this.idsByPath.set(path, entry.id)
+    this.idsByPath.set(key, entry.id)
     return entry
   }
 
-  get(id: string): StoredFile | undefined {
+  get(id: string, sessionId?: string): Transfer | undefined {
     const entry = this.entries.get(id)
-    if (!entry) return undefined
-    if (!existsSync(entry.path)) {
+    if (!entry || (sessionId && entry.sessionId && sessionId !== entry.sessionId)) return undefined
+    if (Date.now() - entry.touched > this.ttlMs || !existsSync(entry.path)) {
       this.drop(entry.id)
       return undefined
     }
@@ -107,16 +122,35 @@ export class FileStore {
     return entry
   }
 
-  /** `/files/<id>/<name>` of this server → local path; anything else is undefined. */
-  resolveOwnUrl(url: string): string | undefined {
-    let pathname: string
+  /** Import a staged upload without letting the tool mutate the published transfer. */
+  async materialize(
+    url: string,
+    baseUrl: string,
+    sessionId: string,
+    scratchDir: string,
+  ): Promise<string | undefined> {
+    let parsed: URL
     try {
-      pathname = new URL(url).pathname
+      parsed = new URL(url)
     } catch {
       return undefined
     }
-    const m = /^\/files\/([a-f0-9]{16})\/[^/]+$/.exec(pathname)
-    return m ? this.get(m[1]!)?.path : undefined
+    const id = transferId(parsed.pathname)
+    if (!id || parsed.origin !== new URL(baseUrl).origin) return undefined
+    const entry = this.get(id, sessionId)
+    if (!entry) throw new Error('The file transfer is unavailable in this session or has expired')
+    if (!entry.uploaded) return entry.path
+
+    const dir = join(scratchDir, `in-${newId()}`)
+    const target = join(dir, entry.name)
+    mkdirSync(dir)
+    try {
+      await copyFile(entry.path, target)
+      return target
+    } catch (err) {
+      rmSync(dir, { recursive: true, force: true })
+      throw err
+    }
   }
 
   urlFor(file: StoredFile, baseUrl: string): string {
@@ -129,6 +163,12 @@ export class FileStore {
     }
   }
 
+  disposeSession(sessionId: string): void {
+    for (const entry of this.entries.values()) {
+      if (entry.sessionId === sessionId) this.drop(entry.id)
+    }
+  }
+
   dispose(): void {
     clearInterval(this.sweeper)
     rmSync(this.root, { recursive: true, force: true })
@@ -138,15 +178,21 @@ export class FileStore {
     const entry = this.entries.get(id)
     if (!entry) return
     this.entries.delete(id)
-    this.idsByPath.delete(entry.path)
-    if (entry.path.startsWith(join(this.root, 'uploads'))) {
-      rmSync(join(entry.path, '..'), { recursive: true, force: true })
-    }
+    this.idsByPath.delete(this.pathKey(entry.path, entry.sessionId))
+    if (entry.uploaded) rmSync(dirname(entry.path), { recursive: true, force: true })
+  }
+
+  private pathKey(path: string, sessionId: string | undefined): string {
+    return `${sessionId ?? ''}\0${path}`
   }
 }
 
+export function transferId(pathname: string): string | undefined {
+  return /^\/files\/([a-f0-9]{32})\/[^/]+$/.exec(pathname)?.[1]
+}
+
 function newId(): string {
-  return randomBytes(8).toString('hex')
+  return randomBytes(16).toString('hex')
 }
 
 export function isHttpUrl(value: unknown): value is string {

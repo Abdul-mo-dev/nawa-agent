@@ -3,50 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 /**
  * The shell window's unsaved-changes guard
  * (src/main/window-close-guard.ts): the clean fast path, the per-app prompt
- * walk, the in-flight debounce and its release. The handler under test is the
- * real one — it takes the window and the tab manager as arguments, so it runs
- * without Electron; only the six app-mains that own the prompts are faked.
+ * walk, the in-flight debounce and its release. The fake tab manager provides
+ * close candidates and results. TabManager's editor dispatch is tested separately.
  */
 
-const docsQueryDirty = vi.fn(() => Promise.resolve(false))
-const requestDocsClose = vi.fn(() => Promise.resolve(true))
-const requestSheetsClose = vi.fn(() => Promise.resolve(true))
 const resetSheetsShuttingDown = vi.fn()
-const requestSlidesClose = vi.fn(() => Promise.resolve(true))
-const requestPdfClose = vi.fn(() => Promise.resolve(true))
-const requestMarkdownClose = vi.fn(() => Promise.resolve(true))
-const requestHtmlClose = vi.fn(() => Promise.resolve(true))
-
-vi.mock('../../docs/src/main/docs-main', () => ({
-  docsQueryDirty: (...args: unknown[]) => docsQueryDirty(...(args as [])),
-  requestDocsClose: (...args: unknown[]) => requestDocsClose(...(args as [])),
-}))
 
 vi.mock('../../sheets/src/main/sheets-main', () => ({
-  requestSheetsClose: (...args: unknown[]) => requestSheetsClose(...(args as [])),
   resetSheetsShuttingDown: (...args: unknown[]) => resetSheetsShuttingDown(...(args as [])),
 }))
-
-vi.mock('../../slides/src/main/slides-main', () => ({
-  requestSlidesClose: (...args: unknown[]) => requestSlidesClose(...(args as [])),
-}))
-
-vi.mock('../../pdf/src/main/pdf-main', () => ({
-  requestPdfClose: (...args: unknown[]) => requestPdfClose(...(args as [])),
-}))
-
-vi.mock('../../markdown/src/main/markdown-main', () => ({
-  requestMarkdownClose: (...args: unknown[]) => requestMarkdownClose(...(args as [])),
-}))
-
-vi.mock('../../html/src/main/html-main', () => ({
-  requestHtmlClose: (...args: unknown[]) => requestHtmlClose(...(args as [])),
-}))
-
-interface TabStub {
-  id: string
-  webContents: { id: number }
-}
 
 /**
  * The three members the guard uses off a BrowserWindow, with Electron's close
@@ -87,17 +52,10 @@ class FakeWindow {
   }
 }
 
-type DirtyKinds = 'sheets' | 'pdf' | 'markdown' | 'html' | 'slides' | 'docs'
-
-function fakeManager(dirty: Partial<Record<DirtyKinds, TabStub[]>> = {}) {
+function fakeManager(candidates: string[] = []) {
   return {
-    activateTab: vi.fn(),
-    dirtySheetsTabs: () => dirty.sheets ?? [],
-    dirtyPdfTabs: () => dirty.pdf ?? [],
-    dirtyMarkdownTabs: () => dirty.markdown ?? [],
-    dirtyHtmlTabs: () => dirty.html ?? [],
-    dirtySlidesTabs: () => dirty.slides ?? [],
-    docsTabs: () => dirty.docs ?? [],
+    windowCloseCandidates: vi.fn(() => candidates),
+    confirmTabClose: vi.fn(async (_tabId: string) => true),
   }
 }
 
@@ -110,17 +68,6 @@ let consoleError: ReturnType<typeof vi.spyOn>
 
 beforeEach(async () => {
   vi.clearAllMocks()
-  docsQueryDirty.mockImplementation(() => Promise.resolve(false))
-  for (const ask of [
-    requestDocsClose,
-    requestSheetsClose,
-    requestSlidesClose,
-    requestPdfClose,
-    requestMarkdownClose,
-    requestHtmlClose,
-  ]) {
-    ask.mockImplementation(() => Promise.resolve(true))
-  }
   consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
   install = (await import('../src/main/window-close-guard')).installShellCloseGuard
 })
@@ -140,30 +87,17 @@ describe('clean fast path', () => {
     // it closed through the original event, not through a re-issued win.close()
     expect(win.closeCalls).toBe(0)
   })
-
-  it('a live docs tab forces the prompt path (dirtiness is renderer-side)', async () => {
-    const win = new FakeWindow()
-    const docsTab = { id: 'docs-1', webContents: { id: 1 } }
-    install(win as never, fakeManager({ docs: [docsTab] }) as never)
-    expect(win.requestClose()).toBe(true)
-    await flush()
-    expect(docsQueryDirty).toHaveBeenCalledWith(docsTab.webContents)
-    // a clean docs tab passes through without a prompt and without activation
-    expect(requestDocsClose).not.toHaveBeenCalled()
-    expect(win.destroyed).toBe(true)
-  })
 })
 
 describe('dirty close', () => {
   it('cancels the close and asks the owning family, keeping the window on cancel', async () => {
-    requestSheetsClose.mockResolvedValueOnce(false)
     const win = new FakeWindow()
-    const tab = { id: 'sheets-1', webContents: { id: 7 } }
-    const manager = fakeManager({ sheets: [tab] })
+    const manager = fakeManager(['sheets-1', 'second'])
+    manager.confirmTabClose.mockResolvedValueOnce(false)
     install(win as never, manager as never)
     expect(win.requestClose()).toBe(true)
     await flush()
-    expect(requestSheetsClose).toHaveBeenCalledWith(tab.webContents, win)
+    expect(manager.confirmTabClose.mock.calls).toEqual([['sheets-1']])
     // a denied close vetoes the quit that was in flight, so the sheets guard
     // has to prompt again on the next close
     expect(resetSheetsShuttingDown).toHaveBeenCalled()
@@ -172,23 +106,11 @@ describe('dirty close', () => {
 
   it('closes the window once every dirty family has confirmed', async () => {
     const win = new FakeWindow()
-    const manager = fakeManager({
-      pdf: [{ id: 'p', webContents: { id: 1 } }],
-      markdown: [{ id: 'm', webContents: { id: 2 } }],
-      html: [{ id: 'h', webContents: { id: 3 } }],
-      slides: [{ id: 's', webContents: { id: 4 } }],
-    })
+    const manager = fakeManager(['p', 'm', 'h', 's', 'd'])
     install(win as never, manager as never)
     expect(win.requestClose()).toBe(true)
     await flush()
-    for (const ask of [
-      requestPdfClose,
-      requestMarkdownClose,
-      requestHtmlClose,
-      requestSlidesClose,
-    ]) {
-      expect(ask).toHaveBeenCalledWith(expect.anything(), win)
-    }
+    expect(manager.confirmTabClose.mock.calls).toEqual([['p'], ['m'], ['h'], ['s'], ['d']])
     expect(win.destroyed).toBe(true)
     expect(win.closeCalls).toBe(1)
   })
@@ -197,19 +119,21 @@ describe('dirty close', () => {
 describe('in-flight debounce', () => {
   it('a second close while the prompt is open is cancelled and never re-prompts', async () => {
     let answer: (value: boolean) => void = () => {}
-    requestSheetsClose.mockReturnValue(
+    const manager = fakeManager(['sheets-1'])
+    manager.confirmTabClose.mockReturnValueOnce(
       new Promise<boolean>((resolve) => {
         answer = resolve
       }),
     )
     const win = new FakeWindow()
-    const tab = { id: 'sheets-1', webContents: { id: 7 } }
-    install(win as never, fakeManager({ sheets: [tab] }) as never)
+    install(win as never, manager as never)
     expect(win.requestClose()).toBe(true)
     // the prompt dialog is still open: the retry must not stack on top of it
+    manager.windowCloseCandidates.mockReturnValueOnce([])
     expect(win.requestClose()).toBe(true)
     await flush()
-    expect(requestSheetsClose).toHaveBeenCalledTimes(1)
+    expect(manager.windowCloseCandidates).toHaveBeenCalledTimes(1)
+    expect(manager.confirmTabClose).toHaveBeenCalledTimes(1)
     expect(win.destroyed).toBe(false)
     answer(false)
     await flush()
@@ -218,9 +142,9 @@ describe('in-flight debounce', () => {
 
 describe('failure in the prompt chain', () => {
   it('releases the in-flight flag so the window stays closable', async () => {
-    requestSheetsClose.mockRejectedValueOnce(new Error('renderer went away'))
     const win = new FakeWindow()
-    const manager = fakeManager({ sheets: [{ id: 'sheets-1', webContents: { id: 7 } }] })
+    const manager = fakeManager(['sheets-1'])
+    manager.confirmTabClose.mockRejectedValueOnce(new Error('renderer went away'))
     install(win as never, manager as never)
     expect(win.requestClose()).toBe(true)
     await flush()
@@ -231,6 +155,6 @@ describe('failure in the prompt chain', () => {
     // swallowed by the debounce
     expect(win.requestClose()).toBe(true)
     await flush()
-    expect(requestSheetsClose).toHaveBeenCalledTimes(2)
+    expect(manager.confirmTabClose).toHaveBeenCalledTimes(2)
   })
 })

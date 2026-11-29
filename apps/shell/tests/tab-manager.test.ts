@@ -719,6 +719,8 @@ describe('closing tabs', () => {
     const id = manager.openSheetsTab()
     const first = manager.closeTab(id)
     const second = manager.closeTab(id)
+    expect(manager.windowCloseCandidates()).toContain(id)
+    await expect(manager.confirmTabClose(id)).resolves.toBe(false)
     resolveGuard(true)
     await Promise.all([first, second])
     expect(requestSheetsClose).toHaveBeenCalledTimes(1)
@@ -949,15 +951,16 @@ describe('dirty-tab queries (shell close guard)', () => {
     expect(dirty).toEqual([{ id: dirtySheetsId, webContents: dirtyView.webContents }])
   })
 
-  it('lists dirty pdf and slides tabs', () => {
+  it('lists dirty tabs and async Docs candidates in prompt order, omitting staging views', () => {
+    const docsId = manager.openDocsTab()
     const pdfId = manager.openPdfTab('/tmp/c.pdf')
     const slidesId = manager.openSlidesTab()
-    expect(manager.dirtyPdfTabs()).toEqual([])
-    expect(manager.dirtySlidesTabs()).toEqual([])
+    const stageId = manager.openDirectoryStage('docs', '/tmp/staged.docx')
+    expect(manager.windowCloseCandidates()).toEqual([docsId])
     pdfIsDirty.mockImplementation(() => true)
     slidesIsDirty.mockImplementation(() => true)
-    expect(manager.dirtyPdfTabs().map((t) => t.id)).toEqual([pdfId])
-    expect(manager.dirtySlidesTabs().map((t) => t.id)).toEqual([slidesId])
+    expect(manager.windowCloseCandidates()).toEqual([pdfId, slidesId, docsId])
+    manager.closeDirectoryStage(stageId)
   })
 
   it('lists every live docs tab for the async dirtiness sweep', () => {

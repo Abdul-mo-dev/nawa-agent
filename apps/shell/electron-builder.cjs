@@ -30,8 +30,10 @@ const { nawaEnv } = require('@nawa/branding')
 
 const { execFileSync } = require('node:child_process')
 const { existsSync, readFileSync, rmSync, statSync } = require('node:fs')
-const { createHash } = require('node:crypto')
 const { join } = require('node:path')
+const { windowsSigningSettings, signWindowsFile } = require(
+  join(__dirname, '../../scripts/win-sign.cjs'),
+)
 const editorExtensions = require(join(__dirname, '../../packages/file-formats/src/extensions.json'))
 const previewExtensions = require(
   join(__dirname, '../../packages/file-formats/src/preview-extensions.json'),
@@ -204,6 +206,7 @@ const fontCdnUrl = normalizeHttpsBaseUrl('NAWA_FONT_CDN_URL', nawaEnv(process.en
 // pipeline stays arm64-only. A Nawa distributor must configure its own
 // signing identity before publishing either architecture.
 const includeMacX64 = nawaEnv(process.env, 'MAC_X64') === '1'
+const winSigning = windowsSigningSettings(process.env)
 
 // NAWA_WIN_ARM64=1 — package the Windows ARM64 installer instead of x64.
 // CI runs it as a second electron-builder pass (own BUILD_DIR) after the
@@ -937,17 +940,10 @@ const config = {
     assertTextRuntimeHasNoImageBackend()
     let licensePolicy = null
     if (context.electronPlatformName === 'win32') {
-      const { buildLicenseHelper, outputDirectory } = require('../../tools/licensing/build.cjs')
-      licensePolicy = buildLicenseHelper()
-      const helper = join(outputDirectory, 'nawa-license.exe')
-      if (winSignMode) {
-        execFileSync(
-          process.execPath,
-          [join(__dirname, '../../scripts/win-sign.cjs'), winSignMode, helper],
-          { stdio: 'inherit' },
-        )
-      }
-      licensePolicy.helperSha256 = createHash('sha256').update(readFileSync(helper)).digest('hex')
+      const { buildLicenseHelper } = require('../../tools/licensing/build.cjs')
+      licensePolicy = buildLicenseHelper({
+        sign: winSigning ? (file) => signWindowsFile(winSigning, file) : undefined,
+      })
       context.packager.config.extraMetadata = {
         ...context.packager.config.extraMetadata,
         nawaOfflineLicense: licensePolicy,
@@ -972,36 +968,21 @@ const config = {
   afterAllArtifactBuild: 'build/notarize-dmg.js',
 }
 
-// Windows in-package code signing. Security features that judge every PE
-// individually (Smart App Control, WDAC/AppLocker, AV heuristics) block
-// unsigned child processes — the unsigned xlsx-sidecar.exe died with
-// "spawn UNKNOWN" on such machines even though the installer itself was
-// signed. When CI exports NAWA_WIN_SIGN_MODE ("test" = alpha
-// self-signed PFX, "production" = DigiCert KeyLocker — the two modes of
-// scripts/win-sign.cjs, whose env-var contract applies here too), every
-// binary electron-builder signs for win (Nawa.exe, the NSIS
-// uninstaller, and the installer) goes through that script. The static
-// extraResources binaries (xlsx-sidecar.exe, win-ocr.exe) are signed by the
-// workflow before packaging since electron-builder does not sign
-// extraResources. Unset (local / fork builds) keeps the old behavior:
-// electron-builder has no signing config and packages everything unsigned.
-const winSignMode = nawaEnv(process.env, 'WIN_SIGN_MODE')
-if (winSignMode) {
-  if (winSignMode !== 'test' && winSignMode !== 'production') {
-    throw new Error(`NAWA_WIN_SIGN_MODE must be "test" or "production", got "${winSignMode}"`)
-  }
+if (winSigning) {
+  config.win.forceCodeSigning = true
   config.win.signtoolOptions = {
-    // Single pass per file: the sha1+sha256 dual-signing default is a
-    // pre-Win8 relic and would invoke the hook twice per binary.
+    certificateSha1: winSigning.thumbprint,
+    rfc3161TimeStampServer: winSigning.timestampUrl,
     signingHashAlgorithms: ['sha256'],
-    sign: (configuration) => {
-      execFileSync(
-        process.execPath,
-        [join(__dirname, '../../scripts/win-sign.cjs'), winSignMode, configuration.path],
-        { stdio: 'inherit' },
-      )
-      return Promise.resolve()
-    },
+    sign: ({ path }) => signWindowsFile(winSigning, path),
+  }
+  // Single-file extraResources bypass electron-builder's signing transform.
+  // Sign the packaged copies so source sidecar and OCR builds can be reused.
+  config.afterPack = (context) => {
+    if (context.electronPlatformName !== 'win32') return
+    const resources = join(context.appOutDir, 'resources')
+    signWindowsFile(winSigning, join(resources, 'native', 'xlsx-sidecar.exe'))
+    signWindowsFile(winSigning, join(resources, 'ocr', 'win-ocr.exe'))
   }
 }
 

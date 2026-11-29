@@ -51,7 +51,7 @@ vi.mock('electron', () => ({
   Menu: { buildFromTemplate: () => ({}), setApplicationMenu: () => {} },
 }))
 
-import { readWorkspaceFileText, registerDocsIpc } from '../src/main/docs-main'
+import { configureDocsRuntime, readWorkspaceFileText, registerDocsIpc } from '../src/main/docs-main'
 import { dialog } from 'electron'
 
 beforeAll(async () => {
@@ -159,5 +159,38 @@ describe('Docs Save As macro-template fallback', () => {
     expect(lastFilters()[0].extensions).toEqual(['docx', 'docm', 'dotx', 'dotm'])
     expect(result.ok).toBe(true)
     expect(result.path).toMatch(/\.docx$/)
+  })
+
+  it('allows only one browser Save As when two source documents choose the same destination', async () => {
+    const runtime = { preloadPath: '', rendererFile: '' }
+    configureDocsRuntime({ ...runtime, saveAsCreateOnly: true })
+    try {
+      const data = await docxData()
+      const target = join(state.root, 'shared-copy.docx')
+      state.savePath = target
+      const handler = state.handlers.get('docs:save-as')!
+      const results = (await Promise.all(
+        ['first.docx', 'second.docx'].map((name, index) =>
+          handler(
+            { sender: { ...contents, id: contents.id + index + 1 } },
+            name,
+            data,
+            join(state.root, name),
+          ),
+        ),
+      )) as { ok: boolean; path?: string; error?: string }[]
+
+      expect(results).toContainEqual(expect.objectContaining({ ok: true, path: target }))
+      expect(results).toContainEqual(
+        expect.objectContaining({
+          ok: false,
+          error: expect.stringContaining('The destination already exists'),
+        }),
+      )
+      const saved = await JSZip.loadAsync(await readFile(target))
+      expect(saved.file('word/document.xml')).not.toBeNull()
+    } finally {
+      configureDocsRuntime(runtime)
+    }
   })
 })

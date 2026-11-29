@@ -242,6 +242,7 @@ interface RuntimePaths {
   preloadPath: string
   rendererUrl?: string
   rendererFile?: string
+  saveAsCreateOnly?: boolean
   /** Shell router used to open generated PDFs in a new Nawa tab. */
   openGeneratedPath?: (path: string) => boolean
   /** Host-owned cross-app document creator (the shell routes DOCX into Docs). */
@@ -879,6 +880,7 @@ function registerPdfIpc(): void {
         path,
         target,
         request,
+        runtime.saveAsCreateOnly && target !== path,
       )
       if (request.redactions !== undefined) {
         // Commit document identity only after the atomic write succeeds. Revoke the

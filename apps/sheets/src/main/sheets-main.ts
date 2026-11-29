@@ -177,6 +177,7 @@ import {
 } from '../shared/desktop-api'
 import { IPC_CHANNELS } from '../shared/ipc-channels'
 import { atomicWriteFile } from './atomic-write'
+import { replaceFileTransaction } from '@nawa/electron-utils/file-transaction'
 import { closeGuardDecision, ShutdownLatch } from './close-guard'
 import { SaveEditsTransferStore } from './save-edits-transfer'
 import { exportPdf, printWorkbook } from './pdf-export'
@@ -483,6 +484,7 @@ interface SheetsRuntimeConfig {
   rendererFile: string
   /** Browser RPC hosts disable password workflows: secrets stay in the desktop editor. */
   workbookPasswords?: boolean
+  saveAsCreateOnly?: boolean
   /** absolute path to the Rust xlsx-sidecar binary */
   sidecarPath?: string | undefined
   /** Shell router used to open exported/AI-generated files in a new Nawa tab. */
@@ -2285,6 +2287,7 @@ export function registerSheetsIpc(): void {
       // original .csv afterwards.
       const csvInPlace = request.mode === 'save' && session.csvSourcePath !== undefined
       let targetPath = session.path
+      let createOnly = false
       // MCP explicit-path save (planning/mcp-server.md): dialog-free Save As to
       // an exact path with a clobber guard — docs:save-to parity. Only the xlsx
       // pipeline is reachable this way (.xlsm/.csv need their interactive flows).
@@ -2354,6 +2357,7 @@ export function registerSheetsIpc(): void {
         )
           ? selection.filePath
           : `${selection.filePath}.${ext}`
+        createOnly = runtime.saveAsCreateOnly === true
       } else if (session.restoreTarget !== undefined) {
         // Restored crash-recovery copy: the restore prompt was the confirmation,
         // so Save writes straight back to the original — unless someone else
@@ -2387,14 +2391,11 @@ export function registerSheetsIpc(): void {
       assertDirectoryStageWrite(event.sender, targetPath)
       if (csvInPlace) assertDirectoryStageWrite(event.sender, session.csvSourcePath)
       const encryptionSave = session.encryption.capture()
-      const mutation = await writeWorkbookTo(
-        client,
-        session,
-        request,
-        targetPath,
-        false,
-        encryptionSave.password,
-      )
+      const writeTarget = (path: string) =>
+        writeWorkbookTo(client, session, request, path, false, encryptionSave.password)
+      const mutation = createOnly
+        ? await replaceFileTransaction(targetPath, writeTarget, { createOnly: true })
+        : await writeTarget(targetPath)
 
       if (csvInPlace && session.csvSourcePath !== undefined && request.csvContent !== undefined) {
         // The temp copy already holds the saved bytes: refresh the session's

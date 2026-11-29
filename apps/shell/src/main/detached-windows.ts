@@ -2,26 +2,18 @@ import { basename } from 'node:path'
 import { BrowserWindow, screen } from 'electron'
 import type { Rectangle, WebContents, WebContentsView } from 'electron'
 
+import { setActiveDocsResolver } from '../../../docs/src/main/docs-main'
 import {
-  docsQueryDirty,
-  requestDocsClose,
-  setActiveDocsResolver,
-  teardownDocsRenderer,
-} from '../../../docs/src/main/docs-main'
-import {
-  requestSheetsClose,
   resetSheetsShuttingDown,
   setActiveSheetsWebContents,
-  sheetsPendingEditCount,
 } from '../../../sheets/src/main/sheets-main'
+import { setActiveSlidesWebContents } from '../../../slides/src/main/slides-main'
 import {
-  requestSlidesClose,
-  setActiveSlidesWebContents,
-  slidesIsDirty,
-} from '../../../slides/src/main/slides-main'
-import { pdfIsDirty, requestPdfClose } from '../../../pdf/src/main/pdf-main'
-import { markdownIsDirty, requestMarkdownClose } from '../../../markdown/src/main/markdown-main'
-import { htmlIsDirty, requestHtmlClose } from '../../../html/src/main/html-main'
+  confirmEditorClose,
+  disposeEditorView,
+  isDocumentTabKind,
+  queryEditorDirty,
+} from './editor-lifecycle'
 import { canonicalPath } from './tab-manager'
 import type { DetachedTab } from './tab-manager'
 import type { OpenDocumentTab, TabKind } from '../shared/tabs-api'
@@ -207,63 +199,17 @@ export function closeDetachedWithoutPrompt(id: string): boolean {
   return true
 }
 
-/** unsaved-changes state of one detached document, whichever family owns it */
-async function detachedIsDirty(rec: DetachedRecord): Promise<boolean> {
-  const wc = rec.view.webContents
-  if (wc.isDestroyed()) return false
-  switch (rec.kind) {
-    case 'sheets':
-      return sheetsPendingEditCount(wc.id) > 0
-    case 'docs':
-      return docsQueryDirty(wc)
-    case 'slides':
-      return slidesIsDirty(wc.id)
-    case 'pdf':
-      return pdfIsDirty(wc.id)
-    case 'markdown':
-      return markdownIsDirty(wc.id)
-    case 'html':
-      return htmlIsDirty(wc.id)
-    default:
-      return false
-  }
-}
-
-/** run the family's save/don't-save/cancel prompt when the document is dirty;
- *  true when the window may close (same helpers as the tab close path) */
-async function confirmDetachedClose(rec: DetachedRecord): Promise<boolean> {
-  if (!(await detachedIsDirty(rec))) return true
-  const wc = rec.view.webContents
-  const win = rec.window
-  switch (rec.kind) {
-    case 'sheets':
-      return requestSheetsClose(wc, win)
-    case 'docs':
-      return requestDocsClose(wc, win)
-    case 'slides':
-      return requestSlidesClose(wc, win)
-    case 'pdf':
-      return requestPdfClose(wc, win)
-    case 'markdown':
-      return requestMarkdownClose(wc, win)
-    case 'html':
-      return requestHtmlClose(wc, win)
-    default:
-      return true
-  }
-}
-
 /** the detached editors in the same shape as TabManager.openDocuments (agent/MCP targets) */
 export async function detachedOpenDocuments(): Promise<OpenDocumentTab[]> {
   const out: OpenDocumentTab[] = []
   for (const [wcId, rec] of detached) {
-    if (rec.window.isDestroyed()) continue
-    const dirty = await detachedIsDirty(rec)
+    if (rec.window.isDestroyed() || !isDocumentTabKind(rec.kind)) continue
+    const dirty = await queryEditorDirty(rec.kind, rec.view.webContents)
     // the dirty query yielded: the window may have closed meanwhile
     if (rec.window.isDestroyed()) continue
     out.push({
       id: ID_PREFIX + wcId,
-      kind: rec.kind as OpenDocumentTab['kind'],
+      kind: rec.kind,
       title: rec.window.getTitle(),
       ...(rec.filePath ? { filePath: rec.filePath } : {}),
       active: rec.window.isFocused(),
@@ -424,9 +370,8 @@ export function createDetachedEditorWindow(options: {
   })
   const wcId = view.webContents.id
   let closeConfirmed = false
-  // Detach the view before destroying the window so the docs teardown path
-  // (which must never close the webContents — see TabManager.closeTab) stays
-  // in control of the renderer's lifetime.
+  // Removing the view before destroying the window lets each editor finish
+  // its own renderer teardown, including the Docs unload on Windows.
   const tearDown = () => {
     if (win.isDestroyed() || rec.released) return
     closeConfirmed = true
@@ -434,8 +379,9 @@ export function createDetachedEditorWindow(options: {
     if (torn?.rec === rec) torn = null
     win.contentView.removeChildView(view)
     detached.delete(wcId)
-    if (kind === 'docs') teardownDocsRenderer(view.webContents)
-    else view.webContents.close()
+    void disposeEditorView(kind, view.webContents).catch((cause) => {
+      console.warn('[shell] could not unload a detached document view:', cause)
+    })
     win.destroy()
   }
   const rec: DetachedRecord = {
@@ -518,7 +464,7 @@ export function createDetachedEditorWindow(options: {
       try {
         // a denied close vetoes any quit that was in flight: the sheets close
         // guard must prompt again on later closes instead of silently proceeding
-        if (await confirmDetachedClose(rec)) tearDown()
+        if (await confirmEditorClose(kind, view.webContents, win)) tearDown()
         else resetSheetsShuttingDown()
       } catch (err) {
         console.error('[shell] detached window close prompt failed:', err)

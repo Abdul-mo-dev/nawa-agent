@@ -3,6 +3,7 @@
 /// barrel: the barrel drags Electron-only modules into headless bundles, and
 /// tests that mock the barrel would otherwise have to mock this helper too.
 export { atomicWriteFile } from '@nawa/electron-utils/atomic-write'
+export { writeNewFile } from '@nawa/electron-utils/file-transaction'
 
 /** 'PK\x03\x04' local-file-header check — cheap docx/zip sanity test. */
 export function looksLikeZip(bytes: Buffer): boolean {

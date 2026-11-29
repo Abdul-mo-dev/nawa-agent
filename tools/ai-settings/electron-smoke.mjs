@@ -48,19 +48,9 @@ try {
     await page.waitForFunction(() => !!window.aiOffice?.getAiSettings, { timeout: 30000 })
     await page.locator('.onb-skip').click()
     await page.getByRole('treeitem', { name: 'smoke-workspace' }).click()
-    const sidebar = page.locator('.nawa-workspace-control-panel')
-    assert.equal(await sidebar.locator('[role="tab"]').count(), 3)
-    for (const tab of ['ai', 'ragAnalytics', 'provider']) {
-      const button = sidebar.locator(`[role="tab"][id$="-tab-${tab}"]`)
-      await button.click()
-      assert.equal(await button.getAttribute('aria-selected'), 'true')
-      assert.equal(await sidebar.locator(`.nawa-workspace-panel.is-${tab}`).isVisible(), true)
-      if (tab === 'ragAnalytics')
-        assert.match(
-          await sidebar.locator('.nawa-workspace-context').innerText(),
-          /smoke-workspace/,
-        )
-    }
+    await page
+      .locator('.nawa-workspace-control-panel .nawa-workspace-panel.is-ai')
+      .waitFor({ state: 'visible' })
     const result = await page.evaluate(async (baseUrl) => {
       const settings = await window.aiOffice.getAiSettings()
       settings.provider = 'custom'

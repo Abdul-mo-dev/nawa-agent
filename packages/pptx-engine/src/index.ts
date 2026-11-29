@@ -732,7 +732,7 @@ export async function savePptx(opened: OpenedPptx): Promise<Uint8Array> {
 export async function savePptxToFile(
   opened: OpenedPptx,
   filePath: string,
-  options: { expectedRevision?: string | null } = {},
+  options: { expectedRevision?: string | null; createOnly?: boolean } = {},
 ): Promise<SaveReceipt> {
   // The snapshot is taken synchronously on call (before any await), so an
   // edit made after the call — even before the stream starts — lands after

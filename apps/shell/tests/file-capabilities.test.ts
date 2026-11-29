@@ -8,6 +8,7 @@ import {
   actionCheckpoints,
   actionClaimCorrection,
   isResumeRequest,
+  modelActionCheckpoints,
 } from '../src/renderer/src/directory-actions/evidence'
 import type { HistoryMessage } from '../src/shared/conversation-api'
 
@@ -85,7 +86,7 @@ it('reports different extraction, native and analytical coverage precisely', () 
     expect(fileCapabilities('file' + extension).analysis).toBe(true)
 })
 
-it('preserves structured committed actions across selection changes and interruptions', () => {
+it('keeps full resume receipts locally and scopes model checkpoints to the current selection', () => {
   const make = (
     scope: string,
     outcome: 'failed' | 'cancelled' | 'completed',
@@ -100,7 +101,17 @@ it('preserves structured committed actions across selection changes and interrup
       id: 'request',
       phase: 'receipt',
       outcome,
-      ...(action ? { action: { operation: 'update', path: `/${scope}/report.docx` } } : {}),
+      ...(action
+        ? {
+            action: {
+              operation: 'update',
+              path: `/${scope}/report.docx`,
+              proposalHash: 'a'.repeat(64),
+              backupPath: `/${scope}/backup.docx`,
+              warnings: [`Warning for ${scope}`],
+            },
+          }
+        : {}),
     },
   })
   const messages = [
@@ -109,11 +120,18 @@ it('preserves structured committed actions across selection changes and interrup
     make('other', 'completed'),
     make('selected', 'completed', false),
   ]
-  expect(actionCheckpoints(messages, 'selected')).toEqual([
+  const local = actionCheckpoints(messages)
+  expect(local).toHaveLength(3)
+  expect(local[2]).toMatchObject({
+    contextKey: 'other',
+    action: { path: '/other/report.docx', proposalHash: 'a'.repeat(64) },
+  })
+  const model = modelActionCheckpoints(messages, 'selected')
+  expect(model).toEqual([
     { at: 1, operation: 'update', path: '/selected/report.docx' },
     { at: 1, operation: 'update', path: '/selected/report.docx' },
-    { at: 1, operation: 'update', path: '/other/report.docx' },
   ])
+  expect(JSON.stringify(model)).not.toMatch(/backup|proposalHash|Warning for|\/other\//)
 })
 
 it.each(['تم تحديث report.docx.', 'report.docx を更新しました。', '已经更新 report.docx。'])(

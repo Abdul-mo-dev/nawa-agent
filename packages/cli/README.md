@@ -57,7 +57,8 @@ nawa selection report.docx --json   # what the user has selected in the editor s
 nawa skill list   # coding agents found on this machine and the skill version each has
 nawa skill install --dir ./skills --force   # copy the bundled skill into a skills directory
 nawa install-cli   # put nawa on the PATH
-nawa mcp --http 3000 [--host 127.0.0.1] [--token secret]   # Streamable HTTP for clients on other machines; omit --http for stdio
+nawa mcp --http 3000   # Streamable HTTP on loopback; omit --http for stdio
+nawa mcp --http 3000 --host 127.0.0.1 --token "$NAWA_MCP_TOKEN"   # require the configured token
 nawa mcp --compact-schemas   # advertise ops/cells/data as plain arrays instead of the per-op schema (smaller tools/list; also NAWA_MCP_COMPACT_SCHEMAS=1)
 nawa mcp install all   # register the stdio server with every coding agent found (or one: claude-code, codex, cursor, gemini, copilot, opencode, windsurf)
 nawa mcp list          # each agent's MCP config and whether nawa is registered; `mcp uninstall <agent>` removes the entry
@@ -171,15 +172,34 @@ URLs the server hands out use the forwarded host and scheme; by default the
 
 `nawa mcp --http <port> [--host <addr>] [--token <secret>]` serves the
 same tools over Streamable HTTP for clients on other machines (`src/mcp/http.ts`).
+It defaults to `127.0.0.1`. A non-loopback address requires a bearer token supplied
+by `--token` or `NAWA_MCP_TOKEN`. Network clients send it as an `Authorization`
+header with MCP calls, uploads, and downloads. Use an HTTPS reverse proxy or a
+trusted tunnel to protect the token and document contents in transit.
+
 Files travel with the calls: `PUT /files/<name>` uploads one and returns a URL,
 every path parameter also takes an http(s) URL (fetched into the session's
 scratch directory, `src/mcp/files.ts`), and a tool that writes a file returns
 `output_url` plus the bytes as an embedded resource when small or a
-`resource_link` otherwise (`src/mcp/remote.ts`). Each session has its own
-scratch directory, working directory and deck state; `open` and `selection`
-are not registered;
-with `NAWA_ALLOWED_ROOTS` unset the tools are confined to the server's
-file store.
+`resource_link` otherwise (`src/mcp/remote.ts`). Tools work on a session copy of
+each upload. Use `output_url` to continue working on edited bytes.
+
+Each session has its own scratch directory and deck state. With `NAWA_ALLOWED_ROOTS`
+unset, local paths in tool calls stay inside that session's directory. Setting
+`NAWA_ALLOWED_ROOTS` gives all authenticated sessions access to those paths.
+Uploads sent with `Mcp-Session-Id` and tool output links are scoped to their owning
+session for tool calls. An upload sent before connecting can be passed to a tool
+by URL. Connect and transfer files through the same server origin. Ordinary
+downloads without a session header use the private transfer URL and any
+configured bearer token. Links expire after an hour of inactivity, and ending
+a session revokes its links. An authenticated client can fetch HTTP sources
+reachable from the server, so run separate instances with separate credentials
+and roots when clients require independent trust boundaries.
+
+The **Local HTTP server** in the desktop app is a separate, default-off loopback
+service with no client credentials. Enabling it trusts local programs with the
+desktop MCP capabilities, including reading unsaved documents and saving or
+closing open tabs. The CLI's HTTP token applies only to the standalone server.
 
 ## Putting nawa on the PATH
 

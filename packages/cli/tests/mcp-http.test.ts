@@ -29,6 +29,8 @@ type Content = {
 describe('nawa mcp --http', () => {
   let handle: HttpHandle
   let client: Client
+  let transport: StreamableHTTPClientTransport
+  let preSessionUpload: string
   let dir: string
   const headers = { authorization: `Bearer ${TOKEN}` }
 
@@ -43,12 +45,12 @@ describe('nawa mcp --http', () => {
       log: () => {},
       registry,
     })
+    preSessionUpload = await upload('report.docx', readFileSync(DOCX))
     client = new Client({ name: 'test', version: '0' })
-    await client.connect(
-      new StreamableHTTPClientTransport(new URL(`${handle.url}/mcp`), {
-        requestInit: { headers },
-      }),
-    )
+    transport = new StreamableHTTPClientTransport(new URL(`${handle.url}/mcp`), {
+      requestInit: { headers },
+    })
+    await client.connect(transport)
   })
 
   afterAll(async () => {
@@ -108,10 +110,9 @@ describe('nawa mcp --http', () => {
     expect(ops.items?.anyOf?.length).toBeGreaterThan(40)
   })
 
-  it('reads an uploaded file through its URL', async () => {
-    const url = await upload('report.docx', readFileSync(DOCX))
-    expect(url).toMatch(new RegExp(`^${handle.url}/files/[a-f0-9]{16}/report\\.docx$`))
-    const r = await call('info', { file: url })
+  it('reads a file uploaded before connecting through its URL', async () => {
+    expect(preSessionUpload).toMatch(new RegExp(`^${handle.url}/files/[a-f0-9]{32}/report\\.docx$`))
+    const r = await call('info', { file: preSessionUpload })
     expect(r.isError).toBe(false)
     expect(r.json()).toMatchObject({ status: 'ok', command: 'info', detail: { format: 'docx' } })
   })
@@ -126,7 +127,8 @@ describe('nawa mcp --http', () => {
     })
     expect(r.isError).toBe(false)
     const ok = r.json()
-    expect(ok.output_url).toMatch(/\/files\/[a-f0-9]{16}\/edit\.docx$/)
+    expect(ok.output_url).toMatch(/\/files\/[a-f0-9]{32}\/edit\.docx$/)
+    expect(ok.output_url).not.toBe(url)
     const resource = r.content.find((c) => c.type === 'resource')!
     expect(resource.resource?.uri).toBe(ok.output_url)
     expect(resource.resource?.blob).toBeTruthy()
@@ -136,6 +138,8 @@ describe('nawa mcp --http', () => {
     expect(download.headers.get('content-type')).toContain('wordprocessingml')
     const bytes = Buffer.from(await download.arrayBuffer())
     expect(bytes.equals(Buffer.from(resource.resource!.blob!, 'base64'))).toBe(true)
+    const original = await fetch(url, { headers })
+    expect(Buffer.from(await original.arrayBuffer())).toEqual(readFileSync(DOCX))
     const local = join(dir, 'edited.docx')
     writeFileSync(local, bytes)
     const check = await call('docs_read', { file: local, range: '0', full: true })
@@ -155,7 +159,7 @@ describe('nawa mcp --http', () => {
   })
 
   it('reports an unreachable URL as a file error', async () => {
-    const r = await call('info', { file: `${handle.url}/files/0123456789abcdef/gone.docx` })
+    const r = await call('info', { file: `${handle.url}/files/${'0'.repeat(32)}/gone.docx` })
     expect(r.isError).toBe(true)
     expect(r.json()).toMatchObject({ error: 'file_not_found' })
   })
@@ -193,6 +197,36 @@ describe('nawa mcp --http', () => {
       const peek = await other.callTool({ name: 'deck_build', arguments: { dir: 'deck' } })
       const peekText = (peek.content as Content[])[0]!.text!
       expect(JSON.parse(peekText)).toMatchObject({ status: 'error', error: 'missing_argument' })
+    } finally {
+      await other.close()
+    }
+  })
+
+  it('scopes session uploads and outputs while allowing ordinary link downloads', async () => {
+    const uploadResponse = await fetch(`${handle.url}/files/scoped.docx`, {
+      method: 'PUT',
+      headers: { ...headers, 'mcp-session-id': transport.sessionId! },
+      body: new Uint8Array(readFileSync(DOCX)),
+    })
+    expect(uploadResponse.status).toBe(201)
+    const { url: uploaded } = (await uploadResponse.json()) as { url: string }
+    expect((await call('info', { file: uploaded })).isError).toBe(false)
+
+    const created = (await call('create_docx', { markdown: '# Private session' })).json()
+    const other = new Client({ name: 'other', version: '0' })
+    const otherTransport = new StreamableHTTPClientTransport(new URL(`${handle.url}/mcp`), {
+      requestInit: { headers },
+    })
+    try {
+      await other.connect(otherTransport)
+      const otherHeaders = { ...headers, 'mcp-session-id': otherTransport.sessionId! }
+      expect(
+        (await fetch(created.output_url, { method: 'HEAD', headers: otherHeaders })).status,
+      ).toBe(404)
+      expect((await fetch(created.output_url, { method: 'HEAD', headers })).status).toBe(200)
+      for (const file of [uploaded, created.output_url, created.output_path]) {
+        expect((await other.callTool({ name: 'info', arguments: { file } })).isError).toBe(true)
+      }
     } finally {
       await other.close()
     }
@@ -263,7 +297,7 @@ describe('remote defaults', () => {
 })
 
 describe('file store and fetch guard', () => {
-  it('sanitises names and expires idle entries', () => {
+  it('sanitises names and expires idle entries', async () => {
     expect(safeName('../../etc/passwd')).toBe('passwd')
     expect(safeName('C:\\Users\\me\\Q3 report (final).docx')).toBe('Q3 report (final).docx')
     expect(safeName('   ', 'upload.bin')).toBe('upload.bin')
@@ -273,10 +307,15 @@ describe('file store and fetch guard', () => {
     const store = new FileStore(join(tempDir(), 'store'), 1000)
     const target = store.uploadTarget('a.txt')
     writeFileSync(target, 'hi')
-    const stored = store.expose(target)
-    expect(store.expose(target).id).toBe(stored.id)
-    expect(store.resolveOwnUrl(`http://h:1/files/${stored.id}/a.txt`)).toBe(target)
-    expect(store.resolveOwnUrl(`http://h:1/files/${stored.id}`)).toBeUndefined()
+    const stored = store.expose(target, { uploaded: true })
+    expect(store.expose(target, { uploaded: true }).id).toBe(stored.id)
+    const baseUrl = 'http://h:1'
+    const url = store.urlFor(stored, baseUrl)
+    const scratch = tempDir()
+    const copy = await store.materialize(url, baseUrl, 'session-a', scratch)
+    expect(copy).not.toBe(target)
+    expect(readFileSync(copy!, 'utf8')).toBe('hi')
+    expect(await store.materialize(url, 'http://other:1', 'session-a', scratch)).toBeUndefined()
     store.sweep(Date.now() + 5000)
     expect(store.get(stored.id)).toBeUndefined()
     expect(existsSync(target)).toBe(false)

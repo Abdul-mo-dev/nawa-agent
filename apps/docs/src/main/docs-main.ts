@@ -1,6 +1,5 @@
 import { nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
-import { AI_SEARCH_PROVIDERS, AI_MEDIA_PROVIDERS } from '@nawa/ai-provider'
 import { loadRendererUrl } from '@nawa/electron-utils/renderer-protocol'
 import {
   EDITOR_EXTENSIONS,
@@ -19,13 +18,13 @@ import {
   assertDirectoryStagePicker,
   assertDirectoryStageWrite,
 } from '../../../../packages/electron-utils/src/directory-stage'
-import { testModelCapabilities } from '@nawa/ai-provider'
 import {
   assertDirectoryStageCapability,
   assertDirectoryStageLocalRead,
   directoryStageFor,
 } from '../../../../packages/electron-utils/src/directory-stage'
-import { createAiSettingsStore } from '@nawa/electron-utils/ai-settings-store'
+import { readDesktopAiSettings, registerDesktopAiIpc } from '@nawa/electron-utils/desktop-ai-ipc'
+import { registerDesktopAiSearchIpc } from '@nawa/ai-search/desktop-ipc'
 import { createHash, randomUUID } from 'node:crypto'
 import { handOffBytes } from './byte-handoff'
 import {
@@ -62,19 +61,15 @@ import {
   dialog,
   ipcMain,
   nativeImage,
-  net,
   session,
   shell,
-  safeStorage,
   webContents,
 } from 'electron'
 import {
-  abortOnDestroyed,
   appMenuLabels,
   buildPrintableHtml,
   configuredDefaultSaveDir,
   contextMenuLabels,
-  fetchRemoteImage,
   installContextMenu,
   setContextMenuInterceptor,
   installNavigationGuard,
@@ -94,8 +89,6 @@ import {
   installRendererProtocol,
   registerRendererScheme,
   rendererUrl,
-  MAX_REMOTE_IMAGE_BYTES,
-  readBodyCapped,
   writeJsonAtomic,
 } from '@nawa/electron-utils'
 import { configureMetricsCache, familyVerticalMetrics } from '@nawa/font-metrics'
@@ -112,46 +105,7 @@ import { parseFileToText, RAG_OFFICE_EXTENSIONS, docxToText } from '@nawa/file-p
 import { RAG_TEXT_EXTENSIONS } from '@nawa/file-parse/formats'
 import { convertHtmlToDocx } from '../../../../packages/html2docx/src'
 import { ElectronBrowserDriver } from '../../../../packages/html2docx/src/drivers/electron'
-import {
-  AiCreditsError,
-  AiTimeoutError,
-  isAiNetworkError,
-  isAiOverloadedError,
-  chatForProvider,
-  defaultAiSettings,
-  activeProvider,
-  applyChatModel,
-  REDACTED_AI_KEY,
-  redactAiSettings,
-  restoreRedactedAiKeys,
-  testMediaProvider,
-  type AiMediaProviderConfig,
-  type AiMediaProviderId,
-  type AiSearchProviderId,
-  resolveAiSettings,
-  maxOutputTokensOf,
-  sanitizeAiSettings,
-  sanitizeCliPath,
-  setAiUserAgent,
-  setRescueFetch,
-  streamForProvider,
-  type AiChatRequest,
-  type AiSettings,
-  type AiStreamChunk,
-  type AiStreamRequest,
-  type LegacyAiSettings,
-} from '@nawa/ai-provider'
-import { listCodexModels, shutdownCodexAppServers } from '@nawa/ai-provider/codex-app-server'
-import { listCustomModelsForIpc } from '@nawa/ai-provider/custom-models'
-import { resolveModelCatalogRequest } from './model-catalog-request'
-import {
-  generateImageTool,
-  testSearchProvider,
-  webSearchTool,
-  imageSearchTool,
-  analyzeMediaTool,
-  documentMediaRoots,
-} from '@nawa/ai-search'
+import { analyzeMediaTool, documentMediaRoots, generateImageTool } from '@nawa/ai-search'
 import type {
   AiDocContent,
   AttachmentAddResult,
@@ -170,7 +124,7 @@ import type {
 import { ATTACHMENT_IMAGE_EXTS } from '../shared/ipc'
 import { ClickClaims } from '../shared/context-menu-claims'
 import { findDocxPath } from '../shared/open-file'
-import { atomicWriteFile, looksLikeZip } from './atomic-write'
+import { atomicWriteFile, looksLikeZip, writeNewFile } from './atomic-write'
 import {
   adoptLazyMediaHashes,
   forgetLazyMediaOwner,
@@ -264,9 +218,6 @@ const tMain = createI18n({
     errParseFailed: 'Failed to parse file',
     errImageNoText: 'Image attachments have no text; the image is sent along with the user message',
     errNotImage: 'not a supported image type',
-    errNoApiKey: 'No API key configured for {provider}',
-    errAiBusy: 'The AI service is busy right now — please try again in a moment',
-    errNoModel: 'No model name configured',
     menuFile: 'File',
     menuNewDoc: 'New Document',
     menuNewWindow: 'New Window',
@@ -396,9 +347,6 @@ const tMain = createI18n({
     errImageNoText:
       '画像の添付ファイルはテキストを提供しません。画像としてユーザーメッセージと一緒に送信されるため、そのまま画像をご確認ください',
     errNotImage: 'サポートされていない画像形式です',
-    errNoApiKey: '{provider} の API キーが設定されていません',
-    errAiBusy: 'AI サービスが混み合っています。しばらくしてからもう一度お試しください',
-    errNoModel: 'モデル名が設定されていません',
     menuFile: 'ファイル',
     menuNewDoc: '新規文書',
     menuNewWindow: '新規ウィンドウ',
@@ -529,9 +477,6 @@ const tMain = createI18n({
     errImageNoText:
       'مرفقات الصور لا توفر نصًا؛ تُرسل الصورة مع رسالة المستخدم ويمكن الاطلاع عليها مباشرة',
     errNotImage: 'ليس نوع صورة مدعومًا',
-    errNoApiKey: 'لم يتم تكوين مفتاح API لـ {provider}',
-    errAiBusy: 'خدمة الذكاء الاصطناعي مشغولة حاليًا — يرجى المحاولة مرة أخرى بعد قليل',
-    errNoModel: 'لم يتم تكوين اسم النموذج',
     menuFile: 'ملف',
     menuNewDoc: 'مستند جديد',
     menuNewWindow: 'نافذة جديدة',
@@ -636,6 +581,7 @@ interface DocsRuntimeConfig {
   rendererUrl?: string | undefined
   /** absolute path to the built docs renderer index.html */
   rendererFile: string
+  saveAsCreateOnly?: boolean
 }
 
 let runtime: DocsRuntimeConfig = {
@@ -1496,194 +1442,7 @@ export async function readWorkspaceFileText(
 
 const TWIPS_PER_INCH = 1440
 
-// ---- AI settings + chat proxy (main process avoids renderer CORS) ----
-// provider metadata, settings defaults/migration, and per-provider streaming/chat
-// implementations live in @nawa/ai-provider, shared with apps/sheets.
-
-const SETTINGS_PATH = () => userDataPath('ai-settings.json')
-const aiSettingsStore = createAiSettingsStore(safeStorage)
-const readAiSettings = () =>
-  aiSettingsStore.read<Partial<AiSettings> & LegacyAiSettings>(SETTINGS_PATH(), {})
-const toolAiSettings = () => resolveAiSettings(readAiSettings(), defaultAiSettings())
-const chatAiSettings = (selectedId?: string) => {
-  const settings = toolAiSettings()
-  settings.provider = activeProvider(settings)
-  return applyChatModel(settings, selectedId)
-}
-
-const activeAiStreams = new Map<string, AbortController>()
-
-/** every renderer (tabs, home) re-reads ai-settings.json — the composer chip and
- *  the settings page edit the same file from different windows */
-function broadcastAiSettingsChanged(): void {
-  for (const wc of webContents.getAllWebContents())
-    if (!wc.isDestroyed()) wc.send('ai:settings-changed')
-}
-
-/**
- * AI settings + chat/stream proxy handlers. Split out so the shell can
- * register them exactly once for all window types (docs, sheets, home) —
- * sheets' standalone AI handlers use the same channel names.
- */
-export function registerAiIpc(): void {
-  app.once('before-quit', shutdownCodexAppServers)
-  ipcMain.handle('ai:get-settings', async (): Promise<AiSettings> => {
-    const stored = readAiSettings()
-    const settings = resolveAiSettings(stored, defaultAiSettings())
-    // Preserve the configured provider; request validation reports incomplete connections.
-    settings.provider = activeProvider(settings)
-    settings.settingsRevision = aiSettingsStore.revision(SETTINGS_PATH())
-    return redactAiSettings(settings)
-  })
-
-  ipcMain.handle('ai:set-settings', (_event, input: AiSettings) => {
-    assertDirectoryStagePicker(_event.sender)
-
-    const settings = sanitizeAiSettings(input)
-    if (!settings) throw new Error('Invalid AI settings payload.')
-    if (!settings.settingsRevision) throw new Error('Reload AI settings before saving.')
-    aiSettingsStore.write(
-      SETTINGS_PATH(),
-      restoreRedactedAiKeys(settings, toolAiSettings()),
-      settings.settingsRevision,
-    )
-    broadcastAiSettingsChanged()
-  })
-
-  ipcMain.handle('ai:test-model', async (_event, input: AiSettings) => {
-    assertDirectoryStagePicker(_event.sender)
-
-    const candidate = sanitizeAiSettings(input)
-    if (!candidate) return { ok: false, error: 'Invalid AI settings payload.' }
-    const settings = applyChatModel(
-      restoreRedactedAiKeys(candidate, toolAiSettings()),
-      candidate.selectedChatModelId,
-    )
-    const provider = settings.provider
-    const config = settings.providers[provider]
-    if (!config) return { ok: false, error: 'Choose a configured model before testing.' }
-    return testModelCapabilities(provider, config)
-  })
-
-  ipcMain.handle('ai:codex-models', async (_event, cliPath: unknown) => {
-    assertDirectoryStagePicker(_event.sender)
-
-    // the probe spawns the path directly, so it gets the same metacharacter and
-    // existence check as the stored setting (anything else: auto-detect)
-    return listCodexModels(sanitizeCliPath(cliPath))
-  })
-
-  ipcMain.handle('ai:custom-models', (_event, input: unknown) => {
-    assertDirectoryStagePicker(_event.sender)
-    return listCustomModelsForIpc(resolveModelCatalogRequest(input, toolAiSettings()))
-  })
-
-  ipcMain.handle('ai:stream', async (event, request: AiStreamRequest) => {
-    const { requestId, system, messages } = request
-    const settings = chatAiSettings(request.settings?.selectedChatModelId)
-    const tools = request.tools ?? []
-    const maxTokens = request.maxTokens ?? maxOutputTokensOf(settings)
-    const provider = settings.provider
-    const config = settings.providers?.[provider]
-    const send = (chunk: AiStreamChunk) => {
-      if (!event.sender.isDestroyed()) event.sender.send('ai:stream-chunk', chunk)
-    }
-    if (!config || (provider !== 'codex' && provider !== 'custom' && !config.apiKey?.trim())) {
-      send({
-        requestId,
-        type: 'error',
-        error: tm('errNoApiKey', { provider }),
-      })
-      return
-    }
-    if (provider !== 'codex' && !config.model) {
-      send({ requestId, type: 'error', error: tm('errNoModel') })
-      return
-    }
-    const controller = new AbortController()
-    activeAiStreams.set(requestId, controller)
-    const unwatchSender = abortOnDestroyed(event.sender, controller)
-    // wire-activity keepalive: lets the renderer's silence watchdog tell a slow turn from a dead one
-    let lastPing = 0
-    const ping = () => {
-      const now = Date.now()
-      if (now - lastPing < 5_000) return
-      lastPing = now
-      send({ requestId, type: 'ping' })
-    }
-    try {
-      let stopReason: string | undefined
-      await streamForProvider(provider, config, system, messages, tools, maxTokens, {
-        ...(request.sessionId ? { sessionId: request.sessionId } : {}),
-        signal: controller.signal,
-        onDelta: (text) => send({ requestId, type: 'delta', text }),
-        onReasoningDelta: (text) => send({ requestId, type: 'reasoning', text }),
-        onProviderState: (providerState) =>
-          send({ requestId, type: 'provider-state', providerState }),
-        onToolCall: (toolCall) => send({ requestId, type: 'tool-call', toolCall }),
-        onActivity: ping,
-        onStopReason: (reason) => {
-          stopReason = reason
-        },
-      })
-      send({ requestId, type: 'done', stopReason })
-    } catch (err) {
-      if (controller.signal.aborted) {
-        send({ requestId, type: 'done' })
-      } else {
-        send({
-          requestId,
-          type: 'error',
-          error: err instanceof Error ? err.message : String(err),
-          ...(err instanceof AiTimeoutError
-            ? { errorCode: 'timeout' as const }
-            : err instanceof AiCreditsError
-              ? { errorCode: 'credits' as const }
-              : isAiNetworkError(err)
-                ? { errorCode: 'network' as const }
-                : isAiOverloadedError(err)
-                  ? { errorCode: 'overloaded' as const }
-                  : {}),
-        })
-      }
-    } finally {
-      unwatchSender()
-      activeAiStreams.delete(requestId)
-    }
-  })
-
-  ipcMain.handle('ai:stream-cancel', (_event, requestId: string) => {
-    activeAiStreams.get(requestId)?.abort()
-  })
-
-  // shared search tools (content + images): Serper with DuckDuckGo fallback (same source as slides/sheets)
-  ipcMain.handle('ai:web-search', async (_event, query: string, maxResults?: number) => {
-    assertDirectoryStageCapability(_event.sender, 'network')
-
-    try {
-      return await webSearchTool(
-        toolAiSettings(),
-        String(query),
-        typeof maxResults === 'number' ? maxResults : 6,
-      )
-    } catch (err) {
-      return { results: [], method: 'error', error: String(err) }
-    }
-  })
-  ipcMain.handle('ai:image-search', async (_event, query: string, maxResults?: number) => {
-    assertDirectoryStageCapability(_event.sender, 'network')
-
-    try {
-      return await imageSearchTool(
-        toolAiSettings(),
-        String(query),
-        typeof maxResults === 'number' ? maxResults : 8,
-      )
-    } catch (err) {
-      return { images: [], method: 'error', error: String(err) }
-    }
-  })
-
+export function registerDocsAiIpc(): void {
   // media understanding (pictures in the document, attachments, local files): BYOK media
 
   // docs-prefixed: slides registers its own ai:analyze-media in the same shell process.
@@ -1701,40 +1460,13 @@ export function registerAiIpc(): void {
         resolved.push(lazy ? `data:${lazy.mime};base64,${lazy.body.toString('base64')}` : url)
       }
       return analyzeMediaTool(
-        toolAiSettings(),
+        readDesktopAiSettings(),
         {
           mediaUrls: resolved,
           requirements: String(op.requirements ?? ''),
         },
         { mediaRoots: docsMediaRoots(event.sender.id) },
       )
-    },
-  )
-
-  // download image from URL → base64+mime (download in the main process avoids CORS; the renderer builds the image node and measures size itself)
-  ipcMain.handle(
-    'ai:fetch-image',
-    async (_event, url: string): Promise<{ base64: string; mime: string } | null> => {
-      assertDirectoryStageCapability(_event.sender, 'network')
-
-      try {
-        // the URL originates from AI tool calls (prompt-injectable via web search
-        // results), so refuse non-http schemes and private/link-local targets;
-        // redirects are followed manually so every hop is validated too.
-        // fetchRemoteImage adds CDN-friendly headers and transient-error retries.
-        const resp = await fetchRemoteImage(String(url))
-        if (!resp || !resp.ok) return null
-        const buf = Buffer.from(await readBodyCapped(resp, MAX_REMOTE_IMAGE_BYTES))
-        const ct = resp.headers.get('content-type') ?? ''
-        const mime = ct.includes('png')
-          ? 'image/png'
-          : ct.includes('gif')
-            ? 'image/gif'
-            : 'image/jpeg'
-        return { base64: buf.toString('base64'), mime }
-      } catch {
-        return null
-      }
     },
   )
 
@@ -1745,7 +1477,7 @@ export function registerAiIpc(): void {
     (_event, op: { prompt?: unknown; aspectRatio?: unknown }) => {
       assertDirectoryStageCapability(_event.sender, 'media')
       return generateImageTool(
-        toolAiSettings(),
+        readDesktopAiSettings(),
         {
           prompt: String(op?.prompt ?? ''),
           aspectRatio: op?.aspectRatio ? String(op.aspectRatio) : undefined,
@@ -1754,72 +1486,6 @@ export function registerAiIpc(): void {
       )
     },
   )
-
-  ipcMain.handle('ai:search-test', (_event, input: unknown) => {
-    assertDirectoryStagePicker(_event.sender)
-
-    const { provider, apiKey } = (input ?? {}) as { provider?: AiSearchProviderId; apiKey?: string }
-    if (!provider || !AI_SEARCH_PROVIDERS.some((meta) => meta.id === provider))
-      return { ok: false, error: 'Choose a supported search provider' }
-    const key =
-      apiKey === REDACTED_AI_KEY && provider !== 'auto'
-        ? toolAiSettings().search?.providers[provider]?.apiKey
-        : apiKey
-    return testSearchProvider(provider, String(key ?? ''))
-  })
-
-  ipcMain.handle('ai:media-test', (_event, input: unknown) => {
-    assertDirectoryStagePicker(_event.sender)
-
-    const { provider, config } = (input ?? {}) as {
-      provider?: AiMediaProviderId
-      config?: AiMediaProviderConfig
-    }
-    if (
-      !provider ||
-      provider === 'disabled' ||
-      !AI_MEDIA_PROVIDERS.some((meta) => meta.id === provider)
-    )
-      return { ok: false, error: 'Choose and configure a media provider' }
-    if (!config) return { ok: false, error: 'No media provider configuration' }
-    const key =
-      config.apiKey === REDACTED_AI_KEY
-        ? (toolAiSettings().media?.providers[provider]?.apiKey ?? '')
-        : config.apiKey
-    return testMediaProvider(provider, { ...config, apiKey: key })
-  })
-
-  ipcMain.handle('ai:chat', async (_event, request: AiChatRequest) => {
-    const { system, user } = request
-    const candidate = sanitizeAiSettings(request.settings)
-    if (!candidate) return { ok: false, error: 'Invalid AI settings payload.' }
-    const settings = restoreRedactedAiKeys(candidate, toolAiSettings())
-    const provider = settings.provider
-    const config = settings.providers?.[provider]
-    if (!config || (provider !== 'codex' && provider !== 'custom' && !config.apiKey?.trim())) {
-      return {
-        ok: false,
-        error: tm('errNoApiKey', { provider }),
-      }
-    }
-    if (provider !== 'codex' && !config.model) return { ok: false, error: tm('errNoModel') }
-    try {
-      const result = await chatForProvider(
-        provider,
-        { ...config, policy: { ...config.policy, outputTokens: maxOutputTokensOf(settings) } },
-        system,
-        user,
-      )
-      // the one-shot path reports HTTP failures as ok:false with the raw body —
-      // replace capacity/rate-limit dumps with the localized "busy" message
-      if (!result.ok && isAiOverloadedError(result.error)) {
-        return { ok: false, error: tm('errAiBusy') }
-      }
-      return result
-    } catch (err) {
-      return { ok: false, error: isAiOverloadedError(err) ? tm('errAiBusy') : String(err) }
-    }
-  })
 }
 
 // ── project-store IPC (shared across docs / slides / sheets) ──────────────
@@ -2057,13 +1723,10 @@ const reissuedDoc = (
   plain: Buffer,
 ): { dataUrl?: string } => (encrypted && hashes.size > 0 ? { dataUrl: handOffBytes(plain) } : {})
 
-/** document/attachment/window IPC (everything except the AI proxy above) */
+/** Document, attachment and window channels. */
 export function registerDocsIpc(): void {
   registerZoteroIpc()
   void app.whenReady().then(registerLazyMediaProtocol)
-  // Node fetch (undici) direct connections get reset under VPN/tun setups; retry over Chromium's stack
-  setRescueFetch((url, init) => net.fetch(url, init))
-  setAiUserAgent(`Nawa/${app.getVersion()}`)
 
   // shared with the other editor modules — last (identical) registration wins
   ipcMain.removeHandler('app:get-language')
@@ -2530,7 +2193,8 @@ export function registerDocsIpc(): void {
         const { bytes: materialized, hashes } = await materializeLazyDocx(Buffer.from(data))
         const plain = await normalizeDocxFormat(materialized, result.filePath)
         const bytes = passwordState.password ? encryptDocx(plain, passwordState.password) : plain
-        await atomicWriteFile(result.filePath, bytes)
+        const write = runtime.saveAsCreateOnly ? writeNewFile : atomicWriteFile
+        await write(result.filePath, bytes)
         if (tornDownWcIds.has(event.sender.id)) return { ok: false }
         if (
           sourcePath &&
@@ -2584,7 +2248,8 @@ export function registerDocsIpc(): void {
       const { bytes: materialized, hashes } = await materializeLazyDocx(Buffer.from(data))
       const plain = await normalizeDocxFormat(materialized, filePath)
       const bytes = passwordState.password ? encryptDocx(plain, passwordState.password) : plain
-      await atomicWriteFile(filePath, bytes)
+      const write = runtime.saveAsCreateOnly ? writeNewFile : atomicWriteFile
+      await write(filePath, bytes)
       // teardown may have happened while the write was in flight — the path is
       // freshly created, so rolling it back is safe (mirrors docs:write-recovery)
       if (tornDownWcIds.has(event.sender.id)) {
@@ -2737,6 +2402,7 @@ export function registerDocsIpc(): void {
     assertDirectoryStagePicker(event.sender)
     try {
       return await writeMergeOutputs(request, {
+        createOnly: runtime.saveAsCreateOnly,
         pickFile: async (name) => {
           const result = await saveDialog(event, {
             title: tm('dlgSaveAs'),
@@ -4036,7 +3702,9 @@ export function startDocsStandalone(): void {
     mainWindow?.focus()
   })
 
-  registerAiIpc()
+  registerDesktopAiIpc()
+  registerDesktopAiSearchIpc()
+  registerDocsAiIpc()
   registerProjectIpc()
   registerDocsIpc()
 

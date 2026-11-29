@@ -41,7 +41,7 @@ export function remoteInstructions(baseUrl: string): string {
   const base = baseUrl.replace(/\/$/, '')
   return [
     ABOUT,
-    `This server runs on another machine: paths you know are not visible to it. To work on a file you have, upload it first (curl -T report.docx ${base}/files/ — the reply carries its url) and pass that url wherever a tool takes a file; any other http(s) URL the server can reach works too. Relative paths and deck folders live in a private scratch directory of this session.`,
+    `This server runs on another machine. To work on a file you have, upload it first (curl -T report.docx ${base}/files/ — the reply carries its url). Send the server's bearer token if configured, and pass the returned url wherever a tool takes a file. A tool works on a session copy of an upload. Relative paths and deck folders live in a private scratch directory of this session. Other http(s) URLs the server can reach also work.`,
     'Omit out: the file a tool writes comes back in the result as output_url (download it with curl -o) and, when small, as an embedded resource with the bytes. Only search, image and media send data to the cloud provider configured in Nawa.',
     ...WORKFLOW,
   ].join('\n')
@@ -97,7 +97,7 @@ export async function createMcpServer(
   const typed = opts.compactSchemas ? undefined : await (typedSchemas ??= loadTypedSchemas())
   const server = new McpServer(
     { name: 'Nawa', version: VERSION },
-    { instructions: remote ? remoteInstructions(ctx.baseUrl ?? '') : INSTRUCTIONS },
+    { instructions: remote ? remoteInstructions(ctx.transfer?.baseUrl ?? '') : INSTRUCTIONS },
   )
 
   for (const tool of resolveTools(registry)) {

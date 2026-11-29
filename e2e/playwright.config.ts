@@ -1,6 +1,8 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { defineConfig } from '@playwright/test'
 
+export const browserAcceptanceSpecs = ['**/browser-*.spec.ts', '**/*-browser.spec.ts']
+
 /**
  * E2E config for the Nawa Electron shell.
  *
@@ -10,6 +12,7 @@ import { defineConfig } from '@playwright/test'
  */
 export default defineConfig({
   testDir: '.',
+  testIgnore: browserAcceptanceSpecs,
   outputDir: './test-results',
   timeout: 90_000,
   fullyParallel: false,

@@ -131,6 +131,7 @@ function fakeView(id: number) {
       isDestroyed: () => false,
       focus: vi.fn(),
       close: vi.fn(),
+      loadURL: vi.fn(async () => {}),
     },
     setBounds: vi.fn(),
     setVisible: vi.fn(),
@@ -251,7 +252,7 @@ describe('close guard', () => {
     expect(win.destroyed).toBe(true)
   })
 
-  it('docs never has its webContents closed: the teardown path owns it', async () => {
+  it('tears down and unloads Docs before closing its WebContents', async () => {
     const { teardownDocsRenderer } = await import('../../docs/src/main/docs-main')
     const view = fakeView(7)
     detached.createDetachedEditorWindow({
@@ -262,7 +263,10 @@ describe('close guard', () => {
     })
     expect(detached.closeDetachedWithoutPrompt('detached:7')).toBe(true)
     expect(teardownDocsRenderer).toHaveBeenCalledWith(view.webContents)
+    expect(view.webContents.loadURL).toHaveBeenCalledWith('about:blank')
     expect(view.webContents.close).not.toHaveBeenCalled()
+    await flush()
+    expect(view.webContents.close).toHaveBeenCalledWith({ waitForBeforeUnload: false })
     expect(detached.isDetachedTabId('detached:7')).toBe(false)
   })
 })

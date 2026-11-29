@@ -8,6 +8,7 @@ on:
       - 'e2e/**'
       - 'tools/**'
       - 'packaging/**'
+      - 'scripts/win-sign*'
       - 'test-files/**'
       - 'package*.json'
       - '.github/workflows/desktop-windows.yml'

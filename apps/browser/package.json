@@ -8,7 +8,8 @@
   "scripts": {
     "build": "electron-vite build",
     "start": "electron .",
-    "test": "node ../../tools/browser/test.mjs",
+    "test": "node ../../tools/browser/test.mjs && npm run test:native",
+    "typecheck": "tsc --noEmit",
     "test:native": "vitest run"
   },
   "x-nawa-modified": "Product branding and upgrade compatibility.",

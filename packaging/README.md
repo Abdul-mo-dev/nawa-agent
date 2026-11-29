@@ -16,6 +16,19 @@ The Windows build script installs locked npm dependencies, builds all editors an
 
 The root distribution commands regenerate third-party notices. Signing, notarization and update publishing depend on the distributor's credentials and release configuration. A Linux distributor can set `NAWA_LINUX_MAINTAINER` to its verified maintainer identity.
 
+## Windows signing
+
+Run the Windows build under the account that can use the signing key. Install the code-signing certificate in that account's **Current User → Personal** certificate store with its private key available, either directly or through the distributor's key provider. For a self-signed test certificate, trust it on the dedicated signing and validation machines so Authenticode verification can succeed.
+
+| Environment variable            | Value                                                                                                              |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `NAWA_WIN_SIGN_MODE`            | `test` for test signing or `production` for timestamped release signing. Leave unset for the ordinary local build. |
+| `NAWA_WIN_SIGN_CERT_THUMBPRINT` | The certificate's 40-digit thumbprint in hexadecimal.                                                              |
+| `NAWA_WIN_SIGNTOOL_PATH`        | Optional absolute path to Windows SDK `signtool.exe`. Otherwise the build uses `signtool.exe` from `PATH`.         |
+| `NAWA_WIN_SIGN_TIMESTAMP_URL`   | The signing provider's HTTPS RFC 3161 endpoint. Required in production and optional for tests.                     |
+
+The build signs and verifies the application, installer, uninstaller, and bundled native executable helpers. It signs the licensing helper before recording its integrity hash and signs the packaged XLSX and OCR helpers after copying them. Signing or verification failures stop the build. [Microsoft SignTool documentation](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)
+
 ## Release policy files
 
 - `renderer-budgets.json` defines renderer size limits used by validation.

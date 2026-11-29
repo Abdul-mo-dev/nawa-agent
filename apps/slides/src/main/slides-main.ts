@@ -492,7 +492,11 @@ function syncAttachedPaths(session: Session, path: string): void {
  * caller's (the MCP tool layer guards clobbering); this commits the save side
  * effects: session path, recents, attached-surface titles, dirty-flag reset.
  */
-export async function saveSessionDeckTo(session: Session, filePath: string): Promise<void> {
+export async function saveSessionDeckTo(
+  session: Session,
+  filePath: string,
+  createOnly = false,
+): Promise<void> {
   filePath = editorSavePath(filePath, EDITOR_SAVE_EXTENSIONS.slides, 'pptx')
   const stageContents = attachedIds(session)
     .map((id) => webContents.fromId(id))
@@ -504,9 +508,18 @@ export async function saveSessionDeckTo(session: Session, filePath: string): Pro
   for (const contents of stageContents) assertDirectoryStageWrite(contents, filePath)
   await withSessionSaveLock(session, async () => {
     const metaRevAtSave = session.metaRev ?? 0
-    const expectedRevision =
-      session.path === filePath ? (session.diskRevision ?? null) : await fileRevision(filePath)
-    const receipt = await savePptxToFile(session.opened, filePath, { expectedRevision })
+    const receipt = await savePptxToFile(
+      session.opened,
+      filePath,
+      createOnly
+        ? { createOnly: true }
+        : {
+            expectedRevision:
+              session.path === filePath
+                ? (session.diskRevision ?? null)
+                : await fileRevision(filePath),
+          },
+    )
     commitSaved(session.opened, receipt)
     if (receipt.outputHash) session.diskRevision = receipt.outputHash
     if ((session.metaRev ?? 0) === metaRevAtSave) session.metaDirty = false
@@ -537,7 +550,7 @@ async function saveSessionAs(wc: WebContents, session: Session, defaultName: str
       EDITOR_SAVE_EXTENSIONS.slides,
       extname(previousPath).slice(1).toLowerCase() || 'pptx',
     )
-    await saveSessionDeckTo(session, path)
+    await saveSessionDeckTo(session, path, runtime.saveAsCreateOnly)
     if (previousPath) {
       void rm(autosavePathFor(previousPath), { force: true }).catch(() => {})
       autosaveBackoff.delete(previousPath)

@@ -26,6 +26,7 @@ export interface RuntimePaths {
   preloadPath: string
   rendererDevUrl?: string | undefined
   rendererFilePath?: string | undefined
+  saveAsCreateOnly?: boolean | undefined
   /** Shell router used to open exported PDFs in a new Nawa tab. */
   openGeneratedPath?: (path: string) => boolean
 }
@@ -40,6 +41,7 @@ export function configureSlidesRuntime(paths: RuntimePaths): void {
   runtime.preloadPath = paths.preloadPath
   runtime.rendererDevUrl = paths.rendererDevUrl
   runtime.rendererFilePath = paths.rendererFilePath
+  runtime.saveAsCreateOnly = paths.saveAsCreateOnly
   runtime.openGeneratedPath = paths.openGeneratedPath
 }
 

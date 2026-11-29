@@ -38,13 +38,14 @@ export const mcpCommand: CommandDef = {
     {
       name: 'host',
       value: 'addr',
-      description: 'address to bind with --http (default: 127.0.0.1; 0.0.0.0 for other machines)',
+      description:
+        'address to bind with --http (default: 127.0.0.1; other addresses require a token)',
     },
     {
       name: 'token',
       value: 'secret',
       description:
-        'with --http, require this bearer token on every request (default: $NAWA_MCP_TOKEN, else none)',
+        'HTTP bearer token for tools and transfers (default: $NAWA_MCP_TOKEN; required for non-loopback)',
     },
     {
       name: 'compact-schemas',

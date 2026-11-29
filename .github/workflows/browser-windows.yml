@@ -6,9 +6,10 @@ on:
       - 'apps/browser/**'
       - 'tools/browser/**'
       - 'tools/validation/**'
-      - 'e2e/browser*'
-      - 'e2e/genoffice-phase2-browser.spec.ts'
+      - 'e2e/**/browser-*'
+      - 'e2e/**/*-browser.spec.ts'
       - 'e2e/helpers.ts'
+      - 'e2e/playwright*.config.ts'
       - 'packages/**'
       - 'apps/docs/**'
       - 'apps/sheets/**'
@@ -17,6 +18,7 @@ on:
       - 'apps/markdown/**'
       - 'apps/html/**'
       - 'package*.json'
+      - 'tsconfig.base.json'
       - '.github/workflows/browser-windows.yml'
 permissions:
   contents: read
@@ -36,7 +38,8 @@ jobs:
           toolchain: stable-x86_64-pc-windows-msvc
       - run: node tools/browser/check-prerequisites.mjs
       - run: npm ci
-      - run: npm run browser:test
+      - run: npm run typecheck -w @nawa/browser
+      - run: npm test -w @nawa/browser
       - run: npm run browser:build
       - run: npx playwright install chromium
       - run: npm run browser:test:ui

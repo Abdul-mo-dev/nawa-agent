@@ -64,6 +64,10 @@ const mainAlias = {
     __dirname,
     '../../packages/electron-utils/src/ai-settings-store.ts',
   ),
+  '@nawa/electron-utils/desktop-ai-ipc': resolve(
+    __dirname,
+    '../../packages/electron-utils/src/desktop-ai-ipc.ts',
+  ),
   '@nawa/electron-utils/drop-open': resolve(
     __dirname,
     '../../packages/electron-utils/src/drop-open.ts',
@@ -103,6 +107,7 @@ const mainAlias = {
     '../../packages/ai-provider/src/custom-models.ts',
   ),
   '@nawa/ai-provider/browser': resolve(__dirname, '../../packages/ai-provider/src/browser.ts'),
+  '@nawa/ai-search/desktop-ipc': resolve(__dirname, '../../packages/ai-search/src/desktop-ipc.ts'),
 
   // File parser subpaths must precede the bare package alias for the same reason.
   '@nawa/file-parse/formats': resolve(__dirname, '../../packages/file-parse/src/formats.ts'),

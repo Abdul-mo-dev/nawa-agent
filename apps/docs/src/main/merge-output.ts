@@ -2,7 +2,7 @@ import { isArrayBuffer } from 'node:util/types'
 // Modified for Nawa: adapted document comparison and mail-merge workflows.
 import { lstatSync } from 'node:fs'
 import { open, unlink } from 'node:fs/promises'
-import { atomicWriteFile } from './atomic-write'
+import { atomicWriteFile, writeNewFile } from './atomic-write'
 import type { MergeOutputRequest, MergeOutputResponse } from '../shared/ipc'
 import { join } from 'node:path'
 
@@ -45,6 +45,7 @@ export function mergeOutputPath(dir: string, name: string): string {
 }
 
 export interface MergeOutputHost {
+  createOnly?: boolean
   pickFile(name: string): Promise<string | null>
   pickDirectory(): Promise<string | null>
   prepare(data: ArrayBuffer): Promise<Buffer>
@@ -78,7 +79,8 @@ export async function writeMergeOutputs(
     const data = await host.prepare(file.data)
     if (data.byteLength > 128 * 1024 * 1024)
       throw new Error('Mail-merge output exceeds the batch limit.')
-    await atomicWriteFile(path, data)
+    const write = host.createOnly ? writeNewFile : atomicWriteFile
+    await write(path, data)
     return { ok: true, path, count: 1 }
   }
   const folder = await host.pickDirectory()

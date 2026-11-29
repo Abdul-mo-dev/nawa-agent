@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, '../..')
 const publicFile = path.join(root, 'apps/shell/build/license-authority.json')
 const outputDirectory = path.join(root, 'apps/shell/build/offline-license')
 
-function buildLicenseHelper({ authorityFile = publicFile, output = outputDirectory } = {}) {
+function buildLicenseHelper({ authorityFile = publicFile, output = outputDirectory, sign } = {}) {
   if (process.platform !== 'win32')
     throw new Error('Build the Windows licensing helper on Windows.')
   if (!fs.existsSync(authorityFile))
@@ -55,6 +55,7 @@ function buildLicenseHelper({ authorityFile = publicFile, output = outputDirecto
     ],
     { stdio: 'inherit', windowsHide: true },
   )
+  sign?.(helper)
   const policy = {
     schema: 1,
     authorityId: info.authorityId,

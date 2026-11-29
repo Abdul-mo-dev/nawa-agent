@@ -119,12 +119,51 @@ export function historicalIntent(messages: readonly HistoryMessage[]): string {
     .join('\n')
 }
 
-/** Actual per-file outcomes, independent of model prose and overall request completion. */
-export function actionCheckpoints(messages: readonly HistoryMessage[], _contextKey: string) {
-  return messages
-    .filter((message) => message.request?.phase === 'receipt' && message.request.action)
-    .slice(-24)
-    .map((message) => ({ at: message.createdAt, ...message.request!.action! }))
+export interface ActionCheckpoint {
+  at: number
+  contextKey?: string
+  action: DirectoryCommit
+}
+
+/** Local resume history retains the complete per-file outcomes. */
+export function actionCheckpoints(
+  messages: readonly HistoryMessage[],
+  contextKey?: string,
+): ActionCheckpoint[] {
+  const checkpoints: ActionCheckpoint[] = []
+  for (const message of messages) {
+    const request = message.request
+    if (
+      request?.phase === 'receipt' &&
+      request.action &&
+      (contextKey === undefined || message.contextKey === contextKey)
+    )
+      checkpoints.push({
+        at: message.createdAt,
+        contextKey: message.contextKey,
+        action: request.action,
+      })
+  }
+  return checkpoints.slice(-24)
+}
+
+export function modelActionReceipt({
+  path,
+  operation,
+  sourcePath,
+  destination,
+  permanent,
+  status,
+}: DirectoryCommit) {
+  return { path, operation, sourcePath, destination, permanent, status }
+}
+
+/** Model history includes only public receipt fields from the current selection. */
+export function modelActionCheckpoints(messages: readonly HistoryMessage[], contextKey: string) {
+  return actionCheckpoints(messages, contextKey).map(({ at, action }) => ({
+    at,
+    ...modelActionReceipt(action),
+  }))
 }
 
 export function isResumeRequest(text: string): boolean {

@@ -25,10 +25,19 @@ export async function materializeInputs(
     ...(tool.positionals ?? []).filter((p) => PATH_KEYS.has(p.key)).map((p) => p.key),
     ...tool.params.filter((p) => p.kind === 'string' && PATH_KEYS.has(p.option)).map((p) => p.key),
   ]
+  const transfer = ctx.transfer
   for (const key of keys) {
     const value = args[key]
     if (!isHttpUrl(value)) continue
-    args[key] = ctx.files?.resolveOwnUrl(value) ?? (await fetchToFile(value, ctx.scratchDir))
+    const local =
+      transfer &&
+      (await transfer.store.materialize(
+        value,
+        transfer.baseUrl,
+        transfer.sessionId,
+        ctx.scratchDir,
+      ))
+    args[key] = local ?? (await fetchToFile(value, ctx.scratchDir))
   }
 }
 
@@ -70,21 +79,20 @@ export function urlErrorOutcome(tool: ResolvedTool, err: unknown): Outcome {
  * the bytes as an embedded resource when small, a resource_link otherwise.
  */
 export function attachOutputs(ok: JsonOk, ctx: McpContext): CallToolResult['content'] {
-  const files = ctx.files
-  const base = ctx.baseUrl
-  if (!files || !base) return []
+  if (!ctx.transfer) return []
+  const { store, baseUrl, sessionId } = ctx.transfer
   const content: CallToolResult['content'] = []
   const listed = [
     ...((ok.detail?.files as unknown[] | undefined) ?? []),
     ...((ok.detail?.previews as unknown[] | undefined) ?? []),
   ].filter((f): f is { path?: string; url?: string } => !!f && typeof f === 'object')
   for (const f of listed) {
-    if (f.path && isFile(f.path)) f.url = files.urlFor(files.expose(f.path), base)
+    if (f.path && isFile(f.path)) f.url = store.urlFor(store.expose(f.path, { sessionId }), baseUrl)
   }
   const out = ok.output_path
   if (!out || !isFile(out)) return content
-  const stored = files.expose(out)
-  const url = files.urlFor(stored, base)
+  const stored = store.expose(out, { sessionId })
+  const url = store.urlFor(stored, baseUrl)
   ;(ok as JsonOk & { output_url: string }).output_url = url
   const size = statSync(out).size
   const mimeType = mimeOf(out)

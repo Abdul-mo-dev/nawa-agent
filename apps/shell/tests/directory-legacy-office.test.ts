@@ -20,6 +20,7 @@ import {
   DirectoryActionClient,
 } from '../src/renderer/src/directory-actions/controller'
 import { actionClaimCorrection } from '../src/renderer/src/directory-actions/evidence'
+import { selectionKey } from '../src/renderer/src/ai/directory-selection'
 import {
   fileCapabilities,
   SPREADSHEET_COPY_EXTENSIONS,
@@ -597,15 +598,20 @@ it.each(['doc', 'csv'])(
       'No file commit',
     )
     // An explicit continuation reuses the exact prior receipt rather than producing another copy.
+    const selection = { opened: null, files: [file], directories: [] }
     const resumed = new DirectoryActionClient({
       api: api as DirectoryActionsApi,
-      selection: { opened: null, files: [file], directories: [] },
+      selection,
       approvals,
       transport: () => transport,
       current: () => true,
       activity: vi.fn(),
       committed: vi.fn(),
-      previousActions: receipts,
+      previousActions: receipts.map((action) => ({
+        at: 1,
+        contextKey: selectionKey(selection),
+        action,
+      })),
     })
     expect(JSON.parse(await resumed.perform(request))).toMatchObject({
       reused: true,

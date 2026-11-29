@@ -58,6 +58,19 @@ describe('mcp http hardening', () => {
     ).rejects.toThrow(/--host needs a non-empty value/)
   })
 
+  it('requires a token before starting on a non-loopback address', async () => {
+    const { mcpCommand } = await import('../src/commands/mcp')
+    const { parseArgs } = await import('../src/args')
+    await expect(
+      mcpCommand.run(parseArgs(['--http', '0', '--host', '0.0.0.0']), {
+        cwd: process.cwd(),
+        env: {},
+        log: () => {},
+        warn: () => {},
+      }),
+    ).rejects.toThrow(/requires --token or NAWA_MCP_TOKEN/)
+  })
+
   it('treats a programmatically empty host as the loopback default', async () => {
     const { startHttp } = await import('../src/mcp/http')
     const handle = await startHttp({
@@ -182,7 +195,7 @@ describe('mcp http hardening', () => {
   })
 
   it('returns 404 (not 500) for a missing or raced download', async () => {
-    const missing = await fetch(`${handle.url}/files/0123456789abcdef/gone.bin`, { headers })
+    const missing = await fetch(`${handle.url}/files/${'0'.repeat(32)}/gone.bin`, { headers })
     expect(missing.status).toBe(404)
 
     // Simulate the race: upload, delete the stored bytes behind the

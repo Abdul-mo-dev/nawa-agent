@@ -85,7 +85,7 @@ The last column describes the code integration, **not an end-to-end validation c
 
 Source saves carry a SHA-256 revision. A stale revision returns a conflict instead of silently overwriting an external edit. Browser changes remain available for copying or Save As. The service serializes writes to the same physical path, including overlapping mounts. Source writes use a flushed temporary sibling file, then a rename for replacement or no-clobber hard-link creation for new files. This creation strategy expects a filesystem with hard-link support: use ordinary local NTFS folders on Windows. FAT/exFAT, network shares, cloud placeholders and unusual reparse points have not been validated.
 
-Native saves have an additional source-revision guard and reuse each original engine's save implementation. They are not all the same transaction as the dependency-free source writer. Snapshot-based DOCX/PPTX/XLSX Save As can recover to a new picker-selected filename after a source conflict. External processes are outside the service's locks; this is not an OS-level adversarial filesystem sandbox or a replacement for backups.
+Native saves have an additional source-revision guard and reuse each original engine's save implementation. Native Save As publishes fully written copies with the same exclusive creation guarantee as the source editor. If another save creates the chosen destination, choose a new filename. Snapshot-based DOCX/PPTX/XLSX Save As can recover to a new picker-selected filename after a source conflict. External processes are outside the service's locks.
 
 PDF Save As retains the original editor's **save-a-copy** semantics: the source stays open and pending edits are not marked clean merely because a copy was written. The PDF engine reads the source bytes when saving, so an externally modified PDF must be reloaded before either Save or Save As. Preserve any unsaved text separately first. Rich Markdown/HTML Save As is restricted to the same directory to preserve relative asset links; use Source mode for a different folder. Source mode does not copy referenced assets either.
 
@@ -120,12 +120,16 @@ npx playwright install chromium
 npm run browser:test:ui
 ```
 
-The native-host bridge and workspace navigation race regressions also run
-without an installed browser after installing the npm dependencies:
+After installing npm dependencies, run the service tests, native-host regressions,
+and TypeScript checks without an installed browser:
 
 ```cmd
-npm run test:native -w @nawa/browser
+npm test -w @nawa/browser
+npm run typecheck -w @nawa/browser
 ```
+
+Build the native host and editors with `npm run browser:build` before running
+the rich-editor acceptance suite with `npm run validate:browser-files`.
 
 `BROWSER-VALIDATION.md` records exactly what was executed and what still needs Windows verification. The new Windows CI workflow does not replace manual rich-editor save/reopen checks.
 

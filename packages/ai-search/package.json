@@ -6,7 +6,8 @@
   "type": "module",
   "description": "Shared web/image search through configured providers and free-source fallbacks for Nawa editors and the CLI.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./desktop-ipc": "./src/desktop-ipc.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

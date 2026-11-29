@@ -294,7 +294,7 @@ export function registerAiIpc(): void {
 
 // ── ai:* handlers unique to slides ──────────────────────────────────────
 // Must be registered inside registerSlidesIpc (not registerAiIpc): in shell aggregate mode the
-// generic ai:* channels are registered by docs-main.registerAiIpc, and slides' registerAiIpc is
+// generic ai:* channels are registered by the shared desktop host, and slides' registerAiIpc is
 // never called; docs does not have these channels, so putting them in the wrong place raises
 // "No handler registered".
 export function registerSlidesOnlyAiIpc(): void {

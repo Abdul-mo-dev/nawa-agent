@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test'
-import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
+import { createNewFile, launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 test.describe('tab bar', () => {
   test('middle-clicking a tab closes it', async () => {
     const launched = await launchShell({ onboardingSeen: true, videoDir: 'tab-middle-click-close' })
     const { app, page } = launched
     try {
-      await page.locator('.quick-card').first().click()
+      await createNewFile(page, 'Document')
       const editorTab = page.locator('.tab-bar .tab-item:not(.tab-home)')
       await expect(editorTab).toHaveCount(1)
       await waitForPageWithUrl(app, '://docs/')

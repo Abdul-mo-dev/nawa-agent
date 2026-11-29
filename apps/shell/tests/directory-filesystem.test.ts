@@ -405,7 +405,7 @@ it('requires a typed name in the approval controller as well as the main process
   expect(approvals.confirmation).toBe('source.bin')
 })
 
-it('does not repeat an already committed action when resuming a previous request', async () => {
+it('resumes a completed action locally without sending its other-selection receipt', async () => {
   const target = join(root, 'copy.bin')
   const request = proposal('copy', file, target)
   const approvals = new ApprovalController()
@@ -448,13 +448,30 @@ it('does not repeat an already committed action when resuming a previous request
     current: () => true,
     activity: vi.fn(),
     committed: vi.fn(),
-    previousActions: [receipt],
+    previousActions: [
+      {
+        at: 1,
+        contextKey: 'different selection',
+        action: {
+          ...receipt,
+          backupPath: '/history/private/backup.bin',
+          warnings: ['/history/private/source.bin'],
+        },
+      },
+    ],
   })
-  expect(JSON.parse(await client.perform(request))).toMatchObject({
+  const result = JSON.parse(await client.perform(request))
+  expect(result).toMatchObject({
     status: 'committed',
     reused: true,
     historical: true,
+    path: file,
+    operation: 'copy',
+    destination: target,
   })
+  expect(result).not.toHaveProperty('proposalHash')
+  expect(result).not.toHaveProperty('backupPath')
+  expect(result).not.toHaveProperty('warnings')
   expect(api.begin).not.toHaveBeenCalled()
   expect(api.propose).not.toHaveBeenCalled()
   expect(api.commit).not.toHaveBeenCalled()

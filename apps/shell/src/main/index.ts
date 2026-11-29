@@ -113,6 +113,8 @@ import {
 import type { Analytics, AnalyticsKeys } from './analytics'
 import { handleDroppedFiles } from './dropped-files'
 import { collectLaunchPaths } from './launch-paths'
+import { registerDesktopAiIpc } from '@nawa/electron-utils/desktop-ai-ipc'
+import { registerDesktopAiSearchIpc } from '@nawa/ai-search/desktop-ipc'
 
 import {
   buildDocsMenu,
@@ -126,7 +128,7 @@ import {
   removeRecentFiles,
   removeStarredFiles,
   replaceRecentFile,
-  registerAiIpc,
+  registerDocsAiIpc,
   registerProjectIpc,
   setStarredGroup,
   toggleStarredFile,
@@ -3544,7 +3546,9 @@ installNavigationGuard(app)
 // fails with TypeError: fetch failed and the document never opens.
 registerRendererScheme()
 installContextMenu(app, () => contextMenuLabels(currentLang()))
-registerAiIpc()
+registerDesktopAiIpc()
+registerDesktopAiSearchIpc()
+registerDocsAiIpc()
 ipcMain.handle('ai:open-model-settings', (event) => {
   assertDirectoryStagePicker(event.sender)
   const win = shellWindow

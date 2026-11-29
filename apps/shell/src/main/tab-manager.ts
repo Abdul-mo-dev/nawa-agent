@@ -12,50 +12,24 @@ import { realpathSync } from 'node:fs'
 import { BrowserWindow, shell, WebContentsView } from 'electron'
 import type { Rectangle, WebContents } from 'electron'
 
-import {
-  createDocsView,
-  docsQueryDirty,
-  markDocsNewBlank,
-  queueDocsAiContent,
-  requestDocsClose,
-  setActiveDocsResolver,
-  teardownDocsRenderer,
-} from '../../../docs/src/main/docs-main'
+import { setActiveDocsResolver } from '../../../docs/src/main/docs-main'
 import type { AiDocContent } from '../../../docs/src/shared/ipc'
-import {
-  createMarkdownView,
-  markdownIsDirty,
-  requestMarkdownClose,
-} from '../../../markdown/src/main/markdown-main'
-import {
-  createHtmlPresentView,
-  createHtmlView,
-  htmlIsDirty,
-  requestHtmlClose,
-} from '../../../html/src/main/html-main'
-import {
-  createPdfView,
-  clearPdfDirty,
-  pdfIsDirty,
-  requestPdfClose,
-} from '../../../pdf/src/main/pdf-main'
-import {
-  createSheetsView,
-  nudgeQueuedWorkbook,
-  queueWorkbookForView,
-  requestSheetsClose,
-  setActiveSheetsWebContents,
-  setSheetsNewBlank,
-  sheetsPendingEditCount,
-} from '../../../sheets/src/main/sheets-main'
-import {
-  createSlidesView,
-  requestSlidesClose,
-  setActiveSlidesWebContents,
-  slidesIsDirty,
-} from '../../../slides/src/main/slides-main'
+import { createHtmlPresentView } from '../../../html/src/main/html-main'
+import { createSheetsView, setActiveSheetsWebContents } from '../../../sheets/src/main/sheets-main'
+import { setActiveSlidesWebContents } from '../../../slides/src/main/slides-main'
 import { rendererUrl, safeExternalUrl } from '@nawa/electron-utils'
-import { disposeDocumentContents } from './editor-view-lifecycle'
+import {
+  confirmEditorClose,
+  disposeEditorView,
+  editorCloseOrder,
+  isDocumentTabKind,
+  knownEditorDirty,
+  openEditorView,
+  queryEditorDirty,
+  reloadEditorView,
+  untitledEditorTitle,
+  type EditorOpenOptions,
+} from './editor-lifecycle'
 import type { DocumentTabKind, OpenDocumentTab, TabKind, TabSummary } from '../shared/tabs-api'
 
 /** a tab lifted out of the strip with its live view: what "Open in New Window",
@@ -254,14 +228,15 @@ export class TabManager {
    * and chrome-free Present tabs (a live preview of another tab's document, so
    * acting on it would double-count that document).
    *
-   * Dirtiness is resolved here per family because it is not uniform — five
-   * families answer synchronously in the main process, docs has to ask its
-   * renderer. Hence the async signature.
+   * Docs resolves dirtiness asynchronously in its renderer.
    */
   async openDocuments(): Promise<OpenDocumentTab[]> {
     const tabs = this.tabs.filter(
       (tab) =>
-        tab.kind !== 'home' && !tab.present && tab.view && !this.directoryStageIds.has(tab.id),
+        isDocumentTabKind(tab.kind) &&
+        !tab.present &&
+        tab.view &&
+        !this.directoryStageIds.has(tab.id),
     )
     return Promise.all(
       tabs.map(async (tab) => ({
@@ -270,53 +245,17 @@ export class TabManager {
         title: tab.title,
         ...(tab.filePath ? { filePath: tab.filePath } : {}),
         active: tab.id === this.activeId,
-        dirty: await this.tabIsDirty(tab),
+        dirty: await queryEditorDirty(tab.kind, tab.view!.webContents),
       })),
     )
-  }
-
-  /** unsaved-changes state of one tab, whichever family owns it */
-  private async tabIsDirty(tab: TabRecord): Promise<boolean> {
-    const wc = tab.view?.webContents
-    if (!wc || wc.isDestroyed()) return false
-    switch (tab.kind) {
-      case 'sheets':
-        return sheetsPendingEditCount(wc.id) > 0
-      case 'pdf':
-        return pdfIsDirty(wc.id)
-      case 'markdown':
-        return markdownIsDirty(wc.id)
-      case 'html':
-        return htmlIsDirty(wc.id)
-      case 'slides':
-        return slidesIsDirty(wc.id)
-      case 'docs':
-        return docsQueryDirty(wc)
-      default:
-        return false
-    }
   }
 
   /** Private staging views are invisible to tabs, MCP open-document lists and user focus. */
   openDirectoryStage(kind: DocumentTabKind, path: string): string {
     this.directoryStageDepth++
     try {
-      switch (kind) {
-        case 'docs':
-          return this.openDocsTab(path)
-        case 'sheets':
-          return this.openSheetsTab(path)
-        case 'slides':
-          return this.openSlidesTab(path)
-        case 'pdf':
-          return this.openPdfTab(path)
-        case 'markdown':
-          return this.openMarkdownTab(path)
-        case 'html':
-          return this.openHtmlTab(path)
-        default:
-          throw new Error('Unsupported directory staging editor.')
-      }
+      if (!isDocumentTabKind(kind)) throw new Error('Unsupported directory staging editor.')
+      return this.mountDocument(kind, { path })
     } finally {
       this.directoryStageDepth--
       this.refreshActiveTargets()
@@ -371,119 +310,50 @@ export class TabManager {
     openPath?: string,
     options?: { newBlank?: boolean; aiContent?: AiDocContent },
   ): string {
-    const view = createDocsView(openPath)
-    const id = `t${this.nextId++}`
-    if (options?.newBlank) markDocsNewBlank(view.webContents.id)
-    if (options?.aiContent) queueDocsAiContent(view.webContents.id, options.aiContent)
-    this.shellWindow.contentView.addChildView(view)
-    view.setVisible(false)
-    this.trackHtmlFullScreen(view)
-    this.tabs.push({
-      id,
-      kind: 'docs',
-      view,
-      title: openPath ? basename(openPath) : this.untitled('docs', 'Nawa Docs'),
-      filePath: openPath,
-    })
-    this.activateTab(id)
-    return id
+    return this.mountDocument('docs', { path: openPath, ...options })
   }
 
   openSheetsTab(openPath?: string, options?: { newBlank?: boolean }): string {
-    if (options?.newBlank) setSheetsNewBlank()
-    const spare = this.takeSpareSheetsView()
-    const view =
-      spare ?? createSheetsView({ includeAiHandlers: false, openingWorkbook: Boolean(openPath) })
-    // bind the path to this tab's webContents: a multi-select Open creates
-    // several sheets tabs in one loop, so a single global path would be
-    // overwritten before the earlier tabs consume it
-    if (openPath) {
-      queueWorkbookForView(view.webContents, openPath)
-      if (spare) nudgeQueuedWorkbook(view.webContents)
-    }
+    return this.mountDocument('sheets', { path: openPath, ...options })
+  }
+
+  openSlidesTab(openPath?: string): string {
+    return this.mountDocument('slides', { path: openPath })
+  }
+
+  openPdfTab(openPath: string): string {
+    return this.mountDocument('pdf', { path: openPath })
+  }
+
+  /** Remount the tab's renderer so it re-reads its file from disk (View > Reload). */
+  reloadTab(id: string): void {
+    const tab = this.tabs.find((t) => t.id === id)
+    if (tab?.view) reloadEditorView(tab.kind, tab.view.webContents)
+  }
+
+  openMarkdownTab(openPath?: string): string {
+    return this.mountDocument('markdown', { path: openPath })
+  }
+
+  openHtmlTab(openPath?: string): string {
+    return this.mountDocument('html', { path: openPath })
+  }
+
+  private mountDocument(kind: DocumentTabKind, options: EditorOpenOptions): string {
+    const spareView = kind === 'sheets' ? this.takeSpareSheetsView() : null
+    const view = openEditorView(kind, { ...options, spareView })
     const id = `t${this.nextId++}`
-    if (!spare) {
+    if (!spareView) {
       this.shellWindow.contentView.addChildView(view)
       view.setVisible(false)
     }
     this.trackHtmlFullScreen(view)
     this.tabs.push({
       id,
-      kind: 'sheets',
+      kind,
       view,
-      title: openPath ? basename(openPath) : this.untitled('sheets', 'AI Sheets'),
-      filePath: openPath,
-    })
-    this.activateTab(id)
-    return id
-  }
-
-  openSlidesTab(openPath?: string): string {
-    const view = createSlidesView(openPath)
-    const id = `t${this.nextId++}`
-    this.shellWindow.contentView.addChildView(view)
-    view.setVisible(false)
-    this.trackHtmlFullScreen(view)
-    this.tabs.push({
-      id,
-      kind: 'slides',
-      view,
-      title: openPath ? basename(openPath) : this.untitled('slides', 'AI Slides'),
-      filePath: openPath,
-    })
-    this.activateTab(id)
-    return id
-  }
-
-  openPdfTab(openPath: string): string {
-    const view = createPdfView(openPath)
-    const id = `t${this.nextId++}`
-    this.shellWindow.contentView.addChildView(view)
-    view.setVisible(false)
-    this.trackHtmlFullScreen(view)
-    this.tabs.push({ id, kind: 'pdf', view, title: basename(openPath), filePath: openPath })
-    this.activateTab(id)
-    return id
-  }
-
-  /** Remount the tab's renderer so it re-reads its file from disk (View > Reload). */
-  reloadTab(id: string): void {
-    const tab = this.tabs.find((t) => t.id === id)
-    const wc = tab?.view?.webContents
-    if (!wc || wc.isDestroyed()) return
-    if (tab.kind === 'pdf') clearPdfDirty(wc.id)
-    wc.reload()
-  }
-
-  openMarkdownTab(openPath?: string): string {
-    const view = createMarkdownView(openPath)
-    const id = `t${this.nextId++}`
-    this.shellWindow.contentView.addChildView(view)
-    view.setVisible(false)
-    this.trackHtmlFullScreen(view)
-    this.tabs.push({
-      id,
-      kind: 'markdown',
-      view,
-      title: openPath ? basename(openPath) : this.untitled('markdown', 'AI Markdown'),
-      filePath: openPath,
-    })
-    this.activateTab(id)
-    return id
-  }
-
-  openHtmlTab(openPath?: string): string {
-    const view = createHtmlView(openPath)
-    const id = `t${this.nextId++}`
-    this.shellWindow.contentView.addChildView(view)
-    view.setVisible(false)
-    this.trackHtmlFullScreen(view)
-    this.tabs.push({
-      id,
-      kind: 'html',
-      view,
-      title: openPath ? basename(openPath) : this.untitled('html', 'AI HTML'),
-      filePath: openPath,
+      title: options.path ? basename(options.path) : this.untitled(kind, untitledEditorTitle(kind)),
+      filePath: options.path,
     })
     this.activateTab(id)
     return id
@@ -618,41 +488,24 @@ export class TabManager {
     return affected
   }
 
-  /** sheets tabs whose renderer reports unsaved journal edits (shell-close guard) */
+  /** Sheets tabs whose renderer reports unsaved journal edits. */
   dirtySheetsTabs(): Array<{ id: string; webContents: WebContents }> {
-    return this.tabs
-      .filter(
-        (t) => t.kind === 'sheets' && t.view && sheetsPendingEditCount(t.view.webContents.id) > 0,
-      )
-      .map((t) => ({ id: t.id, webContents: t.view!.webContents }))
+    return this.sheetsTabs().filter(({ webContents }) => knownEditorDirty('sheets', webContents))
   }
 
-  /** pdf tabs whose renderer reports unsaved markups/form edits (shell-close guard) */
-  dirtyPdfTabs(): Array<{ id: string; webContents: WebContents }> {
-    return this.tabs
-      .filter((t) => t.kind === 'pdf' && t.view && pdfIsDirty(t.view.webContents.id))
-      .map((t) => ({ id: t.id, webContents: t.view!.webContents }))
-  }
-
-  /** markdown tabs whose renderer reports unsaved edits (shell-close guard) */
-  dirtyMarkdownTabs(): Array<{ id: string; webContents: WebContents }> {
-    return this.tabs
-      .filter((t) => t.kind === 'markdown' && t.view && markdownIsDirty(t.view.webContents.id))
-      .map((t) => ({ id: t.id, webContents: t.view!.webContents }))
-  }
-
-  /** html tabs whose renderer reports unsaved edits (shell-close guard) */
-  dirtyHtmlTabs(): Array<{ id: string; webContents: WebContents }> {
-    return this.tabs
-      .filter((t) => t.kind === 'html' && t.view && htmlIsDirty(t.view.webContents.id))
-      .map((t) => ({ id: t.id, webContents: t.view!.webContents }))
-  }
-
-  /** slides tabs whose main-process session has unsaved edits (shell-close guard) */
-  dirtySlidesTabs(): Array<{ id: string; webContents: WebContents }> {
-    return this.tabs
-      .filter((t) => t.kind === 'slides' && t.view && slidesIsDirty(t.view.webContents.id))
-      .map((t) => ({ id: t.id, webContents: t.view!.webContents }))
+  /** Tabs needing a prompt or a renderer-side dirty check before quitting. */
+  windowCloseCandidates(): string[] {
+    return editorCloseOrder.flatMap((kind) =>
+      this.tabs
+        .filter(
+          (tab) =>
+            tab.kind === kind &&
+            tab.view &&
+            !this.directoryStageIds.has(tab.id) &&
+            (this.closingIds.has(tab.id) || knownEditorDirty(kind, tab.view.webContents) !== false),
+        )
+        .map(({ id }) => id),
+    )
   }
 
   /** all live docs tabs — dirtiness lives renderer-side, caller queries async (shell-close guard) */
@@ -689,39 +542,27 @@ export class TabManager {
     if (id === HOME_ID) return
     const tab = this.tabs.find((t) => t.id === id)
     if (!tab || this.closingIds.has(id)) return
-    let closeGuard =
+    if (
       tab.view &&
-      (tab.kind === 'sheets' && sheetsPendingEditCount(tab.view.webContents.id) > 0
-        ? requestSheetsClose
-        : tab.kind === 'pdf' && pdfIsDirty(tab.view.webContents.id)
-          ? requestPdfClose
-          : tab.kind === 'markdown' && markdownIsDirty(tab.view.webContents.id)
-            ? requestMarkdownClose
-            : tab.kind === 'html' && htmlIsDirty(tab.view.webContents.id)
-              ? requestHtmlClose
-              : tab.kind === 'slides' && slidesIsDirty(tab.view.webContents.id)
-                ? requestSlidesClose
-                : null)
-    // docs dirty state lives in the renderer and needs an async query; skip the guard when clean (avoids a flash activation)
-    if (!closeGuard && tab.kind === 'docs' && tab.view) {
-      this.closingIds.add(id)
-      try {
-        if (await docsQueryDirty(tab.view.webContents)) closeGuard = requestDocsClose
-      } finally {
-        this.closingIds.delete(id)
-      }
-    }
-    if (closeGuard && tab.view) {
-      // Bring the tab into view so the save prompt has visible context.
-      if (this.activeId !== id) this.activateTab(id)
-      this.closingIds.add(id)
-      try {
-        if (!(await closeGuard(tab.view.webContents, this.shellWindow))) return
-      } finally {
-        this.closingIds.delete(id)
-      }
-    }
+      knownEditorDirty(tab.kind, tab.view.webContents) !== false &&
+      !(await this.confirmTabClose(id))
+    )
+      return
     this.removeTab(id)
+  }
+
+  async confirmTabClose(id: string): Promise<boolean> {
+    const tab = this.tabs.find((entry) => entry.id === id)
+    if (!tab?.view) return true
+    if (this.closingIds.has(id)) return false
+    this.closingIds.add(id)
+    try {
+      return await confirmEditorClose(tab.kind, tab.view.webContents, this.shellWindow, () => {
+        if (this.activeId !== id) this.activateTab(id)
+      })
+    } finally {
+      this.closingIds.delete(id)
+    }
   }
 
   /**
@@ -758,14 +599,9 @@ export class TabManager {
     if (removed.view) {
       removed.view.setVisible(false)
       this.shellWindow.contentView.removeChildView(removed.view)
-      if (removed.kind === 'docs') {
-        teardownDocsRenderer(removed.view.webContents)
-        void disposeDocumentContents(removed.view.webContents).catch((cause) => {
-          console.warn('[tabs] could not unload a closed document view:', cause)
-        })
-      } else {
-        removed.view.webContents.close()
-      }
+      void disposeEditorView(removed.kind, removed.view.webContents).catch((cause) => {
+        console.warn('[tabs] could not unload a closed document view:', cause)
+      })
     }
   }
 

@@ -20,7 +20,11 @@ import type {
   DirectoryInspection,
   DirectoryQuality,
 } from '../../../shared/directory-actions-api'
-import { resolveSelectionPath, type DirectorySelection } from '../ai/directory-selection'
+import {
+  resolveSelectionPath,
+  selectionKey,
+  type DirectorySelection,
+} from '../ai/directory-selection'
 import type { NativeActivityEvent } from './activity'
 import { inspectionEvidence, worksheetContextEvidence } from './inspection-evidence'
 import type {
@@ -28,7 +32,7 @@ import type {
   DirectoryEvidence,
   DirectoryValidation,
 } from '../../../shared/directory-evidence'
-import { actionClaimCorrection } from './evidence'
+import { actionClaimCorrection, modelActionReceipt, type ActionCheckpoint } from './evidence'
 import {
   actionName,
   isFilesystemOperation,
@@ -151,7 +155,7 @@ export class DirectoryActionClient {
       context?(): string
       settings?(): unknown
       /** Completed host receipts reused only for an explicit continuation. */
-      previousActions?: readonly DirectoryCommit[]
+      previousActions?: readonly ActionCheckpoint[]
       workflow?: WorkflowController
     },
   ) {}
@@ -541,7 +545,7 @@ export class DirectoryActionClient {
       ?.slice()
       .reverse()
       .find(
-        (result) =>
+        ({ action: result }) =>
           !result.status &&
           result.proposalHash === proposalHash &&
           (result.sourcePath
@@ -554,7 +558,9 @@ export class DirectoryActionClient {
       )
     if (earlier)
       return JSON.stringify({
-        ...earlier,
+        ...(earlier.contextKey === selectionKey(this.options.selection)
+          ? modelActionReceipt(earlier.action)
+          : { path: request.path, operation: request.operation, destination: request.destination }),
         status: 'committed',
         reused: true,
         historical: true,

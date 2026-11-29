@@ -12,6 +12,7 @@
     "./text-file-session": "./src/text-file-session.ts",
     "./session-network-policy": "./src/session-network-policy.ts",
     "./ai-settings-store": "./src/ai-settings-store.ts",
+    "./desktop-ai-ipc": "./src/desktop-ai-ipc.ts",
     "./drop-open": "./src/drop-open.ts",
     "./generated-images": "./src/generated-images.ts",
     "./font-catalog": "./src/font-catalog.ts",
@@ -36,7 +37,9 @@
     "vitest": "^4.1.12"
   },
   "dependencies": {
+    "@nawa/ai-provider": "*",
     "@nawa/file-formats": "*",
+    "@nawa/i18n": "*",
     "@nawa/zip-gate": "*",
     "jszip": "^3.10.2",
     "parse5": "^8.0.1",

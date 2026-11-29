@@ -1,6 +1,6 @@
 // Modified for Nawa: adapted document comparison and mail-merge workflows.
 import { describe, expect, it } from 'vitest'
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { mergeOutputFileName, mergeOutputPath } from '../src/main/merge-output'
@@ -49,6 +49,31 @@ describe('mergeOutputPath', () => {
 })
 
 describe('mail merge export writes', () => {
+  it('preserves a destination created after a browser save picker returns', async () => {
+    const { writeMergeOutputs } = await import('../src/main/merge-output')
+    const dir = await mkdtemp(join(tmpdir(), 'nawa-merge-single-'))
+    const path = join(dir, 'Ada.docx')
+    try {
+      await expect(
+        writeMergeOutputs(
+          { mode: 'single', files: [{ name: 'Ada', data: new ArrayBuffer(1) }] },
+          {
+            createOnly: true,
+            pickDirectory: async () => null,
+            pickFile: async () => path,
+            prepare: async () => {
+              await writeFile(path, 'existing', { flag: 'wx' })
+              return Buffer.from('letter')
+            },
+          },
+        ),
+      ).rejects.toThrow('The destination already exists')
+      expect(await readFile(path, 'utf8')).toBe('existing')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
   it('cancellation writes no files', async () => {
     const { writeMergeOutputs } = await import('../src/main/merge-output')
     let prepared = 0

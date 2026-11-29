@@ -37,6 +37,7 @@ import type {
   TextInsertFailure,
 } from '../shared/ipc'
 import { writePdfAtomically } from './atomic-write'
+import { writeNewFile } from '@nawa/electron-utils/file-transaction'
 import { redactPdf } from './redaction'
 
 const num = (v: number) => Math.round(v * 100) / 100
@@ -1175,13 +1176,15 @@ export async function savePdfToPath(
   sourcePath: string,
   targetPath: string,
   request: SavePdfRequest,
+  createOnly = false,
 ): Promise<SavePdfSkips> {
   const { bytes, ...skips } = await applySaveRequest(
     new Uint8Array(await readFile(sourcePath)),
     request,
   )
   await verifyContentEdits(bytes, request, skips)
-  await writePdfAtomically(targetPath, bytes)
+  const write = createOnly ? writeNewFile : writePdfAtomically
+  await write(targetPath, bytes)
   return skips
 }
 

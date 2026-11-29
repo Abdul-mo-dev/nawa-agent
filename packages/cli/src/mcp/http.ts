@@ -1,16 +1,17 @@
 import { nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
-import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { createReadStream, createWriteStream, rmSync, statSync } from 'node:fs'
+import { randomUUID, timingSafeEqual } from 'node:crypto'
+import { createReadStream, createWriteStream, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import { FileStore, MAX_TRANSFER_BYTES, mimeOf, safeName } from './files'
+import { CliError, EXIT } from '../result'
+import { FileStore, MAX_TRANSFER_BYTES, mimeOf, safeName, transferId } from './files'
 import { createContext, disposeContext, type McpContext } from './run'
 import { createMcpServer, type ServeOptions } from './server'
 
@@ -21,14 +22,14 @@ import { createMcpServer, type ServeOptions } from './server'
  *   PUT  /files/<name>   upload a file (also POST /files?name=), reply { url, name, size }
  *   GET  /files/<id>/<name>   download an upload or a tool output
  *   GET  /health
- * Each MCP session gets its own scratch directory, working directory and deck
- * state, so two clients never see each other's files. With NAWA_ALLOWED_ROOTS
- * unset, the tools are confined to the server's own file store.
+ * Tools receive their own session scratch directory and any operator-selected
+ * NAWA_ALLOWED_ROOTS. Upload links can be handed to a session after connecting.
+ * A transfer link without a session header is an expiring download capability.
  */
 export interface HttpServeOptions extends ServeOptions {
   port: number
   host?: string
-  /** required as `Authorization: Bearer <token>` on every route but /health */
+  /** Required on non-loopback binds. When configured, applies to every route but /health. */
   token?: string
 }
 
@@ -51,18 +52,27 @@ const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
 
 export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
   // '' would bypass the loopback default and bind every interface
-  const host = opts.host?.trim() || '127.0.0.1'
-  const files = new FileStore(
-    join(tmpdir(), `nawa-mcp-http-${process.pid}-${randomBytes(4).toString('hex')}`),
-  )
-  const roots = nawaEnv(opts.env, 'ALLOWED_ROOTS')?.trim()
-  const env = {
-    ...opts.env,
-    NAWA_ALLOWED_ROOTS: roots ? `${roots}${delimiter}${files.root}` : files.root,
+  const host = (opts.host?.trim() || '127.0.0.1').replace(/^\[(::1)\]$/, '$1')
+  const token = opts.token?.trim()
+  const loopback = LOOPBACK_HOSTS.has(host)
+  if (!loopback && !token) {
+    throw new CliError(
+      EXIT.usage,
+      'MCP over HTTP requires --token or NAWA_MCP_TOKEN on a non-loopback address',
+      undefined,
+      { reason: 'invalid_argument' },
+    )
   }
+  const files = new FileStore(mkdtempSync(join(tmpdir(), `nawa-mcp-http-${process.pid}-`)))
   const sessions = new Map<string, Session>()
   const sockets = new Set<Socket>()
   const log = opts.log
+
+  const disposeSession = (id: string, ctx: McpContext): void => {
+    ctx.transfer = undefined
+    files.disposeSession(id)
+    disposeContext(ctx)
+  }
 
   const json = (res: ServerResponse, status: number, body: unknown): void => {
     res.statusCode = status
@@ -73,10 +83,10 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
     json(res, status, { jsonrpc: '2.0', error: { code, message }, id: null })
 
   const authorized = (req: IncomingMessage): boolean => {
-    if (!opts.token) return true
+    if (!token) return true
     const given = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '')?.[1]?.trim() ?? ''
     const a = Buffer.from(given)
-    const b = Buffer.from(opts.token)
+    const b = Buffer.from(token)
     return a.length === b.length && timingSafeEqual(a, b)
   }
 
@@ -90,27 +100,27 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
     const forwardedHost = trustProxy ? header(req.headers['x-forwarded-host']) : undefined
     const proto = forwardedProto?.split(',')[0]?.trim() || 'http'
     const hostHeader = forwardedHost?.split(',')[0]?.trim() || header(req.headers.host)
-    return `${proto}://${hostHeader ?? `${host}:${handle.port}`}`
+    return hostHeader ? `${proto}://${hostHeader}` : handle.url
   }
 
   const openSession = async (req: IncomingMessage, body: unknown): Promise<Session> => {
     const id = randomUUID()
+    const scratchDir = join(files.root, 'sessions', id)
     const ctx = createContext({
-      cwd: join(files.root, 'sessions', id),
-      scratchDir: join(files.root, 'sessions', id),
-      env,
+      cwd: scratchDir,
+      scratchDir,
+      env: opts.env,
       log,
       mode: 'http',
-      files,
-      baseUrl: baseUrlOf(req),
+      transfer: { store: files, sessionId: id, baseUrl: baseUrlOf(req) },
     })
     const server = await createMcpServer(ctx, opts)
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: () => id })
     const session: Session = { transport, server, ctx }
     transport.onclose = () => {
       if (sessions.delete(id)) {
-        disposeContext(ctx)
-        log(`[mcp] session ${id} closed`)
+        disposeSession(id, ctx)
+        log('[mcp] session closed')
       }
     }
     // Map preserves insertion order, so the first key is the oldest session
@@ -122,8 +132,8 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
       if (evicted) {
         // deleted first so transport.onclose does not dispose twice
         void evicted.transport.close().catch(() => {})
-        disposeContext(evicted.ctx)
-        log(`[mcp] session ${oldest} evicted (cap ${MAX_SESSIONS})`)
+        disposeSession(oldest, evicted.ctx)
+        log(`[mcp] session evicted (cap ${MAX_SESSIONS})`)
       }
     }
     sessions.set(id, session)
@@ -131,10 +141,10 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
       await server.connect(transport)
     } catch (err) {
       sessions.delete(id)
-      disposeContext(ctx)
+      disposeSession(id, ctx)
       throw err
     }
-    log(`[mcp] session ${id} opened for ${JSON.stringify(clientName(body))}`)
+    log(`[mcp] session opened for ${JSON.stringify(clientName(body))}`)
     return session
   }
 
@@ -178,6 +188,7 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
     req: IncomingMessage,
     res: ServerResponse,
     name: string,
+    sessionId: string | undefined,
   ): Promise<void> => {
     const declared = Number(req.headers['content-length'] ?? 0)
     if (declared > MAX_TRANSFER_BYTES) {
@@ -198,18 +209,23 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
     try {
       await pipeline(req, counted, createWriteStream(path))
     } catch (err) {
-      rmSync(join(path, '..'), { recursive: true, force: true })
+      rmSync(dirname(path), { recursive: true, force: true })
       json(res, 413, { error: err instanceof Error ? err.message : String(err) })
       return
     }
-    const stored = files.expose(path)
+    if (sessionId && !sessions.has(sessionId)) {
+      rmSync(dirname(path), { recursive: true, force: true })
+      json(res, 404, { error: 'session not found' })
+      return
+    }
+    const stored = files.expose(path, { sessionId, uploaded: true })
     const url = files.urlFor(stored, baseUrlOf(req))
-    log(`[mcp] upload ${stored.name} (${received} bytes) → ${url}`)
+    log(`[mcp] uploaded ${received} bytes`)
     json(res, 201, { url, name: stored.name, size: received })
   }
 
   const handleDownload = (req: IncomingMessage, res: ServerResponse, id: string): void => {
-    const stored = files.get(id)
+    const stored = files.get(id, header(req.headers['mcp-session-id']))
     if (!stored) {
       json(res, 404, { error: 'no such file (it may have expired)' })
       return
@@ -248,7 +264,7 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
       return
     }
     // no token and a loopback bind: refuse Host headers a rebound DNS name would carry
-    if (!opts.token && LOOPBACK_HOSTS.has(host)) {
+    if (!token && loopback) {
       const hostname = hostnameOf(header(req.headers.host) ?? '')
       if (!LOOPBACK_HOSTS.has(hostname)) {
         json(res, 403, { error: 'host not allowed' })
@@ -263,6 +279,13 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
     if (url.pathname === '/mcp') return handleMcp(req, res)
 
     const upload = /^\/files\/?([^/]*)$/.exec(url.pathname)
+    const download = transferId(url.pathname)
+    if (upload || download) res.setHeader('cache-control', 'no-store')
+    const sessionId = upload || download ? header(req.headers['mcp-session-id']) : undefined
+    if (sessionId && !sessions.has(sessionId)) {
+      json(res, 404, { error: 'session not found' })
+      return
+    }
     if (upload && (req.method === 'POST' || req.method === 'PUT')) {
       // A malformed percent-encoding such as %ZZ must not 500 the route;
       // keep the raw segment and let safeName sanitize it to a fallback.
@@ -277,18 +300,18 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
         req,
         res,
         safeName(name || header(req.headers['x-filename']), 'upload.bin'),
+        sessionId,
       )
     }
-    const download = /^\/files\/([a-f0-9]{16})\/[^/]+$/.exec(url.pathname)
     if (download && (req.method === 'GET' || req.method === 'HEAD')) {
-      return handleDownload(req, res, download[1]!)
+      return handleDownload(req, res, download)
     }
     json(res, 404, { error: 'not found' })
   }
 
   const httpServer: Server = createServer((req, res) => {
     route(req, res).catch((err) => {
-      log(`[mcp] ${req.method} ${req.url}: ${String(err)}`)
+      log(`[mcp] ${req.method} failed: ${String(err)}`)
       if (!res.headersSent) json(res, 500, { error: 'internal error' })
       else res.end()
     })
@@ -305,7 +328,7 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
       for (const [id, s] of [...sessions]) {
         sessions.delete(id)
         await s.transport.close().catch(() => undefined)
-        disposeContext(s.ctx)
+        disposeSession(id, s.ctx)
       }
       const closed = new Promise<void>((resolve) => httpServer.close(() => resolve()))
       for (const socket of sockets) socket.destroy()
@@ -314,21 +337,21 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
     },
   }
 
-  await new Promise<void>((resolve, reject) => {
-    httpServer.once('error', reject)
-    httpServer.listen(opts.port, host, () => {
-      httpServer.off('error', reject)
-      const address = httpServer.address()
-      handle.port = typeof address === 'object' && address ? address.port : opts.port
-      const shown = host.includes(':') ? `[${host}]` : host
-      handle.url = `http://${shown}:${handle.port}`
-      resolve()
+  try {
+    await new Promise<void>((resolve, reject) => {
+      httpServer.once('error', reject)
+      httpServer.listen(opts.port, host, () => {
+        httpServer.off('error', reject)
+        const address = httpServer.address()
+        handle.port = typeof address === 'object' && address ? address.port : opts.port
+        const shown = host.includes(':') ? `[${host}]` : host
+        handle.url = `http://${shown}:${handle.port}`
+        resolve()
+      })
     })
-  })
-  if (!opts.token && !LOOPBACK_HOSTS.has(host)) {
-    log(
-      '[mcp] warning: reachable from other machines without --token; anyone on the network can use the tools',
-    )
+  } catch (err) {
+    files.dispose()
+    throw err
   }
   log(`[mcp] listening on ${handle.url}/mcp (uploads: PUT ${handle.url}/files/<name>)`)
   return handle

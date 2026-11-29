@@ -20,10 +20,8 @@ export interface McpContext {
   scratchDir: string
   /** stdio: the client shares this file system; http: the client is remote and files travel as URLs and result content */
   mode: McpMode
-  /** http mode: uploads and the outputs handed back to the client */
-  files?: FileStore
-  /** http mode: the URL the client reached this server at, used to build download links */
-  baseUrl?: string
+  /** HTTP transfers scoped to this MCP session and the URL the client reached it at. */
+  transfer?: { store: FileStore; baseUrl: string; sessionId: string }
 }
 
 export type Outcome = { ok: JsonOk; error?: undefined } | { ok?: undefined; error: JsonError }
@@ -33,17 +31,17 @@ export function createContext(base: {
   env: NodeJS.ProcessEnv
   log: (m: string) => void
   mode?: McpMode
-  files?: FileStore
-  baseUrl?: string
+  transfer?: McpContext['transfer']
   scratchDir?: string
 }): McpContext {
   const scratchDir =
     base.scratchDir ?? join(tmpdir(), `nawa-mcp-${process.pid}-${randomBytes(4).toString('hex')}`)
+  const mode = base.mode ?? 'stdio'
   mkdirSync(scratchDir, { recursive: true })
   return {
     ...base,
-    mode: base.mode ?? 'stdio',
-    env: allowScratch(base.env, scratchDir),
+    mode,
+    env: allowScratch(base.env, scratchDir, mode),
     scratchDir,
   }
 }
@@ -53,10 +51,14 @@ export function disposeContext(ctx: McpContext): void {
 }
 
 /** NAWA_ALLOWED_ROOTS stays in force for the caller's paths; the server's own scratch dir is added so inline ops can be read. */
-function allowScratch(env: NodeJS.ProcessEnv, scratchDir: string): NodeJS.ProcessEnv {
-  const roots = nawaEnv(env, 'ALLOWED_ROOTS')
-  if (roots === undefined || roots.trim() === '') return env
-  return { ...env, NAWA_ALLOWED_ROOTS: `${roots}${delimiter}${scratchDir}` }
+function allowScratch(
+  env: NodeJS.ProcessEnv,
+  scratchDir: string,
+  mode: McpMode,
+): NodeJS.ProcessEnv {
+  const roots = nawaEnv(env, 'ALLOWED_ROOTS')?.trim()
+  if (roots) return { ...env, NAWA_ALLOWED_ROOTS: `${roots}${delimiter}${scratchDir}` }
+  return mode === 'http' ? { ...env, NAWA_ALLOWED_ROOTS: scratchDir } : env
 }
 
 /** One command, as `nawa <argv> --json` would run it, with the JSON envelope parsed back. */

@@ -35,9 +35,13 @@ export function vectorBytes(vector: Float32Array): Uint8Array {
   vector.forEach((n, i) => buffer.writeFloatLE(n, i * 4))
   return buffer
 }
-export function fromBytes(raw: Uint8Array): Float32Array {
+function vectorBuffer(raw: Uint8Array): Buffer {
   const bytes = Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength)
   if (!bytes.length || bytes.length % 4) throw new Error('Corrupt embedding vector in index.')
+  return bytes
+}
+export function fromBytes(raw: Uint8Array): Float32Array {
+  const bytes = vectorBuffer(raw)
   return Float32Array.from({ length: bytes.length / 4 }, (_, i) => bytes.readFloatLE(i * 4))
 }
 export class RagStore {
@@ -277,11 +281,11 @@ export class RagStore {
     if (vector) {
       const iter = this.db.prepare(`SELECT c.id,c.vector ${scope}`).iterate(profile, profile)
       for (const raw of iter) {
-        const row = raw as unknown as { id: number; vector: Uint8Array },
-          candidate = fromBytes(row.vector)
-        if (candidate.length !== vector.length) throw new Error('Stored vector dimension mismatch.')
+        const row = raw as unknown as { id: number; vector: Uint8Array }
+        const bytes = vectorBuffer(row.vector)
+        if (bytes.length / 4 !== vector.length) throw new Error('Stored vector dimension mismatch.')
         let score = 0
-        for (let i = 0; i < candidate.length; i++) score += candidate[i]! * vector[i]!
+        for (let i = 0; i < vector.length; i++) score += bytes.readFloatLE(i * 4) * vector[i]!
         if (semantic.length < cap || score > semantic[semantic.length - 1]!.score) {
           semantic.push({ id: row.id, score })
           semantic.sort((a, b) => b.score - a.score)

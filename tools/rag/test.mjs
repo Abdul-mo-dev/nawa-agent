@@ -22,7 +22,14 @@ async function emit(relative) {
   relative = relative.replaceAll('\\', '/')
   if (visited.has(relative)) return
   visited.add(relative)
+  const json = relative.endsWith('.json')
+  const target = path.join(output, json ? `${relative}.mjs` : relative.replace(/\.tsx?$/, '.mjs'))
+  await fs.mkdir(path.dirname(target), { recursive: true })
   const source = await fs.readFile(path.join(root, relative), 'utf8')
+  if (json) {
+    await fs.writeFile(target, `export default JSON.parse(${JSON.stringify(source)})\n`)
+    return
+  }
   const transpiled = ts.transpileModule(source, {
     fileName: relative,
     compilerOptions: {
@@ -39,11 +46,10 @@ async function emit(relative) {
       let value = path.posix.relative(path.posix.dirname(relative), dep).replace(/\.ts$/, '.mjs')
       return value.startsWith('.') ? value : `./${value}`
     }
-    if (spec.startsWith('.') && spec.endsWith('.mjs')) {
-      // Vendored runtime modules can have adjacent .d.mts declarations; copy
-      // their actual JavaScript rather than resolving to a declaration file.
+    if (spec.startsWith('.') && /\.(?:mjs|json)$/.test(spec)) {
+      // Bundle data imports as ESM since Vite sources omit Node's JSON import attribute.
       dependencies.push(path.posix.normalize(path.posix.join(path.posix.dirname(relative), spec)))
-      return spec
+      return spec.endsWith('.json') ? `${spec}.mjs` : spec
     }
     if ((spec.startsWith('.') || spec.startsWith('@nawa/')) && !/\.(?:mjs|json|css)$/.test(spec)) {
       // Follow TypeScript's real resolution (including directory/index.ts and
@@ -58,8 +64,14 @@ async function emit(relative) {
         },
         ts.sys,
       ).resolvedModule?.resolvedFileName
-      if (!resolved || !/\.tsx?$/.test(resolved) || /\.d\.ts$/.test(resolved))
+      if (!resolved || !/\.tsx?$/.test(resolved) || /\.d\.ts$/.test(resolved)) {
+        if (spec.startsWith('@nawa/')) {
+          // A workspace with a JavaScript entry can load through node_modules.
+          const runtime = require.resolve(spec)
+          if (/\.[cm]?js$/.test(runtime)) return spec
+        }
         throw new Error(`Cannot resolve TypeScript harness import ${spec} from ${relative}`)
+      }
       const dep = path.relative(root, resolved).replaceAll('\\', '/')
       dependencies.push(dep)
       const value = path.posix
@@ -73,8 +85,6 @@ async function emit(relative) {
     /(from\s*|import\s*\(\s*|import\s*)(['"])([^'"]+)\2/g,
     (all, before, quote, spec) => `${before}${quote}${update(spec)}${quote}`,
   )
-  const target = path.join(output, relative.replace(/\.tsx?$/, '.mjs'))
-  await fs.mkdir(path.dirname(target), { recursive: true })
   await fs.writeFile(target, js)
   for (const dep of dependencies) await emit(dep)
 }

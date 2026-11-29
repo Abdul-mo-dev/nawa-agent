@@ -173,34 +173,15 @@ export class NativeHost {
 
   attach(services: Services): void {
     this.services = services
-    const common = {
-      preloadPath: path.join(this.browserRoot, 'out/preload/empty.js'),
-      rendererUrl: `${services.origin()}/service.html`,
-      rendererFile: path.join(this.browserRoot, 'public/index.html'),
-      openGeneratedPath: () => false,
-    }
     // origin() is finalized after the HTTP server listens; refresh before openTab.
-    docs.configureDocsRuntime(common)
+    this.attachRuntime()
     docs.registerDocsIpc()
-    sheets.configureSheetsRuntime({
-      ...common,
-      sidecarPath: this.sidecar,
-      workbookPasswords: false,
-    })
     // Converted CSV/XLS/TSV sessions use a private temporary XLSX internally.
     // Keep the mounted source as the browser identity without granting access
     // to that temporary directory. The native session still owns its snapshot.
     sheets.setSheetsWorkbookOpenedHook((contents, absolute) => {
       this.workbookPaths.set(contents.id, absolute)
     })
-    configureSlidesRuntime({
-      preloadPath: common.preloadPath,
-      rendererDevUrl: common.rendererUrl,
-      rendererFilePath: common.rendererFile,
-    })
-    pdf.configurePdfRuntime(common)
-    markdown.configureMarkdownRuntime(common)
-    html.configureHtmlRuntime(common)
   }
 
   async pickMount(): Promise<string | null> {
@@ -260,6 +241,7 @@ export class NativeHost {
       rendererUrl: `${this.services.origin()}/service.html`,
       rendererFile: path.join(this.browserRoot, 'public/index.html'),
       openGeneratedPath: () => false,
+      saveAsCreateOnly: true,
     }
     docs.configureDocsRuntime(common)
     sheets.configureSheetsRuntime({
@@ -271,6 +253,7 @@ export class NativeHost {
       preloadPath: common.preloadPath,
       rendererDevUrl: common.rendererUrl,
       rendererFilePath: common.rendererFile,
+      saveAsCreateOnly: common.saveAsCreateOnly,
     })
     pdf.configurePdfRuntime(common)
     markdown.configureMarkdownRuntime(common)
