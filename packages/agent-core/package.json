@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./redact-range": "./src/redact-range.ts",
-    "./redact-core": "./src/redact-core.ts"
+    "./redact-core": "./src/redact-core.ts",
+    "./chat-skills-api": "./src/chat-skills-api.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -17,7 +18,7 @@
   },
   "devDependencies": {
     "typescript": "^5.9.3",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   },
   "x-nawa-modified": "Product branding and upgrade compatibility.",
   "dependencies": {

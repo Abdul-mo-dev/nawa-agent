@@ -1,56 +1,35 @@
-<!-- Modified for Nawa: product branding and upgrade compatibility. -->
+<!-- Modified for Nawa: workspace navigation and file controls. -->
 
-# The Home screen: where your files live
+# The workspace: where your files live
 
-Home is Nawa's start page: a navigation sidebar on the left, file lists and quick-create cards on the right.
+The workspace is Nawa's main layout. Workspace folders, files and the assistant share the same window. Documents open in tabs within this layout; the Home tab returns to your files.
 
-## Sidebar navigation
+## Navigation
 
-- **Recent**: files you opened recently. Each row is stamped with when — today, yesterday, or the date.
-- **Starred**: files you starred. Hover a file row and click the star to add or remove it.
-- **User Guide**: opens this manual.
-- **Folders**: directories you add to the sidebar with **Add folder…**, or drag in from the file manager. Each becomes a root you can open, create subfolders in, rename and remove; one that goes offline shows as unavailable and can be taken off the list. **New folder** makes another one.
+- **Home** shows your workspace folders and recent files.
+- **Recent** lists files you opened recently.
+- **Starred** lists saved favorites. Use a file's context menu to star or unstar it. In Starred, **Move to group…** assigns selected files to an existing or new group; **Remove from group** keeps them starred. The group filter narrows the list.
+- **Search files** searches file names and indexed contents inside the workspace. **Back to files**, the toolbar Back button or Escape with an empty query returns to your previous folder and selection.
+- **Workspace folders** lets you add directories, switch between roots and expand subfolders. Removing a workspace folder removes its shortcut; it leaves the files on disk.
 
-There is no Trash entry here. Deleted files go to the system trash, and restoring one is the OS's business.
+Back, Forward, Up and the folder address help you move through folders. Settings and the User Guide open from the navigation footer.
 
-## The file list
+## File controls
 
-Each row shows an icon, the file name, modification time and more. The row's **⋯ menu** offers:
+Right-click a file or folder to open its context menu. Depending on the selection, actions include Open, Copy, Cut, Paste, Copy path, Rename, Duplicate, Starred and Move to Recycle Bin. In Home and Recent, **Remove from list** removes a recent entry without deleting its file.
 
-- **Open**, and **Reveal in folder** to locate the file in your file manager.
-- **Copy path**.
-- **Move to folder…**: opens a folder picker and actually moves the file, offering skip / overwrite / rename when the destination already has a file of that name.
-- **Rename**: inline, extension preserved automatically.
-- **Star / Unstar** — stars persist across restarts, and follow a file when you rename it.
-- **Duplicate**: creates a copy in the same folder.
-- **Delete**: moves the file to the system trash — not a permanent delete.
-- **Remove from list**, in the top-level Recent view, to drop an entry without touching the file.
+Select several rows with their checkboxes, Ctrl/Command-click or Shift-click. To move files, choose **Cut**, open the destination folder and choose **Paste**. Dragging files onto a workspace folder also moves them. Conflicts offer unique names so existing files are kept.
 
-### Several files at once
+Deleted files go to the system trash or Recycle Bin. Restore them with your operating system.
 
-Tick the checkbox on a row, or ⌘/ctrl-click, to build a selection; the header checkbox selects everything currently listed, and a bar above the list reports how many are selected with **Move to folder…** and **Delete files** for the whole set. You can also drag a multi-selection onto a folder in the sidebar.
+## Creating and opening files
 
-## Search
+The **New** menu creates a folder, document (.docx), spreadsheet (.xlsx), presentation (.pptx), Markdown (.md), HTML (.html) or PDF (.pdf). New files use the current folder, or your default save folder when no folder is open. Most new documents are written on first save; PDF creates a blank file immediately.
 
-The search box at the top matches two things at once:
+**More actions → Open file** opens the system file picker. You can select multiple supported files, or drop files into the window. Each opens in its own editor tab.
 
-- **File names**: quick filtering by name.
-- **File contents**: Nawa indexes your files in the background (text inside docx/xlsx/pptx/pdf/md/html), so searching body text finds files too. Scope and toggles live in the search settings.
+## Search and the assistant
 
-## Quick start cards
+The toolbar's folder search filters the current list by name. **Search files** in the navigation searches names and indexed text across files, with type filters and optional AI reranking. Search settings control indexing and reranking.
 
-The cards above the lists create a new document in one step. Clicking a card creates a file of that type and opens its editor — start writing right away, or let the AI draft for you (every editor has an **AI button** in its ribbon, and **Ask AI** in the selection context menu).
-
-The new file lands in the folder currently selected in the sidebar; with no selection it goes to the default folder.
-
-What each card does:
-
-- **AI Docs** (.docx): a blank text document in the Docs editor. The file is only written to disk on **first save**; new documents open with the AI panel expanded (turn that off under Settings → "Open the AI panel in new documents").
-- **AI Sheets** (.xlsx): a blank spreadsheet in the Sheets editor. Until you save, no file exists on disk — the name is reserved for the first save; after the first AI generation the file can also be renamed automatically from its content.
-- **AI Slides** (.pptx): a blank presentation in the Slides editor.
-- **AI Markdown** (.md): a blank Markdown document in the Markdown editor.
-- **AI HTML** (.html): a blank web page in the HTML editor.
-- **AI PDF** (.pdf): different from the rest — it **immediately** creates a real blank single-page PDF in the target folder and opens it as a regular file (the PDF editor works on real files). Good for annotating, redacting or adding text; the file can be renamed automatically from its content on first save.
-- **Open local files**: a system file picker for Word (.docx/.doc), Excel (.xlsx/.xlsm/.xls/.csv/.tsv), PowerPoint (.pptx/.ppt), PDF, Markdown (.md/.markdown) and web pages (.html/.htm). Multi-select works; each file gets its own tab.
-
-> Tip: File ▸ New in the menu bar creates the same document types (⌘N/Ctrl+N defaults to a text document); dragging a file into the window opens it.
+The assistant stays in the workspace. Choose a folder for directory chat, or use **Chat with this file** / **Chat with selected files** in the file context menu. Indexing and table preparation actions remain available there. Settings contains model, knowledge and integration configuration.

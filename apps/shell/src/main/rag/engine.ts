@@ -15,7 +15,8 @@ import { RagStore, type RankedChunk } from './store'
 import { ocrPdfPages, ocrImage } from './ocr'
 import { confirmedMissing } from '../prepared-files/source'
 export interface RagJob {
-  action: 'index' | 'statuses' | 'retrieve' | 'clear' | 'prune' | 'test' | 'recover'
+  action: 'index' | 'statuses' | 'retrieve' | 'clear' | 'prune' | 'test' | 'recover' | 'relocate'
+  relocation?: { oldPath: string; newPath: string; directory: boolean }
   roots: string[]
   settings: RagSettings
   apiKey: string
@@ -72,6 +73,14 @@ export class RagEngine {
             ? `Native ${job.settings.model} is ready. Model files are cached in Nawa; no embedding server is used. ${vector!.dimensions} dimensions.`
             : `Connected. Valid nonzero ${vector!.dimensions}-dimensional vector; ${job.settings.tokenizer} token counting.`,
       }
+    }
+    if (job.action === 'relocate' && job.relocation) {
+      const { oldPath, newPath, directory } = job.relocation
+      const { resolve, relative } = await import('node:path')
+      for (const path of this.store.allPaths())
+        if (path === oldPath || (directory && within(oldPath, path)))
+          this.store.relocate(path, resolve(newPath, relative(oldPath, path)))
+      return null
     }
     // Keep detached workspace content out of the retained index on the next operation.
     const rootsKey = JSON.stringify([...job.roots].sort())

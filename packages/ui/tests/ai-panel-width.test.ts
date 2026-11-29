@@ -20,6 +20,7 @@ let dock: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 
 beforeEach(() => {
+  document.documentElement.dir = 'ltr'
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('innerWidth', 1200)
   localStorage.clear()
@@ -31,6 +32,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  document.documentElement.dir = 'ltr'
   act(() => root.unmount())
   dock.remove()
   localStorage.clear()
@@ -64,11 +66,11 @@ it('resizes from the selected side and saves the width after drag', () => {
   Object.defineProperty(down, 'pointerId', { value: 1 })
   act(() => handle.dispatchEvent(down))
   act(() => window.dispatchEvent(new MouseEvent('pointermove', { clientX: 750 })))
-  expect(dock.style.getPropertyValue('--ai-panel-width')).toBe('460px')
+  expect(dock.style.getPropertyValue('--ai-panel-width')).toBe('540px')
   expect(dock.querySelector('aside')?.getAttribute('data-resizing')).toBe('true')
 
   act(() => window.dispatchEvent(new Event('pointerup')))
-  expect(localStorage.getItem('test-panel-width')).toBe('460')
+  expect(localStorage.getItem('test-panel-width')).toBe('540')
   expect(dock.querySelector('aside')?.getAttribute('data-resizing')).toBe('false')
   expect(document.body.style.cursor).toBe('')
 })
@@ -122,7 +124,7 @@ it.each(['left', 'right'] as const)(
     const press = (key: string) =>
       act(() => handle.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })))
     press('ArrowRight')
-    expect(handle.getAttribute('aria-valuenow')).toBe(side === 'right' ? '350' : '370')
+    expect(handle.getAttribute('aria-valuenow')).toBe(side === 'right' ? '430' : '450')
     press('End')
     expect(handle.getAttribute('aria-valuenow')).toBe('960')
     expect(handle.getAttribute('aria-valuemax')).toBe('960')
@@ -141,6 +143,34 @@ it('uses the same keyboard behavior and available-width bound in the spreadsheet
   expect(dock.style.getPropertyValue('--copilot-width')).toBe('560px')
   expect(handle.getAttribute('aria-valuemax')).toBe('560')
 })
+
+it.each([false, true])(
+  'resizes the mirrored panel after a live direction change (sheet grid: %s)',
+  (grid) => {
+    if (grid) dock.className = 'sheet-body'
+    act(() => root.render(createElement(Panel, { storageKey: 'mirrored-width', grid })))
+    const handle = dock.querySelector('[role="separator"]') as HTMLDivElement
+    document.documentElement.dir = 'rtl'
+    act(() =>
+      handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })),
+    )
+    expect(handle.getAttribute('aria-valuenow')).toBe('450')
+    document.documentElement.dir = 'ltr'
+    act(() =>
+      handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })),
+    )
+    expect(handle.getAttribute('aria-valuenow')).toBe('440')
+    document.documentElement.dir = 'rtl'
+    handle.setPointerCapture = vi.fn()
+    const down = new MouseEvent('pointerdown', { bubbles: true, clientX: 850 })
+    Object.defineProperty(down, 'pointerId', { value: 1 })
+    act(() => handle.dispatchEvent(down))
+    act(() => window.dispatchEvent(new MouseEvent('pointermove', { clientX: 790 })))
+    expect(handle.getAttribute('aria-valuenow')).toBe('500')
+    act(() => window.dispatchEvent(new Event('pointerup')))
+    expect(localStorage.getItem('mirrored-width')).toBe('500')
+  },
+)
 
 it('restores a width above the former cap after reopening and temporarily narrowing the window', () => {
   vi.stubGlobal('innerWidth', 1920)
@@ -165,7 +195,7 @@ it('drags beyond the former fixed and percentage caps while retaining space for 
   Object.defineProperty(down, 'pointerId', { value: 1 })
   act(() => handle.dispatchEvent(down))
   act(() => window.dispatchEvent(new MouseEvent('pointermove', { clientX: 1300 })))
-  expect(dock.style.getPropertyValue('--ai-panel-width')).toBe('1300px')
+  expect(dock.style.getPropertyValue('--ai-panel-width')).toBe('1360px')
   act(() => window.dispatchEvent(new MouseEvent('pointermove', { clientX: 1800 })))
   expect(dock.style.getPropertyValue('--ai-panel-width')).toBe('1360px')
   act(() => window.dispatchEvent(new Event('pointerup')))

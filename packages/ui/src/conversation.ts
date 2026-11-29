@@ -1,5 +1,6 @@
 /** Shared turn boundaries. A turn includes its question, answer segments and tool receipts. */
 export interface ConversationMessage {
+  skills?: readonly string[]
   role: 'user' | 'assistant'
   text: string
 }

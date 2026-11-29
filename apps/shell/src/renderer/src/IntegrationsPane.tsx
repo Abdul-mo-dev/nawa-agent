@@ -7,8 +7,15 @@ import type {
   AgentId,
   AgentTarget,
   IntegrationsStatus,
+  IntegrationsApi,
   SkillInstallState,
 } from '../../shared/integrations-api'
+
+declare global {
+  interface Window {
+    aiOfficeIntegrations?: IntegrationsApi
+  }
+}
 
 // ── Settings → Integrations ─────────────────────────────────
 // Installs the bundled `nawa` skill into the coding agents found on this

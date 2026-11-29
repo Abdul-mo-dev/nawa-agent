@@ -1,0 +1,28 @@
+{
+  "name": "@nawa/odf2ooxml",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "description": "ODF import filters: .odt \u2192 .docx and .odp \u2192 .pptx, parsed locally and rebuilt through docx-engine / pptx-engine",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@nawa/docx-engine": "*",
+    "@nawa/pptx-engine": "*",
+    "jszip": "^3.10.2",
+    "@xmldom/xmldom": "^0.8.15",
+    "@nawa/zip-gate": "*",
+    "@nawa/file-formats": "*"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

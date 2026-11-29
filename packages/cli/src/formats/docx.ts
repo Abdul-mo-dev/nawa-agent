@@ -5,6 +5,10 @@ import {
   BLANK_BULLET_NUM_ID,
   BLANK_ORDERED_NUM_ID,
   buildBlankDocx,
+  compareDocuments,
+  type CompareGranularity,
+  type CompareIgnore,
+  type CompareSummary,
   findChartWorkbookPath,
   nextNoteId,
   parseChartPartXml,
@@ -20,6 +24,10 @@ import {
   type HfPartInfo,
   type NoteInfo,
   type SaveOptions,
+  parsePropertyChanges,
+  emptyDocumentProperties,
+  type PropertyChanges,
+  type DocumentProperties,
   type StyleUpsert,
   type PictureWatermarkSpec,
   type WatermarkSpec,
@@ -112,6 +120,7 @@ type HfSlot = `${'header' | 'footer'}${'' | 'First' | 'Even'}`
 
 /** Header/footer parts, comments and notes live outside the ProseMirror document; edits are kept here until save. */
 interface SideState {
+  properties?: PropertyChanges
   hf: Partial<Record<HfSlot, HeaderFooter | null>>
   hfDirty: Set<HfSlot>
   titlePg: boolean
@@ -227,6 +236,7 @@ export async function saveDocument(doc: OpenDocument): Promise<Uint8Array> {
     comments: side.commentsDirty ? side.comments : undefined,
     styleUpserts: side.styleUpserts.size > 0 ? [...side.styleUpserts.values()] : undefined,
     watermark: side.watermark,
+    properties: side.properties,
     footnotes: side.notesDirty ? side.footnotes : undefined,
     endnotes: side.notesDirty ? side.endnotes : undefined,
     ...(await chartPartPatches(doc, plan.chartPatches)),
@@ -499,7 +509,11 @@ export async function applyDocOps(
       return true
     }
     let failed = false
-    if (name === 'insert_image' || name === 'insert_picture') {
+    if (name === 'set_properties') {
+      const r = setDocumentProperties(doc, op)
+      if (r.error) failed = rejected(r.error)
+      else results.push({ index, op: name, output: r.output! })
+    } else if (name === 'insert_image' || name === 'insert_picture') {
       const r = await insertImage(doc, op, opts, name === 'insert_picture')
       if (r.error) failed = rejected(r.error)
       else results.push({ index, op: name, output: r.output! })
@@ -537,6 +551,55 @@ export async function applyDocOps(
     }
   }
   return { results, failures, skipped: 0 }
+}
+
+/**
+ * set_properties: the docProps parts (core, extended, custom) are written on
+ * save, so the op only records the change; the document body is untouched.
+ */
+function setDocumentProperties(
+  doc: OpenDocument,
+  op: Record<string, unknown>,
+): { output?: string; error?: string } {
+  let changes: PropertyChanges
+  try {
+    changes = parsePropertyChanges(op)
+  } catch (err) {
+    return { error: (err as Error).message }
+  }
+  doc.side.properties = mergePropertyChanges(doc.side.properties, changes)
+  return { output: `set document properties: ${describePropertyChanges(changes)}` }
+}
+
+/** two set_properties ops in one batch compose: the later value wins, a later clear wipes the earlier values */
+function mergePropertyChanges(
+  current: PropertyChanges | undefined,
+  next: PropertyChanges,
+): PropertyChanges {
+  if (!current || next.clear) return next
+  const merged: PropertyChanges = { ...current }
+  for (const section of ['core', 'app', 'custom'] as const) {
+    const values = next[section]
+    if (!values) continue
+    merged[section] = { ...(current[section] ?? {}), ...values }
+  }
+  return merged
+}
+
+function describePropertyChanges(changes: PropertyChanges): string {
+  const parts: string[] = []
+  if (changes.clear === 'all') parts.push('clear all')
+  for (const section of ['core', 'app', 'custom'] as const) {
+    for (const [key, value] of Object.entries(changes[section] ?? {})) {
+      parts.push(`${section}.${key}=${value === null ? 'null' : JSON.stringify(value)}`)
+    }
+  }
+  return parts.join(', ')
+}
+
+/** the document properties (core, extended/app, custom) of the open document */
+export function listProperties(doc: OpenDocument): DocumentProperties {
+  return doc.parsed.properties ?? emptyDocumentProperties()
 }
 
 /** insert_content / insert_chart without a position append at the end; the in-app default ("after the cursor") has no meaning headless. */
@@ -1156,9 +1219,12 @@ const CONTENT_OPS = [
   'edit_note',
   'delete_note',
   'delete_comment',
+  'set_properties',
 ] as const
 
 const CONTENT_NOTES: Record<(typeof CONTENT_OPS)[number], string> = {
+  set_properties:
+    'core/app/custom properties: a string sets, null removes; clear: all removes all metadata. Read current properties with docs read --properties.',
   insert_content: 'new blocks after an index (-1 = start of document; omitted = end of document)',
   replace_blocks:
     "rewrite a block range; the new blocks inherit the replaced blocks' paragraph and text formatting",
@@ -1214,6 +1280,38 @@ const INSERT_IMAGE_SCHEMA: JsonSchema = {
   required: ['url'],
 }
 
+/** set_properties: the values of a property part, by key (a string sets, null removes) */
+const PROPERTY_VALUES: JsonSchema = {
+  type: 'object',
+  additionalProperties: { type: ['string', 'null'] },
+}
+
+const SET_PROPERTIES_SCHEMA: JsonSchema = {
+  type: 'object',
+  properties: {
+    core: {
+      ...PROPERTY_VALUES,
+      description:
+        'core properties by friendly key (title, subject, creator, keywords, description, lastModifiedBy, …); a string sets the value, null removes the element',
+    },
+    app: {
+      ...PROPERTY_VALUES,
+      description:
+        'extended (app) properties by friendly key (company, template, application, manager, …); a string sets the value, null removes the element',
+    },
+    custom: {
+      ...PROPERTY_VALUES,
+      description:
+        'custom properties by name (MatterId, Reviewer, …); a string sets the value, null removes the property',
+    },
+    clear: {
+      type: 'string',
+      enum: ['all'],
+      description: 'remove every property of all three parts',
+    },
+  },
+}
+
 /** insert_picture / set_watermark headless: the in-app schema, with the image source widened to local paths */
 function insertPictureSchema(tool: JsonSchema, key: 'url' | 'image' = 'url'): JsonSchema {
   const copy = cliToolSchema(tool)
@@ -1253,15 +1351,18 @@ export async function docsCatalog(): Promise<{ catalog: OpCatalog; htmlRules: st
   const tools = new Map(mods.tools.AGENT_TOOLS.map((t) => [t.name, t]))
   const content: OpEntry[] = CONTENT_OPS.map((op) => {
     const tool = tools.get(op)
-    if (!tool && op !== 'insert_image') throw new Error(`docs op catalog: no tool named ${op}`)
+    if (!tool && op !== 'insert_image' && op !== 'set_properties')
+      throw new Error(`docs op catalog: no tool named ${op}`)
     const schema =
       op === 'insert_image'
         ? INSERT_IMAGE_SCHEMA
-        : op === 'insert_picture'
-          ? insertPictureSchema(tool!.inputSchema as JsonSchema)
-          : op === 'set_watermark'
-            ? insertPictureSchema(tool!.inputSchema as JsonSchema, 'image')
-            : cliToolSchema(tool!.inputSchema as JsonSchema)
+        : op === 'set_properties'
+          ? SET_PROPERTIES_SCHEMA
+          : op === 'insert_picture'
+            ? insertPictureSchema(tool!.inputSchema as JsonSchema)
+            : op === 'set_watermark'
+              ? insertPictureSchema(tool!.inputSchema as JsonSchema, 'image')
+              : cliToolSchema(tool!.inputSchema as JsonSchema)
     return {
       op,
       group: 'content',
@@ -1287,4 +1388,29 @@ export async function docsCatalog(): Promise<{ catalog: OpCatalog; htmlRules: st
     catalog: withFingerprint({ domain: 'docs', groups, ops: [...block, ...content] }),
     htmlRules: mods.protocol.HTML_RULES,
   }
+}
+
+export interface DocxCompareOptions {
+  /** author recorded on every revision */
+  author?: string
+  /** ISO timestamp recorded on every revision */
+  date?: string
+  /** at what granularity a changed paragraph is diffed */
+  granularity?: CompareGranularity
+  /** what the comparison leaves out */
+  ignore?: readonly CompareIgnore[]
+}
+
+/**
+ * The redline of two documents: the revised one with the differences marked as
+ * tracked insertions and deletions, ready to be accepted or rejected.
+ */
+export async function compareDocxFiles(
+  original: Uint8Array,
+  revised: Uint8Array,
+  options: DocxCompareOptions = {},
+): Promise<{ bytes: Uint8Array; summary: CompareSummary }> {
+  const [originalDoc, revisedDoc] = await Promise.all([parseDocx(original), parseDocx(revised)])
+  const result = await compareDocuments(originalDoc, revisedDoc, options)
+  return { bytes: result.bytes, summary: result.summary }
 }

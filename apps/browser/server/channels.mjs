@@ -1,6 +1,7 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 // Pinned native preload channels from the supplied project; review changes explicitly.
 export default [
+  'chat-skills:available',
   'ai:analyze-media',
   'ai:chat',
   'ai:fetch-image',
@@ -59,6 +60,8 @@ export default [
   'docs:password-intent-revision',
   'docs:pick-export-images-target',
   'docs:pick-image',
+  'docs:merge-data-source',
+  'docs:merge-output',
   'docs:print',
   'docs:print-pdf-buffer',
   'docs:recent',
@@ -133,6 +136,16 @@ export default [
   'markdown:prepare-image-export',
   'markdown:print-request',
   'markdown:read-file',
+  'markdown:resolve-wiki-links',
+  'markdown:remember-wiki-fragment',
+  'markdown:take-wiki-fragment',
+  'markdown:list-wiki-notes',
+  'markdown:create-wiki-note',
+  'markdown:wiki-heads',
+  'markdown:wiki-backlinks',
+  'markdown:wiki-graph',
+  'markdown:open-wiki-note',
+  'markdown:wiki-tags',
   'markdown:read-image',
   'markdown:read-text-request',
   'markdown:read-text-result',

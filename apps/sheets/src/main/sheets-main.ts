@@ -29,8 +29,19 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { refreshCsvDigest } from './csv-digest'
+import { open as openFileHandle } from 'node:fs/promises'
+import {
+  WorkbookEncryptionState,
+  WorkbookDecryptError,
+  WorkbookEncryptionLimitError,
+  decryptWorkbook,
+  isCompoundWorkbook,
+  isEncryptedWorkbook,
+  MAX_ENCRYPTED_WORKBOOK_BYTES,
+  writeWithWorkbookPassword,
+} from './workbook-encryption'
 import { createServer } from 'node:http'
 import { userInfo } from 'node:os'
 import { basename, dirname, isAbsolute, join } from 'node:path'
@@ -176,6 +187,9 @@ import {
 } from '@nawa/xlsx-gateway/shared/short-date'
 import {
   cleanupExpiredPastedFiles,
+  createWorkbookScratchDirectory,
+  cleanupWorkbookSnapshot,
+  cleanupAbandonedWorkbookScratch,
   cleanupImportTempDirectory,
   cleanupSessionResources,
 } from './temp-files'
@@ -192,6 +206,16 @@ import { sessionAfterRename } from './session-rename'
 
 const tMain = createI18n({
   en: {
+    errWorkbookPasswordDesktop: 'Workbook passwords are available in the desktop editor.',
+    errWorkbookUnlockFirst:
+      'Open this encrypted workbook in the editor and enter its password first.',
+    errWorkbookEncryptionLimit: 'Workbook password encryption has a 128 MiB limit.',
+    errWorkbookEncryptionUnsupported: 'Unsupported or damaged encrypted workbook.',
+    errWorkbookCsvPassword: 'Save this CSV as an Excel workbook before adding a password.',
+    errWorkbookCsvEncrypted:
+      'CSV cannot retain workbook encryption. Use Export CSV for an unencrypted copy.',
+    errWorkbookNoPasswordChange: 'No workbook password change is pending.',
+    errWorkbookSaveBusy: 'A workbook save is already in progress.',
     filterSpreadsheets: 'Spreadsheets',
     filterXlsx: 'Excel Workbooks',
     filterXlsm: 'Excel Macro-Enabled Workbooks',
@@ -250,6 +274,17 @@ const tMain = createI18n({
       'CSV keeps plain values of a single sheet only — formulas, formatting, and any additional sheets are not saved to the .csv file.',
   },
   ja: {
+    errWorkbookPasswordDesktop: 'ブックのパスワード機能はデスクトップ版で利用できます。',
+    errWorkbookUnlockFirst:
+      'この暗号化されたブックをエディターで開き、パスワードを入力してください。',
+    errWorkbookEncryptionLimit: 'ブックのパスワード暗号化には128 MiBの上限があります。',
+    errWorkbookEncryptionUnsupported: '未対応の暗号化方式、または破損したブックです。',
+    errWorkbookCsvPassword:
+      'パスワードを設定する前に、このCSVをExcelブックとして保存してください。',
+    errWorkbookCsvEncrypted:
+      'CSVにはブックの暗号化を保持できません。暗号化しないコピーが必要な場合はCSVエクスポートを使用してください。',
+    errWorkbookNoPasswordChange: '保存待ちのパスワード変更はありません。',
+    errWorkbookSaveBusy: 'ブックの保存処理が進行中です。',
     filterSpreadsheets: 'スプレッドシート',
     filterXlsx: 'Excel ブック',
     filterXlsm: 'Excel マクロ有効ブック',
@@ -311,6 +346,15 @@ const tMain = createI18n({
       'CSV は 1 枚のシートの値のみを保持します。数式、書式、追加のシートは .csv ファイルには保存されません。',
   },
   ar: {
+    errWorkbookPasswordDesktop: 'كلمات مرور المصنفات متاحة في محرر سطح المكتب.',
+    errWorkbookUnlockFirst: 'افتح هذا المصنف المشفر في المحرر وأدخل كلمة المرور أولًا.',
+    errWorkbookEncryptionLimit: 'الحد الأقصى لتشفير المصنف بكلمة مرور هو 128 MiB.',
+    errWorkbookEncryptionUnsupported: 'مصنف مشفر تالف أو يستخدم تشفيرًا غير مدعوم.',
+    errWorkbookCsvPassword: 'احفظ ملف CSV كمصنف Excel قبل إضافة كلمة مرور.',
+    errWorkbookCsvEncrypted:
+      'لا يمكن الاحتفاظ بتشفير المصنف بتنسيق CSV. استخدم تصدير CSV لإنشاء نسخة غير مشفرة.',
+    errWorkbookNoPasswordChange: 'لا يوجد تغيير معلّق لكلمة مرور المصنف.',
+    errWorkbookSaveBusy: 'يجري حفظ المصنف بالفعل.',
     filterSpreadsheets: 'جداول البيانات',
     filterXlsx: 'مصنفات Excel',
     filterXlsm: 'مصنفات Excel ممكّنة بوحدات الماكرو',
@@ -371,14 +415,17 @@ const tMain = createI18n({
 const tm = (key: Parameters<typeof tMain>[1], params?: Parameters<typeof tMain>[2]) =>
   tMain(getUiLang(), key, params)
 
+const workbookSavesInFlight = new WeakSet<SessionInfo>()
+
 interface SessionInfo {
+  readonly encryption: WorkbookEncryptionState
   readonly path: string
-  /// Byte-for-byte copy of the file as it was opened (in the OS temp dir).
+  /// Immutable OOXML save base (decrypted for a password-protected workbook).
   /// Saves patch this snapshot rather than the live path, so an external
   /// overwrite of the file can never corrupt the save base — and Save As
   /// stays usable after one. Removed when the session closes.
   readonly snapshotPath: string
-  /// Digest of the snapshot (== the file at open time).
+  /// Digest of the original disk bytes, including the encrypted envelope.
   readonly sha256: string
   readonly sheetNames: ReadonlyMap<string, string>
   readonly automaticRecoveryDisabled: boolean
@@ -434,6 +481,8 @@ interface SheetsRuntimeConfig {
   rendererUrl?: string | undefined
   /** absolute path to the built sheets renderer index.html */
   rendererFile: string
+  /** Browser RPC hosts disable password workflows: secrets stay in the desktop editor. */
+  workbookPasswords?: boolean
   /** absolute path to the Rust xlsx-sidecar binary */
   sidecarPath?: string | undefined
   /** Shell router used to open exported/AI-generated files in a new Nawa tab. */
@@ -624,7 +673,18 @@ async function saveFileDialog(event: IpcMainInvokeEvent, options: SaveDialogOpti
 
 /** Workbook file extensions the open pipeline accepts. Single source for the
  *  picker filters, the merge-source check, and the crash re-open check. */
-const WORKBOOK_EXTS = new Set(['xlsx', 'xltx', 'xlsm', 'xltm', 'xls', 'ods', 'xlsb', 'csv', 'tsv'])
+const WORKBOOK_EXTS = new Set([
+  'xlsx',
+  'xltx',
+  'xlsm',
+  'xltm',
+  'xls',
+  'ods',
+  'ots',
+  'xlsb',
+  'csv',
+  'tsv',
+])
 
 /** register a tab's webContents/client pair and wire up cleanup on teardown */
 /** Clients whose process-death notification is already wired. A sidecar client
@@ -647,6 +707,7 @@ function broadcastSidecarCrash(client: XlsxSidecarClient): void {
 
 function registerSheetsSession(webContents: WebContents, client: XlsxSidecarClient): void {
   startPastedTempCleanup()
+  void cleanupAbandonedWorkbookScratch(app.getPath('temp')).catch(() => undefined)
   if (!crashNotifiedClients.has(client)) {
     crashNotifiedClients.add(client)
     client.onProcessExit(() => broadcastSidecarCrash(client))
@@ -903,6 +964,39 @@ function pendingUnsavedNewRecoveryFor(suggestSaveAs: string): string | null {
 type RecoveryChoice = 'restore' | 'discard' | 'dismissed'
 
 const recoveryPromptWaiters = new Map<number, (choice: RecoveryChoice) => void>()
+const workbookPasswordWaiters = new Map<
+  number,
+  { id: string; settle: (password: string | null) => void }
+>()
+class WorkbookOpenCanceled extends Error {}
+function promptWorkbookPassword(
+  contents: WebContents,
+  filePath: string,
+  wrongPassword: boolean,
+): Promise<string | null> {
+  assertDirectoryStagePicker(contents)
+  if (runtime.workbookPasswords === false) throw new Error(tm('errWorkbookPasswordDesktop'))
+  if (contents.isDestroyed()) return Promise.resolve(null)
+  // A second open cancels the previous prompt instead of orphaning its promise.
+  workbookPasswordWaiters.get(contents.id)?.settle(null)
+  return new Promise((resolve) => {
+    const id = randomUUID()
+    const onDestroyed = () => settle(null)
+    const settle = (password: string | null) => {
+      if (workbookPasswordWaiters.get(contents.id)?.id !== id) return
+      workbookPasswordWaiters.delete(contents.id)
+      contents.removeListener('destroyed', onDestroyed)
+      resolve(password)
+    }
+    workbookPasswordWaiters.set(contents.id, { id, settle })
+    contents.once('destroyed', onDestroyed)
+    contents.send(IPC_CHANNELS.workbookPasswordPrompt, {
+      id,
+      fileName: basename(filePath),
+      wrongPassword,
+    })
+  })
+}
 
 function promptRecoveryRestore(
   contents: WebContents,
@@ -1514,6 +1608,29 @@ export function registerSheetsIpc(): void {
     },
   )
 
+  ipcMain.on(IPC_CHANNELS.workbookPasswordReply, (event, input: unknown) => {
+    const result = z
+      .object({ id: z.string().uuid(), password: z.string().min(1).max(255).nullable() })
+      .strict()
+      .safeParse(input)
+    if (!result.success) return
+    const waiter = workbookPasswordWaiters.get(event.sender.id)
+    if (waiter?.id === result.data.id) waiter.settle(result.data.password)
+  })
+  ipcMain.handle(IPC_CHANNELS.setWorkbookPassword, (event, input: unknown) => {
+    assertDirectoryStagePicker(event.sender)
+    if (runtime.workbookPasswords === false) throw new Error(tm('errWorkbookPasswordDesktop'))
+    const request = z
+      .object({ sessionId: z.string().uuid(), password: z.string().min(1).max(255).nullable() })
+      .strict()
+      .parse(input)
+    const session = sessionFor(event).sessions.get(request.sessionId)
+    if (!session) throw new Error('Unknown workbook session.')
+    if (session.csvSourcePath !== undefined) throw new Error(tm('errWorkbookCsvPassword'))
+    session.encryption.setPassword(request.password)
+    return { pending: session.encryption.pending }
+  })
+
   ipcMain.on(IPC_CHANNELS.recoveryPromptReply, (event, restore: unknown) => {
     recoveryPromptWaiters.get(event.sender.id)?.(restore === true ? 'restore' : 'discard')
   })
@@ -1625,6 +1742,7 @@ export function registerSheetsIpc(): void {
       restoreTarget: prepared.restoreTarget,
       emptySource: prepared.emptySource,
       unsavedNew: prepared.unsavedNew,
+      contents: event.sender,
     })
     // The sidecar open itself can also outlive the tab after the pre-open
     // check. Close the newly registered session instead of stranding it in
@@ -1654,6 +1772,7 @@ export function registerSheetsIpc(): void {
     try {
       return await openSelectedWorkbook(event)
     } catch (err) {
+      if (err instanceof WorkbookOpenCanceled) return null
       // A headless export has no dialog to report a failed open through, and
       // its renderer would poll to the deadline waiting for a workbook that
       // will never arrive — settle the run with the real reason instead.
@@ -1670,7 +1789,12 @@ export function registerSheetsIpc(): void {
     if (!existsSync(validated)) throw new Error('Workbook file not found.')
     const ext = validated.slice(validated.lastIndexOf('.') + 1).toLowerCase()
     if (!WORKBOOK_EXTS.has(ext)) throw new Error(`Unsupported workbook: ${ext}`)
-    return openSelectedWorkbook(event, validated)
+    try {
+      return await openSelectedWorkbook(event, validated)
+    } catch (error) {
+      if (error instanceof WorkbookOpenCanceled) return null
+      throw error
+    }
   })
 
   // Merge sources: same open pipeline as selectWorkbook, but multi-select,
@@ -2151,193 +2275,223 @@ export function registerSheetsIpc(): void {
     const request = resolveTransferredEdits(entry, workbookSaveRequestSchema.parse(input))
     const session = entry.sessions.get(request.sessionId)
     if (!session) throw new Error('Unknown workbook session.')
+    if (request.encryptionChanged && !session.encryption.pending)
+      throw new Error(tm('errWorkbookNoPasswordChange'))
+    if (workbookSavesInFlight.has(session)) throw new Error(tm('errWorkbookSaveBusy'))
+    workbookSavesInFlight.add(session)
+    try {
+      // A CSV session's plain Save keeps the CSV identity: the xlsx save lands
+      // on the temp copy and the serialized csvContent is written back to the
+      // original .csv afterwards.
+      const csvInPlace = request.mode === 'save' && session.csvSourcePath !== undefined
+      let targetPath = session.path
+      // MCP explicit-path save (planning/mcp-server.md): dialog-free Save As to
+      // an exact path with a clobber guard — docs:save-to parity. Only the xlsx
+      // pipeline is reachable this way (.xlsm/.csv need their interactive flows).
+      if (request.targetPath !== undefined) {
+        if (request.mode !== 'save-as') throw new Error('An explicit save path needs Save As.')
+        if (!isAbsolute(request.targetPath)) throw new Error('Save path must be absolute.')
+        targetPath = /\.xlsx$/i.test(request.targetPath)
+          ? request.targetPath
+          : `${request.targetPath}.xlsx`
+        // only a target the MCP layer resolved for this tab may be written without a dialog
+        if (!canMcpSheetWrite(event.sender.id, targetPath)) {
+          throw new Error('save target was not authorized')
+        }
+        if (existsSync(targetPath) && request.overwrite !== true) {
+          throw new Error(`file already exists: ${targetPath}`)
+        }
+      } else if (request.mode === 'save' && request.quiet && session.unsavedNew) {
+        // AutoSave / AI-run autosave of a workbook the user has not named yet:
+        // no dialog mid-flow, the edits land in the backing temp file and the
+        // session stays an unsaved new one (Ctrl+S still asks where to save)
+        targetPath = session.path
+      } else if (request.mode === 'save-as' || session.suggestSaveAs !== undefined) {
+        // Macro-enabled workbooks/templates keep VBA parts while Save As can
+        // switch only between the macro-enabled package types.
+        const sourcePath = session.suggestSaveAs ?? session.restoreTarget ?? session.path
+        const macroEnabled = /\.(?:xlsm|xltm)$/i.test(sourcePath)
+        const ext = macroEnabled
+          ? /\.xltm$/i.test(sourcePath)
+            ? 'xltm'
+            : 'xlsm'
+          : /\.xltx$/i.test(sourcePath)
+            ? 'xltx'
+            : 'xlsx'
+        const selection = await saveFileDialog(event, {
+          defaultPath:
+            session.suggestSaveAs ??
+            session.csvSourcePath?.replace(/\.[^.]+$/, '.xlsx') ??
+            session.restoreTarget ??
+            session.path,
+          filters: macroEnabled
+            ? [
+                { name: tm('filterXlsm'), extensions: ['xlsm'] },
+                // No dedicated xltm label; the macro-enabled workbook label covers the template too.
+                { name: tm('filterXlsm'), extensions: ['xltm'] },
+              ]
+            : [
+                { name: tm('filterXlsx'), extensions: ['xlsx'] },
+                // No dedicated xltx label; reuse the xlsx label for the template.
+                { name: tm('filterXlsx'), extensions: ['xltx'] },
+                { name: tm('filterCsv'), extensions: ['csv'] },
+              ],
+          // CSV import: explain why the save goes through .xlsx (CSV keeps values only)
+          ...(session.csvImport
+            ? { title: tm('csvSaveAsNotice'), message: tm('csvSaveAsNotice') }
+            : {}),
+        })
+        if (selection.canceled || !selection.filePath) return { canceled: true }
+        // A CSV pick can't ride the xlsx pipeline: hand the path back so the
+        // renderer serializes the active sheet through the CSV export channel.
+        if (!macroEnabled && selection.filePath.toLowerCase().endsWith('.csv')) {
+          if (session.encryption.capture().password !== null)
+            throw new Error(tm('errWorkbookCsvEncrypted'))
+          return { canceled: true, csvSaveAsPath: selection.filePath }
+        }
+        targetPath = (macroEnabled ? /\.(?:xlsm|xltm)$/i : /\.(?:xlsx|xltx)$/i).test(
+          selection.filePath,
+        )
+          ? selection.filePath
+          : `${selection.filePath}.${ext}`
+      } else if (session.restoreTarget !== undefined) {
+        // Restored crash-recovery copy: the restore prompt was the confirmation,
+        // so Save writes straight back to the original — unless someone else
+        // changed it since the restore.
+        const currentSha = await sha256File(session.restoreTarget).catch(() => undefined)
+        if (currentSha !== undefined && currentSha !== session.restoreTargetSha) {
+          throw new Error(tm('errDiskChanged'))
+        }
+        targetPath = session.restoreTarget
+      } else {
+        // Plain in-place save: refuse to silently overwrite a file some other
+        // program changed after this session opened it. Save As (above) skips
+        // this guard on purpose — it patches the session snapshot, not the live
+        // file, and writes to a path the user just confirmed, so it stays
+        // usable as the escape hatch this error message points to. A file that
+        // was deleted on disk is fine: saving recreates it.
+        const currentSha = await sha256File(session.path).catch(() => undefined)
+        if (currentSha !== undefined && currentSha !== session.sha256) {
+          throw new Error(tm('errDiskChanged'))
+        }
+      }
+      // The CSV write-back gets the same external-change guard as restoreTarget;
+      // a deleted .csv is fine — the write recreates it.
+      if (csvInPlace && session.csvSourcePath !== undefined) {
+        const csvSha = await sha256File(session.csvSourcePath).catch(() => undefined)
+        if (csvSha !== undefined && csvSha !== session.csvSourceSha) {
+          throw new Error(tm('errDiskChanged'))
+        }
+      }
 
-    // A CSV session's plain Save keeps the CSV identity: the xlsx save lands
-    // on the temp copy and the serialized csvContent is written back to the
-    // original .csv afterwards.
-    const csvInPlace = request.mode === 'save' && session.csvSourcePath !== undefined
-    let targetPath = session.path
-    // MCP explicit-path save (planning/mcp-server.md): dialog-free Save As to
-    // an exact path with a clobber guard — docs:save-to parity. Only the xlsx
-    // pipeline is reachable this way (.xlsm/.csv need their interactive flows).
-    if (request.targetPath !== undefined) {
-      if (request.mode !== 'save-as') throw new Error('An explicit save path needs Save As.')
-      if (!isAbsolute(request.targetPath)) throw new Error('Save path must be absolute.')
-      targetPath = /\.xlsx$/i.test(request.targetPath)
-        ? request.targetPath
-        : `${request.targetPath}.xlsx`
-      // only a target the MCP layer resolved for this tab may be written without a dialog
-      if (!canMcpSheetWrite(event.sender.id, targetPath)) {
-        throw new Error('save target was not authorized')
-      }
-      if (existsSync(targetPath) && request.overwrite !== true) {
-        throw new Error(`file already exists: ${targetPath}`)
-      }
-    } else if (request.mode === 'save' && request.quiet && session.unsavedNew) {
-      // AutoSave / AI-run autosave of a workbook the user has not named yet:
-      // no dialog mid-flow, the edits land in the backing temp file and the
-      // session stays an unsaved new one (Ctrl+S still asks where to save)
-      targetPath = session.path
-    } else if (request.mode === 'save-as' || session.suggestSaveAs !== undefined) {
-      // Macro-enabled workbooks/templates keep VBA parts while Save As can
-      // switch only between the macro-enabled package types.
-      const sourcePath = session.suggestSaveAs ?? session.restoreTarget ?? session.path
-      const macroEnabled = /\.(?:xlsm|xltm)$/i.test(sourcePath)
-      const ext = macroEnabled
-        ? /\.xltm$/i.test(sourcePath)
-          ? 'xltm'
-          : 'xlsm'
-        : /\.xltx$/i.test(sourcePath)
-          ? 'xltx'
-          : 'xlsx'
-      const selection = await saveFileDialog(event, {
-        defaultPath:
-          session.suggestSaveAs ??
-          session.csvSourcePath?.replace(/\.[^.]+$/, '.xlsx') ??
-          session.restoreTarget ??
-          session.path,
-        filters: macroEnabled
-          ? [
-              { name: tm('filterXlsm'), extensions: ['xlsm'] },
-              // No dedicated xltm label; the macro-enabled workbook label covers the template too.
-              { name: tm('filterXlsm'), extensions: ['xltm'] },
-            ]
-          : [
-              { name: tm('filterXlsx'), extensions: ['xlsx'] },
-              // No dedicated xltx label; reuse the xlsx label for the template.
-              { name: tm('filterXlsx'), extensions: ['xltx'] },
-              { name: tm('filterCsv'), extensions: ['csv'] },
-            ],
-        // CSV import: explain why the save goes through .xlsx (CSV keeps values only)
-        ...(session.csvImport
-          ? { title: tm('csvSaveAsNotice'), message: tm('csvSaveAsNotice') }
-          : {}),
-      })
-      if (selection.canceled || !selection.filePath) return { canceled: true }
-      // A CSV pick can't ride the xlsx pipeline: hand the path back so the
-      // renderer serializes the active sheet through the CSV export channel.
-      if (!macroEnabled && selection.filePath.toLowerCase().endsWith('.csv')) {
-        return { canceled: true, csvSaveAsPath: selection.filePath }
-      }
-      targetPath = (macroEnabled ? /\.(?:xlsm|xltm)$/i : /\.(?:xlsx|xltx)$/i).test(
-        selection.filePath,
+      assertDirectoryStageWrite(event.sender, targetPath)
+      if (csvInPlace) assertDirectoryStageWrite(event.sender, session.csvSourcePath)
+      const encryptionSave = session.encryption.capture()
+      const mutation = await writeWorkbookTo(
+        client,
+        session,
+        request,
+        targetPath,
+        false,
+        encryptionSave.password,
       )
-        ? selection.filePath
-        : `${selection.filePath}.${ext}`
-    } else if (session.restoreTarget !== undefined) {
-      // Restored crash-recovery copy: the restore prompt was the confirmation,
-      // so Save writes straight back to the original — unless someone else
-      // changed it since the restore.
-      const currentSha = await sha256File(session.restoreTarget).catch(() => undefined)
-      if (currentSha !== undefined && currentSha !== session.restoreTargetSha) {
-        throw new Error(tm('errDiskChanged'))
-      }
-      targetPath = session.restoreTarget
-    } else {
-      // Plain in-place save: refuse to silently overwrite a file some other
-      // program changed after this session opened it. Save As (above) skips
-      // this guard on purpose — it patches the session snapshot, not the live
-      // file, and writes to a path the user just confirmed, so it stays
-      // usable as the escape hatch this error message points to. A file that
-      // was deleted on disk is fine: saving recreates it.
-      const currentSha = await sha256File(session.path).catch(() => undefined)
-      if (currentSha !== undefined && currentSha !== session.sha256) {
-        throw new Error(tm('errDiskChanged'))
-      }
-    }
-    // The CSV write-back gets the same external-change guard as restoreTarget;
-    // a deleted .csv is fine — the write recreates it.
-    if (csvInPlace && session.csvSourcePath !== undefined) {
-      const csvSha = await sha256File(session.csvSourcePath).catch(() => undefined)
-      if (csvSha !== undefined && csvSha !== session.csvSourceSha) {
-        throw new Error(tm('errDiskChanged'))
-      }
-    }
 
-    assertDirectoryStageWrite(event.sender, targetPath)
-    if (csvInPlace) assertDirectoryStageWrite(event.sender, session.csvSourcePath)
-    const mutation = await writeWorkbookTo(client, session, request, targetPath)
-
-    if (csvInPlace && session.csvSourcePath !== undefined && request.csvContent !== undefined) {
-      // The temp copy already holds the saved bytes: refresh the session's
-      // guard digest first, so a failed CSV write-back below leaves a
-      // retryable session instead of stranding the next Save on
-      // errDiskChanged against its own write.
-      const savedSha = await sha256File(session.path).catch(() => undefined)
-      if (savedSha !== undefined && entry.sessions.has(request.sessionId)) {
-        entry.sessions.set(request.sessionId, { ...session, sha256: savedSha })
+      if (csvInPlace && session.csvSourcePath !== undefined && request.csvContent !== undefined) {
+        // The temp copy already holds the saved bytes: refresh the session's
+        // guard digest first, so a failed CSV write-back below leaves a
+        // retryable session instead of stranding the next Save on
+        // errDiskChanged against its own write.
+        const savedSha = await sha256File(session.path).catch(() => undefined)
+        if (savedSha !== undefined && entry.sessions.has(request.sessionId)) {
+          entry.sessions.set(request.sessionId, { ...session, sha256: savedSha })
+        }
+        // UTF-8 BOM so Excel decodes the reopened file correctly.
+        assertDirectoryStageWrite(event.sender, session.csvSourcePath)
+        await atomicWriteFile(
+          session.csvSourcePath,
+          Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(request.csvContent, 'utf8')]),
+        )
       }
-      // UTF-8 BOM so Excel decodes the reopened file correctly.
-      assertDirectoryStageWrite(event.sender, session.csvSourcePath)
-      await atomicWriteFile(
-        session.csvSourcePath,
-        Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(request.csvContent, 'utf8')]),
-      )
-    }
 
-    // The sidecar session still streams the pre-save bytes; swap it for a
-    // fresh session over the saved file so future reads match the disk state.
-    const quietUnsavedNew = targetPath === session.path && session.unsavedNew === true
-    entry.sessions.delete(request.sessionId)
-    await cleanupSessionResources({
-      tempRoot: app.getPath('temp'),
-      snapshotPath: session.snapshotPath,
-      // A CSV in-place save keeps saving into the temp copy, and a quiet save of
-      // an unsaved new workbook just wrote its backing file — the directory
-      // must survive the session swap.
-      importTempDir: csvInPlace || quietUnsavedNew ? undefined : session.importTempDir,
-      closeSidecar: () => client.close(request.sessionId),
-    })
-    const file = await openWorkbookSession(
-      client,
-      targetPath,
-      entry.sessions,
-      csvInPlace
-        ? {
-            csvImport: true,
-            csvSourcePath: session.csvSourcePath,
-            importTempDir: session.importTempDir,
-          }
-        : quietUnsavedNew
+      // The sidecar session still streams the pre-save bytes; swap it for a
+      // fresh session over the saved file so future reads match the disk state.
+      const quietUnsavedNew = targetPath === session.path && session.unsavedNew === true
+      const file = await openWorkbookSession(client, targetPath, entry.sessions, {
+        encryption: session.encryption,
+        password: encryptionSave.password,
+        ...(csvInPlace
           ? {
-              suggestSaveAs: session.suggestSaveAs,
+              csvImport: true,
+              csvSourcePath: session.csvSourcePath,
               importTempDir: session.importTempDir,
-              unsavedNew: true,
             }
-          : undefined,
-    )
-    if (quietUnsavedNew && session.suggestSaveAs !== undefined) {
-      // the temp path must not reach the title or recents; the recovery copy
-      // is what a crash restores from, so it tracks the saved bytes
-      try {
-        await mkdir(recoveryDir(), { recursive: true })
-        await copyFile(targetPath, recoveryPathFor(session.suggestSaveAs))
-        rememberUnsavedNewRecovery(session.suggestSaveAs)
-      } catch (error) {
-        console.warn('[sheets] recovery copy of an unsaved new workbook failed:', error)
+          : quietUnsavedNew
+            ? {
+                suggestSaveAs: session.suggestSaveAs,
+                importTempDir: session.importTempDir,
+                unsavedNew: true,
+              }
+            : {}),
+      })
+      if (event.sender.isDestroyed() || !entry.sessions.has(request.sessionId)) {
+        const orphan = entry.sessions.get(file.sessionId)
+        entry.sessions.delete(file.sessionId)
+        if (orphan)
+          await cleanupSessionResources({
+            tempRoot: app.getPath('temp'),
+            snapshotPath: orphan.snapshotPath,
+            importTempDir: orphan.importTempDir,
+            closeSidecar: () => client.close(file.sessionId),
+          })
+        return { canceled: true }
       }
+      entry.sessions.delete(request.sessionId)
+      session.encryption.commit(encryptionSave)
+      file.passwordChangePending = session.encryption.pending
+      await cleanupSessionResources({
+        tempRoot: app.getPath('temp'),
+        snapshotPath: session.snapshotPath,
+        // A CSV in-place save keeps saving into the temp copy, and a quiet save of
+        // an unsaved new workbook just wrote its backing file — the directory
+        // must survive the session swap.
+        importTempDir: csvInPlace || quietUnsavedNew ? undefined : session.importTempDir,
+        closeSidecar: () => client.close(request.sessionId),
+      })
+      if (quietUnsavedNew && session.suggestSaveAs !== undefined) {
+        // the temp path must not reach the title or recents; the recovery copy
+        // is what a crash restores from, so it tracks the saved bytes
+        try {
+          await mkdir(recoveryDir(), { recursive: true })
+          await copyFile(targetPath, recoveryPathFor(session.suggestSaveAs))
+          rememberUnsavedNewRecovery(session.suggestSaveAs)
+        } catch (error) {
+          console.warn('[sheets] recovery copy of an unsaved new workbook failed:', error)
+        }
+        return { canceled: false, file, touchedEntries: mutation.touchedEntries }
+      }
+      // Notify shell (if running) so it can update the tab title and record the
+      // saved path in recent files (mirrors the open hook; covers Save As + first
+      // save after converting an .xls/.csv import). A CSV session's user-visible
+      // file is the original .csv, not the temp copy the xlsx save landed on.
+      if (!directoryStageFor(event.sender)) {
+        workbookOpenedHook?.(
+          event.sender,
+          (csvInPlace ? session.csvSourcePath : undefined) ?? targetPath,
+        )
+      }
+      // The file on disk now carries these edits
+      clearWorkbookRecovery(targetPath)
+      if (session.suggestSaveAs !== undefined) {
+        if (session.unsavedNew) forgetUnsavedNewRecovery(session.suggestSaveAs)
+        else clearWorkbookRecovery(session.suggestSaveAs)
+      }
+      // Restored session saved (possibly Save As elsewhere): the unsaved work is
+      // persisted, so the original's recovery copy must not re-offer it.
+      if (session.restoreTarget !== undefined) clearWorkbookRecovery(session.restoreTarget)
       return { canceled: false, file, touchedEntries: mutation.touchedEntries }
+    } finally {
+      workbookSavesInFlight.delete(session)
     }
-    // Notify shell (if running) so it can update the tab title and record the
-    // saved path in recent files (mirrors the open hook; covers Save As + first
-    // save after converting an .xls/.csv import). A CSV session's user-visible
-    // file is the original .csv, not the temp copy the xlsx save landed on.
-    if (!directoryStageFor(event.sender)) {
-      workbookOpenedHook?.(
-        event.sender,
-        (csvInPlace ? session.csvSourcePath : undefined) ?? targetPath,
-      )
-    }
-    // The file on disk now carries these edits
-    clearWorkbookRecovery(targetPath)
-    if (session.suggestSaveAs !== undefined) {
-      if (session.unsavedNew) forgetUnsavedNewRecovery(session.suggestSaveAs)
-      else clearWorkbookRecovery(session.suggestSaveAs)
-    }
-    // Restored session saved (possibly Save As elsewhere): the unsaved work is
-    // persisted, so the original's recovery copy must not re-offer it.
-    if (session.restoreTarget !== undefined) clearWorkbookRecovery(session.restoreTarget)
-    return { canceled: false, file, touchedEntries: mutation.touchedEntries }
   })
 
   // Chunked upload for edit sets too large to inline in one save request:
@@ -2390,7 +2544,9 @@ export function registerSheetsIpc(): void {
       (session.restoreTarget !== undefined && !session.emptySource)
     )
       return { ok: false }
-    if (session.automaticRecoveryDisabled) return { ok: false }
+    if (request.encryptionChanged && !session.encryption.pending) return { ok: false }
+    if (session.automaticRecoveryDisabled || workbookSavesInFlight.has(session))
+      return { ok: false }
     // an unsaved new workbook recovers under the name its first save would get;
     // an empty original's session runs on a temp blank and recovers into the file the user opened
     const recoveryKey = session.unsavedNew
@@ -2398,14 +2554,24 @@ export function registerSheetsIpc(): void {
       : session.emptySource
         ? (session.restoreTarget ?? session.path)
         : session.path
+    workbookSavesInFlight.add(session)
     try {
       await mkdir(recoveryDir(), { recursive: true })
-      await writeWorkbookTo(entry.client, session, request, recoveryPathFor(recoveryKey), true)
+      await writeWorkbookTo(
+        entry.client,
+        session,
+        request,
+        recoveryPathFor(recoveryKey),
+        true,
+        session.encryption.recoveryPassword(),
+      )
       if (session.unsavedNew) rememberUnsavedNewRecovery(recoveryKey)
       return { ok: true }
     } catch (error) {
       console.warn('[sheets] recovery copy failed:', error)
       return { ok: false }
+    } finally {
+      workbookSavesInFlight.delete(session)
     }
   })
 
@@ -2843,6 +3009,10 @@ function getSheetsProjectStore(): ProjectStore {
 export function registerProjectIpc(): void {
   if (sheetsProjectIpcRegistered) return
   sheetsProjectIpcRegistered = true
+  ipcMain.handle('project:sourceStatus', (event, args: { projectId: string; chatId: string }) => {
+    assertDirectoryStagePicker(event.sender)
+    return getSheetsProjectStore().sourceStatus(args.projectId, args.chatId)
+  })
 
   ipcMain.handle(
     'project:resolveChat',
@@ -2989,6 +3159,7 @@ async function writeWorkbookTo(
   request: WorkbookSaveRequest,
   targetPath: string,
   preservePackageType = false,
+  password: string | null = session.encryption.capture().password,
 ): Promise<Awaited<ReturnType<typeof saveWorkbookViaSidecar>>> {
   // Sheet ops resolve first: added sheets have Univer ids the session map
   // doesn't know, so cell edits into them resolve through the op's name.
@@ -3152,6 +3323,10 @@ async function writeWorkbookTo(
     shape: addition.shape,
     image: addition.image,
   }))
+  const cellImageAdditions = (request.cellImageAdditions ?? []).map(({ sheetId, ...addition }) => ({
+    sheetName: resolveSheetName(sheetId),
+    ...addition,
+  }))
   const tableAdditions = request.tableAdditions.map((table) => ({
     sheetName: resolveSheetName(table.sheetId),
     area: table.area,
@@ -3217,55 +3392,62 @@ async function writeWorkbookTo(
     sheetName,
     cells,
   }))
-  const mutation = await saveWorkbookViaSidecar({
-    preservePackageType,
-    client,
-    // The snapshot, not the live path: the save base must be the bytes this
-    // session's pending edits were made against, regardless of what other
-    // programs did to the file since.
-    sourcePath: session.snapshotPath,
-    targetPath,
-    edits,
-    bulkConstantFills,
-    structuralOps,
-    chartEdits: request.chartEdits,
-    // Located by package-absolute drawingPath, so no sheet-name mapping.
-    visualEdits: request.visualEdits,
-    sheetPlan,
-    filterStates,
-    hyperlinkEdits,
-    cfStates,
-    dvStates,
-    sheetProtections,
-    tabColorStates,
-    definedNamesState: request.definedNamesState,
-    themeState: request.themeState,
-    workbookProtectionState: request.workbookProtectionState,
-    protectedRangeStates,
-    visualAdditions,
-    pageSetupStates,
-    noteStates,
-    tableAdditions,
-    tableEdits,
-    pivotAdditions,
-    sparklineAdditions,
-    formulaValues,
-    pivotCacheRefreshPaths: request.pivotCacheRefreshPaths,
-    // Output-area expansion from layout growth: sheetId → sheet name; the part
-    // path is resolved by the gateway.
-    pivotRefreshUpdates: request.pivotRefreshUpdates.map((update) => ({
-      cachePath: update.cachePath,
-      sheetName: resolveSheetName(update.sheetId),
-      newOutputRef: update.newOutputRef,
-      ...(update.relayout === undefined
-        ? {}
-        : {
-            relayout: (({ sheetId: _sheetId, sourceSheetId, ...rest }) => ({
-              ...rest,
-              sourceSheetName: resolveSheetName(sourceSheetId),
-            }))(update.relayout),
-          }),
-    })),
+  const mutation = await writeWithWorkbookPassword(targetPath, password, (plainTarget) =>
+    saveWorkbookViaSidecar({
+      preservePackageType,
+      client,
+      // The snapshot, not the live path: the save base must be the bytes this
+      // session's pending edits were made against, regardless of what other
+      // programs did to the file since.
+      sourcePath: session.snapshotPath,
+      targetPath: plainTarget,
+      edits,
+      bulkConstantFills,
+      structuralOps,
+      chartEdits: request.chartEdits,
+      // Located by package-absolute drawingPath, so no sheet-name mapping.
+      visualEdits: request.visualEdits,
+      sheetPlan,
+      filterStates,
+      hyperlinkEdits,
+      cfStates,
+      dvStates,
+      sheetProtections,
+      tabColorStates,
+      definedNamesState: request.definedNamesState,
+      themeState: request.themeState,
+      workbookProtectionState: request.workbookProtectionState,
+      protectedRangeStates,
+      visualAdditions,
+      cellImageAdditions,
+      pageSetupStates,
+      noteStates,
+      tableAdditions,
+      tableEdits,
+      pivotAdditions,
+      sparklineAdditions,
+      formulaValues,
+      pivotCacheRefreshPaths: request.pivotCacheRefreshPaths,
+      // Output-area expansion from layout growth: sheetId → sheet name; the part
+      // path is resolved by the gateway.
+      pivotRefreshUpdates: request.pivotRefreshUpdates.map((update) => ({
+        cachePath: update.cachePath,
+        sheetName: resolveSheetName(update.sheetId),
+        newOutputRef: update.newOutputRef,
+        ...(update.relayout === undefined
+          ? {}
+          : {
+              relayout: (({ sheetId: _sheetId, sourceSheetId, ...rest }) => ({
+                ...rest,
+                sourceSheetName: resolveSheetName(sourceSheetId),
+              }))(update.relayout),
+            }),
+      })),
+    }),
+  ).catch((error: unknown) => {
+    if (error instanceof WorkbookEncryptionLimitError)
+      throw new Error(tm('errWorkbookEncryptionLimit'), { cause: error })
+    throw error
   })
   return mutation
 }
@@ -3273,11 +3455,15 @@ async function writeWorkbookTo(
 /** Copies the workbook into the temp snapshot dir; the copy is the session's
  * save base (see SessionInfo.snapshotPath). */
 async function snapshotWorkbook(path: string): Promise<string> {
-  const dir = join(app.getPath('temp'), 'nawa-sheets-sessions')
-  await mkdir(dir, { recursive: true })
+  const dir = await createWorkbookScratchDirectory(app.getPath('temp'))
   const snapshotPath = join(dir, `${randomUUID()}.xlsx`)
-  await copyFile(path, snapshotPath)
-  return snapshotPath
+  try {
+    await copyFile(path, snapshotPath)
+    return snapshotPath
+  } catch (error) {
+    await cleanupWorkbookSnapshot(app.getPath('temp'), snapshotPath)
+    throw error
+  }
 }
 
 let cachedShortDate: string | undefined
@@ -3317,6 +3503,9 @@ async function openWorkbookSession(
     emptySource?: boolean | undefined
     unsavedNew?: boolean | undefined
     importInfo?: WorkbookImportInfo | undefined
+    contents?: WebContents | undefined
+    encryption?: WorkbookEncryptionState | undefined
+    password?: string | null | undefined
   },
 ): Promise<WorkbookFile> {
   const {
@@ -3336,13 +3525,62 @@ async function openWorkbookSession(
   // from the same bytes, even if the file on disk changes right after the
   // copy. The digest also describes exactly those bytes.
   const snapshotPath = await snapshotWorkbook(path)
+  let openedSessionId: string | undefined
   try {
+    const diskDigest = await sha256File(snapshotPath)
+    const diskStat = await stat(snapshotPath)
+    const handle = await openFileHandle(snapshotPath, 'r')
+    const header = Buffer.alloc(8)
+    try {
+      await handle.read(header, 0, 8, 0)
+    } finally {
+      await handle.close()
+    }
+    let password: string | null = null
+    if (isCompoundWorkbook(header)) {
+      if (diskStat.size > MAX_ENCRYPTED_WORKBOOK_BYTES)
+        throw new Error(tm('errWorkbookEncryptionLimit'))
+      const encrypted = await readFile(snapshotPath)
+      if (!isEncryptedWorkbook(encrypted)) throw new WorkbookDecryptError('unsupported')
+      let attempt = options?.password ?? null
+      let wrongPassword = false
+      for (;;) {
+        if (attempt === null) {
+          if (
+            !options?.contents ||
+            headlessExportTargets.has(options.contents.id) ||
+            headlessExportWaiters.has(options.contents.id)
+          )
+            throw new Error(tm('errWorkbookUnlockFirst'))
+          attempt = await promptWorkbookPassword(
+            options.contents,
+            restoreTarget ?? path,
+            wrongPassword,
+          )
+          if (attempt === null) throw new WorkbookOpenCanceled()
+        }
+        try {
+          const decrypted = await decryptWorkbook(encrypted, attempt)
+          await writeFile(snapshotPath, decrypted, { mode: 0o600 })
+          password = attempt
+          break
+        } catch (error) {
+          if (!(error instanceof WorkbookDecryptError) || error.reason !== 'wrong-password')
+            throw error
+          wrongPassword = true
+          attempt = null
+        }
+      }
+    }
+    const encryption = options?.encryption ?? new WorkbookEncryptionState(password)
     const [opened, digest, snapshotStat, restoreTargetSha, csvSourceSha] = await Promise.all([
-      client
-        .open(snapshotPath, getUiLang(), systemShortDate())
-        .then((result) => sidecarOpenResultSchema.parse(result)),
-      sha256File(snapshotPath),
-      stat(snapshotPath),
+      client.open(snapshotPath, getUiLang(), systemShortDate()).then((result) => {
+        const opened = sidecarOpenResultSchema.parse(result)
+        openedSessionId = opened.sessionId
+        return opened
+      }),
+      Promise.resolve(diskDigest),
+      Promise.resolve(diskStat),
       // Missing original (deleted since the crash) is fine: the write-back recreates it.
       restoreTarget === undefined
         ? Promise.resolve(undefined)
@@ -3352,6 +3590,7 @@ async function openWorkbookSession(
         : sha256File(csvSourcePath).catch(() => undefined),
     ])
     sessions.set(opened.sessionId, {
+      encryption,
       path,
       snapshotPath,
       sha256: digest,
@@ -3377,6 +3616,8 @@ async function openWorkbookSession(
       path: restoreTarget ?? path,
       sha256: digest,
       fileBytes: snapshotStat.size,
+      passwordProtected: password !== null,
+      passwordChangePending: encryption.pending,
       readOnly: false,
       needsSaveAs: suggestSaveAs !== undefined,
       ...(importInfo ? { importInfo } : {}),
@@ -3387,11 +3628,17 @@ async function openWorkbookSession(
       automaticRecoveryDisabled: !allowsAutomaticWorkbookRecovery(opened.sheets),
     })
   } catch (error) {
-    await rm(snapshotPath, { force: true }).catch(() => undefined)
+    if (openedSessionId !== undefined) {
+      sessions.delete(openedSessionId)
+      await client.close(openedSessionId).catch(() => undefined)
+    }
+    await cleanupWorkbookSnapshot(app.getPath('temp'), snapshotPath)
     unsavedNewWorkbooks.delete(path)
     if (importTempDir !== undefined) {
       await cleanupImportTempDirectory(app.getPath('temp'), importTempDir)
     }
+    if (error instanceof WorkbookDecryptError)
+      throw new Error(tm('errWorkbookEncryptionUnsupported'), { cause: error })
     throw error
   }
 }

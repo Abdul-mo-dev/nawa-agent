@@ -27,7 +27,7 @@ Structural operations move cell addresses and **cannot appear in the same batch 
 ## Formula references
 
 - On row/column insertion/deletion, all A1 references in the workbook's formulas are rewritten automatically for the shift (including absolute $ references and cross-sheet prefixed references).
-- Formulas whose reference target is deleted entirely become **#REF!** — the preview warnings list the affected cells precisely. When this happens, ask the user to confirm, or proactively suggest a fix.
+- Formulas whose reference target is deleted entirely become **#REF!**. Inspect dependencies before destructive structural changes and explain any material unresolved decision before applying them. Once a tool reports changes applied, do not describe them as merely proposed or awaiting confirmation; report the actual outcome and undo option, and repair only within the requested scope.
 - Range references (like SUM(B2:B10)) shrink automatically on partial deletion — you don't need to repair formulas by hand.
 
 ## Common mistakes

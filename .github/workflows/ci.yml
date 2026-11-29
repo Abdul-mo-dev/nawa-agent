@@ -70,7 +70,7 @@ jobs:
         run: npm run check:security
 
       - name: Test dependency audit policy
-        run: node --test tools/dependency-security-policy.test.mjs
+        run: node --test tools/dependency-security-policy.test.mjs tools/license-text.test.mjs
 
       - name: Check Rust dependency licenses (xlsx-sidecar)
         uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
@@ -249,8 +249,8 @@ jobs:
 
       - name: Directory sidebar interaction checks
         run: |
-          node tools/inspector-tabs/test.mjs
-          node tools/workspace-tabs/test.mjs
+          node tools/sidebar-review/layout-test.mjs
+          node tools/sidebar-review/file-status-test.mjs
           node tools/sidebar-review/test.mjs
           node tools/sidebar-review/activity-test.mjs
 

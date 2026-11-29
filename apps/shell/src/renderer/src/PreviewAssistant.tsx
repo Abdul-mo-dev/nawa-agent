@@ -14,9 +14,11 @@ import {
   ChatModelPicker,
   Markdown,
   ChatPanelHeader,
+  ChatNewButton,
   useAiPanelWidth,
+  CHAT_LABELS,
 } from '@nawa/ui'
-import { HistoryDropdown } from './history/HistoryDropdown'
+import { HistoryPanel } from './history/HistoryPanel'
 import '@nawa/ui/markdown.css'
 import '@nawa/ui/chat-model-picker.css'
 import type { ConversationRecord, HistoryMessage } from '../../shared/conversation-api'
@@ -25,6 +27,7 @@ import { aiLangDirective, useI18n } from './locale'
 import { previewText } from './file-preview-labels'
 import { createPreviewSkill } from './ai/preview-skill'
 import { completedPreviewHistory, interruptPreviewHistory } from './ai/preview-history'
+import { SourceStatusBar, AnswerSourceStatus } from './SourceStatus'
 import { createShellTransport } from './ai/transport'
 import {
   ConversationBuffer,
@@ -32,7 +35,6 @@ import {
   initializeHistory,
   retainUntilSaved,
 } from './history/conversation-buffer'
-import { NawaIcon } from './explorer/Icons'
 import './directory-chat.css'
 
 export function PreviewAssistant({
@@ -56,9 +58,21 @@ export function PreviewAssistant({
       await initializeHistory()
       // A file path is an isolated history key; no folder scanning or access is granted.
       const list = await window.nawaHistory.list({ folder: preview.path })
-      const next = list.conversations[0]
-        ? await window.nawaHistory.get(list.conversations[0].id)
-        : await window.nawaHistory.create({ folder: preview.path, folderName: preview.name })
+      let remembered: ConversationRecord | null = null
+      try {
+        const id = localStorage.getItem(`nawa.history-active:${preview.path}`)
+        if (id) {
+          const saved = await window.nawaHistory.get(id)
+          if (saved.folder === preview.path) remembered = saved
+        }
+      } catch {
+        /* Fall back to the latest available conversation. */
+      }
+      const next =
+        remembered ??
+        (list.conversations[0]
+          ? await window.nawaHistory.get(list.conversations[0].id)
+          : await window.nawaHistory.create({ folder: preview.path, folderName: preview.name }))
       if (live) setRecord(next)
     })().catch((cause) => {
       if (live) setError(cause instanceof Error ? cause.message : String(cause))
@@ -76,6 +90,7 @@ export function PreviewAssistant({
       onOpen={async (id) => {
         await flushDetachedBuffers()
         setRecord(await window.nawaHistory.get(id))
+        localStorage.setItem(`nawa.history-active:${preview.path}`, id)
       }}
       onNew={async () => {
         const next = await window.nawaHistory.create({
@@ -123,6 +138,11 @@ function PreviewConversation({
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [historyError, setHistoryError] = useState('')
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const historyAnchor = useRef<HTMLDivElement>(null)
+  const [contextOpen, setContextOpen] = useState(false)
+  const contextAnchor = useRef<HTMLDivElement>(null)
+  const contextButton = useRef<HTMLButtonElement>(null)
   const loopRef = useRef<AgentLoop | null>(null)
   const settingsRef = useRef<AiSettings | null>(null)
   const visionRef = useRef(false)
@@ -131,6 +151,44 @@ function PreviewConversation({
     generation = useRef(0)
   const scrollRef = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
+  useEffect(() => {
+    if (!contextOpen) return
+    const dismiss = (event: PointerEvent) => {
+      if (!contextAnchor.current?.contains(event.target as Node)) setContextOpen(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setContextOpen(false)
+        requestAnimationFrame(() => contextButton.current?.focus())
+      }
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [contextOpen])
+  useEffect(() => {
+    if (!historyOpen) return
+    const dismiss = (event: PointerEvent) => {
+      const target = event.target
+      if (
+        !historyAnchor.current?.contains(target as Node) &&
+        !(target instanceof Element && target.closest('.nawa-history-panel'))
+      )
+        setHistoryOpen(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setHistoryOpen(false)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [historyOpen])
   const patchReply = (
     text: string,
     done = false,
@@ -205,6 +263,9 @@ function PreviewConversation({
     setNotice('')
     follow.current = true
     try {
+      if (!preview.sourceHash)
+        throw new Error('The source snapshot is unavailable. Refresh the preview.')
+      await window.nawaFilePreview.verify(preview.path, preview.sourceHash)
       const settings = applyChatModel(
         await window.aiOffice.getAiSettings(),
         buffer.getSnapshot().modelId,
@@ -228,6 +289,9 @@ function PreviewConversation({
             (path, hash) => window.nawaFilePreview.recognizeText(path, hash),
             () => visionRef.current,
           ),
+          validateResponse: async () => {
+            await window.nawaFilePreview.verify(preview.path, preview.sourceHash!)
+          },
           ...agentPolicyOf(settings),
           maxTurns: Math.min(12, agentPolicyOf(settings).maxTurns),
           systemSuffix: () => aiLangDirective(langRef.current),
@@ -337,32 +401,66 @@ function PreviewConversation({
       <AiPanelResizer panel={panelWidth} lang={lang} />
       <ChatPanelHeader
         lang={lang}
-        brand={<NawaIcon size={22} />}
-        disabled={busy}
-        onNewChat={() => {
-          void buffer
-            .flush()
-            .then(onNew)
-            .catch((cause) => setNotice(String(cause)))
-        }}
-        onCollapse={onCollapse}
-        collapseLabel={t.hide}
-      />
-      <div className="chat-session-toolbar">
-        <div className="nawa-chat-conversation-row">
-          <HistoryDropdown
-            folder={preview.path}
-            currentId={record.id}
-            title={data.title}
-            version={data.revision}
+        leadingControl={
+          <ChatNewButton
+            lang={lang}
             disabled={busy}
-            onOpen={async (id) => {
-              await buffer.flush()
-              await onOpen(id)
+            onClick={() => {
+              void buffer
+                .flush()
+                .then(onNew)
+                .catch((cause) => setNotice(String(cause)))
             }}
           />
+        }
+        onCollapse={onCollapse}
+        collapseLabel={t.hide}
+      >
+        <div className="nawa-chat-conversation-row" style={{ flex: 1, minWidth: 0 }}>
+          <div className="nawa-directory-history-anchor" ref={historyAnchor}>
+            <button
+              type="button"
+              className="nawa-chat-history ex-tool"
+              aria-label={CHAT_LABELS[lang].history}
+              title={CHAT_LABELS[lang].history}
+              aria-haspopup="menu"
+              aria-expanded={historyOpen}
+              disabled={busy}
+              onClick={() => setHistoryOpen((open) => !open)}
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M3 4.5H1.5v-2M1.7 4.5A6 6 0 1 1 1.5 8M8 4.5v3.8l2.6 1.4"
+                  stroke="currentColor"
+                  strokeWidth="1.25"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+            {historyOpen && (
+              <HistoryPanel
+                folder={preview.path}
+                anchorRef={historyAnchor}
+                currentId={record.id}
+                version={data.revision}
+                folderFilterEnabled={false}
+                onOpen={async (id) => {
+                  await buffer.flush()
+                  await onOpen(id)
+                  setHistoryOpen(false)
+                }}
+                onRename={(id, title) => window.nawaHistory.rename(id, title)}
+                onDelete={(id) => window.nawaHistory.delete(id)}
+                onArchive={(id, archived) => window.nawaHistory.archive(id, archived)}
+                onRestore={(id) => window.nawaHistory.restore(id)}
+                onPurge={(id) => window.nawaHistory.purge(id)}
+                onClose={() => setHistoryOpen(false)}
+              />
+            )}
+          </div>
         </div>
-      </div>
+      </ChatPanelHeader>
       <div className="preview-assistant-file" title={preview.path}>
         {t.connected}: <bdi>{preview.name}</bdi>
       </div>
@@ -423,6 +521,14 @@ function PreviewConversation({
               {message.snapshotHash && message.snapshotHash !== preview.sourceHash && (
                 <small>{t.previousSnapshot}</small>
               )}
+              {message.role === 'assistant' &&
+                message.snapshotHash &&
+                message.request?.outcome === 'completed' && (
+                  <AnswerSourceStatus
+                    evidence={[{ path: preview.path, hash: message.snapshotHash }]}
+                    at={message.createdAt}
+                  />
+                )}
             </div>
           ))}
         </div>
@@ -447,7 +553,41 @@ function PreviewConversation({
         </p>
       )}
       <div className="ws-chat-composer">
+        <div className="chat-composer-sources">
+          <SourceStatusBar paths={[preview.path]} disabled={busy} />
+        </div>
         <AiComposer
+          layout="inline"
+          leadingControl={
+            <div className="nawa-composer-add-anchor" ref={contextAnchor}>
+              <button
+                ref={contextButton}
+                type="button"
+                className="nawa-composer-add"
+                aria-label={t.connected}
+                title={t.connected}
+                aria-haspopup="menu"
+                aria-expanded={contextOpen}
+                onClick={() => setContextOpen((open) => !open)}
+              >
+                <span aria-hidden="true">＋</span>
+              </button>
+              {contextOpen && (
+                <div className="nawa-chat-context-menu" role="menu" aria-label={t.connected}>
+                  <p>{t.connected}</p>
+                  <bdi dir="auto">{preview.path}</bdi>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="set-btn"
+                    onClick={() => setContextOpen(false)}
+                  >
+                    {t.closeContext}
+                  </button>
+                </div>
+              )}
+            </div>
+          }
           value={data.draft}
           busy={busy}
           placeholder={t.ask}
@@ -472,6 +612,7 @@ function PreviewConversation({
                 )
               }
               disabled={busy}
+              compact
             />
           }
         />

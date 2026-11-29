@@ -23,6 +23,8 @@ const paths = {
   settings:
     'M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
   trash: 'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7',
+  archive: 'M3 4h18v4H3zM5 8v12h14V8M9 12h6',
+  code: 'm6 7-4 5 4 5m12-10 4 5-4 5m-4-12-4 14',
   rename: 'm14 4 6 6M3 21l5-1L21 7l-4-4L4 16ZM12 21h9',
   copy: 'M8 8h12v13H8zM16 8V3H3v13h5',
   cut: 'M6 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM9 7l12 14M9 17l12-14',
@@ -33,6 +35,12 @@ const paths = {
   check: 'm4 12 5 5L20 6',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   folder: 'M3 6V4h6l3 3h9v13H3Z',
+  index: 'M4 3h10l4 4v4M14 3v5h4M4 3v18h7M7 12h4M7 16h3M18 14v8M14 18h8',
+  embedding:
+    'M2 5h4M2 12h5M2 19h4M7 9.5l2.5 2.5L7 14.5M12 7v10M13.5 6.3l5 4.4M18.5 13.3l-5 4.4M14 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM22 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM14 19a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z',
+  expand: 'M14 3h7v7M21 3l-7 7M10 21H3v-7M3 21l7-7',
+  restore: 'M21 3l-7 7M14 3v7h7M3 21l7-7M3 14h7v7',
+  download: 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
 } as const
 export type IconName = keyof typeof paths
 export function Icon({

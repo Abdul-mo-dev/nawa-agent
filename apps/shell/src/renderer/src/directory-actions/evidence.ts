@@ -120,14 +120,9 @@ export function historicalIntent(messages: readonly HistoryMessage[]): string {
 }
 
 /** Actual per-file outcomes, independent of model prose and overall request completion. */
-export function actionCheckpoints(messages: readonly HistoryMessage[], contextKey: string) {
+export function actionCheckpoints(messages: readonly HistoryMessage[], _contextKey: string) {
   return messages
-    .filter(
-      (message) =>
-        message.contextKey === contextKey &&
-        message.request?.phase === 'receipt' &&
-        message.request.action,
-    )
+    .filter((message) => message.request?.phase === 'receipt' && message.request.action)
     .slice(-24)
     .map((message) => ({ at: message.createdAt, ...message.request!.action! }))
 }

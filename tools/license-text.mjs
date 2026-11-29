@@ -15,5 +15,15 @@ export function licenseText(name, dir) {
     .map((file) => readFileSync(join(dir, file), 'utf8').trim())
     .filter(Boolean)
   const unique = [...new Set(texts)]
-  return unique.length > 0 ? unique.join('\n\n') : null
+  if (unique.length > 0) return unique.join('\n\n')
+  if (name === 'saxes') {
+    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+    if (pkg.version !== '6.0.0')
+      throw new Error(`Review the missing license text for saxes@${pkg.version}.`)
+    return readFileSync(
+      new URL('../packaging/licenses/saxes-6.0.0-LICENSE.txt', import.meta.url),
+      'utf8',
+    ).trim()
+  }
+  return null
 }

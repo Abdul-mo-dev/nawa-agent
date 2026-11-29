@@ -1,20 +1,23 @@
-/* Match Explorer theme tokens; no native dialogs, global overlays, or pointer interception. */
-.workspace-chat-main .nawa-history-panel,
+/* Match Explorer theme tokens for the history popup and change notices. */
+.nawa-history-panel,
 .workspace-chat-main .nawa-history-change {
   color: var(--ex-text, var(--text));
   background: var(--ex-nav, var(--surface));
   border-bottom: 1px solid var(--ex-line, var(--border));
 }
-.workspace-chat-main .nawa-history-panel {
+.nawa-history-panel {
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 12px 16px;
-  min-height: 150px;
-  max-height: 48%;
-  flex: 0 1 auto;
+  width: min(560px, calc(100vw - 24px));
+  min-height: 0;
+  max-height: min(70vh, 560px);
   overflow: auto;
   font-size: 12px;
+  border: 1px solid var(--ex-line, var(--border));
+  border-radius: 12px;
+  box-shadow: var(--shadow-menu);
 }
 .nawa-history-heading,
 .nawa-history-filters,
@@ -31,6 +34,10 @@
 }
 .nawa-history-filters > input {
   flex: 1 1 160px;
+}
+.nawa-history-filters > select {
+  flex: 0 1 180px;
+  min-width: 120px;
 }
 .nawa-history-filters label {
   display: flex;
@@ -57,6 +64,12 @@
   border: 1px solid transparent;
   border-radius: 6px;
 }
+.nawa-history-row-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
 .nawa-history-row:hover {
   background: var(--ex-hover, var(--bg-hover));
 }
@@ -68,7 +81,8 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   text-align: start;
   border: 0;
   padding: 0;
@@ -91,10 +105,41 @@
   white-space: nowrap;
 }
 .nawa-history-row-actions {
+  position: relative;
+  flex: 0 0 auto;
+  margin-top: -4px;
+}
+.nawa-history-actions-menu {
+  display: grid;
+  gap: 2px;
+  min-width: 190px;
+  padding: 5px;
+  border: 1px solid var(--ex-line, var(--border));
+  border-radius: 9px;
+  color: var(--ex-text, var(--text));
+  background: var(--ex-nav, var(--surface));
+  box-shadow: var(--shadow-menu);
+}
+.nawa-history-actions-menu button {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 7px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  background: transparent;
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.nawa-history-actions-menu button:hover {
+  background: var(--ex-hover, var(--bg-hover));
+}
+.nawa-history-actions-menu button.is-danger {
+  color: var(--danger);
 }
 .nawa-history-inline {
   display: flex;

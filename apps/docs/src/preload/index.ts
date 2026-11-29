@@ -1,3 +1,4 @@
+import { exposeChatSkills } from '@nawa/agent-core/chat-skills-api'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { IpcRendererEvent } from 'electron'
@@ -20,6 +21,8 @@ import type { ProjectApi } from '@nawa/project-store'
 import { installDirectoryEditorBridge, installDropOpenBridge } from '@nawa/electron-utils/drop-open'
 
 const api: DesktopApi = {
+  pickMergeDataSource: () => ipcRenderer.invoke('docs:merge-data-source'),
+  writeMergeOutput: (request) => ipcRenderer.invoke('docs:merge-output', request),
   getLanguage: () => ipcRenderer.invoke('app:get-language'),
   getSystemLocale: () => ipcRenderer.invoke('docs:system-locale'),
   onLanguageChanged: (handler) => {
@@ -208,6 +211,8 @@ const api: DesktopApi = {
   kbList: () => ipcRenderer.invoke('kb:list'),
   kbSearch: (query: { q: string; limit?: number }) => ipcRenderer.invoke('kb:search', query),
   kbRead: (path: string, offset: number) => ipcRenderer.invoke('kb:read', { path, offset }),
+  kbVerify: (sources: { path: string; sourceHash: string }[]) =>
+    ipcRenderer.invoke('kb:verify', sources),
   getPathForFile: (file: File) => webUtils.getPathForFile(file),
   openNewTab: (openPath?: string | null) => ipcRenderer.invoke('win:new', openPath ?? null),
   openSourcePath: (path: string) => ipcRenderer.invoke('home:open-path', path),
@@ -249,6 +254,8 @@ const api: DesktopApi = {
 }
 
 const projectApi: ProjectApi = {
+  sourceStatus: (args: { projectId: string; chatId: string }) =>
+    ipcRenderer.invoke('project:sourceStatus', args),
   resolveChat: (args) => ipcRenderer.invoke('project:resolveChat', args),
   appendChat: (args) => ipcRenderer.invoke('project:appendChat', args),
   loadChat: (args) => ipcRenderer.invoke('project:loadChat', args),
@@ -263,3 +270,5 @@ contextBridge.exposeInMainWorld('projectApi', projectApi)
 // open documents dragged from the OS onto this tab as a new shell tab
 installDirectoryEditorBridge()
 installDropOpenBridge()
+
+exposeChatSkills(contextBridge, ipcRenderer)

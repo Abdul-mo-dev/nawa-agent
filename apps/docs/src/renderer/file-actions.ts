@@ -226,6 +226,9 @@ export interface FileActionContext {
   setThemeFontsDirty: (dirty: boolean) => void
   setThemeColors: (value: ThemeColors | null) => void
   setThemeColorsDirty: (dirty: boolean) => void
+  trackChanges: boolean
+  trackRevisionsDirty: boolean
+  setTrackRevisionsDirty: (dirty: boolean) => void
   setTrackChanges: (on: boolean) => void
   protection: DocProtection | null
   protectionDirty: boolean
@@ -484,6 +487,7 @@ export async function loadFile(
     ctx.setEvenOddHfDirty(false)
     ctx.setMirrorMargins(parsed.mirrorMargins ?? false)
     ctx.setMirrorMarginsDirty(false)
+    ctx.setTrackRevisionsDirty(false)
     ctx.setShowComments(hasUnanchoredComments(parsed.comments, parsed.blocks))
     ctx.setReadMode(tier === 'readOnly')
     ctx.setLargeDocSpellOff(tier !== 'normal')
@@ -508,7 +512,8 @@ export async function loadFile(
     ctx.setThemeColors(parsed.themeColors ?? null)
     ctx.setThemeColorsDirty(false)
     ctx.setCommentComposing(false)
-    ctx.setTrackChanges(false)
+    ctx.setTrackChanges(parsed.trackRevisions ?? false)
+    ctx.setTrackRevisionsDirty(false)
     ctx.setProtection(parsed.protection)
     ctx.setProtectionDirty(false)
     ctx.setWriteProtection(parsed.writeProtection)
@@ -538,6 +543,12 @@ export async function loadFile(
     void window.desktop.getRecentFiles().then(ctx.setRecent)
     if (result.importedFrom)
       showToast(legacyOfficeMessage(getLang(), 'notice', { from: result.importedFrom, to: 'docx' }))
+    if (result.importDropped?.length)
+      showToast(
+        legacyOfficeMessage(getLang(), 'omitted', {
+          count: result.importDropped.reduce((sum, item) => sum + item.count, 0),
+        }),
+      )
     return 'ok'
   } catch (err) {
     if (generation !== openGeneration) return 'superseded'
@@ -629,7 +640,8 @@ export async function newFile(ctx: FileActionContext): Promise<boolean | undefin
     ctx.setThemeColors(parsed.themeColors ?? null)
     ctx.setThemeColorsDirty(false)
     ctx.setCommentComposing(false)
-    ctx.setTrackChanges(false)
+    ctx.setTrackChanges(parsed.trackRevisions ?? false)
+    ctx.setTrackRevisionsDirty(false)
     ctx.setProtection(null)
     ctx.setProtectionDirty(false)
     ctx.setWriteProtection(null)
@@ -694,13 +706,16 @@ function deriveAutoFileName(editor: Editor): string | null {
  * serialization half of save(); no dialogs, no state changes. Also used for
  * crash-recovery copies.
  */
-export async function buildDocBytes(ctx: FileActionContext): Promise<Uint8Array | null> {
+export async function buildDocBytes(
+  ctx: FileActionContext,
+  documentOverride?: PmNode,
+): Promise<Uint8Array | null> {
   const generation = docGeneration
   if (ctx.settleFontSettings) ctx = await ctx.settleFontSettings()
   if (docGeneration !== generation) return null
   const { doc, editor } = ctx
   if (!doc || !editor) return null
-  const pmJson = editor.getJSON() as PmNode
+  const pmJson = documentOverride ?? (editor.getJSON() as PmNode)
   const plan = pmDocToSavePlan(pmJson, doc.parsed.blocks)
   // chart data edits patch the chart's own zip part, not the body XML
   const partXml: Record<string, string> = {}
@@ -784,6 +799,7 @@ export async function buildDocBytes(ctx: FileActionContext): Promise<Uint8Array 
     titlePg: ctx.titlePgDirty ? ctx.titlePg : undefined,
     evenAndOddHeaders: ctx.evenOddHfDirty ? ctx.evenOddHf : undefined,
     mirrorMargins: ctx.mirrorMarginsDirty ? ctx.mirrorMargins : undefined,
+    trackRevisions: ctx.trackRevisionsDirty ? ctx.trackChanges : undefined,
     partXml: Object.keys(partXml).length > 0 ? partXml : undefined,
     partBinary: Object.keys(partBinary).length > 0 ? partBinary : undefined,
     comments: ctx.commentsDirty ? ctx.comments : undefined,
@@ -1165,6 +1181,7 @@ async function saveOnce(
     ctx.setEvenOddHfDirty(false)
     ctx.setMirrorMargins(reparsed.mirrorMargins ?? false)
     ctx.setMirrorMarginsDirty(false)
+    ctx.setTrackRevisionsDirty(false)
     ctx.setComments(reparsed.comments)
     ctx.setCommentsDirty(false)
     ctx.setWatermark(reparsed.watermarkText ?? null)

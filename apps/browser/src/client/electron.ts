@@ -191,12 +191,21 @@ export const ipcRenderer = {
   },
   async invoke(channel: string, ...args: any[]): Promise<any> {
     await ready
+    // The browser has no access to the desktop knowledge library. Editors
+    // enumerate it on mount; keep that capability empty without a denied RPC.
+    if (channel === 'kb:list') return []
+    // A browser frame cannot probe the desktop clipboard on menu refresh.
+    if (channel === 'slides:clipboard-probe') return false
     // Match Electron ordering: a preview-update/dirty event sent before invoke
     // reaches main first. New events are not blocked by an invoke awaiting a dialog.
     await pendingSends
     try {
       const response = await request(`${endpoint}/rpc`, { channel, args: encode(args) })
       const result = decode(response.value)
+      if (channel === 'markdown:open-wiki-note') {
+        await (parent as any).nawaWorkspace.openLinkedNote(tabId, result)
+        return
+      }
       return result
     } catch (error: any) {
       notify('error', { message: error.message })
@@ -258,6 +267,14 @@ export const ipcRenderer = {
 }
 export const contextBridge = {
   exposeInMainWorld(name: string, value: unknown): void {
+    if (name === 'desktopApi' && value && typeof value === 'object') {
+      // Password values must not cross the browser RPC bridge.
+      const desktop = { ...value } as Record<string, unknown>
+      delete desktop.setWorkbookPassword
+      delete desktop.onWorkbookPasswordPrompt
+      delete desktop.replyWorkbookPassword
+      value = desktop
+    }
     Object.defineProperty(window, name, {
       value,
       configurable: false,

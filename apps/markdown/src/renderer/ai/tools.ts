@@ -1,3 +1,4 @@
+import { MIND_MAP_TOOL, executeMindMapTool } from '@nawa/agent-core'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { modelTextOf, redactJson, redactTextBetween } from '../editor/redact'
 import type { Editor, JSONContent } from '@tiptap/core'
@@ -131,6 +132,7 @@ export function buildDocContext(editor: Editor): string {
 // ── tool definitions ──
 
 export const AGENT_TOOLS: AgentToolDef[] = [
+  MIND_MAP_TOOL,
   {
     name: 'get_document_context',
     description:
@@ -464,6 +466,9 @@ export function executeTool(
   const maxIndex = doc.childCount - 1
 
   switch (call.name) {
+    case 'generate_mindmap':
+      if (editedExternally(editor)) return fail(STALE_DOC_ERROR, t('aiSumMindMap'))
+      return executeMindMapTool(call.input, doc.childCount, t('aiSumMindMap'))
     case 'write_document':
       return writeDocument(editor, call, signal, writer)
 

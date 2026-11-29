@@ -1,3 +1,5 @@
+import { projectFileCellImages } from './cell-image-preview'
+import { largeFilterHiddenRows, largeFilterOwnsSpan } from './large-filter-state'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { keepActiveSheet } from './sheet-focus'
 /**
@@ -106,6 +108,9 @@ import {
   recordSetRangeValues,
   toRecalcUserInput,
   type EditJournal,
+  type CellImageAdd,
+  activeCellImageAdds,
+  notePicturesFor,
   type VisualEditEntry,
 } from './edit-journal'
 import { sharedFormulaResolverFor } from './shared-formula-journal'
@@ -157,6 +162,7 @@ import {
 } from './AdvancedFilterDialog'
 import {
   installCellImages,
+  type CellImageState,
   installSparklines,
   installWorkbookVisuals,
   isChartEditorOpen,
@@ -1368,6 +1374,7 @@ async function extendWindowPastHiddenRows(
   // can still be empty even though the sheet is full of hidden rows.
   for (let attempt = 0; attempt < 20; attempt += 1) {
     if (lazyWorkbookRef.current !== state) return
+    if (largeFilterOwnsSpan(state, sheetId)) break
     if ((state.hiddenFileRows.get(sheetId)?.size ?? 0) > 0) break
     if (!state.decorationsPendingSheets.has(sheetId)) return
     await new Promise((resolve) => setTimeout(resolve, 250))
@@ -1375,7 +1382,7 @@ async function extendWindowPastHiddenRows(
   const targetVisibleRows = range.endRow - range.startRow + 1
   let window = range
   while (lazyWorkbookRef.current === state && window.endRow < screenRowCount - 1) {
-    const hidden = state.hiddenFileRows.get(sheetId)
+    const hidden = largeFilterHiddenRows(state, sheetId) ?? state.hiddenFileRows.get(sheetId)
     if (!hidden || hidden.size === 0) return
     const loadedEnd = state.loadedRanges.get(sheetId)?.endRow ?? -1
     const knownEnd = Math.min(window.endRow, loadedEnd)
@@ -2658,6 +2665,11 @@ async function runFormulaRecalc(
     if (lazyWorkbookRef.current !== state || state.recalc.generation !== generation) return
     const overlay = new Map<string, PinnedClosureCell>()
     let unsupported = 0
+    const candidates: Array<{
+      key: string
+      cell: PinnedClosureCell
+      cached: string | number | boolean | undefined
+    }> = []
     const journalCells = state.editJournal.cells.get(sheetId)
     const formulaTextBySheet = state.formulaText.get(sheetId)
     const sharedBySheet = state.sharedFormulaGroups.get(sheetId)
@@ -2680,11 +2692,29 @@ async function runFormulaRecalc(
         unsupported += 1
         continue
       }
-      overlay.set(`${cell.row}:${cell.column}`, {
-        v: cell.number ?? cell.formatted,
-        ...(cell.isError ? { isError: true } : {}),
+      candidates.push({
+        key,
+        cached: cachedBySheet?.get(key),
+        cell: {
+          v: cell.number ?? cell.formatted,
+          ...(cell.isError ? { isError: true } : {}),
+        },
       })
     }
+    const incompleteRun = unsupported > 0
+    for (const candidate of candidates) {
+      if (
+        incompleteRun &&
+        edits.length === 0 &&
+        overlayBetraysCache(candidate.cell.v, candidate.cached)
+      ) {
+        unsupported += 1
+        continue
+      }
+      overlay.set(candidate.key, candidate.cell)
+    }
+    if (incompleteRun) state.recalc.incompleteRuns.add(sheetId)
+    else state.recalc.incompleteRuns.delete(sheetId)
     state.recalc.overlay.set(sheetId, overlay)
     state.recalc.follow.set(sheetId, { anchorRow: viewportStartRow, complete: windowComplete })
     const loaded = state.loadedRanges.get(sheetId)
@@ -3748,7 +3778,7 @@ export function applyRowProperties(
       if (row.hidden) {
         const span = state.restoredFilterSpans.get(sheetId)
         if (span && row.row >= span.startRow && row.row <= span.endRow) {
-          claimedFilterRows.push(row.row)
+          if (!largeFilterOwnsSpan(state, sheetId)) claimedFilterRows.push(row.row)
         } else {
           hiddenRows.push(row.row)
         }
@@ -4217,6 +4247,22 @@ export function recalcResultKeepsCache(
   if (engineResultKeepsCache(formatted, formulaText)) return true
   if (hasEdits) return false
   return (formatted === '' || EXCEL_ERROR_LITERALS.has(formatted)) && hasUsableCachedValue(cached)
+}
+
+type CachedFormulaValue = string | number | boolean | undefined
+
+/// True when an engine value would replace a usable file-cached result with
+/// something different. Only consulted on an incomplete-model run with no
+/// session edits, where the cached value is Excel's own result: a clean
+/// number equal to the cache confirms it, a differing one is a laundered
+/// artifact of the gap (IFERROR over an unsupported precedent).
+export function overlayBetraysCache(
+  value: string | number | boolean | null | undefined,
+  cached: CachedFormulaValue,
+): boolean {
+  if (!hasUsableCachedValue(cached)) return false
+  if (value === null || value === undefined) return true
+  return String(value) !== String(cached)
 }
 
 /// A cached formula value installed as bare `{ f, v }` lets Univer coerce
@@ -6313,6 +6359,7 @@ export function collectNoteStates(
     const fromFile = new Map(
       (fileSheet?.comments ?? []).map((comment) => [`${comment.row}:${comment.column}`, comment]),
     )
+    const pictures = notePicturesFor(state.editJournal, sheetId)
     const threads = threadStore.sheetThreads(sheetId)
     const threaded = new Set(threads.map((thread) => `${thread.row}:${thread.column}`))
     const notes: WorkbookNoteState['notes'] = worksheet
@@ -6346,6 +6393,27 @@ export function collectNoteStates(
           }
         }
         return { ...cell, author: '', text: note.note, ...converted }
+      })
+      // The picture the reader put into a note this session rides along with
+      // it: Univer's note model has no picture of its own, so the saver learns
+      // about it here.
+      .map((entry) => {
+        const picture = pictures.get(`${entry.row}:${entry.column}`)
+        if (picture === undefined) return entry
+        if (picture === null) return { ...entry, picture: null }
+        const base64 = picture.dataUrl.split(',')[1]
+        // a data URL without its payload carries no picture
+        if (!base64) return entry
+        return {
+          ...entry,
+          picture: {
+            mediaType: picture.mediaType,
+            base64,
+            widthPx: picture.widthPx,
+            heightPx: picture.heightPx,
+            name: picture.name,
+          },
+        }
       })
     for (const thread of threads) {
       const { row, column, text, ...rest } = thread
@@ -7844,6 +7912,24 @@ export function queueVisualInstall(
 /// Sparklines install separately from the floating visuals: dragging a
 /// chart re-installs the visual pool, and rebuilding up to 200 sparkline
 /// float DOMs with it would make every drag commit crawl.
+export function mergeCellImages(
+  fileImages: readonly CellImageState[],
+  sessionAdds: readonly CellImageAdd[],
+  sheetId: string,
+): CellImageState[] {
+  const session = sessionAdds.filter((entry) => entry.sheetId === sheetId)
+  const taken = new Set(session.map((entry) => `${entry.row}:${entry.column}`))
+  return [
+    ...fileImages.filter((image) => !taken.has(`${image.row}:${image.column}`)),
+    ...session.map((entry) => ({
+      id: `session-${entry.row}-${entry.column}`,
+      row: entry.row,
+      column: entry.column,
+      dataUrl: entry.dataUrl,
+    })),
+  ]
+}
+
 export function queueSparklineInstall(
   runtime: UniverRuntime,
   lazyWorkbookRef: { current: LazyWorkbookState | null },
@@ -7873,7 +7959,11 @@ export function queueSparklineInstall(
         })),
     ]
     // In-cell rich-value pictures share the per-cell float DOM lifecycle.
-    const cellImages = sheetMeta?.cellImages ?? []
+    const cellImages = mergeCellImages(
+      projectFileCellImages(sheetMeta?.cellImages ?? [], state.editJournal, sheetId),
+      activeCellImageAdds(state.editJournal),
+      sheetId,
+    )
     sparklineDisposablesRef.current = [
       ...(sparklines.length === 0 ? [] : installSparklines(runtime, sparklines, sheetId)),
       ...(cellImages.length === 0

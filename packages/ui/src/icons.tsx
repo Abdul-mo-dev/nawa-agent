@@ -30,6 +30,15 @@ export function IconSend(props: IconProps) {
   )
 }
 
+/** Upward send arrow used by every chat composer. */
+export function IconArrowUp(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" strokeLinejoin="round" />
+    </Svg>
+  )
+}
+
 export function IconStop(props: IconProps) {
   return (
     <Svg {...props}>

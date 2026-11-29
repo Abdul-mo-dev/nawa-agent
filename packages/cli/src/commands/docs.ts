@@ -1,5 +1,7 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { basename, dirname } from 'node:path'
+import { DEFAULT_COMPARE_AUTHOR } from '@nawa/docx-engine'
+import { normalizeDocxFormat } from '@nawa/docx-engine/zip-splice'
 import { flagBool, flagString } from '../args'
 import {
   PREVIEW_CHARS,
@@ -7,6 +9,7 @@ import {
   type DocOpsOutcome,
   blockRangeHtml,
   closeDocument,
+  compareDocxFiles,
   describeDocument,
   headerFooterState,
   listComments,
@@ -15,6 +18,7 @@ import {
   listTableStyles,
   listRevisions,
   listStyles,
+  listProperties,
   openDocument,
   saveDocument,
 } from '../formats/docx'
@@ -32,8 +36,20 @@ import { opSuggestion } from '../op-errors'
 export const docsCommand: CommandDef = {
   name: 'docs',
   summary: 'Read or edit a .docx with the same ops the in-app AI uses.',
-  usage: 'docs <read|apply|check> <file.docx> [options]',
+  usage:
+    'docs <read|apply|check> <file.docx> [options] | docs compare <original.docx> <revised.docx> --out <path>',
   options: [
+    { name: 'date', value: 'iso', description: 'compare: revision timestamp (default: now)' },
+    {
+      name: 'granularity',
+      value: 'word|char',
+      description: 'compare: word or character differences',
+    },
+    {
+      name: 'ignore',
+      value: 'list',
+      description: 'compare: comma-separated formatting, case or whitespace',
+    },
     { name: 'range', value: 'a-b', description: 'read: block index range (default: all)' },
     { name: 'html', description: 'read: also return the range as restricted HTML' },
     { name: 'full', description: 'read: whole block text instead of a 200-character preview' },
@@ -67,6 +83,10 @@ export const docsCommand: CommandDef = {
         'read: page setup per section (paper, orientation, margins, columns, block range) for set_page_setup',
     },
     {
+      name: 'properties',
+      description: 'read: core, app and custom document properties',
+    },
+    {
       name: 'fields',
       description:
         'read: list every field (SEQ, REF, DATE, PAGE, TOC …) with its block index, instruction, cached result and whether Word recomputes it on open',
@@ -86,21 +106,31 @@ export const docsCommand: CommandDef = {
       description:
         'apply: record content edits as tracked changes (author: --author, default "AI Assistant")',
     },
-    { name: 'author', value: 'name', description: 'apply --track: author of the tracked changes' },
+    {
+      name: 'author',
+      value: 'name',
+      description: 'compare or apply --track: author of the tracked changes',
+    },
     {
       name: 'dry-run',
       description: 'apply: run the batch in memory and report each step without writing',
     },
     ...BATCH_OPTIONS,
-    { name: 'out', value: 'path', description: 'apply: write here instead of in place' },
+    {
+      name: 'out',
+      value: 'path',
+      description: 'compare: required output path; apply: write here instead of in place',
+    },
     {
       name: 'force',
       description: 'apply: overwrite an existing --out file, or write while Nawa has the file open',
     },
   ],
   async run(args, ctx) {
-    const [verb, file] = args.positionals
+    const [verb, file, revised] = args.positionals
     switch (verb) {
+      case 'compare':
+        return compare(file, revised, args, ctx)
       case 'read':
         return read(file, args, ctx)
       case 'apply':
@@ -110,7 +140,7 @@ export const docsCommand: CommandDef = {
       default:
         throw new CliError(
           EXIT.usage,
-          'expected "docs read <file>", "docs apply <file>" or "docs check <file>"',
+          'expected "docs read <file>", "docs apply <file>", "docs check <file>" or "docs compare <original> <revised> --out <path>"',
           undefined,
           {
             reason: verb === undefined ? 'missing_argument' : 'invalid_argument',
@@ -173,6 +203,7 @@ async function read(
     if (flagBool(args, 'sections')) detail.sections = listSections(doc)
     if (flagBool(args, 'fields')) detail.fields = listFields(doc)
     if (flagBool(args, 'notes')) detail.notes = listNotes(doc)
+    if (flagBool(args, 'properties')) detail.properties = listProperties(doc)
     return { summary: `${basename(path)}: ${count} blocks`, detail }
   } finally {
     closeDocument(doc)
@@ -278,5 +309,108 @@ async function apply(
     )
   } finally {
     closeDocument(doc)
+  }
+}
+
+const COMPARE_GRANULARITIES = ['word', 'char'] as const
+const COMPARE_IGNORES = ['formatting', 'case', 'whitespace'] as const
+/** an ISO 8601 timestamp, the shape Word writes in w:date */
+const ISO_DATE =
+  /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/
+
+function parseGranularity(spec: string | undefined): (typeof COMPARE_GRANULARITIES)[number] {
+  if (spec === undefined) return 'word'
+  const value = spec.trim().toLowerCase()
+  if (!COMPARE_GRANULARITIES.includes(value as (typeof COMPARE_GRANULARITIES)[number])) {
+    throw new CliError(
+      EXIT.usage,
+      `--granularity must be one of ${COMPARE_GRANULARITIES.join(', ')}`,
+      { valid: [...COMPARE_GRANULARITIES] },
+      { reason: 'invalid_argument', suggestion: 'use --granularity word' },
+    )
+  }
+  return value as (typeof COMPARE_GRANULARITIES)[number]
+}
+
+function parseIgnore(spec: string | undefined): (typeof COMPARE_IGNORES)[number][] {
+  if (spec === undefined) return []
+  const out: (typeof COMPARE_IGNORES)[number][] = []
+  for (const part of spec.split(',')) {
+    const value = part.trim().toLowerCase()
+    if (!value) continue
+    if (!COMPARE_IGNORES.includes(value as (typeof COMPARE_IGNORES)[number])) {
+      throw new CliError(
+        EXIT.usage,
+        `--ignore takes a comma-separated list of ${COMPARE_IGNORES.join(', ')}`,
+        { valid: [...COMPARE_IGNORES] },
+        { reason: 'invalid_argument', suggestion: 'use --ignore case,whitespace' },
+      )
+    }
+    out.push(value as (typeof COMPARE_IGNORES)[number])
+  }
+  return out
+}
+
+function parseDate(spec: string | undefined): string {
+  if (spec === undefined) return new Date().toISOString()
+  const value = spec.trim()
+  if (!ISO_DATE.test(value) || Number.isNaN(Date.parse(value))) {
+    throw new CliError(
+      EXIT.usage,
+      '--date must be an ISO timestamp, e.g. 2026-10-16T00:00:00Z',
+      undefined,
+      { reason: 'invalid_argument', suggestion: 'use --date 2026-10-16T00:00:00Z' },
+    )
+  }
+  return value
+}
+
+/**
+ * The redline of two documents: the revised one with the differences marked as
+ * tracked insertions and deletions, the way Word's Review > Compare writes it.
+ */
+async function compare(
+  originalFile: string | undefined,
+  revisedFile: string | undefined,
+  args: Args,
+  ctx: CommandContext,
+): Promise<CommandResult> {
+  const originalPath = resolveInput(originalFile, ctx)
+  const revisedPath = resolveInput(revisedFile, ctx)
+  const granularity = parseGranularity(flagString(args, 'granularity'))
+  const ignore = parseIgnore(flagString(args, 'ignore'))
+  const date = parseDate(flagString(args, 'date'))
+  const author = flagString(args, 'author')?.trim() || DEFAULT_COMPARE_AUTHOR
+  const output = resolveOutput(flagString(args, 'out'), ctx, {
+    force: flagBool(args, 'force'),
+    fresh: true,
+  })
+  const { bytes, summary } = await compareDocxFiles(
+    readInput(originalPath),
+    readInput(revisedPath),
+    { author, date, granularity, ignore },
+  )
+  writeOutput(output, await normalizeDocxFormat(Buffer.from(bytes), output))
+  return {
+    summary:
+      `${basename(originalPath)} vs ${basename(revisedPath)}: ` +
+      `${summary.insertedParagraphs} inserted, ${summary.deletedParagraphs} deleted, ` +
+      `${summary.changedParagraphs} changed paragraph(s) in ${basename(output)}`,
+    outputPath: output,
+    detail: {
+      original: originalPath,
+      revised: revisedPath,
+      output,
+      insertions: summary.insertions,
+      deletions: summary.deletions,
+      inserted_paragraphs: summary.insertedParagraphs,
+      deleted_paragraphs: summary.deletedParagraphs,
+      changed_paragraphs: summary.changedParagraphs,
+      unchanged_paragraphs: summary.unchangedParagraphs,
+      author,
+      date,
+      granularity,
+      ignored: ignore,
+    },
   }
 }

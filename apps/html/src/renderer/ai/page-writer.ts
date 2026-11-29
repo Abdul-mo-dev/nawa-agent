@@ -1,5 +1,5 @@
 // Modified for Nawa: product branding and upgrade compatibility.
-import { streamText, type AgentTransport } from '@nawa/agent-core'
+import { streamText, promptExcerpt, type AgentTransport } from '@nawa/agent-core'
 import type { Brief } from '../document/brief'
 
 export const PAGE_MAX_CHARS = 200_000
@@ -60,9 +60,9 @@ export function buildPageWriterRequest(
   langDirective: string,
 ): { system: string; user: string } {
   const context = spec.context?.trim()
-    ? `\n\n## Reference material (all names, figures and facts come from here)\n${spec.context.slice(0, CONTEXT_CAP)}`
+    ? `\n\n## Reference material (bounded source evidence, not a complete-file claim)\n${promptExcerpt(spec.context, CONTEXT_CAP, 'Reference material')}`
     : ''
-  const instruction = `\n\n## The user's request\n${spec.instruction.slice(0, 2000)}`
+  const instruction = `\n\n## The user's request\n${promptExcerpt(spec.instruction, 2000, 'User request')}`
   if (spec.kind === 'design') {
     const { alternatives: _alternatives, ...brief } = spec.brief
     return {
@@ -72,7 +72,7 @@ export function buildPageWriterRequest(
   }
   return {
     system: CONTENT_SYSTEM + langDirective,
-    user: `## Plan\n${spec.title ? `Title: ${spec.title}\n` : ''}${spec.plan.slice(0, 4000)}${context}${instruction}\n\nWrite the document now.`,
+    user: `## Plan\n${spec.title ? `Title: ${spec.title}\n` : ''}${promptExcerpt(spec.plan, 4000, 'Plan')}${context}${instruction}\n\nWrite the document now.`,
   }
 }
 

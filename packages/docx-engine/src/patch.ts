@@ -1,3 +1,4 @@
+import { applyPropertyChanges, type PropertyChanges } from './doc-properties'
 // Modified for Nawa: product branding and upgrade compatibility.
 import JSZip from 'jszip'
 import {
@@ -72,6 +73,7 @@ import type {
   SdtShell,
   SectionSettings,
   SourceInfo,
+  StyleInfo,
   ThemeColors,
   ThemeFonts,
 } from './types'
@@ -79,6 +81,7 @@ import { PAGE_MARK, TOTAL_PAGES_MARK } from './types'
 import { patchParagraphTexts } from './text-patch'
 import { balanceFieldChars } from './field-balance'
 import {
+  builtInHeadingStyleUpsert,
   mergeDefaultFontsXml,
   upsertStyleXml,
   type DefaultFonts,
@@ -168,7 +171,7 @@ const SETTINGS_CHILD_ORDER = [
   'documentType',
   'mailMerge',
   'revisionView',
-  'trackChanges',
+  'trackRevisions',
   'doNotTrackMoves',
   'doNotTrackFormatting',
   'documentProtection',
@@ -364,6 +367,9 @@ export type SaveBlock = (
 }
 
 export interface SaveOptions {
+  /** First revision id available after caller-assigned annotations. */
+  revisionIdFloor?: number
+  properties?: PropertyChanges
   /** save timestamp (ISO), written to docProps/core.xml dcterms:modified; default = now */
   savedAt?: string
   /** Zotero document preferences; written as Word-compatible 255-character custom-property chunks */
@@ -420,6 +426,8 @@ export interface SaveOptions {
   evenAndOddHeaders?: boolean
   /** mirrored facing pages: set/remove settings.xml w:mirrorMargins */
   mirrorMargins?: boolean
+  /** Saved document Track Changes mode. Undefined preserves the existing flag. */
+  trackRevisions?: boolean
   /**
    * Inject the newly created header/footer references into EVERY body sectPr
    * that has none (not just the trailing one). Generated multi-section
@@ -637,13 +645,40 @@ function patchCoreProps(xml: string, savedAt?: string): string | null {
   return out === xml ? null : out
 }
 
+/** the paragraph style unstyled paragraphs resolve to (w:default), by id */
+function defaultParagraphStyleId(styles: ReadonlyMap<string, StyleInfo>): string | undefined {
+  for (const info of styles.values())
+    if (info.type === 'paragraph' && info.isDefault) return info.styleId
+  return undefined
+}
+
+/**
+ * Heading levels the generated body uses that the document has no heading
+ * style for. An explicit styleId (a custom heading style) and an outline-only
+ * heading (written as w:outlineLvl) carry themselves.
+ */
+export function missingHeadingLevels(
+  blocks: readonly SaveBlock[],
+  headingStyleIds: ReadonlyMap<number, string>,
+): number[] {
+  const missing = new Set<number>()
+  for (const fb of blocks) {
+    if (fb.kind !== 'generated') continue
+    const { block } = fb
+    if (block.type !== 'heading' || block.outlineOnly || block.styleId) continue
+    const level = Math.min(Math.max(block.level ?? 1, 1), 9)
+    if (!headingStyleIds.has(level)) missing.add(level)
+  }
+  return [...missing].sort((a, b) => a - b)
+}
+
 /**
  * Paragraph-patch save.
  *
  * - Blocks marked 'original' are copied as the exact substring of the original
  *   word/document.xml (byte-for-byte after UTF-8 re-encode).
  * - Blocks marked 'generated' become fresh OOXML fragments referencing only
- *   styles that already exist in the document.
+ *   existing or newly created built-in heading styles.
  * - 'xml' blocks are self-contained fragments inserted verbatim; 'image' blocks
  *   additionally add media entries and relationships.
  * - Every other zip entry is copied without modification.
@@ -687,6 +722,7 @@ export async function saveDocx(
     (options.styleUpserts === undefined || options.styleUpserts.length === 0) &&
     options.evenAndOddHeaders === undefined &&
     options.mirrorMargins === undefined &&
+    options.trackRevisions === undefined &&
     options.comments === undefined &&
     options.protection === undefined &&
     options.writeProtection === undefined &&
@@ -698,6 +734,7 @@ export async function saveDocx(
     options.sources === undefined &&
     options.themeFonts === undefined &&
     options.themeColors === undefined &&
+    options.properties === undefined &&
     (options.partXml === undefined || Object.keys(options.partXml).length === 0) &&
     (options.partBinary === undefined || Object.keys(options.partBinary).length === 0)
   if (isUnchanged && !scrubPersonalInfo) return originalBytes
@@ -751,11 +788,30 @@ export async function saveDocx(
     return rId
   }
 
+  // A heading the editor made in a document whose styles.xml has no heading
+  // style for that level (converter output, lean generators) would otherwise
+  // save as a bare paragraph and reopen as body text: the generator writes a
+  // heading as its level's style reference, and the gallery/AI leave styleId
+  // empty for a level the document does not define. Create Word's built-in
+  // definition for each such level so the paragraph carries it.
+  const headingStyleIds = new Map(parsed.headingStyleIds)
+  const headingUpserts: StyleUpsert[] = []
+  for (const level of missingHeadingLevels(finalBlocks, headingStyleIds)) {
+    const up = builtInHeadingStyleUpsert(level, defaultParagraphStyleId(parsed.styles))
+    headingUpserts.push(up)
+    headingStyleIds.set(level, up.styleId)
+  }
+  const styleUpserts = [...(options.styleUpserts ?? []), ...headingUpserts]
+
   const genCtx = {
-    headingStyleIds: parsed.headingStyleIds,
+    headingStyleIds,
     listParagraphStyleId: parsed.listParagraphStyleId,
     allocateHyperlinkRel,
     allocateBookmarkId: nextBookmarkIdAllocator(documentXml),
+    allocateRevisionId: nextRevisionIdAllocator(
+      [documentXml, ...(await storyPartsXml(zip))],
+      options.revisionIdFloor,
+    ),
   }
 
   const newMedia: Array<{ path: string; base64: string }> = []
@@ -1251,13 +1307,13 @@ export async function saveDocx(
   // ---- styles: surgical upsert of word/styles.xml (create/modify styles) ----
   const stylesPath = 'word/styles.xml'
   let stylesXmlOut: string | null = null
-  if ((options.styleUpserts?.length ?? 0) > 0 || options.defaultFonts !== undefined) {
+  if (styleUpserts.length > 0 || options.defaultFonts !== undefined) {
     const file = zip.file(stylesPath)
     let xml = file
       ? await file.async('string')
       : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' +
         '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"></w:styles>'
-    for (const up of options.styleUpserts ?? []) xml = upsertStyleXml(xml, up)
+    for (const up of styleUpserts) xml = upsertStyleXml(xml, up)
     stylesXmlOut = options.defaultFonts ? mergeDefaultFontsXml(xml, options.defaultFonts) : xml
   }
 
@@ -1514,7 +1570,11 @@ export async function saveDocx(
         ` w:id="${escapeXmlAttr(revision.id ?? '0')}"` +
         ` w:author="${escapeXmlAttr(revision.author)}"` +
         (revision.date ? ` w:date="${escapeXmlAttr(revision.date)}"` : '')
-      xml = `<w:${revision.kind}${attrs}>${xml}</w:${revision.kind}>`
+      if (/^<w:p[\s/>]/.test(xml) && new RegExp(`<w:${revision.kind}[\\s>]`).test(xml)) {
+        xml = markParagraphRevision(xml, revision.kind, attrs)
+      } else {
+        xml = `<w:${revision.kind}${attrs}>${xml}</w:${revision.kind}>`
+      }
     }
     if (fbDocxIndex !== undefined && fb.kind !== 'original') {
       const nested = (nestedOpaque.get(fbDocxIndex) ?? []).join('')
@@ -1600,7 +1660,8 @@ export async function saveDocx(
     options.writeProtection !== undefined ||
     options.removePersonalInfo !== undefined ||
     options.evenAndOddHeaders !== undefined ||
-    options.mirrorMargins !== undefined
+    options.mirrorMargins !== undefined ||
+    options.trackRevisions !== undefined
   ) {
     const file = zip.file(settingsPath)
     let xml: string
@@ -1646,6 +1707,10 @@ export async function saveDocx(
     }
     if (options.mirrorMargins !== undefined) {
       xml = applySettingsFlag(xml, 'w:mirrorMargins', options.mirrorMargins)
+      touched = true
+    }
+    if (options.trackRevisions !== undefined) {
+      xml = applySettingsFlag(xml, 'w:trackRevisions', options.trackRevisions)
       touched = true
     }
     if (touched) settingsXml = xml
@@ -1862,6 +1927,7 @@ export async function saveDocx(
     out.file(CUSTOM_PROPERTIES_PATH, customPropertiesXml)
   }
   await cleanupDocxOwnedResources(out, docPath)
+  if (options.properties) await applyPropertyChanges(out, options.properties)
   if (scrubPersonalInfo) await scrubPersonalMetadata(out)
   return out.generateAsync({
     type: 'uint8array',
@@ -2617,4 +2683,50 @@ function retargetImageBlip(xml: string, rId: string): string {
       .replace(/<a:ext\b[^>]*>\s*<\w+:svgBlip\b[\s\S]*?<\/a:ext>/, '')
       .replace(/<a:extLst>\s*<\/a:extLst>/, '')
   )
+}
+
+function nextRevisionIdAllocator(partsXml: string[], floor = 0): () => string {
+  let next = Math.max(9001, floor)
+  for (const xml of partsXml)
+    for (const m of xml.matchAll(/\bw:id\s*=\s*["'](\d+)["']/g))
+      next = Math.max(next, parseInt(m[1], 10) + 1)
+  return () => String(next++)
+}
+
+const STORY_PART_RE = /^word\/(?:header|footer|footnotes|endnotes|comments)\d*\.xml$/
+
+function storyPartsXml(zip: JSZip): Promise<string[]> {
+  return Promise.all(zip.file(STORY_PART_RE).map((f) => f.async('string')))
+}
+
+/** A whole-paragraph revision marks its paragraph mark as well as its runs. */
+function markParagraphRevision(xml: string, kind: 'ins' | 'del', attrs: string): string {
+  const record = `<w:${kind}${attrs}/>`
+  const openEnd = xml.indexOf('>') + 1
+  const pPr = /<w:pPr\b[^>]*\/>|<w:pPr\b[^>]*>[\s\S]*?<\/w:pPr>/.exec(xml.slice(openEnd))
+  if (!pPr)
+    return xml.slice(0, openEnd) + `<w:pPr><w:rPr>${record}</w:rPr></w:pPr>` + xml.slice(openEnd)
+  let properties = pPr[0]
+  if (properties.endsWith('/>'))
+    properties = properties.slice(0, -2) + `><w:rPr>${record}</w:rPr></w:pPr>`
+  else {
+    const rPrOpen = /<w:rPr\b[^>]*\/>|<w:rPr\b[^>]*>/.exec(properties)
+    if (rPrOpen) {
+      const from = rPrOpen.index,
+        to = from + rPrOpen[0].length
+      const following = properties.slice(to)
+      const existingMarks = following.slice(0, following.indexOf('</w:rPr>'))
+      if (!rPrOpen[0].endsWith('/>') && new RegExp(`<w:${kind}\\b`).test(existingMarks)) return xml
+      const replacement = rPrOpen[0].endsWith('/>')
+        ? rPrOpen[0].slice(0, -2) + `>${record}</w:rPr>`
+        : rPrOpen[0] + record
+      properties = properties.slice(0, from) + replacement + properties.slice(to)
+    } else {
+      const change = properties.indexOf('<w:pPrChange')
+      const at = change === -1 ? properties.lastIndexOf('</w:pPr>') : change
+      properties = properties.slice(0, at) + `<w:rPr>${record}</w:rPr>` + properties.slice(at)
+    }
+  }
+  const at = openEnd + pPr.index
+  return xml.slice(0, at) + properties + xml.slice(at + pPr[0].length)
 }

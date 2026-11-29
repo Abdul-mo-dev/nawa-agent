@@ -104,9 +104,11 @@ describe('AiPanel new chat', () => {
 
         act(() => button!.click())
 
-        // both the transcript and the button are gone
+        // The transcript clears while New chat remains available in the shared header.
         expect(container.querySelectorAll('.ai-msg-historic').length).toBe(0)
-        expect(container.querySelector(`button[aria-label="${t('aiNewChatTitle')}"]`)).toBeNull()
+        expect(
+          container.querySelector(`button[aria-label="${t('aiNewChatTitle')}"]`),
+        ).not.toBeNull()
       } finally {
         cleanup()
         editor.destroy()

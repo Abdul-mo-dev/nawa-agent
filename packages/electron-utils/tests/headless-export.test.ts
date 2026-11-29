@@ -83,6 +83,17 @@ describe('parseHeadlessExportArgv', () => {
 describe('headlessModuleFor', () => {
   it.each([
     ['/x/a.docx', 'docs'],
+    ['/x/a.doc', 'docs'],
+    ['/x/a.odt', 'docs'],
+    ['/x/a.ott', 'docs'],
+    ['/x/a.dotm', 'docs'],
+    ['/x/a.xltm', 'sheets'],
+    ['/x/a.xlsb', 'sheets'],
+    ['/x/a.ods', 'sheets'],
+    ['/x/a.ots', 'sheets'],
+    ['/x/a.potm', 'slides'],
+    ['/x/a.odp', 'slides'],
+    ['/x/a.otp', 'slides'],
     ['/x/a.xlsx', 'sheets'],
     ['/x/a.XLSM', 'sheets'],
     ['/x/a.xls', 'sheets'],
@@ -99,7 +110,7 @@ describe('headlessModuleFor', () => {
 
   it('returns null for an unsupported extension', () => {
     expect(headlessModuleFor('/x/a.pdf')).toBeNull()
-    expect(headlessModuleFor('/x/a.doc')).toBeNull()
+    expect(headlessModuleFor('/x/a.fodt')).toBeNull()
     expect(headlessModuleFor('/x/noext')).toBeNull()
   })
 })

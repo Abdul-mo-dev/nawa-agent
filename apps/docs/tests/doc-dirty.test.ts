@@ -45,6 +45,10 @@ describe('isDocDirty', () => {
     expect(isDocDirty(cleanState())).toBe(false)
   })
 
+  it('treats changing only the saved Track Changes mode as an unsaved edit', () => {
+    expect(isDocDirty({ ...cleanState(), trackRevisionsDirty: true })).toBe(true)
+  })
+
   it('is true when only the body changed', () => {
     expect(isDocDirty({ ...cleanState(), dirtyRef: { current: true } })).toBe(true)
   })

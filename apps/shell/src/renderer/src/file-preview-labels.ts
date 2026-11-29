@@ -23,6 +23,7 @@ const en = {
   working: 'Reading the file…',
   newChat: 'New chat',
   connected: 'Open file',
+  closeContext: 'Done',
   retry: 'Retry',
   historyError: 'Could not open file chat history.',
   noReply: 'No reply was returned.',
@@ -31,9 +32,13 @@ const en = {
   turnLimit: 'The agent reached its tool-turn limit. This answer is incomplete.',
   incomplete: 'This response is incomplete.',
   previousSnapshot: 'Earlier file snapshot; excluded from the current answer context.',
+  sourceChanged:
+    'The preview differs from the saved file, or the source is unavailable. Refresh before asking for a current answer.',
   hide: 'Hide assistant',
 }
 const ja = {
+  sourceChanged:
+    '保存済みファイルが変更されたか、参照元を利用できません。最新の内容について質問する前にプレビューを更新してください。',
   title: 'ファイルのプレビュー',
   loading: 'プレビューを読み込み中…',
   close: 'ファイルを閉じる',
@@ -55,6 +60,7 @@ const ja = {
   working: 'ファイルを読み取り中…',
   newChat: '新しいチャット',
   connected: '開いているファイル',
+  closeContext: '完了',
   retry: '再試行',
   historyError: 'ファイルのチャット履歴を開けませんでした。',
   noReply: '応答がありませんでした。',
@@ -66,6 +72,8 @@ const ja = {
   hide: 'アシスタントを隠す',
 } satisfies Record<keyof typeof en, string>
 const ar = {
+  sourceChanged:
+    'تغيّر الملف المحفوظ أو أصبح المصدر غير متاح. حدّث المعاينة قبل طلب إجابة عن الإصدار الحالي.',
   title: 'معاينة الملف',
   loading: 'جارٍ تحميل المعاينة…',
   close: 'إغلاق الملف',
@@ -86,6 +94,7 @@ const ar = {
   working: 'جارٍ قراءة الملف…',
   newChat: 'محادثة جديدة',
   connected: 'الملف المفتوح',
+  closeContext: 'تم',
   retry: 'إعادة المحاولة',
   historyError: 'تعذر فتح سجل محادثة الملف.',
   noReply: 'لم يتم إرجاع رد.',

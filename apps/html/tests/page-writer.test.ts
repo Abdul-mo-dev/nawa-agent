@@ -185,3 +185,18 @@ describe('streamPage', () => {
     expect(outcome).toMatchObject({ status: 'partial', reason: 'max_tokens' })
   })
 })
+
+it('marks truncated source, plan and original request in a content writer prompt', () => {
+  const { user } = buildPageWriterRequest(
+    {
+      kind: 'content',
+      plan: 'p'.repeat(4001),
+      context: 'c'.repeat(8001),
+      instruction: 'i'.repeat(2001),
+    },
+    '',
+  )
+  expect(user).toContain('[Plan truncated;')
+  expect(user).toContain('[Reference material truncated;')
+  expect(user).toContain('[User request truncated;')
+})

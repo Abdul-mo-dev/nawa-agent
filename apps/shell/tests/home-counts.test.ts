@@ -3,10 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createI18n, LANGS, type Lang } from '@nawa/i18n'
 import { normalizeRecentQuery, pageRecentPaths } from '../src/main/recent-files'
-import { fileCountLabel, visiblePageCount } from '../src/renderer/src/counts'
-import { strings } from '../src/renderer/src/strings'
 
 const tempDirs: string[] = []
 
@@ -32,7 +29,6 @@ describe('home visible counts', () => {
     expect(page.totalAll).toBe(2)
     expect(page.total).toBe(1)
     expect(page.entries.map((entry) => entry.path)).toEqual([docPath])
-    expect(visiblePageCount(page)).toBe(1)
   })
 
   it('stats only the returned page, not the whole list (missing files outside the page stay unstat-ted)', () => {
@@ -175,36 +171,5 @@ describe('recent query ext normalization', () => {
       pageRecentPaths([htmPath, legacyPath], { ext: 'xlsx', limit: 50 }, new Set()).total,
     ).toBe(1)
     expect(pageRecentPaths([htmlPath], { ext: 'htm', limit: 50 }, new Set()).total).toBe(0)
-  })
-})
-
-describe('count labels', () => {
-  const translate = createI18n(strings)
-  const label = (lang: Lang, n: number) =>
-    fileCountLabel(n, lang, (key, params) => translate(lang, key, params))
-
-  it('uses singular and plural file labels', () => {
-    expect(label('en', 1)).toBe('1 file')
-    expect(label('en', 2)).toBe('2 files')
-    expect(label('en', 0)).toBe('0 files')
-  })
-
-  it('uses Japanese file labels', () => {
-    expect(label('ja', 1)).toBe(strings.ja.fileCount.replace('{n}', '1'))
-    expect(label('ja', 2)).toBe(strings.ja.fileCount.replace('{n}', '2'))
-  })
-
-  it('follows Arabic zero, dual, few and many plural categories', () => {
-    expect(label('ar', 0)).toBe('لا توجد ملفات')
-    expect(label('ar', 2)).toBe('ملفان')
-    expect(label('ar', 3)).toBe('3 ملفات')
-    expect(label('ar', 11)).toBe('11 ملفًا')
-    expect(label('ar', 100)).toBe(strings.ar.fileCount.replace('{n}', '100'))
-  })
-
-  it('falls back to the one/other pair in every locale', () => {
-    for (const lang of LANGS) {
-      for (const n of [0, 1, 2, 5, 11, 21, 100]) expect(label(lang, n)).not.toContain('{n}')
-    }
   })
 })

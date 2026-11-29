@@ -16,6 +16,7 @@ import type {
   WorkbookVisualAdd,
   WorkbookVisualEdit,
   WorkbookVisualObject,
+  WorkbookCellImageAdd,
 } from '../shared/desktop-api'
 import { columnLabel, parseRange } from '@nawa/xlsx-gateway/domain/cell-address'
 import { fillDisplayColor, resolveStyleColor } from '@nawa/xlsx-gateway/domain/style-color'
@@ -139,7 +140,36 @@ export interface SheetJournal {
   orderDirty: boolean
 }
 
+/// A picture embedded in a cell this session: the bytes stay as a data URL so
+/// the in-session overlay renders without a media round trip, and the save
+/// splits off the base64 payload.
+export interface CellImageAdd {
+  readonly sheetId: string
+  readonly row: number
+  readonly column: number
+  readonly mediaType: 'image/png' | 'image/jpeg' | 'image/gif'
+  readonly dataUrl: string
+}
+
+/// A picture the reader put into a note this session: the bytes stay as a
+/// data URL so the in-session view can show them, and the save splits off the
+/// base64 payload. `picture: null` takes a picture away.
+export interface NotePictureAdd {
+  readonly sheetId: string
+  readonly row: number
+  readonly column: number
+  readonly picture: {
+    readonly mediaType: 'image/png' | 'image/jpeg' | 'image/gif'
+    readonly dataUrl: string
+    readonly widthPx: number
+    readonly heightPx: number
+    readonly name: string
+  } | null
+}
+
 export interface EditJournal {
+  /// Nonsecret dirty marker; password values remain in the main process.
+  encryptionPending?: boolean
   readonly cells: Map<string, Map<string, JournalEntry>>
   /// Constant range fills stay declarative so whole-column AI operations do
   /// not allocate one JournalEntry (and one save object) per cell.
@@ -151,6 +181,7 @@ export interface EditJournal {
   /// Floating visuals created this session; the save writes each as a new
   /// drawing/chart part pair.
   readonly visualAdds: WorkbookVisualObject[]
+  readonly cellImageAdds: CellImageAdd[]
   /// Edits to visuals already in the file, keyed by visual id: an anchor
   /// rewrite (move/resize) or a removal, located by (drawingPath, index).
   readonly visualEdits: Map<string, VisualEditEntry>
@@ -199,6 +230,7 @@ export interface EditJournal {
   /// Sheets whose notes changed; the save snapshots the live note set (same
   /// recipe as filters).
   readonly noteDirty: Set<string>
+  readonly notePictures: NotePictureAdd[]
   /// pivotCacheDefinition part paths whose pivots were recomputed this
   /// session; the save flags them refreshOnLoad so Excel rebuilds its cache.
   readonly pivotCacheRefresh: Set<string>
@@ -278,6 +310,7 @@ export function createEditJournal(): EditJournal {
     structuralOps: new Map(),
     chartEdits: new Map(),
     visualAdds: [],
+    cellImageAdds: [],
     visualEdits: new Map(),
     tableAdds: [],
     tableEdits: new Map(),
@@ -302,6 +335,7 @@ export function createEditJournal(): EditJournal {
     hyperlinks: new Map(),
     pageSetup: new Map(),
     noteDirty: new Set(),
+    notePictures: [],
     pivotCacheRefresh: new Set(),
     pivotRefreshUpdates: new Map(),
   }
@@ -487,6 +521,16 @@ export function recordSheetDuplicate(
   const sourceOps = journal.structuralOps.get(sourceSheetId)
   if (sourceOps && sourceOps.length > 0) {
     journal.structuralOps.set(sheetId, [...sourceOps])
+  }
+  for (const entry of activeCellImageAdds(journal).filter(
+    (entry) => entry.sheetId === sourceSheetId,
+  )) {
+    recordCellImageAdd(journal, { ...entry, sheetId })
+  }
+  for (const entry of [...(journal.notePictures ?? [])].filter(
+    (entry) => entry.sheetId === sourceSheetId,
+  )) {
+    recordNotePicture(journal, { ...entry, sheetId })
   }
   const sourceTabColor = journal.sheets.tabColor.get(sourceSheetId)
   if (sourceTabColor !== undefined) journal.sheets.tabColor.set(sheetId, sourceTabColor)
@@ -802,6 +846,95 @@ export function recordVisualAdd(journal: EditJournal, visual: WorkbookVisualObje
   journal.visualAdds.push(visual)
 }
 
+/// Records a picture embedded in a cell; a second embed on the same cell
+/// replaces the earlier bytes (the save writes one picture per cell).
+/// Returns the session picture the new one displaces from that cell, if any.
+const cellImageContent = new WeakMap<CellImageAdd, string>()
+
+function cellImageContentKey(journal: EditJournal, entry: CellImageAdd): string {
+  const cell = journalCellContentAt(journal, entry.sheetId, entry.row, entry.column)
+  const rich = journal.cells.get(entry.sheetId)?.get(`${entry.row}:${entry.column}`)?.rich
+  return cell.found ? JSON.stringify([cell.value, cell.formula, rich ?? null]) : 'original'
+}
+
+export function activeCellImageAdds(journal: EditJournal): CellImageAdd[] {
+  return (journal.cellImageAdds ?? []).filter((entry) => {
+    const baseline = cellImageContent.get(entry)
+    return baseline === undefined || baseline === cellImageContentKey(journal, entry)
+  })
+}
+
+export function recordCellImageAdd(
+  journal: EditJournal,
+  entry: CellImageAdd,
+): CellImageAdd | undefined {
+  const displaced = removeCellImageAdd(journal, entry.sheetId, entry.row, entry.column)
+  cellImageContent.set(entry, cellImageContentKey(journal, entry))
+  journal.cellImageAdds.push(entry)
+  return displaced
+}
+
+export function removeCellImageAdd(
+  journal: EditJournal,
+  sheetId: string,
+  row: number,
+  column: number,
+): CellImageAdd | undefined {
+  const at = journal.cellImageAdds.findIndex(
+    (existing) =>
+      existing.sheetId === sheetId && existing.row === row && existing.column === column,
+  )
+  return at >= 0 ? journal.cellImageAdds.splice(at, 1)[0] : undefined
+}
+
+export function cellImageAddAt(
+  journal: EditJournal,
+  sheetId: string,
+  row: number,
+  column: number,
+): CellImageAdd | undefined {
+  return activeCellImageAdds(journal).find(
+    (entry) => entry.sheetId === sheetId && entry.row === row && entry.column === column,
+  )
+}
+
+/// Records a picture put into a note; a second picture on the same note
+/// replaces the earlier one (a note carries one picture).
+export function recordNotePicture(journal: EditJournal, entry: NotePictureAdd): void {
+  removeNotePicture(journal, entry.sheetId, entry.row, entry.column)
+  journal.notePictures.push(entry)
+}
+
+export function removeNotePicture(
+  journal: EditJournal,
+  sheetId: string,
+  row: number,
+  column: number,
+): void {
+  const at = journal.notePictures.findIndex(
+    (entry) => entry.sheetId === sheetId && entry.row === row && entry.column === column,
+  )
+  if (at >= 0) journal.notePictures.splice(at, 1)
+}
+
+/**
+ * The pictures one sheet's notes carry this session, keyed by "row:column".
+ *
+ * A `null` value is a picture taken away: the note keeps its text and loses
+ * its picture. A note with no entry says nothing about its picture, and the
+ * saver keeps the one the note was already carrying.
+ */
+export function notePicturesFor(
+  journal: EditJournal,
+  sheetId: string,
+): Map<string, NotePictureAdd['picture']> {
+  const pictures = new Map<string, NotePictureAdd['picture']>()
+  for (const entry of journal.notePictures ?? []) {
+    if (entry.sheetId === sheetId) pictures.set(`${entry.row}:${entry.column}`, entry.picture)
+  }
+  return pictures
+}
+
 /// Arrange-tab properties shared by file-visual edits and session visuals.
 export interface VisualArrangeChanges {
   readonly rotation?: number
@@ -1010,6 +1143,25 @@ function clampWireText(text: string, max: number): string {
 
 function clampCategories(categories: readonly string[]): string[] {
   return categories.map((label) => clampWireText(label, CHART_CATEGORY_WIRE_MAX))
+}
+
+/// Converts session pictures in cells to the save-request wire shape. Skips
+/// entries on removed sheets and anything with no usable bytes.
+export function toSaveCellImageAdds(journal: EditJournal): WorkbookCellImageAdd[] {
+  const additions: WorkbookCellImageAdd[] = []
+  for (const entry of activeCellImageAdds(journal)) {
+    if (isSheetRemoved(journal, entry.sheetId)) continue
+    const base64 = entry.dataUrl.split(',')[1]
+    if (!base64) continue
+    additions.push({
+      sheetId: entry.sheetId,
+      row: entry.row,
+      column: entry.column,
+      mediaType: entry.mediaType,
+      base64,
+    })
+  }
+  return additions
 }
 
 /// Converts session visuals to the save-request wire shape. Skips visuals on
@@ -1565,6 +1717,26 @@ export function recordStructuralOp(
   journal.visualAdds.forEach((visual, at) => {
     journal.visualAdds[at] = shiftVisualForStructuralOp(visual, sheetId, sheetName, op)
   })
+  for (let at = journal.cellImageAdds.length - 1; at >= 0; at -= 1) {
+    const entry = journal.cellImageAdds[at]
+    if (!entry || entry.sheetId !== sheetId) continue
+    const moved = movePosition(axis === 'row' ? entry.row : entry.column)
+    if (moved === null) journal.cellImageAdds.splice(at, 1)
+    else {
+      const shifted = axis === 'row' ? { ...entry, row: moved } : { ...entry, column: moved }
+      const baseline = cellImageContent.get(entry)
+      if (baseline !== undefined) cellImageContent.set(shifted, baseline)
+      journal.cellImageAdds[at] = shifted
+    }
+  }
+  for (let at = journal.notePictures.length - 1; at >= 0; at -= 1) {
+    const entry = journal.notePictures[at]
+    if (!entry || entry.sheetId !== sheetId) continue
+    const moved = movePosition(axis === 'row' ? entry.row : entry.column)
+    if (moved === null) journal.notePictures.splice(at, 1)
+    else if (axis === 'row') journal.notePictures[at] = { ...entry, row: moved }
+    else journal.notePictures[at] = { ...entry, column: moved }
+  }
   for (const [id, entry] of journal.visualEdits) {
     if (entry.sheetId !== sheetId || entry.anchor === undefined) continue
     journal.visualEdits.set(id, { ...entry, anchor: shiftVisualAnchor(entry.anchor, shift) })
@@ -2375,7 +2547,7 @@ export function carryLateJournalCells(
 /// Counts what a save would actually write, so entries on removed sheets
 /// don't inflate the pending-edit badge.
 export function journalSize(journal: EditJournal): number {
-  let total = journal.chartEdits.size + sheetOpCount(journal)
+  let total = journal.chartEdits.size + sheetOpCount(journal) + (journal.encryptionPending ? 1 : 0)
   for (const visual of journal.visualAdds) {
     if (!isSheetRemoved(journal, visual.sheetId)) total += 1
   }
@@ -2420,6 +2592,12 @@ export function journalSize(journal: EditJournal): number {
   }
   for (const sheetId of journal.noteDirty) {
     if (!isSheetRemoved(journal, sheetId)) total += 1
+  }
+  for (const image of journal.cellImageAdds) {
+    if (!isSheetRemoved(journal, image.sheetId)) total += 1
+  }
+  for (const picture of journal.notePictures) {
+    if (!isSheetRemoved(journal, picture.sheetId)) total += 1
   }
   total += journal.pivotCacheRefresh.size
   for (const [sheetId, links] of journal.hyperlinks) {

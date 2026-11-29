@@ -5,7 +5,53 @@ import { AgentLoop, type AgentSkill, type AgentStreamRequest } from '@nawa/agent
 import { analyticsSkill } from '../src/renderer/src/analytics/skill'
 import { prepareMyAgentKnowledgeSkill } from '../src/renderer/src/rag/myagent-skill'
 
+it.each([
+  'how did you know',
+  'what was the the query that did you used',
+  'which SQL query did you use?',
+  'show the query you used',
+  'كيف عرفت',
+  '使ったクエリを見せて',
+])(
+  'routes execution explanation %s to receipt tools without requiring a fresh calculation',
+  (question) => {
+    const route = directoryRoute(question, {
+      opened: 'C:\\data',
+      files: ['C:\\data\\employees.xlsx'],
+      directories: [],
+    })
+    expect(route.intent).toBe('explanation')
+    expect(route.evidence.calculation).toBe(false)
+    const empty = { id: 'empty', systemPrompt: '', tools: [] }
+    const historyContext = JSON.stringify({
+      receipts: [{ id: 'analysis_abcd', sql: ['SELECT COUNT(*)'], parameters: [[]] }],
+    })
+    const skill = routedDirectorySkill(route, {
+      reader: empty,
+      inspection: empty,
+      knowledge: empty,
+      mutation: empty,
+      analytics: analyticsSkill({ analytics: vi.fn(), cancel() {} }, { historyContext }),
+    })
+    expect(skill.tools.some((tool) => tool.name === 'inspect_result')).toBe(true)
+    expect(skill.buildContext?.()).toContain(historyContext)
+    expect(
+      skill.verifyEvidence('I filtered the saved date field from May 1 up to June 1.'),
+    ).toBeNull()
+  },
+)
+
 // Keep spreadsheets selected: a routing miss would otherwise load MyAgent tools.
+it('keeps ordinary document explanations on the source-reading route', () => {
+  expect(
+    directoryRoute('how did you know', {
+      opened: 'C:\\data',
+      files: ['C:\\data\\report.docx'],
+      directories: [],
+    }).intent,
+  ).toBe('general')
+})
+
 const scope = {
   opened: 'C:\\sample files',
   files: ['C:\\sample files\\employee-data.xlsx', 'C:\\sample files\\notes.txt'],
@@ -408,9 +454,7 @@ it.each([
     expect.arrayContaining(['search_contents', 'discover_datasets', 'query_data']),
   )
   expect(skill.tools.some((tool) => tool.name === 'discover_knowledge_tools')).toBe(false)
-  expect(skill.systemPrompt).toContain(
-    'If the selected evidence does not explain the change, say its cause is unknown.',
-  )
+  expect(skill.systemPrompt).toContain('say the cause is unknown when evidence cannot establish it')
 })
 
 const survey = 'C:\\sample files\\Survey data.xlsx',
@@ -541,6 +585,12 @@ function evidenceSkill(task: string, files = scope.files) {
     analytics: part(['query_data', 'query_sql', 'analyze_data'], (call) => ({
       output: JSON.stringify({
         id: 'receipt-1',
+        inputSampled: false,
+        columns: [{ name: 'count', operation: 'count' }],
+        warnings: [],
+        citations: [
+          { id: 'RAG:receipt-1:1', path: call.input.path ?? files[0], sourceHash: 'a'.repeat(64) },
+        ],
         sources: [{ path: call.input.path ?? files[0], hash: 'a'.repeat(64) }],
         population: { sourceRows: [{ grain: 'One source data record' }] },
         rows: [{ count: '42' }],
@@ -685,7 +735,7 @@ it('allows an explicit inability to verify without fabricating an exact answer',
   expect(
     skill.verifyEvidence('I cannot verify the source, but it says “Candidate text”.'),
   ).toContain('exact saved-file content')
-  expect(skill.systemPrompt).toContain('OCR text is recognized text')
+  expect(skill.systemPrompt).toContain('Label OCR as recognized text unless visually verified')
 })
 
 it('retains the evidence gate after the single corrective turn', () => {
@@ -737,4 +787,105 @@ it('does not present a bounded grouped result as the complete list', async () =>
   expect(
     skill.verifyEvidence('Showing 20 of 490 product groups; 470 not shown. Receipt receipt-1.'),
   ).toBeNull()
+})
+
+it.each(['en', 'ja', 'ar'] as const)(
+  'recovers a missing analytical answer using its actual receipt in %s',
+  async (lang) => {
+    const skill = evidenceSkill('how many records in employee-data.xlsx')
+    await skill.executeTool({ id: 'query', name: 'query_data', input: {} })
+    const recovered = skill.recoverResponse('I will count the records in this dataset.', lang)
+    expect(recovered).toContain('| 42 |')
+    expect(recovered).toContain('RAG:receipt-1:1')
+    expect(skill.verifyEvidence(recovered!)).toBeNull()
+    expect(skill.recoverResponse('42 included records. Receipt receipt-1.', lang)).toEqual(
+      recovered,
+    )
+  },
+)
+it('retains the entity-grain check and declines recovery without matching current calculations', async () => {
+  const skill = evidenceSkill('how many employees in employee-data.xlsx')
+  expect(skill.recoverResponse('I will count.', 'en')).toBeNull()
+  await skill.executeTool({ id: 'wrong', name: 'query_data', input: { path: scope.files[1] } })
+  expect(skill.recoverResponse('There are 999 employees.', 'en')).toBeNull()
+  await skill.executeTool({ id: 'query', name: 'query_data', input: {} })
+  const recovered = skill.recoverResponse('There are 999 employees.', 'en')!
+  expect(recovered).toContain('| 42 |')
+  expect(recovered).not.toContain('999')
+  expect(recovered).toContain('If you interpret')
+  expect(skill.verifyEvidence(recovered)).toBeNull()
+})
+it('does not use numerical recovery to bypass missing direct source evidence', async () => {
+  const skill = evidenceSkill('what is the exact value in cell B2 of employee-data.xlsx')
+  await skill.executeTool({ id: 'query', name: 'query_data', input: {} })
+  expect(skill.recoverResponse('B2 is 999', 'en')).toBeNull()
+})
+
+it.each([
+  ['What is the maximum amount in costs.csv?', 'costs.csv'],
+  ['What is the ratio in costs.csv?', 'costs.csv'],
+  ['What is the mean amount in costs.csv?', 'costs.csv'],
+  ['Count records in copy.csv', 'copy.csv'],
+  ['costs.csv の最小値は？', 'costs.csv'],
+  ['ما هو الحد الأقصى في costs.csv؟', 'costs.csv'],
+])('offers native calculation for %s', (question, filename) => {
+  const path = 'C:/data/' + filename
+  expect(directoryRoute(question, { ...scope, files: [path] })).toMatchObject({
+    target: path,
+    intent: 'table',
+    evidence: { calculation: true },
+  })
+})
+it('resolves complete file references, unique typos, and conflicting or ambiguous names', () => {
+  const select = (q: string, files: string[]) => directoryRoute(q, { ...scope, files })
+  expect(select('count orders in payroll.xlsx', ['C:/orders.csv'])).toMatchObject({
+    target: undefined,
+    unresolved: ['payroll.xlsx'],
+  })
+  expect(select('count preorder.csv', ['C:/order.csv', 'C:/preorder.csv']).target).toBe(
+    'C:/preorder.csv',
+  )
+  expect(select('count emoloyee-date.xlsx', ['C:/employee-data.xlsx']).target).toBe(
+    'C:/employee-data.xlsx',
+  )
+  expect(select('count "new orders.csv"', ['C:/orders.csv']).unresolved).toEqual(['new orders.csv'])
+  expect(select('count "my orders.csv"', ['C:/orders.csv', 'C:/my orders.csv']).target).toBe(
+    'C:/my orders.csv',
+  )
+  expect(select('count a.csv', ['C:/b.csv']).unresolved).toEqual(['a.csv'])
+  const duplicates = ['C:/first/sales.csv', 'C:/second/sales.csv']
+  expect(select('count sales.csv', duplicates).unresolved).toEqual(['sales.csv'])
+  expect(select('count C:/second/sales.csv', duplicates).target).toBe(duplicates[1])
+})
+it('uses a native count even when a model attaches a real receipt to a false or unavailable number', async () => {
+  const skill = evidenceSkill('how many records in employee-data.xlsx')
+  await skill.executeTool({ id: 'count', name: 'query_data', input: {} })
+  for (const answer of [
+    '999 included records. Receipt receipt-1.',
+    'I cannot calculate the count.',
+    '42 rows were read. The count is 999. Receipt receipt-1.',
+  ]) {
+    const output = skill.recoverResponse(answer, 'en')!
+    expect(output).toContain('| 42 |')
+    expect(output).not.toContain('999')
+    expect(skill.verifyEvidence(output)).toBeNull()
+  }
+})
+it('names the missing file when only one side of a comparison was queried', async () => {
+  const paths = ['C:/data/a.csv', 'C:/data/b.csv']
+  const skill = evidenceSkill('compare counts for a.csv and b.csv', paths)
+  await skill.executeTool({ id: 'first', name: 'query_data', input: { path: paths[0] } })
+  const claim = 'Both files contain 42 rows. Receipt receipt-1.'
+  expect(skill.verifyEvidence(claim)).toContain(paths[1])
+  expect(skill.recoverResponse(claim, 'en', true)).toBeNull()
+  const output = skill.recoverResponse(claim, 'en')!
+  expect(output).toContain('No separate calculation is available for C:/data/b.csv')
+  expect(output).toContain('| 42 |')
+  expect(skill.verifyEvidence(output)).toBeNull()
+})
+it('validates quoted paths and dates against the direct read', async () => {
+  const skill = evidenceSkill('quote exact wording from notes.txt')
+  await skill.executeTool({ id: 'read', name: 'read_file', input: { path: scope.files[1] } })
+  for (const passage of ['Deadline is 12/31.', 'Read archive.txt', 'A/B', '12'])
+    expect(skill.verifyEvidence('The file says “' + passage + '”.')).toContain('does not match')
 })

@@ -1,7 +1,7 @@
 {
-  "docs": ["docx", "docm", "dotx", "dotm", "doc", "dot", "odt", "rtf"],
-  "sheets": ["xlsx", "xltx", "xlsm", "xltm", "xls", "csv", "tsv", "ods", "xlsb"],
-  "slides": ["pptx", "ppsx", "potx", "pptm", "ppsm", "potm", "ppt", "pps", "pot", "odp"],
+  "docs": ["docx", "docm", "dotx", "dotm", "doc", "dot", "odt", "ott", "rtf"],
+  "sheets": ["xlsx", "xltx", "xlsm", "xltm", "xls", "csv", "tsv", "ods", "ots", "xlsb"],
+  "slides": ["pptx", "ppsx", "potx", "pptm", "ppsm", "potm", "ppt", "pps", "pot", "odp", "otp"],
   "pdf": ["pdf"],
   "markdown": [
     "md",

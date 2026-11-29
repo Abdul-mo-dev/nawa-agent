@@ -248,3 +248,27 @@ it('refuses a huge-dimension ODS through the real converter without exhausting m
   expect(error).toBeInstanceOf(WorkbookConversionBudgetError)
   expect((error as Error).message).toMatch(/refuses huge dimensions/)
 }, 60_000)
+
+it('imports a real OTS template with formulas and preserves its original bytes', async () => {
+  const zip = await JSZip.loadAsync(await readFile(join(fixtureDirectory, 'basic.ods')))
+  zip.file('mimetype', 'application/vnd.oasis.opendocument.spreadsheet-template')
+  zip.file(
+    'META-INF/manifest.xml',
+    (await zip.file('META-INF/manifest.xml')!.async('string')).replaceAll(
+      'application/vnd.oasis.opendocument.spreadsheet',
+      'application/vnd.oasis.opendocument.spreadsheet-template',
+    ),
+  )
+  const original = await zip.generateAsync({ type: 'nodebuffer' })
+  const source = join(directory, 'template.ots')
+  await writeFile(source, original)
+  const prepared = await prepareConvertedWorkbookForOpen(client, source, directory)
+  expect(prepared.importInfo?.format).toBe('ots')
+  expect(prepared.suggestSaveAs).toBe(join(directory, 'template.xlsx'))
+  const converted = await JSZip.loadAsync(await readFile(prepared.openPath))
+  expect(await converted.file('xl/worksheets/sheet1.xml')!.async('string')).toContain(
+    '<f>SUM(A1:B1)</f>',
+  )
+  expect(await readFile(source)).toEqual(original)
+  await cleanupImportTempDirectory(directory, prepared.importTempDir)
+})

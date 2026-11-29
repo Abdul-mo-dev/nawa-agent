@@ -489,4 +489,11 @@ export const en = {
   appUpdateStyleTip: 'Update this style from the current selection (written back to styles.xml)',
   appNewStyleFromSelection: 'New style from the current selection',
   appStyleNamePlaceholder: 'Style name',
+  appMergeSourceLoaded: 'Loaded {name} ({n} records)',
+  appMergeWritten: '{n} documents written',
+  appMergeNothingToWrite: 'There is nothing to write',
+  appMergeDocumentChanged:
+    'The open document changed while the merge was being prepared. Start the merge again.',
+  appMergeOutputTooLarge:
+    'The merged documents exceed the 128 MB batch limit. Use a smaller recipient list.',
 }

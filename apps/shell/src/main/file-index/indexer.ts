@@ -4,6 +4,7 @@ import type { WorkerRequest, WorkerResponse } from './extract-worker'
 import { isSupportedTreeFile } from '../folder-tree'
 import { statOrNull, type ScannedFile } from './scan'
 import type { FileIndexStore } from './store'
+import { fingerprintSource } from '@nawa/project-store'
 
 export interface IndexProgress {
   /** files currently in the index */
@@ -35,7 +36,7 @@ const WORKER_REQUEST_TIMEOUT_MS = 120_000
 const WORKER_HEAP_LIMIT_MB = 1024
 
 /**
- * Keeps the store in step with the disk: a scan diffs mtime/size against the
+ * Keeps the store in step with the disk: a scan compares source hashes and metadata against the
  * index, changed files queue for extraction on the worker one at a time, and
  * vanished files are dropped. Scans coalesce; extraction is sequential so the
  * user's foreground work keeps the CPU.
@@ -52,6 +53,7 @@ export class FileIndexer {
   private rescanTimer: NodeJS.Timeout | null = null
   private lastScanAt = 0
   private stopped = false
+  private failedHashes = new Map<string, string>()
 
   constructor(
     private readonly store: FileIndexStore,
@@ -63,6 +65,26 @@ export class FileIndexer {
 
   progress(): IndexProgress {
     return { indexed: this.store.count(), pending: this.queue.length, scanning: this.scanning }
+  }
+
+  /** A cached search match becomes evidence only after checking its bytes. */
+  async verifiedPaths(paths: readonly string[]): Promise<Set<string>> {
+    const known = this.store.listAll(),
+      accepted = new Set<string>()
+    for (const path of paths) {
+      const old = known.get(path)
+      try {
+        if (old?.sourceHash && (await fingerprintSource(path)) === old.sourceHash)
+          accepted.add(path)
+        else {
+          const stat = statOrNull(path)
+          if (stat) this.enqueue(stat)
+        }
+      } catch {
+        /* Unavailable paths retain their cache, but cannot be returned as current evidence. */
+      }
+    }
+    return accepted
   }
 
   /** schedule a scan soon; repeated calls within the debounce window fold into one */
@@ -93,6 +115,7 @@ export class FileIndexer {
       let complete = true
       for (const root of this.sources.roots()) {
         const res = await this.ask({ id: 0, type: 'scan', root })
+        if (this.stopped) return
         // a crashed worker answers with an extract error; dropping the index on that would empty search
         if (res.type === 'scan') {
           for (const f of res.files) seen.set(f.path, f)
@@ -129,7 +152,14 @@ export class FileIndexer {
       // an unchanged file that already failed is not retried: a parse that
       // kills the worker would otherwise be re-run on every scan
       const k = known.get(f.path)
-      if (k && k.mtimeMs === f.mtimeMs && k.sizeBytes === f.sizeBytes) continue
+      if (f.sourceHash && this.failedHashes.get(f.path) === f.sourceHash) continue
+      if (
+        k &&
+        (!f.sourceHash || k.sourceHash === f.sourceHash) &&
+        k.mtimeMs === f.mtimeMs &&
+        k.sizeBytes === f.sizeBytes
+      )
+        continue
       this.enqueue(f)
     }
     this.lastScanAt = Date.now()
@@ -151,13 +181,19 @@ export class FileIndexer {
         this.queued.delete(f.path)
         // the file may have changed again while queued; index what is on disk now
         const st = statOrNull(f.path)
-        if (!st) {
-          this.store.remove([f.path])
-          continue
-        }
+        if (!st) continue
         const res = await this.ask({ id: 0, type: 'extract', path: st.path })
+        if (this.stopped) return
         if (res.type !== 'extract') continue
-        this.apply(st, res.result)
+        if (res.result.kind === 'error' && f.sourceHash) {
+          this.failedHashes.set(f.path, f.sourceHash)
+          if (this.failedHashes.size > 4096)
+            this.failedHashes.delete(this.failedHashes.keys().next().value!)
+        } else if (res.result.kind !== 'error') this.failedHashes.delete(f.path)
+        // A worker error without a verified source must not overwrite a previous generation.
+        if (!res.source && res.result.kind === 'error' && this.store.listAll().has(st.path))
+          continue
+        this.apply(res.source ?? { ...st, sourceHash: f.sourceHash }, res.result)
       }
     } finally {
       this.draining = false

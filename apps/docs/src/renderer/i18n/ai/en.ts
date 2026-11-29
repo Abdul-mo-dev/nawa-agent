@@ -1,5 +1,11 @@
 // Modified for Nawa: remove hosted-service integrations.
 export const en = {
+  aiSumMindMap: 'Generate mind map',
+  aiStarterMindMap: 'Create a mind map',
+  aiMindMapPrompt:
+    'Create an interactive mind map of this document using its headings and key ideas.',
+  aiMindMapAskPrompt: 'Tell me about "{label}" in this document',
+
   aiEmptyDraftTitle: 'Let AI draft this document for you',
   aiEmptyDraftBody1: 'Describe the topic and key points, or paste reference material;',
   aiEmptyDraftBody2: 'AI writes the first draft right onto the page.',

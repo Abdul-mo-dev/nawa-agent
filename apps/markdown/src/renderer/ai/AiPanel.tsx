@@ -1,6 +1,11 @@
+import { mindMapToMermaid } from '@nawa/agent-core'
+import { uiOp } from '../editor/ops'
+import { MindMapCard } from '@nawa/ui'
+import type { MindMapTreeNode } from '@nawa/agent-core'
+import { useChatSkills, ChatSkillsMenu, ChatSkillChips } from '@nawa/ui'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { AiPanelResizer } from '@nawa/ui'
-import { ChatPanelHeader } from '@nawa/ui'
+import { ChatPanelHeader, ChatNewButton } from '@nawa/ui'
 import { useEditorConversations } from '@nawa/ui'
 import {
   registerDirectoryEditor,
@@ -80,6 +85,9 @@ interface ToolActivity {
 }
 
 interface ChatEntry {
+  /** Derived cards stay in this live chat only; source references never enter history. */
+  mindmap?: MindMapTreeNode
+  skills?: readonly string[]
   instruction?: string
   role: 'user' | 'assistant'
   text: string
@@ -158,6 +166,17 @@ export function AiPanel({
   onQueueConsume?: (qids: string[]) => void
 }): ReactElement {
   const { lang, t } = useI18n()
+  const chatSkills = useChatSkills(filePath)
+  const sendPreparingRef = useRef(false)
+  const sendEpochRef = useRef(0)
+  useEffect(
+    () => () => {
+      sendEpochRef.current++
+      sendPreparingRef.current = false
+    },
+    [],
+  )
+  const mindMapDocsRef = useRef(new WeakMap<MindMapTreeNode, Editor['state']['doc']>())
   const [chat, setChat] = useState<ChatEntry[]>([])
   const chatManagementRef = useRef<ReturnType<typeof useEditorConversations<ChatEntry>> | null>(
     null,
@@ -170,12 +189,12 @@ export function AiPanel({
   const [prompt, setPrompt] = useState('')
   const [busy, setBusy] = useState(false)
   /** messages queued while a reply runs; the pump re-runs them through send on settle */
-  const msgQueue = useChatRunQueue<void>({
+  const msgQueue = useChatRunQueue<readonly string[]>({
     busy,
-    submit: (text) => {
+    submit: (text, skills) => {
       const loop = loopRef.current
-      if (!loop || loop.busy) return false
-      send(text, text, null)
+      if (!loop || loop.busy || sendPreparingRef.current) return false
+      send(text, text, null, skills)
       return true
     },
   })
@@ -403,6 +422,10 @@ export function AiPanel({
           }))
         },
         onToolExecuted: ({ call, execution, snapshotBefore }) => {
+          const mindmap = execution.display?.kind === 'mindmap' ? execution.display.tree : undefined
+          const mapEditor = depsRef.current.getEditor()
+          if (mindmap && mapEditor) mindMapDocsRef.current.set(mindmap, mapEditor.state.doc)
+
           if (execution.mutated) runMutatedRef.current = true
           if (snapshotBefore !== undefined) {
             const label = runInstructionRef.current.slice(0, 40)
@@ -426,7 +449,7 @@ export function AiPanel({
             // Swap out the running placeholder pushed by onToolStart (parse-fail calls have none)
             const tools = [...(last.tools ?? [])]
             if (tools.at(-1)?.running) tools.pop()
-            return { tools: [...tools, activity] }
+            return { tools: [...tools, activity], ...(mindmap ? { mindmap } : {}) }
           })
         },
         onTurnEnd: () => {
@@ -571,10 +594,19 @@ export function AiPanel({
   }
 
   /** retryScope: null = a retry that had no scope; undefined = capture the live selection */
-  const send = (text: string, displayText?: string, retryScope?: AiScopeQuoteData | null): void => {
+  const send = (
+    text: string,
+    displayText?: string,
+    retryScope?: AiScopeQuoteData | null,
+    skillIds: readonly string[] = [],
+  ): void => {
     const instruction = text.trim()
     const loop = loopRef.current
     if (!instruction || !loop || loop.busy) return
+    if (sendPreparingRef.current) return
+    sendPreparingRef.current = true
+    const epoch = ++sendEpochRef.current
+    chatSkills.consume(skillIds)
     stickToBottomRef.current = true
     runInstructionRef.current = instruction
     runDisplayRef.current = displayText ?? instruction
@@ -592,7 +624,13 @@ export function AiPanel({
     if (scope) setInactiveSelectionShown(depsRef.current.getEditor(), true)
     setChat((prev) => [
       ...prev,
-      { role: 'user', text: displayText ?? instruction, instruction, ...(scope ? { scope } : {}) },
+      {
+        role: 'user',
+        text: displayText ?? instruction,
+        instruction,
+        ...(skillIds.length ? { skills: skillIds } : {}),
+        ...(scope ? { scope } : {}),
+      },
       { role: 'assistant', text: '', streaming: true },
     ])
     setPrompt('')
@@ -604,8 +642,16 @@ export function AiPanel({
       try {
         settingsRef.current = directoryModelSettings(await window.markdownApi.getAiSettings())
         if (!mountedRef.current) return
-        await loop.run(instruction)
+        const runOptions = await chatSkills.prepare(skillIds)
+        if (epoch !== sendEpochRef.current) return
+        sendPreparingRef.current = false
+        chatManagementRef.current?.bindSourceGuard(loop)
+        await (skillIds.length
+          ? loop.run(instruction, undefined, runOptions)
+          : loop.run(instruction))
       } catch (err) {
+        if (epoch !== sendEpochRef.current) return
+        sendPreparingRef.current = false
         if (!mountedRef.current) return
         patchLast({
           streaming: false,
@@ -619,6 +665,12 @@ export function AiPanel({
 
   const stop = (): void => {
     msgQueue.setPaused(true)
+    sendEpochRef.current++
+    if (sendPreparingRef.current) {
+      sendPreparingRef.current = false
+      patchLast({ streaming: false, text: t('aiStopped'), isError: true })
+      setBusy(false)
+    }
     loopRef.current?.cancel()
   }
 
@@ -626,7 +678,9 @@ export function AiPanel({
   const enqueueDraft = () => {
     const text = prompt.trim()
     if (!text) return
-    msgQueue.enqueue(text, undefined)
+    const ids = chatSkills.capture()
+    msgQueue.enqueue(text, ids)
+    chatSkills.consume(ids)
     setPrompt('')
   }
 
@@ -770,12 +824,15 @@ export function AiPanel({
     setDraft: setPrompt,
     loop: () => loopRef.current,
     beforeSwitch: () => {
+      chatSkills.reset()
+      sendEpochRef.current++
+      sendPreparingRef.current = false
       msgQueue.clear()
       msgQueue.setPaused(false)
       abandonWriter()
     },
     send: (message, text, displayText) => {
-      send(text, displayText, message.scope ?? null)
+      send(text, displayText, message.scope ?? null, message.skills ?? [])
     },
   })
   chatManagementRef.current = chatManagement
@@ -791,24 +848,40 @@ export function AiPanel({
       <AiPanelResizer panel={panelWidth} lang={lang} />
       <ChatPanelHeader
         lang={lang}
-        brand={<NawaMark size={22} />}
-        onNewChat={() => {
-          if (!chatManagement.newChat()) return
-          msgQueue.setPaused(false)
-          abandonWriter()
-          msgQueue.clear()
-          loopRef.current?.reset()
-          setBusy(false)
-          setChat([])
-        }}
+        leadingControl={
+          <ChatNewButton
+            lang={lang}
+            disabled={busy}
+            onClick={() => {
+              if (!chatManagement.newChat()) return
+              msgQueue.setPaused(false)
+              abandonWriter()
+              msgQueue.clear()
+              chatSkills.reset()
+              sendEpochRef.current++
+              sendPreparingRef.current = false
+              loopRef.current?.reset()
+              setBusy(false)
+              setChat([])
+            }}
+          />
+        }
+        newChatControl={<></>}
         disabled={busy}
+        options={
+          <>
+            {chatManagement.options}
+            <AiPanelSideButton
+              menuItem
+              lang={lang}
+              onMove={(side) => window.markdownApi.setAiPanelPrefs({ side })}
+            />
+          </>
+        }
         onCollapse={onCollapse}
         collapseLabel={t('aiCollapsePanel')}
       >
-        <AiPanelSideButton
-          lang={lang}
-          onMove={(side) => window.markdownApi.setAiPanelPrefs({ side })}
-        />
+        {chatManagement.headerActions}
       </ChatPanelHeader>
 
       {chatManagement.toolbar}
@@ -818,6 +891,17 @@ export function AiPanel({
             <div className="ai-chat-empty-title">{t('aiEmptyTitle')}</div>
             <div className="ai-chat-empty-body">{t('aiEmptyBody')}</div>
             <div className="ai-starter-list">
+              {!deps.source && (
+                <button
+                  className="ai-starter"
+                  onClick={() => {
+                    setPrompt(t('aiMindMapPrompt'))
+                    inputRef.current?.focus()
+                  }}
+                >
+                  {t('aiStarterMindMap')}
+                </button>
+              )}
               <button
                 className="ai-starter"
                 onClick={() => {
@@ -870,6 +954,45 @@ export function AiPanel({
                 )
               )}
               {hasTools && <ToolChipList tools={entry.tools!} />}
+              {entry.mindmap && (
+                <MindMapCard
+                  lang={lang}
+                  tree={entry.mindmap}
+                  disabled={busy}
+                  onAsk={(label) => {
+                    setPrompt(t('aiMindMapAskPrompt', { label }))
+                    inputRef.current?.focus()
+                  }}
+                  onJumpBlock={(index) => {
+                    const current = depsRef.current.getEditor()
+                    if (
+                      !current ||
+                      current.isDestroyed ||
+                      current.state.doc !== mindMapDocsRef.current.get(entry.mindmap!)
+                    )
+                      return false
+                    navigateToBlock(current, index)
+                    return true
+                  }}
+                  onInsert={() => {
+                    const current = depsRef.current.getEditor()
+                    if (
+                      !current ||
+                      current.isDestroyed ||
+                      !current.isEditable ||
+                      loopRef.current?.busy ||
+                      sendPreparingRef.current ||
+                      !entry.mindmap
+                    )
+                      return
+                    uiOp(current, {
+                      op: 'insertContent',
+                      after: current.state.doc.childCount - 1,
+                      markdown: ['```mermaid', mindMapToMermaid(entry.mindmap), '```'].join('\n'),
+                    })
+                  }}
+                />
+              )}
 
               {chatManagement.actions(i)}
             </div>
@@ -932,13 +1055,22 @@ export function AiPanel({
             onFocus={(qid) => onQueueFocus?.(qid)}
           />
         )}
+        {chatManagement.sources}
+        {chatSkills.available && (
+          <div className="chat-skills-draft">
+            <ChatSkillChips ids={chatSkills.selected} lang={lang} onRemove={chatSkills.toggle} />
+            <ChatSkillsMenu draft={chatSkills} lang={lang} />
+          </div>
+        )}
         <AiComposer
+          layout="inline"
           footerStart={
             <ChatModelPicker
               loadSettings={loadChatModelSettings}
               onChange={setRendererChatModel}
               initialId={getRendererChatModel()}
               disabled={busy}
+              compact
             />
           }
           queueStrip={
@@ -1003,7 +1135,7 @@ export function AiPanel({
 
           textareaRef={inputRef}
           onChange={setPrompt}
-          onSend={() => send(prompt)}
+          onSend={() => send(prompt, undefined, undefined, chatSkills.capture())}
           onStop={stop}
         />
       </div>

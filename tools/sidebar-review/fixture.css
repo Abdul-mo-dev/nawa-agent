@@ -13,6 +13,6 @@ body,
 .fixture-controls button {
   padding: 8px;
 }
-.ex-center {
+.explorer:has(> .fixture-controls) .ex-center {
   padding: 24px;
 }

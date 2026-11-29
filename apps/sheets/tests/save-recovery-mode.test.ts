@@ -10,6 +10,7 @@ import { applyCellEditsToXlsx } from '@nawa/xlsx-gateway/gateway/xlsx-gateway'
 import { handleSave, type SaveContext } from '../src/renderer/save-actions'
 import { createEditJournal, recordSetRangeValues } from '../src/renderer/edit-journal'
 import { buildEditFixture } from './fixture-builder'
+import { workbookSaveRequestSchema } from '../src/shared/desktop-api'
 
 const saveWorkbookEdits = vi.fn()
 const writeWorkbookRecovery = vi.fn()
@@ -25,15 +26,18 @@ beforeEach(() => {
 function ctxWith(opts: { dirty: boolean; needsSaveAs?: boolean; restoredFromRecovery?: boolean }): {
   ctx: SaveContext
   messages: string[]
+  incompleteRuns: Set<string>
   journal: ReturnType<typeof createEditJournal>
   overlay: Map<string, Map<string, { v?: string | number | boolean | null }>>
 } {
   const journal = createEditJournal()
   if (opts.dirty) recordSetRangeValues(journal, 'sheet-1', { 0: { 0: { v: 'edited' } } })
   const messages: string[] = []
+  const incompleteRuns = new Set<string>()
   const overlay = new Map<string, Map<string, { v?: string | number | boolean | null }>>()
   return {
     messages,
+    incompleteRuns,
     journal,
     overlay,
     ctx: {
@@ -48,6 +52,7 @@ function ctxWith(opts: { dirty: boolean; needsSaveAs?: boolean; restoredFromReco
             failed: false,
             formulaCells: new Map(),
             overlay,
+            incompleteRuns,
           },
           file: {
             sessionId: '11111111-1111-4111-8111-111111111111',
@@ -103,6 +108,21 @@ describe('handleSave recovery mode', () => {
 })
 
 describe('handleSave formula cache overlay', () => {
+  it.each(['save', 'recovery'] as const)(
+    'keeps incomplete recalculation results out of %s caches',
+    async (mode) => {
+      const { ctx, overlay, incompleteRuns } = ctxWith({ dirty: true })
+      incompleteRuns.add('sheet-1')
+      // A fallback can look like a valid number despite an unsupported precedent.
+      overlay.set('sheet-1', new Map([['2:1', { v: 0 }]]))
+      overlay.set('sheet-2', new Map([['0:0', { v: 42 }]]))
+      await handleSave(ctx, mode)
+      const save = mode === 'recovery' ? writeWorkbookRecovery : saveWorkbookEdits
+      const payload = save.mock.calls[0]![0] as { formulaValues: unknown[] }
+      expect(payload.formulaValues).toEqual([{ sheetId: 'sheet-2', row: 0, column: 0, value: 42 }])
+    },
+  )
+
   it('never pairs an immediately saved replacement formula with the previous cached value', async () => {
     const { ctx, journal, overlay } = ctxWith({ dirty: false })
     recordSetRangeValues(journal, 'sheet-1', { 2: { 1: { f: '=2+2' } } })
@@ -231,4 +251,24 @@ describe('handleSave restored-recovery write-back', () => {
     const payload = writeWorkbookRecovery.mock.calls[0]![0] as Record<string, unknown>
     expect(payload.restoreWriteBack).toBeUndefined()
   })
+})
+
+describe('password-only workbook changes', () => {
+  it.each(['save', 'recovery'] as const)(
+    'persists a password-only change through %s without sending secrets',
+    async (mode) => {
+      const { ctx, journal } = ctxWith({ dirty: false })
+      journal.encryptionPending = true
+      await handleSave(ctx, mode)
+      const writer = mode === 'recovery' ? writeWorkbookRecovery : saveWorkbookEdits
+      expect(writer).toHaveBeenCalledTimes(1)
+      const payload = writer.mock.calls[0]![0]
+      expect(payload.edits).toEqual([])
+      expect(payload.encryptionChanged).toBe(true)
+      expect(() => workbookSaveRequestSchema.parse(payload)).not.toThrow()
+      expect(payload).not.toHaveProperty('password')
+      expect(payload).not.toHaveProperty('encryptionPending')
+      expect(journal.encryptionPending).toBe(true) // canceled or recovery saves keep the intent dirty
+    },
+  )
 })

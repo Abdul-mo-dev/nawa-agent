@@ -1,6 +1,5 @@
 /* global window, document */
-import { createServer } from 'vite'
-import react from '@vitejs/plugin-react'
+import { createReviewServer } from './server.mjs'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -10,17 +9,10 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const output = path.join(root, '.task/sidebar-review')
 await fs.mkdir(output, { recursive: true })
-const server = await createServer({
-  root,
-  configFile: false,
-  plugins: [react()],
-  optimizeDeps: { noDiscovery: true, include: ['react', 'react-dom/client', 'react/jsx-runtime'] },
-  server: { host: '127.0.0.1', port: 5189 },
-  logLevel: 'error',
-})
-await server.listen()
+const server = await createReviewServer()
 const browser = await chromium.launch({ headless: true })
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+page.setDefaultTimeout(30000)
 const errors = []
 page.on('pageerror', (error) => errors.push(error.message))
 const check = (name, ok) => {
@@ -49,12 +41,15 @@ try {
     (await page.locator('.nawa-workspace-context').count()) === 0,
   )
   check(
-    'New chat and More are immediately before the settings gear',
-    await page.locator('.nawa-workspace-tabs-header').evaluate((node) => {
-      const actions = node.querySelector('.nawa-workspace-chat-actions')
+    'New chat and conversation history share a compact header without the logo',
+    await page.locator('.nawa-workspace-chat-header').evaluate((node) => {
+      const actions = node.querySelector('.nawa-workspace-chat-options')
       return (
-        actions?.nextElementSibling?.classList.contains('nawa-workspace-settings') &&
-        actions.querySelectorAll('button').length === 2
+        !!node.querySelector('.nawa-chat-conversation') &&
+        !node.querySelector('.nawa-chat-brand, .nawa-icon') &&
+        node.querySelectorAll('.nawa-workspace-chat-actions button').length === 1 &&
+        actions.querySelectorAll('button').length === 1 &&
+        node.getBoundingClientRect().height <= 48
       )
     }),
   )
@@ -182,6 +177,7 @@ try {
     'Chat contains no knowledge or model settings forms',
     (await page.locator('.nawa-workspace-control-panel .set-input').count()) === 0,
   )
+  await page.getByRole('button', { name: 'More chat options', exact: true }).click()
   await page.getByRole('button', { name: 'Knowledge settings', exact: true }).click()
   const settingsDialog = page.getByRole('dialog', { name: 'Settings', exact: true })
   await settingsDialog.waitFor()
@@ -192,53 +188,22 @@ try {
     (await settingsDialog.locator('.set-nav-item.active').innerText()) === 'Knowledge',
   )
   check(
-    'Knowledge has one llama.cpp connection',
-    (await settingsDialog.getByLabel('Server address', { exact: true }).count()) === 1 &&
-      (await settingsDialog.getByText('llama.cpp', { exact: true }).first().isVisible()),
+    'Knowledge links to the shared AI & Models settings',
+    await settingsDialog.getByRole('button', { name: 'AI & Models', exact: true }).isVisible(),
   )
   check(
-    'Advanced embedding and analysis controls start collapsed',
-    (await page.locator('.nawa-embedding-advanced[open], .nawa-analysis-limits[open]').count()) ===
-      0,
+    'Knowledge does not duplicate connection credentials',
+    (await settingsDialog.getByLabel('Server address', { exact: true }).count()) === 0,
   )
-  check(
-    'Credentials and technical limits stay out of the default form',
-    !(await page.getByLabel('API key (optional)', { exact: true }).isVisible()) &&
-      !(await page.getByText('Maximum source file size (MiB)', { exact: true }).isVisible()),
-  )
-  await settingsDialog.getByRole('button', { name: 'Load models', exact: true }).click()
-  check(
-    'Llama.cpp model is selected from the server',
-    (await settingsDialog.getByLabel('Embedding model', { exact: true }).inputValue()) ===
-      'local-embedding',
-  )
-  await settingsDialog.getByRole('button', { name: 'Test connection', exact: true }).click()
-  await settingsDialog.getByText('Connection successful.', { exact: true }).waitFor()
-  await settingsDialog
-    .getByLabel('Server address', { exact: true })
-    .fill('http://127.0.0.1:8099/v1')
-  await section(/^General$/)
-  await section(/^Knowledge$/)
-  check(
-    'Knowledge edits survive main section changes',
-    (await settingsDialog.getByLabel('Server address', { exact: true }).inputValue()) ===
-      'http://127.0.0.1:8099/v1',
-  )
-  await page.keyboard.press('Escape')
-  await settingsDialog.getByRole('button', { name: 'Keep editing', exact: true }).click()
-  check('Escape protects unsaved settings', await settingsDialog.isVisible())
-  await settingsDialog.getByRole('button', { name: 'Discard changes', exact: true }).click()
   await shot('main-settings-knowledge')
   await page.setViewportSize({ width: 520, height: 720 })
-  await settingsDialog.getByLabel('Server address', { exact: true }).focus()
   check(
-    'Resizing with Settings open keeps the form interactive',
-    await settingsDialog
-      .getByLabel('Server address', { exact: true })
-      .evaluate((node) => node === document.activeElement && !node.closest('[inert]')),
+    'Settings fit a narrow window',
+    await settingsDialog.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
   )
   await page.setViewportSize({ width: 1440, height: 900 })
-  await section(/^AI Model$/)
+  await section(/^AI & Models$/)
+  await settingsDialog.getByRole('button', { name: 'Configure chat', exact: true }).click()
   await page.locator('input[id$="-set-ai-model"]').waitFor()
   check(
     'Local model settings preserve the saved output limit',
@@ -277,7 +242,7 @@ try {
   await modelCards.nth(1).locator('summary').first().click()
   await page.locator('input[id$="-set-ai-model"]').fill('edited-model')
   await section(/^Knowledge$/)
-  await section(/^AI Model$/)
+  await section(/^AI & Models$/)
   check(
     'Model draft survives section switches',
     (await page.locator('input[id$="-set-ai-model"]').inputValue()) === 'edited-model',
@@ -321,9 +286,9 @@ try {
   await page.keyboard.press('Escape')
   await settingsDialog.waitFor({ state: 'hidden' })
   check(
-    'Settings closes back to the chat gear',
+    'Settings closes back to the chat options button',
     await page
-      .getByRole('button', { name: 'Knowledge settings', exact: true })
+      .getByRole('button', { name: 'More chat options', exact: true })
       .evaluate((node) => node === document.activeElement),
   )
   check(
@@ -349,10 +314,10 @@ try {
   await page.getByRole('button', { name: 'Manage history', exact: true }).click()
   const history = page.getByRole('dialog', { name: 'Manage history', exact: true })
   await history.waitFor()
-  await history.getByRole('button', { name: 'Delete', exact: true }).waitFor()
+  await history.getByRole('button', { name: 'Trash', exact: true }).waitFor()
   check(
     'History delete and database buttons are visible',
-    (await visible(history.getByRole('button', { name: 'Delete', exact: true }))) &&
+    (await visible(history.getByRole('button', { name: 'Trash', exact: true }))) &&
       (await visible(history.getByRole('button', { name: 'Show database', exact: true }))),
   )
   await history.getByRole('button', { name: 'Rename', exact: true }).click()
@@ -432,6 +397,7 @@ try {
     (await page.locator('.ws-chat-log .ws-chat-msg').count()) === 0,
   )
   await page.setViewportSize({ width: 520, height: 720 })
+  await page.getByRole('button', { name: 'More chat options', exact: true }).click()
   await page.getByRole('button', { name: 'Knowledge settings', exact: true }).click()
   await settingsDialog.waitFor()
   check(
@@ -447,6 +413,7 @@ try {
   )
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.getByRole('button', { name: 'Arabic dark', exact: true }).click()
+  await page.locator('.nawa-workspace-chat-options button').click()
   await page.getByRole('button', { name: 'إعدادات المعرفة', exact: true }).click()
   const arabicSettings = page.locator('.set-dialog')
   await arabicSettings.getByRole('heading', { name: 'المعرفة', exact: true }).waitFor()
@@ -455,9 +422,10 @@ try {
     await arabicSettings.evaluate((node) => globalThis.getComputedStyle(node).direction === 'rtl'),
   )
   check(
-    'Server address remains readable left to right',
-    (await arabicSettings.getByLabel('عنوان الخادم', { exact: true }).getAttribute('dir')) ===
-      'ltr',
+    'Arabic Knowledge links to the shared model settings',
+    await arabicSettings
+      .getByRole('button', { name: 'الذكاء الاصطناعي والنماذج', exact: true })
+      .isVisible(),
   )
   check(
     'Arabic settings fit the dialog',

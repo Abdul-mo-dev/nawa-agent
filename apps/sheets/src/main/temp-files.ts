@@ -1,5 +1,6 @@
 // Modified for Nawa: product branding and upgrade compatibility.
-import { lstat, readdir, rm, unlink } from 'node:fs/promises'
+import { lstat, mkdir, readdir, rm, unlink } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { basename, dirname, join, resolve } from 'node:path'
 
 export const PASTED_FILE_TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -7,6 +8,7 @@ export const PASTED_FILE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}'
 const SESSION_SNAPSHOT_NAME = new RegExp(`^${UUID}\\.xlsx$`, 'i')
 const IMPORT_DIRECTORY_NAME = new RegExp(`^${UUID}$`, 'i')
+const PRIVATE_DIRECTORY_NAME = new RegExp(`^[1-9][0-9]*-${UUID}$`, 'i')
 const OWNED_PASTED_FILE = /^pasted-[0-9]{8}-[0-9]{6}-[0-9]+\.(?:png|jpe?g|gif|webp)$/i
 
 export interface SessionTemporaryResources {
@@ -37,10 +39,7 @@ export async function cleanupSessionResources(
   } catch {
     // Continue with owned temp cleanup even when the sidecar is already gone.
   }
-  const snapshotRoot = join(options.tempRoot, 'nawa-sheets-sessions')
-  if (isDirectOwnedChild(options.snapshotPath, snapshotRoot, SESSION_SNAPSHOT_NAME)) {
-    await rm(options.snapshotPath, { force: true }).catch(() => undefined)
-  }
+  await cleanupWorkbookSnapshot(options.tempRoot, options.snapshotPath)
   if (options.importTempDir !== undefined) {
     await cleanupImportTempDirectory(options.tempRoot, options.importTempDir)
   }
@@ -85,4 +84,54 @@ export async function cleanupExpiredPastedFiles(
     }
   }
   return removed
+}
+
+/** Plain OOXML working copies live in a private, process-owned directory, never beside the source/recovery file. */
+export async function createWorkbookScratchDirectory(tempRoot: string): Promise<string> {
+  const root = join(tempRoot, 'nawa-sheets-private')
+  await mkdir(root, { recursive: true, mode: 0o700 })
+  const directory = join(root, `${process.pid}-${randomUUID()}`)
+  await mkdir(directory, { mode: 0o700 })
+  return directory
+}
+export async function cleanupWorkbookScratchDirectory(
+  tempRoot: string,
+  directory: string,
+): Promise<void> {
+  if (!isDirectOwnedChild(directory, join(tempRoot, 'nawa-sheets-private'), PRIVATE_DIRECTORY_NAME))
+    return
+  await rm(directory, { recursive: true, force: true }).catch(() => undefined)
+}
+export async function cleanupWorkbookSnapshot(
+  tempRoot: string,
+  snapshotPath: string,
+): Promise<void> {
+  if (
+    isDirectOwnedChild(snapshotPath, join(tempRoot, 'nawa-sheets-sessions'), SESSION_SNAPSHOT_NAME)
+  ) {
+    await rm(snapshotPath, { force: true }).catch(() => undefined)
+  } else if (SESSION_SNAPSHOT_NAME.test(basename(snapshotPath))) {
+    await cleanupWorkbookScratchDirectory(tempRoot, dirname(snapshotPath))
+  }
+}
+/** A forced process exit cannot run finally. On the next launch remove only workspaces belonging to dead PIDs. */
+export async function cleanupAbandonedWorkbookScratch(tempRoot: string): Promise<void> {
+  const root = join(tempRoot, 'nawa-sheets-private')
+  let entries
+  try {
+    entries = await readdir(root, { withFileTypes: true })
+  } catch {
+    return
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !PRIVATE_DIRECTORY_NAME.test(entry.name)) continue
+    const pid = Number(entry.name.split('-')[0])
+    if (pid === process.pid || !Number.isSafeInteger(pid)) continue
+    try {
+      process.kill(pid, 0)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ESRCH')
+        await cleanupWorkbookScratchDirectory(tempRoot, join(root, entry.name))
+    }
+  }
 }

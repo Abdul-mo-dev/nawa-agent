@@ -1,0 +1,121 @@
+.chat-skills-menu {
+  width: min(360px, calc(100vw - 24px));
+  padding: 10px;
+  color: var(--text);
+}
+.chat-skills-heading {
+  font-weight: 600;
+  padding-block-end: 8px;
+}
+.chat-skills-search {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--surface);
+}
+.chat-skills-filter,
+.chat-skills-import button {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 6px 8px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.chat-skills-filter {
+  margin-block: 8px;
+}
+.chat-skills-filter[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.chat-skills-list {
+  max-height: 180px;
+  overflow-y: auto;
+}
+.chat-skills-row {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.chat-skills-row > button:first-child {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  padding: 7px;
+  text-align: start;
+  cursor: pointer;
+  color: var(--text);
+}
+.chat-skills-row > button[aria-checked='true'] {
+  background: var(--hover);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.chat-skills-row small {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+}
+.chat-skills-remove {
+  padding: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.chat-skills-import {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-block-start: 8px;
+}
+.chat-skills-hint {
+  margin-block: 8px 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.chat-skills-error {
+  color: var(--text);
+  background: var(--surface);
+  padding: 8px;
+  overflow-wrap: anywhere;
+}
+.chat-skill-chips {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding-block: 4px;
+}
+.chat-skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-muted);
+  background: var(--surface);
+  font-size: 11px;
+}
+.chat-skill-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-skill-chip button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.chat-skills-draft {
+  padding-inline: 10px;
+}

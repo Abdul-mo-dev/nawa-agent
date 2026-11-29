@@ -24,6 +24,7 @@ import { decodeXlsxEscapes, encodeXlsxEscapes } from './xlsx-escapes'
 import { MINIMAL_STYLESHEET_XML } from './xlsx-default-styles'
 import { applyChartEdit } from './xlsx-chart'
 import { applyVisualEdits } from './xlsx-drawing-edit'
+import { applyCellImageAdditions } from './xlsx-cell-image-add'
 import {
   applyVisualAdditions,
   type ChartAdd,
@@ -33,8 +34,20 @@ import {
   resolveRelTarget,
   type ShapeAdd,
 } from './xlsx-drawing-add'
-import { applyTableAdditions, type TableArea, type TableStyleOptions } from './xlsx-table-add'
-import { applyTableEdits, type TableEdit } from './xlsx-table-edit'
+import {
+  applyTableAdditions,
+  areasOverlap,
+  areaToRef,
+  parseRef,
+  type TableArea,
+  type TableStyleOptions,
+} from './xlsx-table-add'
+import {
+  applyTableEdits,
+  sheetTableParts,
+  type LocatedTable,
+  type TableEdit,
+} from './xlsx-table-edit'
 import type { PivotFilterDef } from '../domain/pivot-filters'
 import {
   applyPivotAdditions,
@@ -43,7 +56,12 @@ import {
   type PivotValueSpec,
 } from './xlsx-pivot-add'
 import type { SheetFilterState } from './xlsx-filter'
-import { applyFilterState } from './xlsx-filter'
+import {
+  applyFilterState,
+  applyRowVisibilityState,
+  applyTableFilterState,
+  FilterEditError,
+} from './xlsx-filter'
 import { normalizeOoxmlPartPrefix } from './xlsx-namespace'
 import { escapeRegExp } from './xlsx-sheets'
 import type { SheetAllocation, SheetEditPlan, SheetElement } from './xlsx-sheets'
@@ -540,6 +558,168 @@ export async function readBasicWorkbook(buffer: Buffer): Promise<ImportedXlsx> {
   }
 }
 
+export async function readSheetRows(buffer: Buffer, sheetName?: string): Promise<string[][]> {
+  const zip = await createBufferEntrySource(buffer)
+  const workbookXml = await zip.readText('xl/workbook.xml')
+  const sharedStrings = await readSharedStrings(zip)
+  const name = sheetName ?? firstSheetName(workbookXml)
+  const worksheetXml = await zip.readText(await resolveWorksheetPath(zip, name))
+  const dateStyles = (await zip.has('xl/styles.xml'))
+    ? dateStyleIndexes(await zip.readText('xl/styles.xml'))
+    : new Set<number>()
+  const workbookPr = /<workbookPr\b([^>]*)/.exec(workbookXml)?.[1] ?? ''
+  const date1904 = /^(?:1|true)$/.test(readXmlAttribute(workbookPr, 'date1904') ?? '')
+  return worksheetRows(inferWorksheetAddresses(worksheetXml), sharedStrings, {
+    dateStyles,
+    date1904,
+  })
+}
+
+/** how a worksheet's numbers read as text */
+interface RowTextOptions {
+  /** cellXfs indexes whose number format is a date or a time */
+  dateStyles: ReadonlySet<number>
+  date1904: boolean
+}
+
+/** the built-in number formats that are dates or times (ECMA-376 18.8.30) */
+const BUILTIN_DATE_FORMATS = new Set([
+  14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 45, 46, 47, 50, 51,
+  52, 53, 54, 55, 56, 57, 58,
+])
+
+/** a custom format code is a date when a date token survives the literals and the colour/condition brackets */
+export function isDateFormatCode(code: string): boolean {
+  const bare = code
+    .replace(/"[^"]*"/g, '')
+    .replace(/\[[^\]]*\]/g, '')
+    .replace(/\\./g, '')
+  if (/[#0?@]/.test(bare) && !/[ymdh]/i.test(bare)) return false
+  return /[ymdh]/i.test(bare) || /s/.test(bare)
+}
+
+/** the cellXfs indexes whose number format is a date or a time */
+export function dateStyleIndexes(stylesXml: string): Set<number> {
+  const custom = new Set<number>()
+  for (const m of stylesXml.matchAll(/<numFmt\b([^>]*)\/?>/g)) {
+    const id = Number(readXmlAttribute(m[1] ?? '', 'numFmtId'))
+    const code = decodeXmlText(readXmlAttribute(m[1] ?? '', 'formatCode') ?? '')
+    if (Number.isFinite(id) && isDateFormatCode(code)) custom.add(id)
+  }
+  const out = new Set<number>()
+  const cellXfs = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(stylesXml)?.[1] ?? ''
+  let index = 0
+  for (const m of cellXfs.matchAll(/<xf\b([^>]*)\/?>/g)) {
+    const id = Number(readXmlAttribute(m[1] ?? '', 'numFmtId'))
+    if (BUILTIN_DATE_FORMATS.has(id) || custom.has(id)) out.add(index)
+    index += 1
+  }
+  return out
+}
+
+/** an Excel serial as ISO text: the date, and the time when the serial carries one */
+export function serialDateText(serial: number, date1904: boolean): string {
+  const epoch = date1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30)
+  const ms = Math.round((serial + (!date1904 && serial < 60 ? 1 : 0)) * 86_400_000)
+  const date = new Date(epoch + ms)
+  if (Number.isNaN(date.getTime())) return String(serial)
+  const iso = date.toISOString()
+  const dayPart = iso.slice(0, 10)
+  const timePart = iso.slice(11, 19)
+  if (serial < 1) return timePart
+  return timePart === '00:00:00' ? dayPart : `${dayPart} ${timePart}`
+}
+
+/** the name of the first sheet in workbook.xml */
+function firstSheetName(workbookXml: string): string {
+  const sheetPattern = /<sheet\b((?:"[^"]*"|'[^']*'|[^>"'])*?)\/?>/g
+  const match = sheetPattern.exec(workbookXml)
+  const name = match ? readXmlAttribute(match[1] ?? '', 'name') : undefined
+  if (!name) throw new Error('Workbook contains no readable worksheets.')
+  return decodeXmlText(name)
+}
+
+/** the zero-based column an A1 address names */
+function columnIndexOf(address: string): number {
+  const match = /^\$?([A-Z]+)\$?[0-9]+$/.exec(address)
+  if (!match) return -1
+  let column = 0
+  for (const character of match[1]!) column = column * 26 + character.charCodeAt(0) - 64
+  return column - 1
+}
+
+/** the text of one cell, whatever the file stored it as */
+function cellText(
+  body: string,
+  type: string | undefined,
+  sharedStrings: readonly string[],
+  asDate = false,
+  date1904 = false,
+): string {
+  if (type === 'inlineStr') {
+    return [...body.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)]
+      .map((textMatch) => decodeCellText(textMatch[1] ?? ''))
+      .join('')
+  }
+  const rawValue = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/.exec(body)?.[1]
+  if (rawValue === undefined) return ''
+  if (type === 's') return sharedStrings[Number(rawValue)] ?? ''
+  if (type === 'str') return decodeCellText(rawValue)
+  if (type === 'b') return rawValue === '1' ? 'TRUE' : 'FALSE'
+  // a number keeps the file's own spelling, except that a date-formatted
+  // cell reads as a date, not as the serial the file holds
+  const text = decodeCellText(rawValue)
+  if (asDate && (type === undefined || type === 'n')) {
+    const serial = Number(text)
+    if (Number.isFinite(serial)) return serialDateText(serial, date1904)
+  }
+  return text
+}
+
+/** the rows of a worksheet, in file order; a row that is not there is empty */
+function worksheetRows(
+  worksheetXml: string,
+  sharedStrings: readonly string[],
+  options: RowTextOptions = { dateStyles: new Set(), date1904: false },
+): string[][] {
+  const rows: string[][] = []
+  let cellCount = 0
+  const rowPattern = /<row\b([^>]*)>([\s\S]*?)<\/row>/g
+  let rowMatch: RegExpExecArray | null
+  while ((rowMatch = rowPattern.exec(worksheetXml)) !== null) {
+    const rowNumber = Number(readXmlAttribute(rowMatch[1] ?? '', 'r'))
+    const rowIndex = Number.isFinite(rowNumber) && rowNumber > 0 ? rowNumber - 1 : rows.length
+    if (!Number.isInteger(rowIndex) || rowIndex < 0 || rowIndex > 10_000) {
+      throw new Error('Recipient list exceeds the 10,000-record limit.')
+    }
+    const cells: string[] = []
+    const cellPattern = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g
+    let cellMatch: RegExpExecArray | null
+    while ((cellMatch = cellPattern.exec(rowMatch[2] ?? '')) !== null) {
+      const attributes = cellMatch[1] ?? ''
+      const address = readXmlAttribute(attributes, 'r')
+      const column = address ? columnIndexOf(address) : cells.length
+      if (address && !isGridCellAddress(address)) throw new Error('Invalid recipient cell address.')
+      if (column < 0 || column >= 16_384) throw new Error('Invalid recipient column.')
+      cellCount += Math.max(column + 1 - cells.length, 1)
+      if (cellCount > 1_000_000) throw new Error('Recipient list exceeds the cell limit.')
+      const style = Number(readXmlAttribute(attributes, 's'))
+      const value = cellText(
+        cellMatch[2] ?? '',
+        readXmlAttribute(attributes, 't'),
+        sharedStrings,
+        options.dateStyles.has(style),
+        options.date1904,
+      )
+      while (cells.length < column) cells.push('')
+      cells[column] = value
+    }
+    while (rows.length < rowIndex) rows.push([])
+    rows[rowIndex] = cells
+  }
+  return rows
+}
+
 export async function inventoryXlsx(buffer: Buffer): Promise<readonly PackageEntry[]> {
   const zip = await loadSafeZip(buffer)
   const entries: PackageEntry[] = []
@@ -652,6 +832,16 @@ export interface SheetVisualAddition {
   readonly image?: ImageAdd | undefined
 }
 
+/// One session-created picture in a cell ("Place in Cell"): the save writes
+/// its media and rich-value parts and marks the host cell.
+export interface SheetCellImageAddition {
+  readonly sheetName: string
+  readonly row: number
+  readonly column: number
+  readonly mediaType: 'image/png' | 'image/jpeg' | 'image/gif'
+  readonly base64: string
+}
+
 export interface SheetTableAddition {
   readonly sheetName: string
   readonly area: TableArea
@@ -744,6 +934,7 @@ export async function planCellEditsToXlsx(
   bulkConstantFills: readonly BulkConstantFill[] = [],
   tabColorStates: readonly SheetTabColorState[] = [],
   tableEdits: readonly SheetTableEdit[] = [],
+  cellImageAdditions: readonly SheetCellImageAddition[] = [],
 ): Promise<MutationPlan> {
   // A pending pivot pins final coordinates for its source and output; shifts
   // on either sheet, and sheet renames (worksheetSource@sheet), would desync
@@ -1209,14 +1400,6 @@ export async function planCellEditsToXlsx(
     worksheetXmls.set(state.sheetName, applyPageSetupState(worksheetXml, state))
   }
 
-  // Filter snapshots run after structural replay and cell edits, so their
-  // coordinates and row set match the sheet's final content.
-  for (const state of filterStates) {
-    const worksheetXml = worksheetXmls.get(state.sheetName)
-    if (worksheetXml === undefined) continue
-    worksheetXmls.set(state.sheetName, applyFilterState(worksheetXml, state))
-  }
-
   for (const [sheetName, worksheetXml] of worksheetXmls) {
     const worksheetPath = worksheetPaths.get(sheetName)
     if (!worksheetPath) continue
@@ -1262,6 +1445,30 @@ export async function planCellEditsToXlsx(
       })
     }
     await applyVisualAdditions(pkg, resolved, touchedEntries)
+  }
+
+  // Pictures placed in cells write Excel's rich-value parts and a vm-marked
+  // host cell; they also run on the flushed worksheet XML.
+  if (cellImageAdditions.length > 0) {
+    const resolved: {
+      worksheetPath: string
+      row: number
+      column: number
+      mediaType: 'image/png' | 'image/jpeg' | 'image/gif'
+      base64: string
+    }[] = []
+    for (const addition of cellImageAdditions) {
+      resolved.push({
+        worksheetPath:
+          additionPaths.get(addition.sheetName) ??
+          (await resolveWorksheetPath(pkg, addition.sheetName)),
+        row: addition.row,
+        column: addition.column,
+        mediaType: addition.mediaType,
+        base64: addition.base64,
+      })
+    }
+    await applyCellImageAdditions(pkg, resolved, touchedEntries)
   }
 
   // Note snapshots replace each dirty sheet's whole comment set; they run
@@ -1311,6 +1518,17 @@ export async function planCellEditsToXlsx(
       })
     }
     await applyTableAdditions(pkg, resolvedTables, touchedEntries)
+  }
+
+  // Route filters after table edits/additions so they use the final table
+  // geometry. Excel stores a table's criteria in its table part; only row
+  // visibility belongs in the worksheet.
+  for (const state of filterStates) {
+    const worksheetPath =
+      additionPaths.get(state.sheetName) ??
+      worksheetPaths.get(state.sheetName) ??
+      (await resolveWorksheetPath(pkg, state.sheetName))
+    await applyRoutedFilterState(pkg, worksheetPath, state, touchedEntries)
   }
 
   // New sparklines also run on the flushed worksheet XML (extLst is the
@@ -2007,6 +2225,70 @@ function findSheetElement(workbookXml: string, sheetName: string): SheetElement 
 
 function isMissingPartError(error: unknown): boolean {
   return error instanceof Error && /was not found\.|Workbook is missing /.test(error.message)
+}
+
+// Ported from GenOffice: save table-owned filters in their OOXML table part.
+async function applyRoutedFilterState(
+  pkg: PackageEditor,
+  worksheetPath: string,
+  state: SheetFilterState,
+  touchedEntries: Set<string>,
+): Promise<void> {
+  const match = state.filter?.range ?? state.visibilityRange
+  let routed: { table: LocatedTable; area: TableArea } | undefined
+  for (const table of await sheetTableParts(pkg, worksheetPath)) {
+    const area = tablePartArea(table)
+    if (area === null) continue
+    const contains =
+      area.startRow <= match.startRow &&
+      match.endRow <= area.endRow &&
+      area.startColumn <= match.startColumn &&
+      match.endColumn <= area.endColumn
+    if (contains) {
+      routed = { table, area }
+      continue
+    }
+    if (areasOverlap(area, match)) {
+      throw new FilterEditError(
+        `The filter range overlaps Excel table ${areaToRef(area)} without sitting ` +
+          'inside it — filter within the table, or clear the table first.',
+      )
+    }
+  }
+  const worksheetXml = await pkg.readText(worksheetPath)
+  if (routed === undefined) {
+    pkg.write(worksheetPath, applyFilterState(worksheetXml, state))
+    touchedEntries.add(worksheetPath)
+    return
+  }
+  const { table, area } = routed
+  pkg.write(
+    table.path,
+    applyTableFilterState(table.xml, { area, ...tablePartCounts(table.xml) }, state.filter),
+  )
+  touchedEntries.add(table.path)
+  pkg.write(worksheetPath, applyRowVisibilityState(worksheetXml, state))
+  touchedEntries.add(worksheetPath)
+}
+
+function tablePartArea(table: LocatedTable): TableArea | null {
+  const ref = /<table\b[^>]*\bref="([^"]+)"/.exec(table.xml)?.[1]
+  if (ref === undefined) return null
+  try {
+    return parseRef(ref)
+  } catch {
+    return null
+  }
+}
+
+function tablePartCounts(tableXml: string): {
+  headerRowCount: number
+  totalsRowCount: number
+} {
+  return {
+    headerRowCount: Number(/<table\b[^>]*?\bheaderRowCount="(\d+)"/.exec(tableXml)?.[1] ?? '1'),
+    totalsRowCount: Number(/<table\b[^>]*?\btotalsRowCount="(\d+)"/.exec(tableXml)?.[1] ?? '0'),
+  }
 }
 
 async function resolveWorksheetPath(

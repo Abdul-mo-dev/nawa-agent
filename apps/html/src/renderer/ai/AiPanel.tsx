@@ -1,6 +1,8 @@
+import { useChatSkills, ChatSkillsMenu, ChatSkillChips } from '@nawa/ui'
+import { imageGenerationAvailable } from '@nawa/ai-provider/browser'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { AiPanelResizer } from '@nawa/ui'
-import { ChatPanelHeader } from '@nawa/ui'
+import { ChatPanelHeader, ChatNewButton } from '@nawa/ui'
 import { useEditorConversations } from '@nawa/ui'
 import {
   registerDirectoryEditor,
@@ -202,6 +204,7 @@ interface ToolActivity {
 }
 
 interface ChatEntry {
+  skills?: readonly string[]
   role: 'user' | 'assistant'
   text: string
   streaming?: boolean
@@ -292,6 +295,7 @@ export function AiPanel({
   onCollapse: () => void
 }): ReactElement {
   const { lang, t } = useI18n()
+  const chatSkills = useChatSkills(filePath)
   const [chat, setChat] = useState<ChatEntry[]>([])
   const chatManagementRef = useRef<ReturnType<typeof useEditorConversations<ChatEntry>> | null>(
     null,
@@ -299,12 +303,12 @@ export function AiPanel({
   const [prompt, setPrompt] = useState('')
   const [busy, setBusy] = useState(false)
   /** messages queued while a reply runs; the pump re-runs them through send on settle */
-  const msgQueue = useChatRunQueue<AttachmentMeta[]>({
+  const msgQueue = useChatRunQueue<{ attachments: AttachmentMeta[]; skills: readonly string[] }>({
     busy,
-    submit: (text, atts) => {
+    submit: (text, meta) => {
       const loop = loopRef.current
       if (!loop || loop.busy) return false
-      send(text, text, false, atts, undefined)
+      send(text, text, false, meta.attachments, undefined, meta.skills)
       return true
     },
   })
@@ -696,6 +700,7 @@ export function AiPanel({
           getInstruction: () => directoryWorkflowTask(runInstructionRef.current),
           resolveAttachmentSrc: (ref) => resolveAttachmentSrc(ref),
           listAttachmentNames: () => availableAttachments().map((a) => a.name),
+          imageGenerationAvailable: () => imageGenerationAvailable(settingsRef.current),
         }),
         createSearchSkill(),
         createFilesSkill(availableAttachments),
@@ -914,10 +919,12 @@ export function AiPanel({
     queueRun = false,
     attachmentsOverride?: AttachmentMeta[],
     scope?: AiScopeQuoteData,
+    skillIds: readonly string[] = [],
   ): boolean => {
     const instruction = text.trim()
     const loop = loopRef.current
     if (!instruction || !loop || loop.busy) return false
+    chatSkills.consume(skillIds)
     // the message consumes the composer attachments: echoed on the bubble, images multimodal, files via the skill
     const sentAtts = attachmentsOverride ?? attachmentsRef.current
     if (sentAtts.length > 0) {
@@ -944,6 +951,7 @@ export function AiPanel({
         text: displayText ?? instruction,
         instruction: displayText ? instruction : undefined,
         queueRun: queueRun || undefined,
+        ...(skillIds.length ? { skills: skillIds } : {}),
         attachments: sentAtts.length > 0 ? sentAtts : undefined,
         scope,
       },
@@ -960,8 +968,12 @@ export function AiPanel({
       try {
         settingsRef.current = directoryModelSettings(await window.htmlApi.getAiSettings())
         const images = sentAtts.length > 0 ? await collectImages(sentAtts) : []
+        const runOptions = await chatSkills.prepare(skillIds)
         if (!mountedRef.current || seq !== sendSeqRef.current) return
-        await loop.run(instruction, images.length > 0 ? images : undefined)
+        chatManagementRef.current?.bindSourceGuard(loop)
+        await (skillIds.length
+          ? loop.run(instruction, images.length > 0 ? images : undefined, runOptions)
+          : loop.run(instruction, images.length > 0 ? images : undefined))
       } catch (err) {
         // a send cancelled during its pre-run reads must not paint its error onto a later turn's bubble
         if (!mountedRef.current || seq !== sendSeqRef.current) return
@@ -1035,7 +1047,9 @@ export function AiPanel({
     // the queued message owns the composer attachments; pump time passes them as an override
     const atts = attachmentsRef.current
     if (atts.length > 0) setAttachments([])
-    msgQueue.enqueue(text, atts)
+    const skills = chatSkills.capture()
+    msgQueue.enqueue(text, { attachments: atts, skills })
+    chatSkills.consume(skills)
     setPrompt('')
   }
 
@@ -1109,6 +1123,7 @@ export function AiPanel({
     setDraft: setPrompt,
     loop: () => loopRef.current,
     beforeSwitch: () => {
+      chatSkills.reset()
       msgQueue.clear()
       msgQueue.setPaused(false)
       setReceipts([])
@@ -1116,7 +1131,14 @@ export function AiPanel({
       sentAttachmentsRef.current = []
     },
     send: (message, text, displayText) => {
-      send(text, displayText, message.queueRun, message.attachments ?? [], message.scope)
+      send(
+        text,
+        displayText,
+        message.queueRun,
+        message.attachments ?? [],
+        message.scope,
+        message.skills ?? [],
+      )
     },
   })
   chatManagementRef.current = chatManagement
@@ -1143,27 +1165,41 @@ export function AiPanel({
       <AiPanelResizer panel={panelWidth} lang={lang} />
       <ChatPanelHeader
         lang={lang}
-        brand={<NawaMark size={22} />}
-        onNewChat={() => {
-          if (!chatManagement.newChat()) return
-          msgQueue.clear()
-          msgQueue.setPaused(false)
-          loopRef.current?.reset()
-          setBusy(false)
-          setChat([])
-          setReceipts([])
-          setAttachments([])
-          setAttachNotice(null)
-          sentAttachmentsRef.current = []
-        }}
+        leadingControl={
+          <ChatNewButton
+            lang={lang}
+            disabled={busy}
+            onClick={() => {
+              if (!chatManagement.newChat()) return
+              msgQueue.clear()
+              msgQueue.setPaused(false)
+              chatSkills.reset()
+              loopRef.current?.reset()
+              setBusy(false)
+              setChat([])
+              setReceipts([])
+              setAttachments([])
+              setAttachNotice(null)
+              sentAttachmentsRef.current = []
+            }}
+          />
+        }
+        newChatControl={<></>}
         disabled={busy}
+        options={
+          <>
+            {chatManagement.options}
+            <AiPanelSideButton
+              menuItem
+              lang={lang}
+              onMove={(side) => window.htmlApi.setAiPanelPrefs({ side })}
+            />
+          </>
+        }
         onCollapse={onCollapse}
         collapseLabel={t('aiCollapsePanel')}
       >
-        <AiPanelSideButton
-          lang={lang}
-          onMove={(side) => window.htmlApi.setAiPanelPrefs({ side })}
-        />
+        {chatManagement.headerActions}
       </ChatPanelHeader>
 
       {chatManagement.toolbar}
@@ -1292,6 +1328,7 @@ export function AiPanel({
 
       {activeClarify && (
         <div className="ai-composer">
+          {chatManagement.sources}
           <ClarifyCard
             questions={activeClarify}
             onSubmit={(answers, qa) => {
@@ -1311,6 +1348,7 @@ export function AiPanel({
       )}
       {activeBrief && !activeClarify && (
         <div className="ai-composer">
+          {chatManagement.sources}
           <BriefCard
             key={activeBrief.core_hook + activeBrief.sections.length}
             brief={activeBrief}
@@ -1329,6 +1367,7 @@ export function AiPanel({
       )}
       {activePartial && !activeClarify && !activeBrief && (
         <div className="ai-composer">
+          {chatManagement.sources}
           <div className="brief-card ai-partial-card" role="group" aria-label={t('aiPartialTitle')}>
             <div className="ai-partial-title">{t('aiPartialTitle')}</div>
             <div className="ai-partial-body">
@@ -1424,7 +1463,15 @@ export function AiPanel({
           </div>
         )}
         {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
+        {chatManagement.sources}
+        {chatSkills.available && (
+          <div className="chat-skills-draft">
+            <ChatSkillChips ids={chatSkills.selected} lang={lang} onRemove={chatSkills.toggle} />
+            <ChatSkillsMenu draft={chatSkills} lang={lang} />
+          </div>
+        )}
         <AiComposer
+          layout="inline"
           queueStrip={
             <AiQueueStrip
               items={msgQueue.queued}
@@ -1450,12 +1497,19 @@ export function AiPanel({
 
           textareaRef={inputRef}
           onChange={setPrompt}
-          onSend={() => send(prompt)}
+          onSend={() => send(prompt, undefined, false, undefined, undefined, chatSkills.capture())}
           onStop={stop}
           onPasteFiles={(files) => void onPasteFiles(files)}
           onPasteText={onPasteText}
           footerStart={
             <>
+              <ChatModelPicker
+                loadSettings={loadChatModelSettings}
+                onChange={setRendererChatModel}
+                initialId={getRendererChatModel()}
+                disabled={busy}
+                compact
+              />
               <button
                 type="button"
                 className="ai-attach-btn"
@@ -1465,12 +1519,6 @@ export function AiPanel({
               >
                 <img src={attachIcon} alt="" aria-hidden />
               </button>
-              <ChatModelPicker
-                loadSettings={loadChatModelSettings}
-                onChange={setRendererChatModel}
-                initialId={getRendererChatModel()}
-                disabled={busy}
-              />
             </>
           }
         />

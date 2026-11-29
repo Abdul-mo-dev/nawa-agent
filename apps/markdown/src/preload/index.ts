@@ -1,3 +1,4 @@
+import { exposeChatSkills } from '@nawa/agent-core/chat-skills-api'
 // Modified for Nawa: product branding and upgrade compatibility.
 import type { AiPanelPrefs } from '@nawa/ui'
 import { contextBridge, ipcRenderer } from 'electron'
@@ -18,6 +19,22 @@ import type {
 const api: MarkdownApi = {
   consumePending: () => ipcRenderer.invoke(MARKDOWN_CHANNELS.consumePending),
   openSourcePath: (path: string) => ipcRenderer.invoke('home:open-path', path),
+  resolveWikiLinks: (request) => ipcRenderer.invoke(MARKDOWN_CHANNELS.resolveWikiLinks, request),
+  onWikiNavigation: (handler) => {
+    const listener = (_event: Electron.IpcRendererEvent, path: string) => handler(path)
+    ipcRenderer.on(MARKDOWN_CHANNELS.wikiNavigation, listener)
+    return () => ipcRenderer.removeListener(MARKDOWN_CHANNELS.wikiNavigation, listener)
+  },
+  openWikiNote: (path) => ipcRenderer.invoke(MARKDOWN_CHANNELS.openWikiNote, path),
+  rememberWikiFragment: (path, fragment) =>
+    ipcRenderer.invoke(MARKDOWN_CHANNELS.rememberWikiFragment, path, fragment),
+  takeWikiFragment: (path) => ipcRenderer.invoke(MARKDOWN_CHANNELS.takeWikiFragment, path),
+  listWikiNotes: () => ipcRenderer.invoke(MARKDOWN_CHANNELS.listWikiNotes),
+  createWikiNote: (request) => ipcRenderer.invoke(MARKDOWN_CHANNELS.createWikiNote, request),
+  wikiHeads: (request) => ipcRenderer.invoke(MARKDOWN_CHANNELS.wikiHeads, request),
+  wikiBacklinks: (path: string) => ipcRenderer.invoke(MARKDOWN_CHANNELS.wikiBacklinks, path),
+  wikiTags: () => ipcRenderer.invoke(MARKDOWN_CHANNELS.wikiTags),
+  wikiGraph: () => ipcRenderer.invoke(MARKDOWN_CHANNELS.wikiGraph),
   consumeHeadlessExport: () => ipcRenderer.invoke(MARKDOWN_CHANNELS.consumeHeadlessExport),
   headlessExportDone: (result: { ok: boolean; error?: string }) =>
     ipcRenderer.send(MARKDOWN_CHANNELS.headlessExportDone, result),
@@ -147,7 +164,10 @@ const projectApi: Pick<
   | 'rebindChat'
   | 'loadManagedConversation'
   | 'saveManagedConversation'
+  | 'sourceStatus'
 > = {
+  sourceStatus: (args: { projectId: string; chatId: string }) =>
+    ipcRenderer.invoke('project:sourceStatus', args),
   resolveChat: (args) => ipcRenderer.invoke('project:resolveChat', args),
   appendChat: (args) => ipcRenderer.invoke('project:appendChat', args),
   loadChat: (args) => ipcRenderer.invoke('project:loadChat', args),
@@ -162,3 +182,5 @@ contextBridge.exposeInMainWorld('projectApi', projectApi)
 // open documents dragged from the OS onto this tab as a new shell tab
 installDirectoryEditorBridge()
 installDropOpenBridge()
+
+exposeChatSkills(contextBridge, ipcRenderer)

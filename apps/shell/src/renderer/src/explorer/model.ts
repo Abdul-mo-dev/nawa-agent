@@ -16,7 +16,7 @@ export interface Preferences {
   navigationWidth: number
   inspectorWidth: number
   navigationVisible: boolean
-  pane: 'ai' | 'ragAnalytics' | 'provider' | 'none'
+  pane: 'ai' | 'none'
   view: ViewMode
   compact: boolean
   sort: SortKey
@@ -24,7 +24,7 @@ export interface Preferences {
 }
 export const DEFAULT_PREFERENCES: Preferences = {
   navigationWidth: 240,
-  inspectorWidth: 360,
+  inspectorWidth: 440,
   navigationVisible: true,
   pane: 'ai',
   view: 'details',
@@ -54,14 +54,7 @@ export function parsePreferences(raw: string | null): Preferences {
           : d.inspectorWidth,
       navigationVisible:
         typeof p.navigationVisible === 'boolean' ? p.navigationVisible : d.navigationVisible,
-      pane:
-        p.pane === 'none'
-          ? 'none'
-          : p.pane === 'ragAnalytics' || p.pane === 'provider' || p.pane === 'ai'
-            ? p.pane
-            : p.pane === 'rag' || p.pane === 'analytics'
-              ? 'ragAnalytics'
-              : 'ai',
+      pane: p.pane === 'none' ? 'none' : 'ai',
       view: p.view === 'tiles' ? 'tiles' : 'details',
       compact: typeof p.compact === 'boolean' ? p.compact : d.compact,
       sort:

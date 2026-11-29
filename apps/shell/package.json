@@ -34,6 +34,7 @@
     "@nawa/pipelines": "*",
     "@nawa/pptx-engine": "*",
     "@nawa/pptx-render": "*",
+    "@nawa/project-store": "*",
     "@nawa/sheets": "*",
     "@nawa/slides": "*",
     "@nawa/ui": "*",
@@ -42,7 +43,7 @@
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.0.4",
-    "electron": "^43.7.6",
+    "electron": "^43.8.6",
     "electron-builder": "^26.0.12",
     "electron-updater": "^6.8.9",
     "electron-vite": "^5.0.0",
@@ -50,8 +51,8 @@
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "typescript": "^5.9.3",
-    "vite": "^7.3.1",
-    "vitest": "^4.1.11"
+    "vite": "^7.3.7",
+    "vitest": "^4.1.12"
   },
   "author": "Nawa",
   "dependencies": {
@@ -60,7 +61,9 @@
     "utif2": "4.1.0",
     "onnxruntime-node": "1.21.0",
     "onnxruntime-common": "1.21.0",
-    "@nawa/branding": "*"
+    "@nawa/branding": "*",
+    "@nawa/zip-gate": "*",
+    "jszip": "^3.10.2"
   },
   "x-nawa-modified": "Product branding and upgrade compatibility."
 }

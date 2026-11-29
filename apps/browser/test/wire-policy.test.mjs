@@ -30,6 +30,9 @@ test('wire rejects prototype injection, invalid base64 and malformed typed lengt
 })
 
 const workspace = {
+  async resolve() {
+    return path.resolve('safe')
+  },
   get() {
     return { readOnly: false }
   },
@@ -38,6 +41,19 @@ const workspace = {
       throw Object.assign(new Error('outside'), { status: 403 })
   },
 }
+
+test('browser can probe skill availability without exposing the desktop skill store', async () => {
+  const tab = { kind: 'markdown', mount: 'one' }
+  await validateRpc(workspace, tab, 'chat-skills:available', [])
+  for (const channel of [
+    'chat-skills:list',
+    'chat-skills:resolve',
+    'chat-skills:import',
+    'chat-skills:remove',
+  ]) {
+    await assert.rejects(validateRpc(workspace, tab, channel, []), { status: 403 })
+  }
+})
 
 test('RPC policy isolates editor scopes and denies OS, AI, clipboard and arbitrary channels', async () => {
   const tab = { kind: 'docs', mount: 'one' }
@@ -147,6 +163,85 @@ test('reviewed upstream read channels remain available with path and scope check
     validateRpc(workspace, { kind: 'pdf', mount: 'one' }, 'pdf:list-digital-signatures', [
       path.resolve('outside/report.pdf'),
     ]),
+    { status: 403 },
+  )
+})
+
+test('mail merge uses the mounted picker and checks write access', async () => {
+  const tab = { kind: 'docs', mount: 'one' }
+  const readOnly = { ...workspace, get: () => ({ readOnly: true }) }
+  await validateRpc(readOnly, tab, 'docs:merge-data-source', [])
+  await assert.rejects(
+    validateRpc(readOnly, tab, 'docs:merge-output', [{ mode: 'single', files: [] }]),
+    { status: 403 },
+  )
+  await validateRpc(workspace, tab, 'docs:merge-output', [{ mode: 'single', files: [] }])
+  await assert.rejects(validateRpc(workspace, { ...tab, kind: 'html' }, 'docs:merge-output', []), {
+    status: 403,
+  })
+})
+
+test('wiki operations validate mount liveness, source paths and write access', async () => {
+  const tab = { kind: 'markdown', mount: 'one' }
+  const readOnly = { ...workspace, get: () => ({ readOnly: true }) }
+  await validateRpc(readOnly, tab, 'markdown:wiki-graph', [])
+  await assert.rejects(
+    validateRpc(readOnly, tab, 'markdown:create-wiki-note', [{ target: 'New' }]),
+    { status: 403 },
+  )
+  await validateRpc(workspace, tab, 'markdown:create-wiki-note', [{ target: 'New' }])
+  await assert.rejects(
+    validateRpc(workspace, tab, 'markdown:resolve-wiki-links', [
+      { fromPath: path.resolve('outside/A.md'), targets: ['A'] },
+    ]),
+    { status: 403 },
+  )
+  await assert.rejects(
+    validateRpc(workspace, tab, 'markdown:remember-wiki-fragment', [
+      path.resolve('outside/A.md'),
+      'Heading',
+    ]),
+    { status: 403 },
+  )
+  const drifted = {
+    ...workspace,
+    resolve: async () => {
+      throw Object.assign(new Error('mount changed'), { status: 403 })
+    },
+  }
+  for (const channel of ['markdown:wiki-graph', 'markdown:wiki-tags', 'markdown:list-wiki-notes']) {
+    await assert.rejects(validateRpc(drifted, tab, channel, []), { status: 403 })
+    await assert.rejects(validateRpc(workspace, { ...tab, kind: 'docs' }, channel, []), {
+      status: 403,
+    })
+  }
+})
+
+test('workbook password prompts and controls cannot cross the browser RPC bridge', async () => {
+  for (const channel of [
+    'workbook:set-password',
+    'workbook:password-prompt',
+    'workbook:password-reply',
+  ]) {
+    await assert.rejects(validateRpc(workspace, { kind: 'sheets', mount: 'one' }, channel, []), {
+      status: 403,
+    })
+  }
+})
+
+test('desktop knowledge libraries remain inaccessible through browser RPC', async () => {
+  for (const kind of ['docs', 'sheets', 'markdown']) {
+    for (const channel of ['kb:list', 'kb:query', 'kb:create']) {
+      await assert.rejects(validateRpc(workspace, { kind, mount: 'one' }, channel, []), {
+        status: 403,
+      })
+    }
+  }
+})
+
+test('automatic menu probes do not grant desktop clipboard access', async () => {
+  await assert.rejects(
+    validateRpc(workspace, { kind: 'slides', mount: 'one' }, 'slides:clipboard-probe', []),
     { status: 403 },
   )
 })

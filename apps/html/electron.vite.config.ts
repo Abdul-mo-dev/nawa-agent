@@ -20,7 +20,14 @@ export default defineConfig({
   preload: {
     plugins: [
       externalizeDepsPlugin({
-        exclude: ['@nawa/branding', '@nawa/file-formats', '@nawa/i18n', '@nawa/electron-utils'],
+        exclude: [
+          '@nawa/agent-core',
+          '@nawa/agent-core/chat-skills-api',
+          '@nawa/branding',
+          '@nawa/file-formats',
+          '@nawa/i18n',
+          '@nawa/electron-utils',
+        ],
       }),
     ],
   },

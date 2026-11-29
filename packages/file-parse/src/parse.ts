@@ -47,7 +47,9 @@ const OFFICE_EXTS = new Set([
   'xlsm',
   'xltm',
   'odt',
+  'ott',
   'odp',
+  'otp',
 ])
 
 const FATAL_UTF8_DECODER = new TextDecoder('utf-8', { fatal: true })
@@ -106,7 +108,26 @@ function sniffBinary(bytes: Buffer): BinaryKind {
 }
 
 /** parse an attachment into plain text (or flag it as image / unsupported) */
-export async function parseFileToText(filePath: string): Promise<ParsedFile> {
+export interface ParseTextOptions {
+  /** Extract a prefix for snippet/index callers; omit for complete paginated reads. */
+  maxChars?: number
+}
+
+export async function parseFileToText(
+  filePath: string,
+  options: ParseTextOptions = {},
+): Promise<ParsedFile> {
+  const maxChars = options.maxChars
+  if (maxChars !== undefined && (!Number.isSafeInteger(maxChars) || maxChars < 1)) {
+    return { ok: false, kind: 'text', error: 'maxChars must be a positive safe integer.' }
+  }
+  const parsed = await parseFileText(filePath, options)
+  return parsed.text === undefined || maxChars === undefined
+    ? parsed
+    : { ...parsed, text: parsed.text.slice(0, maxChars) }
+}
+
+async function parseFileText(filePath: string, options: ParseTextOptions): Promise<ParsedFile> {
   const ext = extname(filePath).slice(1).toLowerCase()
   const imageMime = IMAGE_MIMES[ext]
   if (imageMime) return { ok: true, kind: 'image', mime: imageMime }
@@ -165,7 +186,9 @@ export async function parseFileToText(filePath: string): Promise<ParsedFile> {
         }
       }
       case 'odt':
-      case 'odp': {
+      case 'ott':
+      case 'odp':
+      case 'otp': {
         const document = await openDocumentRag(bytes, basename(filePath), ext)
         return {
           ok: true,
@@ -177,13 +200,13 @@ export async function parseFileToText(filePath: string): Promise<ParsedFile> {
         return {
           ok: true,
           kind: 'text',
-          text: sniffed === 'zip' ? await docxToText(bytes) : await docToText(bytes),
+          text: sniffed === 'zip' ? await docxToText(bytes, options) : await docToText(bytes),
         }
       case 'docx':
       case 'docm':
       case 'dotx':
       case 'dotm':
-        return { ok: true, kind: 'text', text: await docxToText(bytes) }
+        return { ok: true, kind: 'text', text: await docxToText(bytes, options) }
       case 'ppt':
         return { ok: true, kind: 'text', text: await pptToText(bytes) }
       case 'pptx':
@@ -197,7 +220,7 @@ export async function parseFileToText(filePath: string): Promise<ParsedFile> {
       case 'xltx':
       case 'xlsm':
       case 'xltm':
-        return { ok: true, kind: 'text', text: await xlsxToText(bytes) }
+        return { ok: true, kind: 'text', text: await xlsxToText(bytes, options) }
       case 'pdf':
         return { ok: true, kind: 'text', text: await pdfToText(bytes) }
     }

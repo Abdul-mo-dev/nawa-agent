@@ -62,6 +62,7 @@ test.describe('home file search', () => {
     })
     const { page } = launched
     try {
+      await page.locator('.ex-quick-nav button').nth(3).click()
       const box = page.locator('.file-search input')
       await expect(box).toBeVisible()
 
@@ -72,7 +73,7 @@ test.describe('home file search', () => {
       await expect(page.locator('.search-name', { hasText: 'meeting-notes.md' })).toBeVisible()
       await expect(page.locator('.search-name', { hasText: 'landing.html' })).toBeVisible()
       await expect(page.locator('.search-snippet .search-hit').first()).toHaveText(/budget/i)
-      await expect(page.locator('.recents-heading .file-count')).toHaveText('2 results')
+      await expect(page.locator('.search-heading .search-count')).toHaveText('2 results')
 
       // CJK bigram inside a longer run, extracted from a docx
       await box.fill(HAN_REPORT)
@@ -104,7 +105,8 @@ test.describe('home file search', () => {
       await box.press('Escape')
       await expect(box).toHaveValue('')
       await expect(page.locator('.search-results')).toHaveCount(0)
-      await expect(page.locator('.recents-heading .section-label')).toHaveText('Recent')
+      await expect(page.locator('.ex-workspace-search')).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Back to files', exact: true })).toBeVisible()
       await page.locator('body').click()
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+f' : 'Control+f')
       await expect(box).toBeFocused()

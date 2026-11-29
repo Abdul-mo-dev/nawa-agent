@@ -8,7 +8,7 @@ import { DEFAULT_RAG_SETTINGS } from '../../apps/shell/src/shared/rag-api'
 import type { RagProgress } from '../../apps/shell/src/shared/rag-api'
 import { SelectedFileRefresh } from '../../apps/shell/src/renderer/src/rag/SelectedFileRefresh'
 import '@nawa/ui/tokens.css'
-import '../../apps/shell/src/renderer/src/home.css'
+import '../../apps/shell/src/renderer/src/shell.css'
 import '../../apps/shell/src/renderer/src/settings.css'
 import '../../apps/shell/src/renderer/src/rag/rag.css'
 const clone = <T,>(value: T): T => structuredClone(value)

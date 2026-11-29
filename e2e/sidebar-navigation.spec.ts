@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test'
 import { launchShell, closeAndSaveVideo } from './helpers'
 
-for (const [lang, removedLabel] of [
-  ['en', 'Ask AI'],
-  ['ja', 'AIに質問'],
-  ['ar', 'اسأل الذكاء الاصطناعي'],
+for (const [lang, removedLabel, backLabel] of [
+  ['en', 'Ask AI', 'Back to files'],
+  ['ja', 'AIに質問', 'ファイルに戻る'],
+  ['ar', 'اسأل الذكاء الاصطناعي', 'العودة إلى الملفات'],
 ] as const) {
   test(`${lang}: sidebar navigation has no standalone Ask AI screen`, async () => {
     const launched = await launchShell({
@@ -17,21 +17,32 @@ for (const [lang, removedLabel] of [
       const navigation = page.locator('.ex-quick-nav')
       await expect(navigation.locator('button')).toHaveCount(4)
       await expect(page.getByRole('button', { name: removedLabel, exact: true })).toHaveCount(0)
+      await page.locator('.ex-file-options').click()
+      await expect(page.locator('.ex-menu')).toBeVisible()
+      await expect(page.getByRole('menuitem', { name: 'Original home', exact: true })).toHaveCount(
+        0,
+      )
+      await page.keyboard.press('Escape')
 
       for (const index of [1, 2, 0]) {
         const button = navigation.locator('button').nth(index)
         await button.click()
         await expect(button).toHaveAttribute('aria-current', 'page')
+        await expect(page.getByTestId('nawa-explorer')).toBeVisible()
+        await expect(page.locator('.ex-navigation')).toBeVisible()
       }
 
-      // The remaining search entry opens the document home without an Ask AI route.
+      // Search keeps the workspace navigation and provides a visible exit.
       await navigation.locator('button').nth(3).click()
-      await expect(page.locator('.home.workspace-home')).toBeVisible()
-      await expect(page.locator('.sidebar-nav button')).toHaveCount(3)
+      await expect(page.locator('.ex-workspace-search')).toBeVisible()
+      await expect(page.locator('.ex-navigation')).toBeVisible()
+      await expect(navigation.locator('button').nth(3)).toHaveAttribute('aria-current', 'page')
       await expect(page.getByRole('button', { name: removedLabel, exact: true })).toHaveCount(0)
       await expect(page.locator('.kb-ask')).toHaveCount(0)
-      await page.locator('.ex-legacy-back').click()
+      await page.getByRole('button', { name: backLabel, exact: true }).click()
+      await expect(page.locator('.ex-workspace-search')).toHaveCount(0)
       await expect(page.locator('.ex-quick-nav')).toBeVisible()
+      await expect(navigation.locator('button').nth(3)).toBeFocused()
     } finally {
       await closeAndSaveVideo(launched, `sidebar-navigation-${lang}`)
     }

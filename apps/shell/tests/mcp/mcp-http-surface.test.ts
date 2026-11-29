@@ -280,6 +280,7 @@ describe('MCP surface over Streamable HTTP (/mcp)', () => {
         'csv',
         'tsv',
         'ods',
+        'ots',
         'xlsb',
       ])
 

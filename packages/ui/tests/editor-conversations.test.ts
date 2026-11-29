@@ -6,6 +6,7 @@ import { ChatMessageActions } from '../src/ChatMessageActions'
 import { useEditorConversations } from '../src/use-editor-conversations'
 
 interface Message {
+  mindmap?: { label: string }
   instruction?: string
   role: 'user' | 'assistant'
   text: string
@@ -66,6 +67,7 @@ function Probe({
   return createElement(
     'div',
     null,
+    manager.headerActions,
     manager.toolbar,
     ...messages.map((message, index) =>
       message.role === 'user'
@@ -79,6 +81,7 @@ function Probe({
             manager.actions(index),
           ),
     ),
+    manager.sources,
   )
 }
 beforeEach(() => {
@@ -99,6 +102,38 @@ afterEach(() => {
 const actions = (index: number) =>
   (manager.actions(index) as ReactElement<Parameters<typeof ChatMessageActions>[0]>).props
 
+it('keeps derived mind-map cards out of durable conversation paths', async () => {
+  act(() => root.unmount())
+  localStorage.clear()
+  root = createRoot(host)
+  await act(async () =>
+    root.render(
+      createElement(Probe, {
+        seed: [
+          { role: 'user', text: 'Map this document' },
+          { role: 'assistant', text: 'Map ready', mindmap: { label: 'Derived card' } },
+        ],
+      }),
+    ),
+  )
+  await act(async () => {
+    await actions(0).onEdit!('Map this document again')
+  })
+  const saved = localStorage.getItem('nawa.editor-conversations:v1:p:c')!
+  expect(saved).toContain('Map ready')
+  expect(saved).not.toContain('mindmap')
+  expect(saved).not.toContain('Derived card')
+  const journal = JSON.parse(saved)
+  for (const version of journal.chats[0].versions) {
+    for (const message of version.messages) message.mindmap = { label: 'Untrusted stored card' }
+  }
+  act(() => root.unmount())
+  localStorage.setItem('nawa.editor-conversations:v1:p:c', JSON.stringify(journal))
+  root = createRoot(host)
+  await act(async () => root.render(createElement(Probe)))
+  expect(visible.every((message) => message.mindmap === undefined)).toBe(true)
+})
+
 it('edits an earlier question on a saved alternative path and excludes its abandoned continuation', async () => {
   await act(async () => {
     await actions(0).onEdit!('revised question')
@@ -112,6 +147,19 @@ it('edits an earlier question on a saved alternative path and excludes its aband
     initial.map((message) => message.text),
   )
   expect(saved.chats[0].versions).toHaveLength(2)
+  expect(host.querySelector('.chat-session-toolbar select')).toBeNull()
+  const branches = host.querySelector('.chat-composer-sources .chat-composer-versions')!
+  const trigger = branches.querySelector<HTMLButtonElement>('.chat-composer-menu-button')!
+  act(() => trigger.click())
+  expect(trigger.getAttribute('aria-expanded')).toBe('true')
+  const choices = branches.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')
+  expect(choices).toHaveLength(2)
+  expect(choices[1].getAttribute('aria-checked')).toBe('true')
+  act(() => choices[0].click())
+  expect(visible.map((message) => message.text)).toEqual(initial.map((message) => message.text))
+  expect(
+    host.querySelector('.chat-composer-versions > button')!.getAttribute('aria-expanded'),
+  ).toBe('false')
 })
 
 it('regenerates from the question context, retains the original answer, and blocks file changes', async () => {
@@ -225,6 +273,17 @@ it('retains actual file-change receipts after deleting a continuation without re
   expect(JSON.stringify(context)).toContain('Updated total to 42')
   expect(JSON.stringify(context)).not.toContain('Old answer to remove')
   expect(host.textContent).toContain('File changes')
+  expect(host.querySelector('details.chat-session-source')).toBeNull()
+  const changes = host.querySelector('.chat-composer-sources .chat-composer-file-changes')!
+  const trigger = changes.querySelector<HTMLButtonElement>('.chat-composer-menu-button')!
+  act(() => trigger.click())
+  expect(trigger.getAttribute('aria-expanded')).toBe('true')
+  const panel = changes.querySelector('.chat-file-changes-menu')!
+  expect(panel.getAttribute('role')).toBe('region')
+  expect(panel.textContent).toContain('Updated total to 42')
+  expect(panel.textContent).not.toContain('Old answer to remove')
+  act(() => panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
 })
 
 it('keeps the visible conversation intact when saving a mutation fails', async () => {
@@ -345,26 +404,57 @@ it('waits for the current reply to finish before showing its actions and keeps p
   expect(host.querySelector('[data-message-index="3"] .chat-message-tools')).not.toBeNull()
 })
 
-it('switches file conversations from the visible selector and restores each transcript and draft', async () => {
+it('switches file conversations from the history menu and restores each transcript and draft', async () => {
   await act(async () => {
     await actions(1).onBranch!()
   })
   const saved = JSON.parse(localStorage.getItem('nawa.editor-conversations:v1:p:c')!)
-  const selector = host.querySelector<HTMLSelectElement>('.nawa-chat-conversation')!
-  expect(selector.options).toHaveLength(2)
+  const trigger = host.querySelector<HTMLButtonElement>(
+    '.editor-chat-history-menu-anchor > button',
+  )!
   expect(visible).toHaveLength(2)
   act(() => {
-    selector.value = saved.chats[0].id
-    selector.dispatchEvent(new Event('change', { bubbles: true }))
+    trigger.click()
   })
+  const rows = host.querySelectorAll<HTMLButtonElement>('.chat-history-select')
+  expect(rows).toHaveLength(2)
+  expect(rows[0].textContent).toBe(saved.chats[0].title)
+  act(() => rows[0].click())
   expect(visible.map((message) => message.text)).toEqual(initial.map((message) => message.text))
   expect(currentDraft).toBe('draft')
-  act(() => {
-    selector.value = saved.chats[1].id
-    selector.dispatchEvent(new Event('change', { bubbles: true }))
-  })
+  act(() => trigger.click())
+  const nextRows = host.querySelectorAll<HTMLButtonElement>('.chat-history-select')
+  expect(nextRows).toHaveLength(2)
+  act(() => nextRows[1].click())
   expect(visible).toHaveLength(2)
   expect(currentDraft).toBe('')
+})
+
+it('closes conversation actions with Escape while keeping history open and restoring focus', () => {
+  const history = host.querySelector<HTMLButtonElement>(
+    '.editor-chat-history-menu-anchor > button',
+  )!
+  act(() => history.click())
+  const more = host.querySelector<HTMLButtonElement>('.chat-history-actions-anchor > button')!
+  act(() => more.click())
+  const menu = host.querySelector<HTMLElement>('[role="menu"]')!
+  expect(menu).not.toBeNull()
+  expect(menu.getAttribute('popover')).toBe('manual')
+  expect(document.activeElement).toBe(menu.querySelector('[role="menuitem"]'))
+  act(() =>
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'End', bubbles: true }),
+    ),
+  )
+  expect(document.activeElement?.textContent).toContain('Export JSON')
+  act(() =>
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    ),
+  )
+  expect(host.querySelector('[role="menu"]')).toBeNull()
+  expect(host.querySelector('.chat-history-panel')).not.toBeNull()
+  expect(document.activeElement).toBe(more)
 })
 
 it('keeps branch and delete available for a question without an answer', () => {

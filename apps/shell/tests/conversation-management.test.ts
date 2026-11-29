@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module'
+import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 const { HistoryStore } = createRequire(import.meta.url)('../src/main/history/history-worker.cjs')
 const stores: InstanceType<typeof HistoryStore>[] = []
@@ -21,6 +22,65 @@ function fixture() {
 }
 afterEach(() => {
   for (const store of stores.splice(0)) store.close()
+})
+
+it('rebases directory and preview bindings without rewriting historical messages or IDs', () => {
+  const { store } = fixture()
+  const before = join(process.cwd(), 'history-before'),
+    after = join(process.cwd(), 'history-after')
+  const directory = store.create({
+    folder: before,
+    folderName: 'before',
+    sourceId: 'folder-source',
+  })
+  const file = store.create({
+    folder: join(before, 'file.eml'),
+    folderName: 'file.eml',
+    sourceId: 'file-source',
+    chatKind: 'file',
+  })
+  store.save({
+    ...file,
+    messages: [
+      { id: 'old', role: 'assistant', text: `Historical answer for ${file.folder}`, createdAt: 1 },
+    ],
+  })
+  store.relocate({ oldPath: before, newPath: after, directory: true })
+  expect(store.get(directory.id)).toMatchObject({
+    id: directory.id,
+    folder: after,
+    sourceId: 'folder-source',
+  })
+  expect(store.get(file.id)).toMatchObject({
+    id: file.id,
+    folder: join(after, 'file.eml'),
+    sourceId: 'file-source',
+    chatKind: 'file',
+  })
+  expect(store.get(file.id).messages[0].text).toContain(file.folder)
+  expect(
+    store
+      .list({ folder: join(after, 'file.eml') })
+      .conversations.map((record: { id: string }) => record.id),
+  ).toEqual([file.id])
+})
+
+it('compares against the actual baseline time even after a later chat message', () => {
+  const { store, record } = fixture()
+  const baseline = store.saveSnapshot(record.id, {
+    startedAt: 100,
+    finishedAt: 101,
+    scope: { opened: null, files: [], directories: [] },
+    hash: 'baseline',
+    complete: true,
+    fileCount: 0,
+    directoryCount: 0,
+    bytesHashed: 0,
+    issues: [],
+    entries: [],
+  })
+  store.save({ ...record, baselineId: baseline.id, lastChatAt: 999 })
+  expect(store.baseline(record.id).since).toBe(100)
 })
 
 it('edits an earlier question without retaining the abandoned continuation in model history', () => {

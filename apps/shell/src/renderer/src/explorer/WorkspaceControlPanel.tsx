@@ -9,7 +9,7 @@ import {
   type PanelActivity,
 } from './panel-state'
 import { useSidebarText } from './sidebar-i18n'
-import { Icon, NawaIcon } from './Icons'
+import { Icon } from './Icons'
 import { ChatHeaderTarget } from './chat-header'
 import { IndexSelectedButton, type SelectedFileActions } from './IndexSelectedButton'
 import './workspace-control-panel.css'
@@ -36,10 +36,42 @@ export function WorkspaceControlPanel(props: Props) {
   const [expanded, setExpanded] = useState(false)
   const [newChatTarget, setNewChatTarget] = useState<HTMLDivElement | null>(null)
   const [optionsTarget, setOptionsTarget] = useState<HTMLDivElement | null>(null)
+  const [historyTarget, setHistoryTarget] = useState<HTMLDivElement | null>(null)
+  const onOpenSettings = props.onOpenSettings
+  const panelActions = useCallback(
+    (onDone: () => void) => (
+      <>
+        <button
+          type="button"
+          role="menuitem"
+          className="set-btn nawa-workspace-settings"
+          onClick={() => {
+            onDone()
+            // Let the options menu close before Settings captures its return target.
+            setTimeout(onOpenSettings, 0)
+          }}
+        >
+          <Icon name="settings" size={16} />
+          {s('Knowledge settings')}
+        </button>
+        <AiPanelSideButton
+          menuItem
+          lang={lang}
+          onMove={(side) => {
+            onDone()
+            return window.aiOffice.setAiPanelPrefs({ side })
+          }}
+        />
+      </>
+    ),
+    [lang, onOpenSettings, s],
+  )
   const headerTarget = useMemo(
     () =>
-      newChatTarget && optionsTarget ? { newChat: newChatTarget, options: optionsTarget } : null,
-    [newChatTarget, optionsTarget],
+      newChatTarget && historyTarget && optionsTarget
+        ? { newChat: newChatTarget, history: historyTarget, options: optionsTarget, panelActions }
+        : null,
+    [newChatTarget, historyTarget, optionsTarget, panelActions],
   )
   const drawer = !!props.drawer || expanded
   const [activities, setActivities] = useState<Record<string, PanelActivity>>({})
@@ -84,7 +116,7 @@ export function WorkspaceControlPanel(props: Props) {
       node.inert = true
     })
     if (!document.querySelector('.set-overlay, dialog[open]'))
-      element.querySelector<HTMLElement>('.nawa-workspace-settings')?.focus()
+      element.querySelector<HTMLElement>('.nawa-chat-new, .ai-panel-collapse')?.focus()
     const keyboard = (event: KeyboardEvent) => {
       if (document.querySelector('dialog[open], .set-overlay')) return
       if (event.key === 'Escape') {
@@ -133,17 +165,12 @@ export function WorkspaceControlPanel(props: Props) {
       >
         <ChatPanelHeader
           lang={lang}
-          brand={<NawaIcon size={22} />}
-          newChatControl={<div ref={setNewChatTarget} className="nawa-workspace-chat-actions" />}
+          className="nawa-workspace-chat-header"
+          leadingControl={<div ref={setNewChatTarget} className="nawa-workspace-chat-actions" />}
           onCollapse={props.onClose}
           collapseLabel={props.closeLabel}
         >
-          <AiPanelSideButton
-            lang={lang}
-            onMove={(side) => window.aiOffice.setAiPanelPrefs({ side })}
-          />
-        </ChatPanelHeader>
-        <div className="nawa-chat-context-toolbar">
+          <div ref={setHistoryTarget} className="nawa-workspace-history" />
           <div className="nawa-workspace-index">
             <PanelVisibility.Provider value={visible}>
               <IndexSelectedButton
@@ -155,26 +182,18 @@ export function WorkspaceControlPanel(props: Props) {
               />
             </PanelVisibility.Provider>
           </div>
-          <div ref={setOptionsTarget} className="nawa-workspace-chat-options" />
           <button
             type="button"
-            className="ex-tool nawa-workspace-settings"
-            aria-label={s('Knowledge settings')}
-            title={s('Knowledge settings')}
-            onClick={props.onOpenSettings}
-          >
-            <Icon name="settings" size={16} />
-          </button>
-          <button
-            type="button"
-            className="ex-tool nawa-workspace-expand"
+            className="ai-header-btn nawa-workspace-expand"
             aria-label={s(expanded ? 'Dock panel' : 'Expand panel')}
             title={s(expanded ? 'Dock panel' : 'Expand panel')}
+            aria-expanded={expanded}
             onClick={() => setExpanded((value) => !value)}
           >
-            {expanded ? '↙' : '↗'}
+            <Icon name={expanded ? 'restore' : 'expand'} size={16} />
           </button>
-        </div>
+          <div ref={setOptionsTarget} className="nawa-workspace-chat-options" />
+        </ChatPanelHeader>
         <div className="nawa-workspace-body">
           <section className="nawa-workspace-panel is-ai" aria-label={s('Chat')}>
             <ChatHeaderTarget.Provider value={headerTarget}>

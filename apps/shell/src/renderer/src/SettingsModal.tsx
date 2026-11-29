@@ -17,6 +17,7 @@ import {
   DEFAULT_AI_PANEL_PREFS,
   Dropdown,
   aiPanelFontPx,
+  aiPanelPhysicalSide,
   clampAiCustomFontSize,
 } from '@nawa/ui'
 import type { AiFontSize, AiPanelPrefs, AiPanelSide } from '@nawa/ui'
@@ -1651,6 +1652,8 @@ function AiStatusPill({ status }: { status: AiStatus | null }) {
 }
 
 export interface SettingsModalProps {
+  presentation?: 'modal' | 'panel'
+  visible?: boolean
   initialSection?: SettingsSection
   onClose: () => void
   /** the decision-model search settings were saved; the home search re-judges or drops its current order */
@@ -1663,6 +1666,8 @@ export interface SettingsModalProps {
 }
 
 export function SettingsModal({
+  presentation = 'modal',
+  visible = true,
   initialSection = 'general',
   onClose,
   onFileSearchChange,
@@ -1779,11 +1784,12 @@ export function SettingsModal({
   }, [])
 
   useEffect(() => {
+    if (!visible) return
     const element = modal.current!
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const siblings: HTMLElement[] = []
     let branch: HTMLElement = element.parentElement!
-    while (branch.parentElement) {
+    while (presentation === 'modal' && branch.parentElement) {
       siblings.push(
         ...[...branch.parentElement.children].filter(
           (node): node is HTMLElement => node instanceof HTMLElement && node !== branch,
@@ -1800,10 +1806,15 @@ export function SettingsModal({
       if (e.defaultPrevented) return
       if (document.querySelector('dialog[open]')) return
       if (e.key === 'Escape') {
+        if (
+          presentation === 'panel' &&
+          (!(e.target instanceof Node) || !element.contains(e.target))
+        )
+          return
         e.preventDefault()
         closeRef.current()
       }
-      if (e.key !== 'Tab') return
+      if (e.key !== 'Tab' || presentation === 'panel') return
       const controls = [
         ...element.querySelectorAll<HTMLElement>(
           'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]',
@@ -1825,9 +1836,15 @@ export function SettingsModal({
       inert.forEach(([node, value]) => {
         node.inert = value
       })
-      if (previous?.isConnected) previous.focus()
+      if (
+        previous?.isConnected &&
+        (presentation === 'modal' ||
+          document.activeElement === document.body ||
+          element.contains(document.activeElement))
+      )
+        previous.focus()
     }
-  }, [])
+  }, [presentation, visible])
 
   const applyTheme = (next: UiTheme) => {
     setTheme(next)
@@ -1887,17 +1904,18 @@ export function SettingsModal({
   return (
     <PanelActivityContext.Provider value={publish}>
       <div
-        className="set-overlay"
+        className={presentation === 'panel' ? 'set-panel-host' : 'set-overlay'}
+        hidden={!visible}
         dir={dir}
         onMouseDown={(e) => {
-          if (e.target === e.currentTarget) requestClose()
+          if (presentation === 'modal' && e.target === e.currentTarget) requestClose()
         }}
       >
         <div
           ref={modal}
-          className="set-dialog"
-          role="dialog"
-          aria-modal="true"
+          className={`set-dialog${presentation === 'panel' ? ' set-panel' : ''}`}
+          role={presentation === 'panel' ? 'region' : 'dialog'}
+          aria-modal={presentation === 'modal' ? true : undefined}
           aria-label={t('settings')}
         >
           <div className="set-header">
@@ -2024,13 +2042,20 @@ export function SettingsModal({
                     </div>
                     <Dropdown
                       className="set-dd"
-                      value={aiPrefs.side}
+                      value={aiPanelPhysicalSide(aiPrefs.side, lang === 'ar' ? 'rtl' : 'ltr')}
                       ariaLabel={t('setAiPanelSide')}
                       options={[
                         { value: 'left', label: t('aiPanelSideLeft') },
                         { value: 'right', label: t('aiPanelSideRight') },
                       ]}
-                      onPick={(side) => updateAiPrefs({ side: side as AiPanelSide })}
+                      onPick={(side) =>
+                        updateAiPrefs({
+                          side: aiPanelPhysicalSide(
+                            side as AiPanelSide,
+                            lang === 'ar' ? 'rtl' : 'ltr',
+                          ),
+                        })
+                      }
                     />
                   </div>
                   <div className="set-field">

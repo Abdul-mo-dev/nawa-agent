@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { parseRange } from '@nawa/xlsx-gateway/domain/cell-address'
 import { aggregateWorkbookRange } from '../src/renderer/ai/aggregate-range'
 import type { WorkbookReadContext } from '../src/renderer/ai/workbook-readers'
+import { dateSerial } from '../src/renderer/ai/aggregate-filters'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -64,6 +65,7 @@ type BulkFillStub = {
 }
 
 function lazyCtx(options: {
+  date1904?: boolean
   rowCount: number
   columnCount: number
   journal?: JournalEntryStub[]
@@ -78,6 +80,7 @@ function lazyCtx(options: {
     lazyWorkbookRef: {
       current: {
         file: {
+          date1904: options.date1904,
           sessionId: 'session-1',
           sheets: [
             {
@@ -493,5 +496,151 @@ describe('aggregateWorkbookRange: lazy workbook', () => {
       expect(result.aggregate.nonEmpty).toBe(2)
       expect(result.aggregate.sum).toBe(20)
     }
+  })
+})
+
+describe('filtered aggregates across live rows', () => {
+  const filters = [
+    { column: 2, op: 'gte', type: 'date', value: '2041-11-01' },
+    { column: 2, op: 'lt', type: 'date', value: '2041-12-01' },
+  ] as const
+  const rows = [
+    { row: 1, column: 0, value: 'repeat' },
+    { row: 1, column: 2, value: '2041-10-31' },
+    { row: 2, column: 0, value: 'repeat' },
+    { row: 2, column: 2, value: '2041-11-01' },
+    { row: 3, column: 0, value: 'other' },
+    { row: 3, column: 2, value: '2041-11-30' },
+    { row: 4, column: 2, value: '2041-11-20' },
+    { row: 5, column: 0, value: 'late' },
+    { row: 5, column: 2, value: '2041-12-01' },
+  ]
+  it('filters another column before counting target values, honoring unsaved edits and fill precedence', async () => {
+    const read = stubReadWorkbookRange(rows)
+    const ctx = lazyCtx({
+      rowCount: 6,
+      columnCount: 3,
+      fills: [{ startRow: 1, endRow: 2, startColumn: 2, endColumn: 2, value: '2041-11-01' }],
+      journal: [
+        { row: 2, column: 2, value: '2041-12-03', hasValue: true },
+        { row: 3, column: 0, value: 'repeat', hasValue: true },
+        { row: 5, column: 2, value: '2041-11-29', hasValue: true },
+      ],
+    })
+    const result = await aggregateWorkbookRange(ctx, 'sheet-1', parseRange('A2:A6'), { filters })
+    expect(result).toMatchObject({
+      ok: true,
+      aggregate: { scannedRows: 5, matchedRows: 4, cells: 4, nonEmpty: 3, distinct: 2 },
+    })
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(read.mock.calls[0]![0].range).toMatchObject({ startColumn: 0, endColumn: 2 })
+    expect(ctx.lazyWorkbookRef.current!.editJournal.cells.get('sheet-1')!.size).toBe(3)
+  })
+  it.each([false, true])(
+    'counts mixed ISO text and numeric serial dates for date1904=%s',
+    async (date1904) => {
+      stubReadWorkbookRange(
+        rows.map((cell) =>
+          cell.column === 2 && cell.row % 2
+            ? { ...cell, value: dateSerial(cell.value, date1904) }
+            : cell,
+        ),
+      )
+      const result = await aggregateWorkbookRange(
+        lazyCtx({ rowCount: 6, columnCount: 3, date1904 }),
+        'sheet-1',
+        parseRange('A2:A6'),
+        { filters },
+      )
+      expect(result).toMatchObject({
+        ok: true,
+        aggregate: { matchedRows: 3, nonEmpty: 2, distinct: 2 },
+      })
+    },
+  )
+  it('includes matches beyond the viewport and reports complete coverage across bounded batches', async () => {
+    const read = stubReadWorkbookRange(
+      [1, 10_001, 30_000].flatMap((row) => [
+        { row, column: 0, value: `key-${row}` },
+        { row, column: 1, value: 'included' },
+      ]),
+    )
+    const result = await aggregateWorkbookRange(
+      lazyCtx({ rowCount: 30_001, columnCount: 2 }),
+      'sheet-1',
+      parseRange('A2:A30001'),
+      { filters: [{ column: 1, op: 'eq', type: 'text', value: 'included' }] },
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      aggregate: { scannedRows: 30_000, matchedRows: 3, nonEmpty: 3, distinct: 3 },
+    })
+    expect(read.mock.calls.length).toBeGreaterThan(1)
+    for (const [request] of read.mock.calls)
+      expect((request.range.endRow - request.range.startRow + 1) * 2).toBeLessThanOrEqual(18_000)
+  })
+  it('supports demo values and calculated results without changing cells', async () => {
+    const cells = {
+      A2: { value: null, formula: '=1+1' },
+      C2: { value: '2041-11-03' },
+      A3: { value: 99 },
+      C3: { value: '2041-12-03' },
+    }
+    const before = structuredClone(cells)
+    const result = await aggregateWorkbookRange(
+      demoCtx([{ id: 'sheet-1', name: 'Data', cells }], {
+        'sheet-1': { A2: { getValue: () => 2 } },
+      }),
+      'sheet-1',
+      parseRange('A2:A3'),
+      { filters },
+    )
+    expect(result).toMatchObject({ ok: true, aggregate: { matchedRows: 1, nonEmpty: 1, sum: 2 } })
+    expect(cells).toEqual(before)
+  })
+  it('propagates incomplete indexing and invalid condition values rather than returning partial counts', async () => {
+    const read = stubReadWorkbookRange(rows)
+    read.mockResolvedValueOnce({ cells: [], indexedThroughRow: null })
+    expect(
+      await aggregateWorkbookRange(
+        lazyCtx({ rowCount: 6, columnCount: 3 }),
+        'sheet-1',
+        parseRange('A2:A6'),
+        { filters },
+      ),
+    ).toMatchObject({ ok: false, error: expect.stringContaining('index') })
+    stubReadWorkbookRange([{ row: 1, column: 2, value: 'not a date' }])
+    expect(
+      await aggregateWorkbookRange(
+        lazyCtx({ rowCount: 6, columnCount: 3 }),
+        'sheet-1',
+        parseRange('A2:A6'),
+        { filters },
+      ),
+    ).toMatchObject({ ok: false, error: expect.stringContaining('non-ISO') })
+  })
+  it('retains file-hidden-row selection and rejects structurally shifted or overly broad populations', async () => {
+    stubReadWorkbookRange(rows, [3])
+    const ctx = lazyCtx({ rowCount: 6, columnCount: 3 })
+    expect(
+      await aggregateWorkbookRange(ctx, 'sheet-1', parseRange('A2:A6'), {
+        filters,
+        skipFileHiddenRows: true,
+      }),
+    ).toMatchObject({ ok: true, aggregate: { scannedRows: 4, matchedRows: 2, nonEmpty: 1 } })
+    ctx.lazyWorkbookRef.current!.editJournal.structuralOps.set('sheet-1', [
+      { op: 'insert_rows', sheetId: 'sheet-1', start: 1, count: 1 },
+    ] as never)
+    expect(
+      await aggregateWorkbookRange(ctx, 'sheet-1', parseRange('A2:A6'), { filters }),
+    ).toMatchObject({ ok: false, error: expect.stringContaining('structural') })
+    expect(
+      await aggregateWorkbookRange(
+        lazyCtx({ rowCount: 1_000_001, columnCount: 3 }),
+        'sheet-1',
+        parseRange('A2:A1000001'),
+        { filters },
+      ),
+    ).toMatchObject({ ok: false, error: expect.stringContaining('1,000,000') })
   })
 })

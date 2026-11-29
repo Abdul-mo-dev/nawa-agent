@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { ANALYSIS_ID_PREFIX } from '../../shared/analytics-api'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import type {
   AnalyticsSettings,
@@ -383,7 +384,7 @@ export class QuerySession {
       }
     const matched = this.count(`${cte} SELECT COUNT(*) n FROM ${from} WHERE ${where}`, params)
     const result: AnalyticsResult = {
-      id: 'analysis_' + randomUUID(),
+      id: ANALYSIS_ID_PREFIX + randomUUID(),
       createdAt: Date.now(),
       operation: 'query',
       sources: relation.sources,
@@ -570,7 +571,7 @@ export class QuerySession {
           name: m.name,
           operation: m.op,
           sourceColumn: m.field?.column.name,
-          unit: m.field?.column.unit ?? '',
+          unit: ['count', 'count-distinct'].includes(m.op) ? '' : m.field?.column.unit ?? '',
           numericEncoding:
             m.field?.column.type === 'real'
               ? 'approximate IEEE-754'

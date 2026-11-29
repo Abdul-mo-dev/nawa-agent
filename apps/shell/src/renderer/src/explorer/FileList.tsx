@@ -19,7 +19,7 @@ interface Props {
     path: string,
     options: { toggle?: boolean; range?: boolean; additive?: boolean },
   ) => void
-  onSelectAll: () => void
+  onSelectAll: (toggle?: boolean) => void
   onOpen: (item: Item) => void
   onContext: (event: MouseEvent, item: Item) => void
   onRename: () => void
@@ -195,7 +195,7 @@ export function FileList({
                   el.indeterminate =
                     selected.size > 0 && !items.every((item) => selected.has(item.path))
               }}
-              onChange={onSelectAll}
+              onChange={() => onSelectAll(true)}
             />
           </span>
           <div
@@ -208,11 +208,21 @@ export function FileList({
               {p.sort === 'name' && <Icon name={p.descending ? 'down' : 'up'} size={12} />}
             </button>
           </div>
-          <div role="columnheader" className="ex-column-indexed">
-            <span className="ex-column-label">{t('indexed')}</span>
+          <div
+            role="columnheader"
+            className="ex-column-indexed"
+            aria-label={t('indexed')}
+            title={t('indexed')}
+          >
+            <Icon name="search" size={15} />
           </div>
-          <div role="columnheader" className="ex-column-data">
-            <span className="ex-column-label">{t('data')}</span>
+          <div
+            role="columnheader"
+            className="ex-column-data"
+            aria-label={t('data')}
+            title={t('data')}
+          >
+            <Icon name="grid" size={15} />
           </div>
           {(['modified', 'type', 'size'] as const).map((key) => (
             <div

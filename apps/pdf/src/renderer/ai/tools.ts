@@ -53,6 +53,7 @@ export type TextInsertEdit = Partial<
 >
 
 export interface PdfAiDeps {
+  sourceSnapshot?(): unknown
   doc(): PDFDocumentProxy | null
   fileName(): string
   pageCount(): number

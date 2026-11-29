@@ -229,6 +229,24 @@ export class WorkspaceFolderStore {
       this.roots = next
     })
   }
+  /** Confirmed source operations rebase root locators in one durable write. */
+  async relocateRoots(oldPath: string, newPath: string): Promise<void> {
+    return this.mutate(async () => {
+      const next = this.roots.map((root) =>
+        containsPath(oldPath, root) ? resolve(newPath, relative(oldPath, root)) : root,
+      )
+      if (next.every((root, index) => root === this.roots[index])) return
+      const unique = [...new Set(next)].filter(
+        (root, index, roots) =>
+          !roots.some(
+            (parent, other) =>
+              other !== index && !samePath(root, parent) && containsPath(parent, root),
+          ),
+      )
+      await this.persist(unique)
+      this.roots = unique
+    })
+  }
 
   /** Synchronous guard for the existing, explicitly user-invoked file-management handlers. */
   contains(path: unknown): path is string {

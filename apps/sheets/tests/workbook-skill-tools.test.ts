@@ -243,6 +243,8 @@ describe('getActiveSheetInfo: the run selection scope', () => {
 describe('getActiveSheetInfo: lazy extents after structural ops', () => {
   function lazyReadContext(
     structuralOps: Map<string, unknown[]>,
+    preloadComplete = false,
+    rowCount = 100,
   ): Parameters<typeof getActiveSheetInfo>[0] {
     const worksheet = {
       getSheetId: () => 'sh1',
@@ -266,10 +268,12 @@ describe('getActiveSheetInfo: lazy extents after structural ops', () => {
           file: {
             sessionId: 'session-1',
             visuals: [],
-            sheets: [{ id: 'sh1', name: 'Data', rowCount: 100, columnCount: 8 }],
+            sheets: [{ id: 'sh1', name: 'Data', rowCount, columnCount: 8 }],
           },
           loadedRanges: new Map(),
-          editJournal: { visualAdds: [], structuralOps },
+          formulaMode: false,
+          flags: { preloadComplete },
+          editJournal: { visualAdds: [], structuralOps, sheets: { added: new Set() } },
         },
       },
       adapterRef: { current: { getSnapshot: () => ({ revision: 0, sheets: [] }) } },
@@ -308,6 +312,41 @@ describe('getActiveSheetInfo: lazy extents after structural ops', () => {
   it('matches the file extent when no structural ops ran', () => {
     const info = getActiveSheetInfo(lazyReadContext(new Map()))
     expect(info.sheets[0]).toMatchObject({ id: 'sh1', rows: 100, columns: 8 })
+  })
+
+  it('advertises filtering in fully loaded value mode without changing formula-mode restrictions', () => {
+    const info = getActiveSheetInfo(lazyReadContext(new Map(), true))
+    expect(info).toMatchObject({
+      streaming: true,
+      fullyLoaded: true,
+      filterMode: 'resident',
+      filterReady: true,
+    })
+    const text = buildWorkbookContext(fakeDeps({ getActiveSheetInfo: () => info }))
+    expect(text).toContain('VALUE MODE')
+    expect(text).toContain('Filter edits are available')
+    expect(text).toContain('add_pivot, refresh_pivot and duplicate_sheet are unavailable')
+  })
+
+  it.each([30_001, 1_000_000])(
+    'advertises complete column reads for a streamed %s-row file',
+    (rows) => {
+      const info = getActiveSheetInfo(lazyReadContext(new Map(), false, rows))
+      expect(info).toMatchObject({ filterMode: 'projection', filterReady: true })
+      expect(buildWorkbookContext(fakeDeps({ getActiveSheetInfo: () => info }))).toContain(
+        'complete column reads',
+      )
+    },
+  )
+
+  it('includes raw date serials in chat reads so projected date criteria can be exact', () => {
+    const result = execSync(
+      call('read_cells', { addresses: ['A2'] }),
+      fakeDeps({
+        readCells: () => ({ A2: { value: '2026-01-01', rawValue: 46023 } }),
+      }),
+    )
+    expect(result.output).toContain('2026-01-01 (raw: 46023)')
   })
 })
 
@@ -1301,4 +1340,192 @@ describe('executeWorkbookTool: unknown tool', () => {
     const result = execSync(call('delete_everything', {}), fakeDeps())
     expect(result.isError).toBe(true)
   })
+})
+
+describe('header-aware aggregate requests', () => {
+  const aggregate = {
+    cells: 4,
+    nonEmpty: 3,
+    distinct: 2,
+    numericCount: 0,
+    sum: 0,
+    min: null,
+    max: null,
+    average: null,
+    topValues: [],
+    scannedRows: 5,
+    matchedRows: 4,
+  }
+  const headers = {
+    A1: { value: 'key' },
+    B1: { value: 'person' },
+    C1: { value: 'recorded_at' },
+    D1: { value: 'balance' },
+  }
+  const getActiveSheetInfo = (): ActiveSheetInfo => ({
+    mode: 'lazy',
+    sheetId: 'sheet-1',
+    sheetName: 'Records',
+    sheets: [{ id: 'sheet-1', name: 'Records', rows: 6, columns: 4 }],
+    knownAddresses: [],
+  })
+  it('resolves a target and cross-column date filters from live headers, excluding the header row', async () => {
+    const aggregateRange = vi.fn().mockResolvedValue({ ok: true, aggregate }),
+      ensureRangeLoaded = vi.fn().mockResolvedValue(true)
+    const deps = fakeDeps({
+      getActiveSheetInfo,
+      readCells: () => headers,
+      aggregateRange,
+      ensureRangeLoaded,
+    })
+    const result = await executeWorkbookTool(
+      call('aggregate_range', {
+        column: 'PERSON',
+        filters: [
+          { column: 'recorded_at', op: 'gte', type: 'date', value: '2041-11-01' },
+          { column: 'recorded_at', op: 'lt', type: 'date', value: '2041-12-01' },
+        ],
+      }),
+      deps,
+    )
+    expect(result).toMatchObject({ mutated: false })
+    expect(result.isError).toBeUndefined()
+    const [identity, counts] = result.output.split('\n')
+    expect(JSON.parse(identity!.slice('Aggregate source: '.length))).toMatchObject({
+      range: 'B2:B6', wholeField: true, singleColumn: true,
+    })
+    expect(JSON.parse(counts!.slice('Worksheet counts: '.length))).toMatchObject({
+      cells: 4, nonEmpty: 3, matchedRows: 4, scannedRows: 5,
+    })
+    expect(result.output).toContain('matched rows: 4 of 5')
+    expect(result.output).toContain('non-empty: 3')
+    expect(result.output).toContain('recorded_at')
+    expect(aggregateRange).toHaveBeenCalledWith(
+      'sheet-1',
+      { startRow: 1, endRow: 5, startColumn: 1, endColumn: 1 },
+      {
+        filters: [
+          { column: 2, op: 'gte', type: 'date', value: '2041-11-01' },
+          { column: 2, op: 'lt', type: 'date', value: '2041-12-01' },
+        ],
+      },
+    )
+    expect(ensureRangeLoaded).toHaveBeenCalledExactlyOnceWith(
+      { startRow: 0, endRow: 0, startColumn: 0, endColumn: 3 },
+      'sheet-1',
+    )
+  })
+  it('supplies actual field identities in context and explicit-range results instead of assuming the first column meaning', async () => {
+    const deps = fakeDeps({
+      getActiveSheetInfo,
+      readCells: () => headers,
+      aggregateRange: vi.fn().mockResolvedValue({ ok: true, aggregate }),
+    })
+    expect(buildWorkbookContext(deps)).toContain('"B1":"person"')
+    const result = await executeWorkbookTool(call('aggregate_range', { range: 'A2:A6' }), deps)
+    expect(result.output).toContain('"label":"key"')
+    expect(result.output).not.toContain('"label":"person"')
+  })
+  it('rejects missing/ambiguous headers, unavailable header loads and invalid conditions before scanning', async () => {
+    const aggregateRange = vi.fn()
+    const base = {
+      getActiveSheetInfo,
+      aggregateRange,
+      readCells: () => ({ ...headers, D1: { value: 'person' } }),
+    }
+    for (const input of [
+      { column: 'person' },
+      { column: 'missing' },
+      { column: 'key', range: 'A2:A6' },
+      { column: 'key', filters: [{ columnLetter: 'ZZZ', op: 'eq', value: 'x' }] },
+      { column: 'key', filters: [{ op: 'invented' }] },
+    ])
+      expect(
+        (await executeWorkbookTool(call('aggregate_range', input), fakeDeps(base))).isError,
+      ).toBe(true)
+    expect(
+      (
+        await executeWorkbookTool(
+          call('aggregate_range', { column: 'key' }),
+          fakeDeps({ ...base, ensureRangeLoaded: async () => false }),
+        )
+      ).isError,
+    ).toBe(true)
+    expect(aggregateRange).not.toHaveBeenCalled()
+  })
+  it('keeps explicit range queries available without optional header reads', async () => {
+    const aggregateRange = vi.fn().mockResolvedValue({ ok: true, aggregate })
+    const ensureRangeLoaded = vi.fn().mockResolvedValue(false)
+    const result = await executeWorkbookTool(
+      call('aggregate_range', { range: 'B2:B6' }),
+      fakeDeps({
+        getActiveSheetInfo,
+        aggregateRange,
+        ensureRangeLoaded,
+        readCells: () => {
+          throw new Error('header unavailable')
+        },
+      }),
+    )
+    expect(result.isError).toBeUndefined()
+    expect(aggregateRange).toHaveBeenCalledOnce()
+    expect(ensureRangeLoaded).not.toHaveBeenCalled()
+  })
+  it('supports a header row below a title and a valid empty table', async () => {
+    const aggregateRange = vi.fn().mockResolvedValue({ ok: true, aggregate })
+    const deps = fakeDeps({
+      getActiveSheetInfo,
+      aggregateRange,
+      readCells: () => ({ B3: { value: 'person' } }),
+    })
+    await executeWorkbookTool(call('aggregate_range', { column: 'person', headerRow: 3 }), deps)
+    expect(aggregateRange).toHaveBeenCalledWith(undefined, {
+      startRow: 3,
+      endRow: 5,
+      startColumn: 1,
+      endColumn: 1,
+    })
+    const empty = fakeDeps({
+      ...deps,
+      getActiveSheetInfo: () => ({
+        ...getActiveSheetInfo(),
+        sheets: [{ id: 'sheet-1', name: 'Records', rows: 3, columns: 4 }],
+      }),
+    })
+    const result = await executeWorkbookTool(
+      call('aggregate_range', { column: 'person', headerRow: 3 }),
+      empty,
+    )
+    expect(result.isError).toBeUndefined()
+    expect(result.output).toContain('non-empty: 0')
+  })
+})
+
+it('bounds optional first-row context and marks clipped labels', () => {
+  const info: ActiveSheetInfo = {
+    mode: 'demo',
+    sheetId: 'sheet-1',
+    sheetName: 'Data',
+    sheets: [{ id: 'sheet-1', name: 'Data', rows: 2, columns: 2 }],
+    knownAddresses: [],
+  }
+  const result = buildWorkbookContext(
+    fakeDeps({
+      getActiveSheetInfo: () => info,
+      readCells: () => ({ A1: { value: 'x'.repeat(100_000) }, B1: { value: 'actual-field' } }),
+    }),
+  )
+  expect(result.length).toBeLessThan(8_000)
+  expect(result).toContain('"truncatedLabels":["A1"]')
+  expect(result).toContain('actual-field')
+  expect(() =>
+    buildWorkbookContext(
+      fakeDeps({
+        getActiveSheetInfo: () => info,
+        readCells: () => {
+          throw new Error('not loaded')
+        },
+      }),
+    ),
+  ).not.toThrow()
 })

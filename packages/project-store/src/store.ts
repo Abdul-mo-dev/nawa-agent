@@ -41,6 +41,7 @@ import type {
   ProjectSummary,
   TimelineEntry,
 } from './types.js'
+import { getSourceCatalog } from './source-catalog.js'
 
 // ────────────────────────────────────────────────────────────
 // Internal helpers
@@ -311,9 +312,22 @@ function writeJson(filePath: string, data: unknown): void {
 
 export class ProjectStore {
   private baseDir: string
+  private userDataPath: string
 
   constructor(userDataPath: string) {
+    this.userDataPath = userDataPath
     this.baseDir = join(userDataPath, 'projects')
+  }
+  async sourceStatus(projectId: string, chatId: string) {
+    assertSafeId(projectId, 'projectId')
+    assertSafeId(chatId, 'chatId')
+    const index = this.readIndex()
+    const path = Object.entries(index.chatIdByPath ?? {}).find(([path, id]) => {
+      if (id !== chatId) return false
+      const owner = this.findMapKey(index.fileMap, path)
+      return id === chatId && (owner === undefined ? 'default' : index.fileMap[owner]) === projectId
+    })?.[0]
+    return path ? getSourceCatalog(this.userDataPath).observe(path) : null
   }
 
   // ── Path helpers ──────────────────────────────────────────
@@ -707,9 +721,15 @@ export class ProjectStore {
     return [...new Set([...Object.keys(index.fileMap), ...Object.keys(index.chatIdByPath ?? {})])]
   }
 
-  fileRenamed(oldPath: string, newPath: string): void {
+  fileRenamed(oldPath: string, newPath: string, operationId?: string): void {
     if (oldPath === newPath) return
     const index = this.readIndex()
+    const operationKey = operationId
+      ? `${operationId}:${createHash('sha256')
+          .update(canonicalPathKey(oldPath) + '\0' + canonicalPathKey(newPath))
+          .digest('hex')}`
+      : null
+    if (operationKey && index.appliedFileMoves?.includes(operationKey)) return
     const oldKey = canonicalPathKey(oldPath)
     const newKey = canonicalPathKey(newPath)
     const pidKey = this.findMapKey(index.fileMap, oldPath)
@@ -767,6 +787,8 @@ export class ProjectStore {
     if (displacedChatId !== undefined && displacedChatId !== chatId) {
       this.trashChat(displacedPid ?? pid ?? 'default', displacedChatId)
     }
+    if (operationKey)
+      index.appliedFileMoves = [...(index.appliedFileMoves ?? []), operationKey].slice(-4096)
     this.writeIndex(index)
   }
 

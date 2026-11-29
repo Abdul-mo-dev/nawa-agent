@@ -16,6 +16,7 @@ export interface FilePreview {
   error?: string
 }
 export interface FilePreviewApi {
+  verify(path: string, sourceHash: string): Promise<void>
   read(path: string): Promise<FilePreview>
   recognizeText(path: string, sourceHash: string): Promise<string>
 }

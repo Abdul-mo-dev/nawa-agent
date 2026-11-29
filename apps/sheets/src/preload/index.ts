@@ -1,3 +1,5 @@
+import { exposeChatSkills } from '@nawa/agent-core/chat-skills-api'
+import { parseWorksheetComment } from './worksheet-comment'
 import { nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import type { AiPanelPrefs } from '@nawa/ui'
@@ -483,6 +485,42 @@ const desktopApi: DesktopApi = {
     ipcRenderer.on(IPC_CHANNELS.recoveryPrompt, listener)
     return () => ipcRenderer.removeListener(IPC_CHANNELS.recoveryPrompt, listener)
   },
+  onWorkbookPasswordPrompt(callback) {
+    const listener = (_event: unknown, value: unknown) => {
+      if (
+        !isRecord(value) ||
+        !isUuid(value.id) ||
+        typeof value.fileName !== 'string' ||
+        typeof value.wrongPassword !== 'boolean'
+      )
+        return
+      callback({ id: value.id, fileName: value.fileName, wrongPassword: value.wrongPassword })
+    }
+    ipcRenderer.on(IPC_CHANNELS.workbookPasswordPrompt, listener)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.workbookPasswordPrompt, listener)
+  },
+  replyWorkbookPassword(id, password) {
+    if (
+      !isUuid(id) ||
+      (password !== null && (typeof password !== 'string' || !password || password.length > 255))
+    )
+      throw new Error('Invalid workbook password reply.')
+    ipcRenderer.send(IPC_CHANNELS.workbookPasswordReply, { id, password })
+  },
+  async setWorkbookPassword(sessionId, password) {
+    if (
+      !isUuid(sessionId) ||
+      (password !== null && (typeof password !== 'string' || !password || password.length > 255))
+    )
+      throw new Error('Invalid workbook password request.')
+    const result: unknown = await ipcRenderer.invoke(IPC_CHANNELS.setWorkbookPassword, {
+      sessionId,
+      password,
+    })
+    if (!isRecord(result) || typeof result.pending !== 'boolean')
+      throw new Error('Invalid password response.')
+    return { pending: result.pending }
+  },
   replyRecoveryPrompt(restore) {
     ipcRenderer.send(IPC_CHANNELS.recoveryPromptReply, restore === true)
   },
@@ -720,6 +758,8 @@ function parseAttachmentAddResult(input: unknown): AttachmentAddResult {
 contextBridge.exposeInMainWorld('desktopApi', desktopApi)
 
 const projectApi: ProjectApi = {
+  sourceStatus: (args: { projectId: string; chatId: string }) =>
+    ipcRenderer.invoke('project:sourceStatus', args),
   resolveChat: (args) => ipcRenderer.invoke('project:resolveChat', args),
   appendChat: (args) => ipcRenderer.invoke('project:appendChat', args),
   loadChat: (args) => ipcRenderer.invoke('project:loadChat', args),
@@ -780,6 +820,10 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
     (restoredFromRecovery !== undefined && typeof restoredFromRecovery !== 'boolean')
   ) {
     throw new Error('Invalid workbook response.')
+  }
+  for (const key of ['passwordProtected', 'passwordChangePending']) {
+    if (input[key] !== undefined && typeof input[key] !== 'boolean')
+      throw new Error('Invalid workbook password metadata.')
   }
   const parsedDefinedNames = definedNames.map((entry) => {
     if (
@@ -922,23 +966,7 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
           : { headerBottomBorderStyle: table.headerBottomBorderStyle }),
       }
     })
-    const comments = sheet.comments.map((comment) => {
-      if (
-        !isRecord(comment) ||
-        !isNonnegativeInteger(comment.row) ||
-        !isNonnegativeInteger(comment.column) ||
-        typeof comment.author !== 'string' ||
-        typeof comment.text !== 'string'
-      ) {
-        throw new Error('Invalid worksheet comment.')
-      }
-      return {
-        row: comment.row,
-        column: comment.column,
-        author: comment.author,
-        text: comment.text,
-      }
-    })
+    const comments = sheet.comments.map(parseWorksheetComment)
     const columnWidths = sheet.columnWidths.map((columnWidth) => {
       if (
         !isRecord(columnWidth) ||
@@ -1072,6 +1100,12 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
     ...(path === undefined ? {} : { path }),
     sha256,
     ...(fileBytes === undefined ? {} : { fileBytes }),
+    ...(input.passwordProtected === undefined
+      ? {}
+      : { passwordProtected: input.passwordProtected as boolean }),
+    ...(input.passwordChangePending === undefined
+      ? {}
+      : { passwordChangePending: input.passwordChangePending as boolean }),
     entryCount,
     sheets: parsedSheets,
     activeTab,
@@ -1978,6 +2012,8 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
   if (input.mode !== 'save' && input.mode !== 'save-as') invalid('mode')
   if (input.restoreWriteBack !== undefined && typeof input.restoreWriteBack !== 'boolean')
     invalid('restore flag')
+  if (input.encryptionChanged !== undefined && typeof input.encryptionChanged !== 'boolean')
+    invalid('encryption flag')
   if (
     input.targetPath !== undefined &&
     (typeof input.targetPath !== 'string' ||
@@ -2077,6 +2113,7 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
   if (
     input.mode !== 'save-as' &&
     input.restoreWriteBack !== true &&
+    input.encryptionChanged !== true &&
     input.editsTransferId === undefined &&
     input.edits.length === 0 &&
     (input.bulkConstantFills?.length ?? 0) === 0 &&
@@ -3944,3 +3981,5 @@ function isOptionalEnum<T extends string>(
 ): input is T | undefined {
   return input === undefined || (values as readonly unknown[]).includes(input)
 }
+
+exposeChatSkills(contextBridge, ipcRenderer)

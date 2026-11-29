@@ -2,7 +2,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Lang } from '@nawa/i18n'
 import { ChatMessageActions, CHAT_LABELS } from './ChatMessageActions'
-import { ChatConversationSelector } from './ChatPanelHeader'
+import { AnchoredMenu, AnchoredPopover } from './AnchoredMenu'
+import { SourceStatusMenu, SOURCE_LABELS } from './SourceStatusDetails'
+import { ChatComposerMenu } from './ChatComposerMenu'
+import { ChatBranchMenu } from './ChatBranchMenu'
 import {
   exportConversation,
   isFinalAnswer,
@@ -33,6 +36,7 @@ interface Version<T> {
   draft: string
 }
 interface Chat<T> {
+  sourceRevision?: string
   id: string
   title: string
   source?: string
@@ -48,7 +52,70 @@ interface Session<T> {
   active: string
   chats: Chat<T>[]
 }
+function HistoryIcon({
+  kind,
+}: {
+  kind: 'rename' | 'archive' | 'trash' | 'export' | 'json' | 'restore' | 'more' | 'close'
+}) {
+  const paths: Record<typeof kind, ReactNode> = {
+    rename: <path d="m3 11 8-8 4 4-8 8-4 1 1-5ZM9.5 4.5l4 4" />,
+    archive: (
+      <>
+        <path d="M2.5 4h11v3h-11zM4 7v6h8V7M6 9h4" />
+      </>
+    ),
+    trash: (
+      <>
+        <path d="M3.5 5h9M6 5V3h4v2M5 5.5l.6 8h5.8l.6-8M7 7.5v4M9 7.5v4" />
+      </>
+    ),
+    export: (
+      <>
+        <path d="M8 2.5v7M5 6.5l3 3 3-3M3 10v2.5h10V10" />
+      </>
+    ),
+    json: (
+      <>
+        <path d="M5.5 3.5c-1.5 0-1.5 1.4-1.5 2.5S3.5 8 2.5 8c1 0 1.5.9 1.5 2s0 2.5 1.5 2.5M10.5 3.5c1.5 0 1.5 1.4 1.5 2.5s.5 2 1.5 2c-1 0-1.5.9-1.5 2s0 2.5-1.5 2.5" />
+      </>
+    ),
+    restore: (
+      <>
+        <path d="M3 7a5.5 5.5 0 1 1 .2 4M3 3.5V7h3.5M8 5v3l2 1" />
+      </>
+    ),
+    more: (
+      <>
+        <circle cx="3.5" cy="8" r=".7" fill="currentColor" />
+        <circle cx="8" cy="8" r=".7" fill="currentColor" />
+        <circle cx="12.5" cy="8" r=".7" fill="currentColor" />
+      </>
+    ),
+    close: <path d="m4 4 8 8M12 4l-8 8" />,
+  }
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.25"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {paths[kind]}
+    </svg>
+  )
+}
 type Loop = {
+  setSourceGuard?(guard: {
+    check(): Promise<{ revision: string; description: string }>
+    historyRevision?(): string | undefined
+    observed?(revision: string, changed: boolean): void
+    snapshot?(): unknown
+  }): void
   reset(): void
   restore(messages: ConversationMessage[]): void
   prepareAnswerRegeneration(answer: string): void
@@ -56,6 +123,13 @@ type Loop = {
 const storageKey = (key: string) => `nawa.editor-conversations:v1:${key}`
 const newId = () => crypto.randomUUID()
 interface NativeStore {
+  sourceStatus?(args: { projectId: string; chatId: string }): Promise<{
+    sourceId: string
+    revision: string | null
+    availability: string
+    checkedAt: number
+    path: string
+  } | null>
   loadManagedConversation?(args: {
     projectId: string
     chatId: string
@@ -80,6 +154,7 @@ export function useEditorConversations<T extends Message>(args: {
   loop(): Loop | null
   send(message: T, text: string, displayText: string): void
   beforeSwitch(): void
+  getSourceSnapshot?(): unknown
 }) {
   const latest = useRef(args)
   latest.current = args
@@ -89,19 +164,100 @@ export function useEditorConversations<T extends Message>(args: {
   const [error, setError] = useState(''),
     [open, setOpen] = useState(false),
     [query, setQuery] = useState('')
+  const historyMenuAnchor = useRef<HTMLDivElement>(null)
   const [saving, setSaving] = useState(false)
+  const [sourceNotice, setSourceNotice] = useState('Source status unchecked')
+  const bindSourceGuard = (loop: Loop | null) => {
+    const boundSourceKey = latest.current.getKey()
+    loop?.setSourceGuard?.({
+      ...(args.getSourceSnapshot ? { snapshot: () => latest.current.getSourceSnapshot?.() } : {}),
+      check: async () => {
+        const key = boundSourceKey
+        if (latest.current.getKey() !== key)
+          throw new Error('The conversation source changed. Start a new request.')
+        const native = (window as unknown as { projectApi?: NativeStore }).projectApi
+        if (!key || !native?.sourceStatus)
+          return {
+            revision: 'unsaved-editor',
+            description:
+              'Using the currently loaded editor buffer; saved-file status is unavailable.',
+          }
+        const [projectId, chatId] = key.split(':')
+        const status = await native.sourceStatus({ projectId: projectId!, chatId: chatId! })
+        if (latest.current.getKey() !== key)
+          throw new Error('The conversation source changed during verification.')
+        const description = !status
+          ? 'Unsaved document; using the live editor buffer.'
+          : status.availability !== 'available'
+            ? 'Saved source unavailable; using the loaded editor buffer. Earlier answers may describe an older version.'
+            : `Saved source verified at ${new Date(status.checkedAt).toLocaleString()}. Prepared search and analysis use saved bytes; document tools use the live editor buffer.`
+        setSourceNotice(description)
+        return {
+          revision: status
+            ? `${status.sourceId}:${status.availability}:${status.revision}`
+            : 'unsaved-editor',
+          description,
+        }
+      },
+      historyRevision: () =>
+        working.current?.chats.find((chat) => chat.id === working.current?.active)?.sourceRevision,
+      observed: (revision, changed) => {
+        const chat = working.current?.chats.find((chat) => chat.id === working.current?.active)
+        if (chat) chat.sourceRevision = revision
+        if (changed)
+          setSourceNotice(
+            'Source changed or earlier history is unchecked. Current document reads will supply the answer; the saved transcript remains available.',
+          )
+      },
+    })
+  }
+  bindSourceGuard(args.loop())
   const pendingNative = useRef(0)
   const [view, setView] = useState<'active' | 'archived' | 'trash'>('active')
   const [rename, setRename] = useState<string | null>(null),
     [name, setName] = useState('')
   const [purge, setPurge] = useState<string | null>(null),
     [deleted, setDeleted] = useState<string | null>(null)
+  const [actionsOpenId, setActionsOpenId] = useState<string | null>(null)
+  const actionsTrigger = useRef<HTMLButtonElement | null>(null)
   const ids = useRef(new WeakMap<object, string>())
   const nativeLoads = useRef(
     new Map<string, Promise<{ revision: number; state: unknown } | null>>(),
   )
   const nativeRevisions = useRef(new Map<string, number>())
   const nativeContent = useRef(new Map<string, string>())
+  useEffect(() => {
+    if (!open) return
+    const dismiss = (event: PointerEvent) => {
+      if (!historyMenuAnchor.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [open])
+  useEffect(() => {
+    if (!actionsOpenId) return
+    const dismiss = (event: PointerEvent) => {
+      const target = event.target
+      if (!(target instanceof Element && target.closest('.chat-history-actions-anchor')))
+        setActionsOpenId(null)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setActionsOpenId(null)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [actionsOpenId])
   const nativeQueue = useRef(Promise.resolve())
   const labels = CHAT_LABELS[args.lang]
   const nativeApi = () => (window as unknown as { projectApi?: NativeStore }).projectApi
@@ -167,7 +323,7 @@ export function useEditorConversations<T extends Message>(args: {
       // Document undo handles belong to the live file state and cannot travel between chat paths.
       return JSON.parse(
         JSON.stringify({ ...message, id }, (key, value) =>
-          ['snapshot', 'snapshotId', 'autoApplied', 'rollback', 'plan'].includes(key)
+          ['snapshot', 'snapshotId', 'autoApplied', 'rollback', 'plan', 'mindmap'].includes(key)
             ? undefined
             : value,
         ),
@@ -315,6 +471,8 @@ export function useEditorConversations<T extends Message>(args: {
             throw new Error('Invalid saved messages.')
           version.messages = version.messages.map((message) => ({
             ...message,
+            // Derived maps require live source references and never restore from a journal.
+            mindmap: undefined,
             streaming: false,
             ...(message.tools
               ? {
@@ -576,6 +734,7 @@ export function useEditorConversations<T extends Message>(args: {
         key={index}
         renderMessage={renderMessage}
         text={message.text}
+        skills={message.skills}
         lang={args.lang}
         disabled={args.busy}
         deleteCount={
@@ -673,96 +832,420 @@ export function useEditorConversations<T extends Message>(args: {
   }
   const active = session?.chats.find((chat) => chat.id === session.active),
     version = active?.versions.find((item) => item.id === active.active)
-  const toolbar = (
-    <>
-      <div className="chat-session-toolbar">
-        <div className="nawa-chat-conversation-row">
-          <ChatConversationSelector
-            label={labels.history}
-            value={active?.id ?? ''}
-            title={active?.title ?? labels.newChat}
-            disabled={args.busy}
-            options={
-              session?.chats
-                .filter((chat) => !chat.trashed && (!chat.archived || chat.id === session.active))
-                .map((chat) => ({ id: chat.id, title: chat.title })) ?? [
-                { id: '', title: labels.newChat },
-              ]
-            }
-            onSelect={(id) => attempt(() => switchChat(id))}
-          />
-          <button
-            type="button"
-            disabled={args.busy}
-            aria-expanded={open}
-            onClick={() =>
-              attempt(() => {
-                persist(ensure())
-                setOpen(!open)
-              })
-            }
-          >
-            {labels.history}
-          </button>
-        </div>
-        <span role="status">
-          {error
-            ? args.lang === 'ar'
-              ? 'يتطلب الحفظ الانتباه'
-              : args.lang === 'ja'
-                ? '保存を確認してください'
-                : 'Save needs attention'
-            : saving
-              ? args.lang === 'ar'
-                ? 'جارٍ الحفظ…'
-                : args.lang === 'ja'
-                  ? '保存中…'
-                  : 'Saving…'
-              : args.lang === 'ar'
-                ? 'محفوظ محلياً'
-                : args.lang === 'ja'
-                  ? 'ローカルに保存済み'
-                  : 'Saved locally'}
-        </span>
-        {active && active.versions.length > 1 && (
-          <select
-            aria-label={labels.versions}
-            value={active.active}
-            disabled={args.busy}
-            onChange={(event) => attempt(() => switchChat(active.id, event.target.value))}
-          >
-            {active.versions.map((item, index) => (
-              <option key={item.id} value={item.id}>
-                {index + 1} / {active.versions.length} · {item.label}
-              </option>
-            ))}
-          </select>
-        )}
-        {version?.parent && (
-          <button
-            type="button"
-            disabled={args.busy}
-            onClick={() => attempt(() => switchChat(active!.id, version.parent))}
-          >
-            {labels.undoChat}
-          </button>
-        )}
-        {active?.source && (
-          <button
-            type="button"
-            disabled={args.busy}
-            onClick={() => attempt(() => switchChat(active.source!))}
-          >
-            {labels.original} · {labels.currentFiles}
-          </button>
-        )}
+  const conversationMenu = open ? (
+    <AnchoredPopover
+      className="chat-history-panel"
+      anchor={historyMenuAnchor.current?.querySelector<HTMLButtonElement>('button') ?? null}
+      label={labels.history}
+      onClose={() => setOpen(false)}
+      heightLimit={(height) => Math.min(height * 0.6, 480)}
+    >
+      <div className="chat-history-heading">
+        <strong>{labels.history}</strong>
         <button
           type="button"
-          onClick={() => exportConversation(active?.title ?? labels.newChat, args.messages, 'md')}
+          className="chat-history-close"
+          aria-label={labels.closeHistory}
+          title={labels.closeHistory}
+          onClick={() => setOpen(false)}
         >
-          {labels.export}
+          <HistoryIcon kind="close" />
         </button>
       </div>
+      <input
+        type="search"
+        aria-label={labels.search}
+        placeholder={labels.search}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+      <select
+        aria-label={labels.history}
+        value={view}
+        onChange={(event) => setView(event.target.value as typeof view)}
+      >
+        <option value="active">{labels.active}</option>
+        <option value="archived">{labels.archived}</option>
+        <option value="trash">{labels.trash}</option>
+      </select>
+      {deleted && (
+        <button
+          type="button"
+          disabled={args.busy}
+          onClick={() =>
+            attempt(() => {
+              updateChat(deleted, (chat) => ({ ...chat, trashed: false }))
+              setDeleted(null)
+            })
+          }
+        >
+          {labels.undo}
+        </button>
+      )}
+      {session?.chats
+        .filter(
+          (chat) =>
+            (view === 'trash'
+              ? chat.trashed
+              : !chat.trashed && (view === 'archived' ? chat.archived : !chat.archived)) &&
+            `${chat.title}\n${chat.versions.map((item) => item.messages.map((message) => message.text).join('\n')).join('\n')}`
+              .toLocaleLowerCase()
+              .includes(query.toLocaleLowerCase()),
+        )
+        .map((chat) => (
+          <div className="chat-history-row" key={chat.id}>
+            <div className="chat-history-row-heading">
+              <button
+                type="button"
+                className={`chat-history-select${chat.id === session.active ? ' is-active' : ''}`}
+                disabled={args.busy || chat.trashed}
+                aria-current={chat.id === session.active ? 'true' : undefined}
+                onClick={() =>
+                  attempt(() => {
+                    switchChat(chat.id)
+                    setOpen(false)
+                  })
+                }
+                title={chat.title}
+              >
+                {chat.title}
+              </button>
+              <div className="chat-history-actions-anchor">
+                <button
+                  type="button"
+                  className="chat-history-icon"
+                  aria-label={labels.more}
+                  title={labels.more}
+                  aria-haspopup="menu"
+                  aria-expanded={actionsOpenId === chat.id}
+                  disabled={args.busy}
+                  onClick={(event) => {
+                    actionsTrigger.current = event.currentTarget
+                    setActionsOpenId((id) => (id === chat.id ? null : chat.id))
+                  }}
+                >
+                  <HistoryIcon kind="more" />
+                </button>
+                {actionsOpenId === chat.id && (
+                  <AnchoredMenu
+                    className="chat-history-actions-menu"
+                    anchor={actionsTrigger.current}
+                    label={labels.more}
+                    onClose={() => setActionsOpenId(null)}
+                  >
+                    {chat.trashed ? (
+                      <>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setActionsOpenId(null)
+                            attempt(() =>
+                              updateChat(chat.id, (item) => ({ ...item, trashed: false })),
+                            )
+                          }}
+                        >
+                          <HistoryIcon kind="restore" />
+                          {labels.restore}
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="is-danger"
+                          disabled={args.busy}
+                          onClick={() => {
+                            setActionsOpenId(null)
+                            setPurge(chat.id)
+                          }}
+                        >
+                          <HistoryIcon kind="trash" />
+                          {labels.permanent}
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={args.busy}
+                          onClick={() => {
+                            setRename(chat.id)
+                            setName(chat.title)
+                            setActionsOpenId(null)
+                          }}
+                        >
+                          <HistoryIcon kind="rename" />
+                          {labels.rename}
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={args.busy}
+                          onClick={() => {
+                            setActionsOpenId(null)
+                            attempt(() =>
+                              updateChat(chat.id, (item) => ({
+                                ...item,
+                                archived: !item.archived,
+                              })),
+                            )
+                          }}
+                        >
+                          <HistoryIcon kind={chat.archived ? 'restore' : 'archive'} />
+                          {chat.archived ? labels.restore : labels.archive}
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="is-danger"
+                          disabled={args.busy}
+                          onClick={() => {
+                            setActionsOpenId(null)
+                            attempt(() => {
+                              updateChat(chat.id, (item) => ({ ...item, trashed: true }))
+                              setDeleted(chat.id)
+                            })
+                          }}
+                        >
+                          <HistoryIcon kind="trash" />
+                          {labels.trash}
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setActionsOpenId(null)
+                            exportConversation(
+                              chat.title,
+                              chat.versions.find((item) => item.id === chat.active)!.messages,
+                              'md',
+                              chat,
+                            )
+                          }}
+                        >
+                          <HistoryIcon kind="export" />
+                          {labels.export}
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setActionsOpenId(null)
+                            exportConversation(
+                              chat.title,
+                              chat.versions.find((item) => item.id === chat.active)!.messages,
+                              'json',
+                              chat,
+                            )
+                          }}
+                        >
+                          <HistoryIcon kind="json" />
+                          {labels.exportJson}
+                        </button>
+                      </>
+                    )}
+                  </AnchoredMenu>
+                )}
+              </div>
+            </div>
+            {rename === chat.id && (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  attempt(() => {
+                    updateChat(chat.id, (item) => ({ ...item, title: name.trim() }))
+                    setRename(null)
+                  })
+                }}
+              >
+                <input
+                  aria-label={labels.title}
+                  value={name}
+                  maxLength={200}
+                  onChange={(event) => setName(event.target.value)}
+                />
+                <button type="submit" disabled={!name.trim() || args.busy}>
+                  {labels.saveTitle}
+                </button>
+                <button type="button" onClick={() => setRename(null)}>
+                  {labels.cancel}
+                </button>
+              </form>
+            )}
+            {purge === chat.id && (
+              <div role="group" aria-label={labels.permanent}>
+                <p>{labels.permanentHint}</p>
+                <button type="button" onClick={() => setPurge(null)}>
+                  {labels.cancel}
+                </button>
+                <button
+                  type="button"
+                  disabled={args.busy}
+                  onClick={() =>
+                    attempt(() => {
+                      updateChat(chat.id, () => null)
+                      setPurge(null)
+                    })
+                  }
+                >
+                  {labels.permanent}
+                </button>
+              </div>
+            )}
+          </div>
+        ))}
+    </AnchoredPopover>
+  ) : null
+  const saveStatus = error
+    ? args.lang === 'ar'
+      ? 'يتطلب الحفظ الانتباه'
+      : args.lang === 'ja'
+        ? '保存を確認してください'
+        : 'Save needs attention'
+    : saving
+      ? args.lang === 'ar'
+        ? 'جارٍ الحفظ…'
+        : args.lang === 'ja'
+          ? '保存中…'
+          : 'Saving…'
+      : args.lang === 'ar'
+        ? 'محفوظ محلياً'
+        : args.lang === 'ja'
+          ? 'ローカルに保存済み'
+          : 'Saved locally'
+  const options = (
+    <button
+      type="button"
+      role="menuitem"
+      className="nawa-chat-export"
+      aria-label={labels.export}
+      title={labels.export}
+      data-tip={labels.export}
+      onClick={() => exportConversation(active?.title ?? labels.newChat, args.messages, 'md')}
+    >
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path
+          d="M8 2.2v7.2M5.1 6.6 8 9.5l2.9-2.9M3 10.2v2.2c0 .9.7 1.6 1.6 1.6h6.8c.9 0 1.6-.7 1.6-1.6v-2.2"
+          stroke="currentColor"
+          strokeWidth="1.25"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      {labels.export}
+    </button>
+  )
+  const headerActions = (
+    <div className="editor-chat-header-tools">
+      <div className="editor-chat-history-menu-anchor" ref={historyMenuAnchor}>
+        <button
+          type="button"
+          className="ai-header-btn editor-chat-header-action"
+          disabled={args.busy}
+          aria-label={labels.history}
+          aria-expanded={open}
+          title={labels.history}
+          data-tip={labels.history}
+          onClick={() =>
+            attempt(() => {
+              persist(ensure())
+              setOpen(!open)
+            })
+          }
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path
+              d="M3 4.5H1.5v-2M1.7 4.5A6 6 0 1 1 1.5 8"
+              stroke="currentColor"
+              strokeWidth="1.25"
+              strokeLinecap="round"
+            />
+            <path
+              d="M8 4.5v3.8l2.6 1.4"
+              stroke="currentColor"
+              strokeWidth="1.25"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+        {conversationMenu}
+      </div>
+      <span role="status" className="editor-chat-visually-hidden">
+        {saveStatus}
+      </span>
+    </div>
+  )
+  const changes = fileChanges(session)
+  const sources = (
+    <div className="chat-composer-sources">
+      {changes.length > 0 && (
+        <ChatComposerMenu
+          lang={args.lang}
+          label={labels.fileChanges}
+          summary={`${labels.fileChanges} · ${changes.length}`}
+          className="chat-composer-file-changes"
+          panelClassName="chat-source-status-body chat-file-changes-menu"
+          icon={
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M9.5 1.5H3v13h10v-9Zm0 0v4H13M5 8h6M5 11h4" />
+            </svg>
+          }
+        >
+          <ul>
+            {changes.map((action) => (
+              <li key={action.id}>{action.summary}</li>
+            ))}
+          </ul>
+        </ChatComposerMenu>
+      )}
+      {active && (
+        <ChatBranchMenu
+          lang={args.lang}
+          versions={active.versions}
+          activeId={active.active}
+          disabled={args.busy}
+          onSelect={(id) => attempt(() => switchChat(active.id, id))}
+        />
+      )}
+      <SourceStatusMenu lang={args.lang} summary={SOURCE_LABELS[args.lang].sources}>
+        <p role="status">{sourceNotice}</p>
+      </SourceStatusMenu>
+    </div>
+  )
+  const toolbar = (
+    <>
+      {(version?.parent || active?.source) && (
+        <div className="chat-session-toolbar">
+          {version?.parent && (
+            <button
+              type="button"
+              disabled={args.busy}
+              onClick={() => attempt(() => switchChat(active!.id, version.parent))}
+            >
+              {labels.undoChat}
+            </button>
+          )}
+          {active?.source && (
+            <button
+              type="button"
+              disabled={args.busy}
+              onClick={() => attempt(() => switchChat(active.source!))}
+            >
+              {labels.original} · {labels.currentFiles}
+            </button>
+          )}
+        </div>
+      )}
       {error && (
         <p className="chat-message-edit" role="alert">
           {error}{' '}
@@ -783,182 +1266,6 @@ export function useEditorConversations<T extends Message>(args: {
       {version?.explanationOnly && (
         <span className="chat-session-source">{labels.explanation}</span>
       )}
-      {fileChanges(session).length > 0 && (
-        <details className="chat-session-source">
-          <summary>
-            {labels.fileChanges} · {fileChanges(session).length}
-          </summary>
-          <ul>
-            {fileChanges(session).map((action) => (
-              <li key={action.id}>{action.summary}</li>
-            ))}
-          </ul>
-        </details>
-      )}
-      {open && (
-        <div className="chat-history-panel chat-message-edit">
-          <input
-            type="search"
-            aria-label={labels.search}
-            placeholder={labels.search}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          <select
-            aria-label={labels.history}
-            value={view}
-            onChange={(event) => setView(event.target.value as typeof view)}
-          >
-            <option value="active">{labels.active}</option>
-            <option value="archived">{labels.archived}</option>
-            <option value="trash">{labels.trash}</option>
-          </select>
-          {deleted && (
-            <button
-              type="button"
-              disabled={args.busy}
-              onClick={() =>
-                attempt(() => {
-                  updateChat(deleted, (chat) => ({ ...chat, trashed: false }))
-                  setDeleted(null)
-                })
-              }
-            >
-              {labels.undo}
-            </button>
-          )}
-          {session?.chats
-            .filter(
-              (chat) =>
-                (view === 'trash'
-                  ? chat.trashed
-                  : !chat.trashed && (view === 'archived' ? chat.archived : !chat.archived)) &&
-                `${chat.title}\n${chat.versions.map((item) => item.messages.map((message) => message.text).join('\n')).join('\n')}`
-                  .toLocaleLowerCase()
-                  .includes(query.toLocaleLowerCase()),
-            )
-            .map((chat) => (
-              <div className="chat-history-row" key={chat.id}>
-                <button
-                  type="button"
-                  disabled={args.busy || chat.trashed}
-                  onClick={() => attempt(() => switchChat(chat.id))}
-                >
-                  {chat.title}
-                </button>
-                {chat.trashed ? (
-                  <>
-                    <button
-                      type="button"
-                      disabled={args.busy}
-                      onClick={() =>
-                        attempt(() => updateChat(chat.id, (item) => ({ ...item, trashed: false })))
-                      }
-                    >
-                      {labels.restore}
-                    </button>
-                    <button type="button" disabled={args.busy} onClick={() => setPurge(chat.id)}>
-                      {labels.permanent}
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      disabled={args.busy}
-                      onClick={() => {
-                        setRename(chat.id)
-                        setName(chat.title)
-                      }}
-                    >
-                      {labels.rename}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={args.busy}
-                      onClick={() =>
-                        attempt(() =>
-                          updateChat(chat.id, (item) => ({ ...item, archived: !item.archived })),
-                        )
-                      }
-                    >
-                      {chat.archived ? labels.restore : labels.archive}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={args.busy}
-                      onClick={() =>
-                        attempt(() => {
-                          updateChat(chat.id, (item) => ({ ...item, trashed: true }))
-                          setDeleted(chat.id)
-                        })
-                      }
-                    >
-                      {labels.trash}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        exportConversation(
-                          chat.title,
-                          chat.versions.find((item) => item.id === chat.active)!.messages,
-                          'json',
-                          chat,
-                        )
-                      }
-                    >
-                      {labels.exportJson}
-                    </button>
-                  </>
-                )}
-                {rename === chat.id && (
-                  <form
-                    onSubmit={(event) => {
-                      event.preventDefault()
-                      attempt(() => {
-                        updateChat(chat.id, (item) => ({ ...item, title: name.trim() }))
-                        setRename(null)
-                      })
-                    }}
-                  >
-                    <input
-                      aria-label={labels.title}
-                      value={name}
-                      maxLength={200}
-                      onChange={(event) => setName(event.target.value)}
-                    />
-                    <button type="submit" disabled={!name.trim() || args.busy}>
-                      {labels.saveTitle}
-                    </button>
-                    <button type="button" onClick={() => setRename(null)}>
-                      {labels.cancel}
-                    </button>
-                  </form>
-                )}
-                {purge === chat.id && (
-                  <div role="group" aria-label={labels.permanent}>
-                    <p>{labels.permanentHint}</p>
-                    <button type="button" onClick={() => setPurge(null)}>
-                      {labels.cancel}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={args.busy}
-                      onClick={() =>
-                        attempt(() => {
-                          updateChat(chat.id, () => null)
-                          setPurge(null)
-                        })
-                      }
-                    >
-                      {labels.permanent}
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-        </div>
-      )}
     </>
   )
   const rebind = () => {
@@ -978,7 +1285,11 @@ export function useEditorConversations<T extends Message>(args: {
     })
   }
   return {
+    bindSourceGuard,
     toolbar,
+    headerActions,
+    sources,
+    options,
     actions,
     restoreStored,
     restorePersistent,

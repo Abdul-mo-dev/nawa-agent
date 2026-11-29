@@ -659,4 +659,16 @@ export const ja = {
   dlgSizeMoveOnly: 'セルに合わせて移動するがサイズ変更はしない',
   dlgSizeFixed: 'セルに合わせて移動やサイズ変更をしない',
   dlgSizeInvalid: '有効なサイズと回転角度を入力してください。',
+  dlgPivotBaseField: '基準フィールド',
+
+  dlgPivotBaseItem: '基準アイテム',
+  dlgWorkbookUnlock: '暗号化されたブックを開く',
+  dlgWorkbookPasswordLabel: 'パスワード',
+  dlgWorkbookPassword: 'ブックのパスワード…',
+  dlgWorkbookUnlockNote: 'このブックを開くためのパスワードを入力してください。',
+  dlgWorkbookPasswordNote:
+    'ブックを開くパスワードを設定・変更します。解除するには両欄を空にしてください。変更は保存時に反映されます。忘れたパスワードは復元できません。',
+  dlgWorkbookWrongPassword: 'パスワードが正しくありません。再入力してください。',
+  dlgWorkbookPasswordPending: 'ブックのパスワードを変更しました。保存すると反映されます。',
+  dlgWorkbookPasswordCanceled: 'ブックのパスワード変更を取り消しました。',
 } satisfies Record<keyof typeof en, string>

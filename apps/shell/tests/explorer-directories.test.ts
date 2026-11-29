@@ -164,11 +164,7 @@ it('shows a restored disconnected folder as unavailable without a loading spinne
   try {
     await act(async () =>
       root.render(
-        createElement(
-          LocaleProvider,
-          { initial: 'en' },
-          createElement(ExplorerHome, { onOpenLegacy: vi.fn() }),
-        ),
+        createElement(LocaleProvider, { initial: 'en' }, createElement(ExplorerHome, {})),
       ),
     )
     expect(list).not.toHaveBeenCalled()

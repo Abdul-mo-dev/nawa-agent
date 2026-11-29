@@ -1,3 +1,16 @@
+import { t as translate } from './i18n/locale'
+import { isImagePath } from './editor/wikiEmbed'
+import { rewriteWikiTarget, wikiFragmentPosition, wikiTargetOf } from './editor/wikilink'
+import {
+  invalidateWikiHeads,
+  invalidateWikiNotes,
+  type WikiSuggestController,
+  type WikiSuggestState,
+} from './editor/wikiSuggest'
+import { WikiSuggestMenu, type WikiSuggestMenuHandle } from './components/WikiSuggestMenu'
+import { BacklinksPane } from './components/BacklinksPane'
+import { TagsPane } from './components/TagsPane'
+import { GraphView } from './components/GraphView'
 // Modified for Nawa: product branding and upgrade compatibility.
 import {
   captureMarkdownSource,
@@ -33,7 +46,7 @@ import { tiptapFindTarget } from './editor/findTarget'
 import { collectOutline, type OutlineItem } from './editor/outline'
 import { buildSlashItems } from './editor/slashCommand'
 import type { SlashController, SlashMenuState } from './editor/slashCommand'
-import { dirOf, setImageBaseDir, VIEW_IMAGE_EVENT } from './editor/localImage'
+import { dirOf, resolveImageSrc, setImageBaseDir, VIEW_IMAGE_EVENT } from './editor/localImage'
 import { Ribbon } from './components/Ribbon'
 import { ImageHostDialog } from './components/ImageHostDialog'
 import { RedactMenu } from './components/RedactMenu'
@@ -146,6 +159,10 @@ export default function App() {
     key: StringKey
     params?: Record<string, string | number>
   } | null>(null)
+  const [wikiSuggestState, setWikiSuggestState] = useState<WikiSuggestState | null>(null)
+  const [backlinksOpen, setBacklinksOpen] = useState(false)
+  const [tagsOpen, setTagsOpen] = useState(false)
+  const [graphOpen, setGraphOpen] = useState(false)
   const [slashState, setSlashState] = useState<SlashMenuState | null>(null)
   const [fmOpen, setFmOpen] = useState(false)
   const [fmText, setFmText] = useState('')
@@ -206,6 +223,7 @@ export default function App() {
     return map ? spliceMarkdown(current, current.state.doc, map) : current.getMarkdown()
   }
   const filePathRef = useRef<string | null>(null)
+  const wikiSuggestMenuRef = useRef<WikiSuggestMenuHandle>(null)
   const slashMenuRef = useRef<SlashMenuHandle>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -236,6 +254,89 @@ export default function App() {
     })()
   }, [])
 
+  /**
+   * Land on the heading a wiki link pointed at. The fragment waited in main
+   * for this path — the shell activates an open tab without waking anything —
+   * so it is taken here, once the note is actually on screen.
+   */
+  const jumpToWikiFragment = useCallback((path: string): void => {
+    const current = editorRef.current
+    if (!current) return
+    // The browser test harness stubs markdownApi without the Electron-only
+    // wiki channels; a missing API here means nothing to jump to, not a
+    // failed load.
+    if (typeof window.markdownApi.takeWikiFragment !== 'function') return
+    void window.markdownApi
+      .takeWikiFragment(path)
+      .then((fragment) => {
+        if (
+          !fragment ||
+          filePathRef.current !== path ||
+          current !== editorRef.current ||
+          current.isDestroyed
+        )
+          return
+        const pos = wikiFragmentPosition(current.state.doc, fragment)
+        if (pos === null) return
+        const selection = TextSelection.near(current.state.doc.resolve(pos))
+        current.view.dispatch(current.state.tr.setSelection(selection).scrollIntoView())
+        current.view.focus()
+      })
+      .catch(() => undefined)
+  }, [])
+
+  /**
+   * Close an unresolved `[[link]]` the Obsidian way: create the note it names
+   * and open it. Main decides where the file lands (beside this document, or
+   * under the vault root when the target carries a directory) and never
+   * overwrites; the answer carries the `#fragment`, so opening rides the same
+   * path every resolved link takes. Sanitized filenames are reflected in the source link.
+   */
+  const openWikiTarget = useCallback(
+    async (path: string, fragment = '') => {
+      if (isImagePath(path)) {
+        setViewImage(resolveImageSrc(path))
+        return
+      }
+      await window.markdownApi.rememberWikiFragment(path, fragment)
+      if (filePathRef.current === path) jumpToWikiFragment(path)
+      else await window.markdownApi.openWikiNote(path)
+    },
+    [jumpToWikiFragment],
+  )
+
+  useEffect(() => window.markdownApi.onWikiNavigation?.(jumpToWikiFragment), [jumpToWikiFragment])
+
+  const createWikiNoteAndOpen = useCallback(
+    (target: string): void => {
+      // The browser test harness stubs markdownApi without the Electron-only
+      // wiki channels; a missing API leaves the link as written.
+      if (typeof window.markdownApi.createWikiNote !== 'function') return
+      const sourceEditor = editorRef.current,
+        sourcePath = filePathRef.current
+      void window.markdownApi
+        .createWikiNote({ target })
+        .then((result) => {
+          if (!result.ok) {
+            showToast(translate('wikiLinkUnresolved', { target }), 'error')
+            return
+          }
+          if (
+            sourceEditor &&
+            editorRef.current === sourceEditor &&
+            filePathRef.current === sourcePath
+          )
+            rewriteWikiTarget(sourceEditor, target, result.target)
+          invalidateWikiNotes()
+          void openWikiTarget(result.path, result.fragment).catch(() =>
+            showToast(translate('wikiLinkUnresolved', { target }), 'error'),
+          )
+        })
+        .catch(() => showToast(translate('wikiLinkUnresolved', { target }), 'error'))
+    },
+    [openWikiTarget],
+  )
+
   const extensions = useMemo(() => {
     const controller: SlashController = {
       onOpen: setSlashState,
@@ -243,12 +344,43 @@ export default function App() {
       onKeyDown: (event) => slashMenuRef.current?.handleKey(event) ?? false,
       onClose: () => setSlashState(null),
     }
+    const wikiSuggestController: WikiSuggestController = {
+      onOpen: setWikiSuggestState,
+      onUpdate: setWikiSuggestState,
+      onKeyDown: (event) => wikiSuggestMenuRef.current?.handleKey(event) ?? false,
+      onClose: () => setWikiSuggestState(null),
+    }
     return buildExtensions({
       slashController: controller,
       slashItems: () =>
         buildSlashItems({ insertImage: filePathRef.current ? insertImage : undefined }),
+      wikiSuggestController,
+      wikiLink: {
+        getDocumentPath: () => filePathRef.current ?? '',
+        onOpen: (path, fragment) => {
+          void openWikiTarget(path, fragment).catch(() =>
+            showToast(translate('wikiLinkUnresolved', { target: path }), 'error'),
+          )
+        },
+        // the module-level `t`, not the hook's: this memo holds the closure for
+        // the life of the editor, and the hook's `t` is a new function each render
+        onUnresolved: (target, embed) => {
+          // an embed of a missing file usually names a picture, which an empty
+          // note cannot stand in for; only a link creates its note
+          if (embed) {
+            showToast(translate('wikiLinkUnresolved', { target }), 'error')
+            return
+          }
+          createWikiNoteAndOpen(wikiTargetOf(target))
+        },
+      },
+      blockLink: {
+        getDocumentPath: () => filePathRef.current ?? '',
+        onCopied: (link) => showToast(translate('blockLinkCopied', { link })),
+        onNothing: () => showToast(translate('blockLinkNone'), 'error'),
+      },
     })
-  }, [insertImage])
+  }, [createWikiNoteAndOpen, insertImage, openWikiTarget])
 
   const editor = useEditor({
     extensions,
@@ -264,6 +396,13 @@ export default function App() {
   })
   editorRef.current = editor
   filePathRef.current = filePath
+
+  useEffect(() => {
+    if (filePath) {
+      invalidateWikiHeads()
+      invalidateWikiNotes()
+    }
+  }, [filePath])
 
   useEffect(() => {
     localStorage.setItem('mdapp.spellcheck', spellcheck ? '1' : '0')
@@ -288,6 +427,16 @@ export default function App() {
    * the initial load and by a rename that crossed surfaces, so a file cannot
    * end up on one surface because of the path it happened to be renamed to.
    */
+  useEffect(() => {
+    const onFocus = () => {
+      invalidateWikiHeads()
+      invalidateWikiNotes()
+      if (filePathRef.current) jumpToWikiFragment(filePathRef.current)
+    }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [jumpToWikiFragment])
+
   const loadFromPath = useCallback(
     (path: string, raw: string) => {
       const mode = textModeForPath(path)
@@ -344,6 +493,7 @@ export default function App() {
           const raw = await window.markdownApi.readFile(path)
           if (cancelled) return
           loadFromPath(path, raw)
+          jumpToWikiFragment(path)
         } else {
           envelopeRef.current = { ...EMPTY_ENVELOPE }
         }
@@ -360,7 +510,7 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [editor, roundTripEnabled, loadFromPath])
+  }, [editor, roundTripEnabled, loadFromPath, jumpToWikiFragment])
 
   const onFrontmatterChange = useCallback(
     (inner: string) => {
@@ -528,6 +678,7 @@ export default function App() {
         const imageSources = imageSourcesFromEditor(current)
         const result = await window.markdownApi.save({ text, imageSources, mode, suggestedName })
         if (result.ok && 'path' in result) {
+          invalidateWikiHeads()
           const unchanged =
             editorRef.current?.state.doc === docAtSave &&
             envelopeRef.current.frontmatter === fmAtSave
@@ -1100,8 +1251,26 @@ export default function App() {
         onToggleFrontmatter={() => setFmOpen((v) => !v)}
         sourceViewOpen={sourceViewOpen}
         onToggleSource={toggleSource}
+        backlinksOpen={backlinksOpen}
+        tagsOpen={tagsOpen}
+        onToggleBacklinks={() => {
+          setBacklinksOpen((v) => !v)
+          setTagsOpen(false)
+          setOutlineOpen(false)
+        }}
+        onToggleTags={() => {
+          setTagsOpen((v) => !v)
+          setBacklinksOpen(false)
+          setOutlineOpen(false)
+        }}
+        onOpenGraph={() => setGraphOpen(true)}
+        onCopyBlockLink={() => editor?.commands.copyBlockLink()}
         outlineOpen={outlineOpen}
-        onToggleOutline={() => setOutlineOpen((v) => !v)}
+        onToggleOutline={() => {
+          setOutlineOpen((v) => !v)
+          setBacklinksOpen(false)
+          setTagsOpen(false)
+        }}
         hasOutline={outlineItems.length > 0}
         spellcheck={spellcheck}
         onToggleSpellcheck={() => setSpellcheck((v) => !v)}
@@ -1159,6 +1328,26 @@ export default function App() {
             onJump={jumpToOutline}
             width={outlineWidth}
             onResize={setOutlineWidth}
+          />
+        )}
+        {backlinksOpen && !sourceMode && (
+          <BacklinksPane
+            path={filePath}
+            onOpen={(path) =>
+              void openWikiTarget(path).catch(() =>
+                showToast(translate('wikiLinkUnresolved', { target: path }), 'error'),
+              )
+            }
+          />
+        )}
+        {tagsOpen && !sourceMode && (
+          <TagsPane
+            key={filePath ?? ''}
+            onOpen={(path) =>
+              void openWikiTarget(path).catch(() =>
+                showToast(translate('wikiLinkUnresolved', { target: path }), 'error'),
+              )
+            }
           />
         )}
         <div className="app-content">
@@ -1260,8 +1449,27 @@ export default function App() {
       {!sourceMode && (
         <SlashMenu ref={slashMenuRef} state={slashState} onDismiss={() => setSlashState(null)} />
       )}
+      {!sourceMode && (
+        <WikiSuggestMenu
+          ref={wikiSuggestMenuRef}
+          state={wikiSuggestState}
+          onDismiss={() => setWikiSuggestState(null)}
+        />
+      )}
       <RedactMenu editor={editor} enabled={redactEnabled} />
       <ToastHost />
+      {graphOpen && (
+        <GraphView
+          current={filePath}
+          onClose={() => setGraphOpen(false)}
+          onOpen={(path) => {
+            setGraphOpen(false)
+            void openWikiTarget(path).catch(() =>
+              showToast(translate('wikiLinkUnresolved', { target: path }), 'error'),
+            )
+          }}
+        />
+      )}
       {imageHostOpen && (
         <ImageHostDialog onClose={() => setImageHostOpen(false)} onSaved={() => {}} />
       )}

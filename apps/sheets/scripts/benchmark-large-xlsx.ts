@@ -8,6 +8,7 @@ import { z } from 'zod'
 
 import { XlsxSidecarClient } from '../src/main/xlsx-sidecar-client'
 import { workbookRangeResultSchema } from '../src/shared/desktop-api'
+import { readProcessMemory } from './process-memory'
 
 const execFileAsync = promisify(execFile)
 const fixturePath = process.argv[2] ?? process.env.LARGE_XLSX_FIXTURE
@@ -103,6 +104,8 @@ async function main(): Promise<void> {
       throw new Error('Large worksheet did not finish indexing within the benchmark timeout.')
     }
 
+    const pid = client.getProcessId()
+    const sidecarMemory = pid ? await readProcessMemory(pid) : null
     const report = {
       platform: platform(),
       nodeVersion: process.version,
@@ -117,6 +120,7 @@ async function main(): Promise<void> {
       fullIndexMilliseconds: round(fullIndexMilliseconds),
       bottomViewportCells: bottomResult.cells.length,
       peakSidecarRssKilobytes,
+      sidecarMemory,
     }
     await mkdir(resolve('reports'), { recursive: true })
     await writeFile(

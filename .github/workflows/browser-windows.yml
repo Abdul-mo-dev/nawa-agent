@@ -5,6 +5,10 @@ on:
     paths:
       - 'apps/browser/**'
       - 'tools/browser/**'
+      - 'tools/validation/**'
+      - 'e2e/browser*'
+      - 'e2e/genoffice-phase2-browser.spec.ts'
+      - 'e2e/helpers.ts'
       - 'packages/**'
       - 'apps/docs/**'
       - 'apps/sheets/**'
@@ -36,5 +40,7 @@ jobs:
       - run: npm run browser:build
       - run: npx playwright install chromium
       - run: npm run browser:test:ui
-      # This is a build/source-editor test gate. Rich-editor fidelity must still
-      # be checked using the manual matrix in BROWSER-VALIDATION.md.
+      - run: npm run validate:browser-files
+      - run: npm run benchmark:files
+      # These gates exercise the selected rich-editor formats. Native Office
+      # interoperability remains a separate acceptance surface.

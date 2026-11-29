@@ -15,7 +15,7 @@ const MAX_NODES = 200_000
 export async function openDocumentRag(
   bytes: Uint8Array,
   title: string,
-  extension: 'odt' | 'odp',
+  extension: 'odt' | 'ott' | 'odp' | 'otp',
 ): Promise<RagDocument> {
   if (bytes.byteLength > 64 * 1024 * 1024) throw new Error('OpenDocument exceeds 64 MiB.')
   await assertZipInflatesWithinLimits(bytes, {
@@ -44,7 +44,10 @@ export async function openDocumentRag(
     doc.documentElement.localName !== 'document-content'
   )
     throw new Error('Invalid OpenDocument content root.')
-  const body = doc.getElementsByTagNameNS(OFFICE, extension === 'odt' ? 'text' : 'presentation')[0]
+  const body = doc.getElementsByTagNameNS(
+    OFFICE,
+    extension === 'odt' || extension === 'ott' ? 'text' : 'presentation',
+  )[0]
   if (!body) throw new Error('OpenDocument body does not match its extension.')
 
   let nodes = 0,

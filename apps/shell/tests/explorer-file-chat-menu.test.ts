@@ -139,13 +139,7 @@ afterEach(async () => {
 
 async function render() {
   await act(async () =>
-    root.render(
-      createElement(
-        LocaleProvider,
-        { initial: 'en' },
-        createElement(ExplorerHome, { onOpenLegacy: vi.fn() }),
-      ),
-    ),
+    root.render(createElement(LocaleProvider, { initial: 'en' }, createElement(ExplorerHome, {}))),
   )
 }
 const row = (item: Item) =>

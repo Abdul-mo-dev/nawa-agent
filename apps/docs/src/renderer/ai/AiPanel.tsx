@@ -1,6 +1,10 @@
+import { insertMindMapPicture } from './mind-map-insert'
+import { MindMapCard } from '@nawa/ui'
+import type { MindMapTreeNode } from '@nawa/agent-core'
+import { useChatSkills, ChatSkillsMenu, ChatSkillChips } from '@nawa/ui'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { AiPanelResizer } from '@nawa/ui'
-import { ChatPanelHeader } from '@nawa/ui'
+import { ChatPanelHeader, ChatNewButton } from '@nawa/ui'
 import { useEditorConversations } from '@nawa/ui'
 import {
   registerDirectoryEditor,
@@ -112,6 +116,9 @@ function safeJsonInput(input: unknown): string | undefined {
 }
 
 interface ChatEntry {
+  /** Derived cards stay in this live chat only; source references never enter history. */
+  mindmap?: MindMapTreeNode
+  skills?: readonly string[]
   instruction?: string
   role: 'user' | 'assistant'
   text: string
@@ -140,6 +147,7 @@ const DRAFT_STARTER_PROMPTS: StringKey[] = [
 ]
 const EDIT_STARTER_PROMPTS: StringKey[] = [
   'aiStarterSummarize',
+  'aiStarterMindMap',
   'aiStarterPolishAll',
   'aiStarterContinue',
   'aiStarterFillTemplate',
@@ -340,6 +348,7 @@ export function AiPanel({
   notesAccess,
 }: AiPanelProps) {
   const { t, lang } = useI18n()
+  const chatSkills = useChatSkills(filePath)
   // Panel chrome follows the UI language; message text follows its own content (dir=auto below)
   const isRtl = lang === 'ar'
   const [input, setInput] = useState('')
@@ -348,12 +357,13 @@ export function AiPanel({
   const msgQueue = useChatRunQueue<{
     attachments: AttachmentMeta[]
     scope: AiScopeQuoteData | null
+    skills: readonly string[]
   }>({
     busy,
     submit: (text, meta) => {
       const loop = loopRef.current
       if (!loop || loop.busy || pendingSendRef.current) return false
-      runWith(text, text, meta.attachments, meta.scope)
+      runWith(text, text, meta.attachments, meta.scope, meta.skills)
       return true
     },
   })
@@ -373,6 +383,7 @@ export function AiPanel({
       })
       .catch(() => undefined)
   }
+  const mindMapDocsRef = useRef(new WeakMap<MindMapTreeNode, Editor['state']['doc']>())
   const [chat, setChat] = useState<ChatEntry[]>([])
   const chatManagementRef = useRef<ReturnType<typeof useEditorConversations<ChatEntry>> | null>(
     null,
@@ -778,6 +789,12 @@ export function AiPanel({
                 listFiles: () => kbFilesRef.current,
                 search: (query, limit) => window.desktop.kbSearch({ q: query, limit }),
                 read: (path, offset) => window.desktop.kbRead(path, offset),
+                ...(typeof window.desktop.kbVerify === 'function'
+                  ? {
+                      verify: (sources: { path: string; sourceHash: string }[]) =>
+                        window.desktop.kbVerify(sources),
+                    }
+                  : {}),
               }),
             ]
           : []),
@@ -811,6 +828,10 @@ export function AiPanel({
           }))
         },
         onToolExecuted: ({ call, execution, snapshotBefore }) => {
+          const mindmap = execution.display?.kind === 'mindmap' ? execution.display.tree : undefined
+          const mapEditor = editorRef.current
+          if (mindmap && mapEditor) mindMapDocsRef.current.set(mindmap, mapEditor.state.doc)
+
           // The run's first pre-edit state wins so one roll-back undoes the whole run
           if (snapshotBefore && !runSnapshotRef.current) runSnapshotRef.current = snapshotBefore
           if (execution.mutated) {
@@ -833,6 +854,7 @@ export function AiPanel({
             const tools = [...(last.tools ?? [])]
             if (tools.at(-1)?.running) tools.pop()
             return {
+              ...(mindmap ? { mindmap } : {}),
               tools: [
                 ...tools,
                 {
@@ -989,7 +1011,7 @@ export function AiPanel({
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
   }
 
-  const run = () => runWith(input.trim())
+  const run = () => runWith(input.trim(), undefined, undefined, undefined, chatSkills.capture())
 
   /** Image attachments are read as base64 and go multimodal with this user message (≤5MB per image, max 20) */
   const MAX_IMAGES_PER_MESSAGE = 20
@@ -1021,9 +1043,11 @@ export function AiPanel({
     attachmentsOverride?: AttachmentMeta[],
     /** null = a retry that had no scope; undefined = capture the live selection */
     retryScope?: AiScopeQuoteData | null,
+    skillIds: readonly string[] = [],
   ) => {
     const loop = loopRef.current
     if (!instruction || !loop || loop.busy || pendingSendRef.current) return
+    chatSkills.consume(skillIds)
     setInput('')
     // The message consumes the composer attachments: they ride along (echoed on the
     // bubble, images multimodal, files via the files skill) and the composer clears.
@@ -1059,6 +1083,7 @@ export function AiPanel({
           role: 'user',
           text: displayInstruction,
           instruction,
+          ...(skillIds.length ? { skills: skillIds } : {}),
           ...(sentAtts.length > 0 ? { attachments: sentAtts } : {}),
           ...(scope ? { scope } : {}),
         },
@@ -1082,6 +1107,7 @@ export function AiPanel({
       // a phased open still streaming its tail: the context must describe the whole document
       .then(async (images) => {
         await waitForFullContent()
+        const runOptions = await chatSkills.prepare(skillIds)
         // a newer send (after New chat) owns the panel now: leave its state alone
         if (pendingSendRef.current !== pending) return
         pendingSendRef.current = null
@@ -1097,7 +1123,10 @@ export function AiPanel({
           return
         }
         refreshKbFiles()
-        return loop.run(instruction, images)
+        chatManagementRef.current?.bindSourceGuard(loop)
+        return skillIds.length
+          ? loop.run(instruction, images, runOptions)
+          : loop.run(instruction, images)
       })
   }
 
@@ -1141,7 +1170,9 @@ export function AiPanel({
       ]
       setAttachments([])
     }
-    msgQueue.enqueue(text, { attachments, scope: selectionScopeQuote() ?? null })
+    const skills = chatSkills.capture()
+    msgQueue.enqueue(text, { attachments, scope: selectionScopeQuote() ?? null, skills })
+    chatSkills.consume(skills)
     setInput('')
   }
 
@@ -1153,6 +1184,7 @@ export function AiPanel({
       pendingSendRef.current = null
     }
     abandonWriter()
+    chatSkills.reset()
     loopRef.current?.reset()
     setBusy(false)
     setChat([])
@@ -1261,6 +1293,7 @@ export function AiPanel({
     setDraft: setInput,
     loop: () => loopRef.current,
     beforeSwitch: () => {
+      chatSkills.reset()
       msgQueue.clear()
       msgQueue.setPaused(false)
       abandonWriter()
@@ -1268,7 +1301,13 @@ export function AiPanel({
       sentAttachmentsRef.current = []
     },
     send: (message, text, displayText) => {
-      runWith(text, displayText, message.attachments ?? [], message.scope ?? null)
+      runWith(
+        text,
+        displayText,
+        message.attachments ?? [],
+        message.scope ?? null,
+        message.skills ?? [],
+      )
     },
   })
   chatManagementRef.current = chatManagement
@@ -1309,16 +1348,23 @@ export function AiPanel({
       <AiPanelResizer panel={panelWidth} lang={lang} />
       <ChatPanelHeader
         lang={lang}
-        brand={<NawaMark size={22} />}
-        onNewChat={newChat}
+        leadingControl={<ChatNewButton lang={lang} onClick={newChat} disabled={busy} />}
+        newChatControl={<></>}
         disabled={busy}
+        options={
+          <>
+            {chatManagement.options}
+            <AiPanelSideButton
+              menuItem
+              lang={lang}
+              onMove={(side) => window.desktop.setAiPanelPrefs({ side })}
+            />
+          </>
+        }
         onCollapse={onCollapse}
         collapseLabel={t('aiCollapseTitle')}
       >
-        <AiPanelSideButton
-          lang={lang}
-          onMove={(side) => window.desktop.setAiPanelPrefs({ side })}
-        />
+        {chatManagement.headerActions}
       </ChatPanelHeader>
 
       {chatManagement.toolbar}
@@ -1420,6 +1466,40 @@ export function AiPanel({
                 (editor ?? <span dir="auto">{entry.text}</span>)
               )}
               {entry.tools && entry.tools.length > 0 && <ToolChipList tools={entry.tools} />}
+              {entry.mindmap && (
+                <MindMapCard
+                  lang={lang}
+                  tree={entry.mindmap}
+                  disabled={busy}
+                  onAsk={(label) => {
+                    setInput(t('aiMindMapAskPrompt', { label }))
+                    inputRef.current?.focus()
+                  }}
+                  onJumpBlock={(index) => {
+                    const current = editorRef.current
+                    if (
+                      !current ||
+                      current.isDestroyed ||
+                      current.state.doc !== mindMapDocsRef.current.get(entry.mindmap!)
+                    )
+                      return false
+                    navigateToBlock(current, index)
+                    return true
+                  }}
+                  onInsert={(svg, size) => {
+                    const current = editorRef.current
+                    return insertMindMapPicture(
+                      current,
+                      svg,
+                      size,
+                      () =>
+                        editorRef.current === current &&
+                        !loopRef.current?.busy &&
+                        !pendingSendRef.current,
+                    )
+                  }}
+                />
+              )}
               {entry.error && (
                 <div className="ai-msg-error">{t('aiErrorPrefix', { error: entry.error })}</div>
               )}
@@ -1487,7 +1567,25 @@ export function AiPanel({
           onSend={sendQueue}
           onFocus={(qid) => onQueueFocus?.(qid)}
         />
+        <div className="ai-composer-tools">
+          <button
+            className={`ai-track-btn${trackChanges ? ' on' : ''}`}
+            onClick={toggleTrackChanges}
+            data-tip={trackChanges ? t('aiTrackOnTitle') : t('aiTrackOffTitle')}
+          >
+            <span className="ai-track-dot" aria-hidden />
+            {t('aiTrackChanges')}
+          </button>
+        </div>
+        {chatManagement.sources}
+        {chatSkills.available && (
+          <div className="chat-skills-draft">
+            <ChatSkillChips ids={chatSkills.selected} lang={lang} onRemove={chatSkills.toggle} />
+            <ChatSkillsMenu draft={chatSkills} lang={lang} />
+          </div>
+        )}
         <AiComposer
+          layout="inline"
           queueStrip={
             <AiQueueStrip
               items={msgQueue.queued}
@@ -1622,6 +1720,13 @@ export function AiPanel({
           onPasteFiles={(files) => void onPasteFiles(files)}
           footerStart={
             <>
+              <ChatModelPicker
+                loadSettings={loadChatModelSettings}
+                onChange={setRendererChatModel}
+                initialId={getRendererChatModel()}
+                disabled={busy}
+                compact
+              />
               <button
                 className="ai-attach-btn"
                 onClick={pickAttachments}
@@ -1630,20 +1735,6 @@ export function AiPanel({
               >
                 <img src={attachIcon} alt="" aria-hidden />
               </button>
-              <button
-                className={`ai-track-btn${trackChanges ? ' on' : ''}`}
-                onClick={toggleTrackChanges}
-                data-tip={trackChanges ? t('aiTrackOnTitle') : t('aiTrackOffTitle')}
-              >
-                <span className="ai-track-dot" aria-hidden />
-                {t('aiTrackChanges')}
-              </button>
-              <ChatModelPicker
-                loadSettings={loadChatModelSettings}
-                onChange={setRendererChatModel}
-                initialId={getRendererChatModel()}
-                disabled={busy}
-              />
             </>
           }
         />

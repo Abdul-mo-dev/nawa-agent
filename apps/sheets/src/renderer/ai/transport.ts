@@ -31,3 +31,24 @@ export function createElectronTransport(getSettings: () => AiSettings): AgentTra
     overloadedErrorText: () => t('aiOverloadedError'),
   })
 }
+
+/** Explicit model choices must reach the agent, including its validation errors. */
+export function shouldUseWorkbookAgent(settings: AiSettings | null): boolean {
+  if (directoryWorkflowActive()) return true
+  if (!settings) return false
+  let resolved: AiSettings
+  try {
+    resolved = resolveRendererChatSettings(settings)
+  } catch {
+    // A removed/invalid profile must surface through the transport; silently
+    // switching to the offline parser would ignore the user's selected model.
+    return true
+  }
+  if (resolved.selectedChatModelId) return true
+  const config = resolved.providers[resolved.provider]
+  if (!config?.model?.trim()) return false
+  return (
+    resolved.provider === 'codex' ||
+    (resolved.provider === 'custom' ? !!config.baseUrl?.trim() : !!config.apiKey?.trim())
+  )
+}

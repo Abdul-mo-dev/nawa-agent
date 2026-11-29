@@ -1,3 +1,4 @@
+import { registerChatSkillsIpc } from './chat-skills-ipc'
 import { nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import {
@@ -7,6 +8,7 @@ import {
 } from '@nawa/file-formats'
 import { execSync, spawn } from 'node:child_process'
 import { registerWorkspaceIpc } from './workspace-ipc'
+import { fingerprintSource } from '@nawa/project-store'
 import { registerLocalModelsIpc } from './local-models/ipc'
 import { registerRuntimeSetupIpc } from './runtime-setup/ipc'
 import { requirePcApproval } from './offline-license'
@@ -757,9 +759,20 @@ function applyPendingDir(wcId: number, filePath: string): string {
  * the AI chat history (project-store), the slides start-screen list and any
  * open tab (which re-grants the new path and refreshes its title).
  */
-function afterFileMoved(oldPath: string, newPath: string): void {
+function afterFileMoved(
+  oldPath: string,
+  newPath: string,
+  notify = true,
+  operationId?: string,
+): void {
+  if (notify && workspaceAccess) {
+    workspaceAccess.sourceMoved(oldPath, newPath, false)
+    return
+  }
+  const cached = fileIndexStore?.listAll()
+  if (cached?.has(oldPath)) fileIndexStore?.relocate(oldPath, newPath)
   replaceRecentFile(oldPath, newPath)
-  projectFileRenamed(oldPath, newPath)
+  projectFileRenamed(oldPath, newPath, operationId)
   if (PPTX_RE.test(newPath)) void replaceSlidesRecentFile(oldPath, newPath)
   const affected = tabManager?.renameTabFile(oldPath, newPath) ?? []
   const detachedAffected = detachedRenameFile(oldPath, newPath)
@@ -808,8 +821,21 @@ function fileTargetSources(): FileTargetSources {
 }
 
 /** a folder moved/renamed: re-key every tracked file that lived under it */
-function afterFolderMoved(oldDir: string, newDir: string, filesBefore: readonly string[]): void {
-  for (const file of filesBefore) afterFileMoved(file, rebasePath(file, oldDir, newDir))
+function afterFolderMoved(
+  oldDir: string,
+  newDir: string,
+  filesBefore: readonly string[],
+  notify = true,
+  operationId?: string,
+): void {
+  if (notify && workspaceAccess) {
+    workspaceAccess.sourceMoved(oldDir, newDir, true)
+    return
+  }
+  for (const file of fileIndexStore?.listAll().keys() ?? [])
+    if (isInsideRoot(oldDir, file)) fileIndexStore?.relocate(file, rebasePath(file, oldDir, newDir))
+  for (const file of filesBefore)
+    afterFileMoved(file, rebasePath(file, oldDir, newDir), false, operationId)
 }
 
 const folderWatchers = new Map<string, FolderWatcher>()
@@ -836,7 +862,7 @@ function ensureFileIndexer(): FileIndexer | null {
     return null
   }
   fileIndexer = new FileIndexer(fileIndexStore, extractWorkerPath, {
-    roots: () => folderRootPaths().filter((root) => existsSync(root)),
+    roots: () => folderRootPaths(),
     extraPaths: () => [...readRecentFiles(), ...readStarredFiles()],
   })
   return fileIndexer
@@ -1605,6 +1631,12 @@ function registerHomeIpc(): void {
       ensureFileIndexer()?.refresh()
     },
     contentsChanged: () => fileIndexer?.refresh(),
+    isOpenPath: (path) => (tabManager?.openFilePaths() ?? []).includes(path),
+    sourceMoved: (oldPath, newPath, directory, operationId) => {
+      if (directory)
+        afterFolderMoved(oldPath, newPath, trackedFilesUnder(oldPath), false, operationId)
+      else afterFileMoved(oldPath, newPath, false, operationId)
+    },
   }))
 
   ipcMain.handle(HOME_CHANNELS.getAppVersion, (): string => app.getVersion())
@@ -1613,36 +1645,41 @@ function registerHomeIpc(): void {
     pageRecentPaths(readRecentFiles(), query, new Set(readStarredFiles())),
   )
 
-  ipcMain.handle(HOME_CHANNELS.searchFiles, (_event, raw: unknown): FileSearchPage => {
-    assertDirectoryStagePicker(_event.sender)
-    const query = (raw && typeof raw === 'object' ? raw : {}) as Partial<FileSearchQuery>
-    const indexer = ensureFileIndexer()
-    if (!indexer || !fileIndexStore) {
-      return { hits: [], total: 0, index: { indexed: 0, pending: 0, scanning: false } }
-    }
-    // an open search box is the moment a stale index shows; rescan at most once a minute
-    indexer.refreshIfStale(60_000)
-    const q = typeof query.q === 'string' ? query.q.trim().slice(0, 200) : ''
-    const filter = typeof query.ext === 'string' ? query.ext : ''
-    const exts = filter && filter !== 'all' ? (SEARCH_EXT_FAMILY[filter] ?? [filter]) : undefined
-    const offset = Number.isFinite(query.offset) ? Math.max(0, Math.floor(query.offset!)) : 0
-    const limit = Number.isFinite(query.limit) ? Math.max(0, Math.floor(query.limit!)) : 50
-    const starred = new Set(readStarredFiles())
-    const explicitFiles = new Set([...readRecentFiles(), ...starred])
-    const result = q
-      ? fileIndexStore.search(q, {
-          exts,
-          offset,
-          limit,
-          allowPath: (path) => explicitFiles.has(path) || workspaces.contains(path),
-        })
-      : { hits: [], total: 0 }
-    return {
-      hits: result.hits.map((h) => ({ ...h, starred: starred.has(h.path) })),
-      total: result.total,
-      index: indexer.progress(),
-    }
-  })
+  ipcMain.handle(
+    HOME_CHANNELS.searchFiles,
+    async (_event, raw: unknown): Promise<FileSearchPage> => {
+      assertDirectoryStagePicker(_event.sender)
+      const query = (raw && typeof raw === 'object' ? raw : {}) as Partial<FileSearchQuery>
+      const indexer = ensureFileIndexer()
+      if (!indexer || !fileIndexStore) {
+        return { hits: [], total: 0, index: { indexed: 0, pending: 0, scanning: false } }
+      }
+      // an open search box is the moment a stale index shows; rescan at most once a minute
+      indexer.refreshIfStale(60_000)
+      const q = typeof query.q === 'string' ? query.q.trim().slice(0, 200) : ''
+      const filter = typeof query.ext === 'string' ? query.ext : ''
+      const exts = filter && filter !== 'all' ? (SEARCH_EXT_FAMILY[filter] ?? [filter]) : undefined
+      const offset = Number.isFinite(query.offset) ? Math.max(0, Math.floor(query.offset!)) : 0
+      const limit = Number.isFinite(query.limit) ? Math.max(0, Math.floor(query.limit!)) : 50
+      const starred = new Set(readStarredFiles())
+      const explicitFiles = new Set([...readRecentFiles(), ...starred])
+      const result = q
+        ? fileIndexStore.search(q, {
+            exts,
+            offset,
+            limit,
+            allowPath: (path) => explicitFiles.has(path) || workspaces.contains(path),
+          })
+        : { hits: [], total: 0 }
+      const verified = await indexer.verifiedPaths(result.hits.map((hit) => hit.path))
+      const hits = result.hits.filter((hit) => verified.has(hit.path))
+      return {
+        hits: hits.map((h) => ({ ...h, starred: starred.has(h.path) })),
+        total: result.total - (result.hits.length - hits.length),
+        index: indexer.progress(),
+      }
+    },
+  )
 
   // Knowledge-base channel: the AI-side read access to the reader's starred
   // files (docs wires these into its panel; see knowledge-base.ts). Path
@@ -1653,7 +1690,7 @@ function registerHomeIpc(): void {
     return listKnowledgeFiles(readStarredFiles())
   })
 
-  ipcMain.handle('kb:search', (_event, raw: unknown): unknown => {
+  ipcMain.handle('kb:search', async (_event, raw: unknown): Promise<unknown> => {
     assertDirectoryStagePicker(_event.sender)
     const query = (raw && typeof raw === 'object' ? raw : {}) as { q?: unknown; limit?: unknown }
     const q = typeof query.q === 'string' ? query.q : ''
@@ -1677,7 +1714,20 @@ function registerHomeIpc(): void {
       starred,
       Math.min(limit, 20),
     )
-    return hits
+    const verified = await ensureFileIndexer()!.verifiedPaths(hits.map((hit) => hit.path))
+    return hits.filter((hit) => verified.has(hit.path) && readStarredFiles().includes(hit.path))
+  })
+
+  ipcMain.handle('kb:verify', async (event, sources: { path: string; sourceHash: string }[]) => {
+    assertDirectoryStagePicker(event.sender)
+    if (!Array.isArray(sources) || sources.length > 256)
+      throw new Error('Invalid knowledge source manifest.')
+    for (const source of sources) {
+      if (!readStarredFiles().includes(source.path) || !/^[a-f0-9]{64}$/.test(source.sourceHash))
+        throw new Error('Knowledge source access changed.')
+      if ((await fingerprintSource(source.path)) !== source.sourceHash)
+        throw new Error('A knowledge source changed. Read it again before answering.')
+    }
   })
 
   ipcMain.handle('kb:read', async (_event, raw: unknown): Promise<unknown> => {
@@ -1933,6 +1983,7 @@ function registerHomeIpc(): void {
     for (const p of list) {
       try {
         await shell.trashItem(p)
+        workspaceAccess?.sourceDeleted(p, false)
         removed.push(p)
       } catch (cause) {
         failed.push(`${p}: ${cause instanceof Error ? cause.message : String(cause)}`)
@@ -2295,6 +2346,7 @@ function registerHomeIpc(): void {
     const files = trackedFilesUnder(dir)
     // Propagate a Recycle Bin failure; do not report deletion or remove history entries.
     await shell.trashItem(dir)
+    workspaceAccess?.sourceDeleted(dir, true)
     removeRecentFiles(files)
     removeStarredFiles(files)
   })
@@ -3505,6 +3557,7 @@ ipcMain.handle('ai:open-model-settings', (event) => {
   win.webContents.send(HOME_CHANNELS.openSettings, { section: 'aiModel' })
 })
 registerProjectIpc()
+registerChatSkillsIpc()
 registerDocsIpc()
 registerHomeIpc()
 registerIntegrationsIpc({

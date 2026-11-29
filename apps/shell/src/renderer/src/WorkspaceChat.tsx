@@ -1,8 +1,11 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { WorkflowController } from './directory-actions/workflow-controller'
+import { AnswerSourceStatus, SourceStatusBar } from './SourceStatus'
 
 import { WorkflowCard } from './directory-actions/WorkflowCard'
 import { directoryInspectionSkill } from './directory-actions/inspection-skill'
+import { format } from '@nawa/i18n'
+import { analyticsResultStrings } from './i18n/strings-analytics-result'
 import { analyticsSkill } from './analytics/skill'
 import { selectedTableTaskContext } from './analytics/task-context'
 import { PrepareExportButton } from './analytics/PrepareExportButton'
@@ -17,6 +20,7 @@ import {
   useState,
   useSyncExternalStore,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import { createPortal } from 'react-dom'
 import { ChatHeaderTarget } from './explorer/chat-header'
@@ -32,6 +36,8 @@ import {
   Markdown,
   ChatModelPicker,
   ChatPanelHeader,
+  ChatOptionsMenu,
+  ChatBranchMenu,
   ChatNewButton,
   ChatMessageActions,
   CHAT_LABELS,
@@ -56,6 +62,7 @@ import type {
 import type { DirectoryActivity } from '../../shared/directory-activity'
 import type { DirectoryCitation, DirectoryValidation } from '../../shared/directory-evidence'
 import { directoryRoute, routedDirectorySkill } from './directory-actions/routing'
+import { analyticalHistoryContext } from './analytics/history-context'
 import { workbookOverviewMetadata } from './directory-actions/workbook-metadata'
 import { directoryCommitText } from '../../shared/directory-actions-api'
 import { isWithin, pathKey } from './explorer/model'
@@ -80,7 +87,7 @@ import {
 import { createDirectorySkill } from './ai/directory-skill'
 import { selectionKey, selectionSnapshot, type DirectorySelection } from './ai/directory-selection'
 import { createShellTransport } from './ai/transport'
-import { Icon, NawaIcon } from './explorer/Icons'
+import { Icon } from './explorer/Icons'
 import {
   ConversationBuffer,
   flushDetachedBuffers,
@@ -88,7 +95,6 @@ import {
   retainUntilSaved,
 } from './history/conversation-buffer'
 import { HistoryPanel } from './history/HistoryPanel'
-import { HistoryDropdown } from './history/HistoryDropdown'
 import { ApprovalCard } from './directory-actions/ApprovalCard'
 import {
   ApprovalController,
@@ -100,7 +106,6 @@ import { PanelDialog } from './explorer/PanelDialog'
 import { usePanelActivity } from './explorer/panel-state'
 import { useSidebarText } from './explorer/sidebar-i18n'
 import { aiLangDirective, useI18n } from './locale'
-import './workspace-selection.css'
 import './history/history.css'
 import './directory-chat.css'
 
@@ -109,6 +114,8 @@ interface WorkspaceChatProps {
   folderName: string
   registeredRoots: string[]
   onAddFolder?: () => void
+  onSelectFiles?: () => void
+  onNavigateToFolder?: (path: string | null) => boolean
   scopePaths: string[]
   scopeDirs?: string[]
   onOpenFile: (path: string) => void
@@ -171,6 +178,11 @@ const DirectoryMessage = memo(function DirectoryMessage({
         )}
       </div>
       {message.role !== 'user' && actions?.()}
+      {message.role === 'assistant' &&
+        message.request?.outcome === 'completed' &&
+        !!message.request.evidence?.length && (
+          <AnswerSourceStatus evidence={message.request.evidence} at={message.createdAt} />
+        )}
     </div>
   )
   return (
@@ -193,7 +205,7 @@ function HistoryWorkspace(props: WorkspaceChatProps) {
   const [mountVersion, setMountVersion] = useState(0)
   const [historyVersion, setHistoryVersion] = useState(0)
   const [historyOpen, setHistoryOpen] = useState(false)
-  const [databasePath, setDatabasePath] = useState('')
+  const historyAnchorRef = useRef<HTMLDivElement>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [transitioning, setTransitioning] = useState(false)
@@ -229,9 +241,8 @@ function HistoryWorkspace(props: WorkspaceChatProps) {
     setError(null)
     void (async () => {
       await flushDetachedBuffers()
-      const info = await initializeHistory()
+      await initializeHistory()
       if (!live) return
-      setDatabasePath(info.databasePath)
       const list = await window.nawaHistory.list({ folder: props.folder })
       let id: string | null = null
       try {
@@ -296,8 +307,28 @@ function HistoryWorkspace(props: WorkspaceChatProps) {
     })
   const openChat = (id: string) =>
     transition(async () => {
-      activate(await window.nawaHistory.get(id))
-      if (alive.current) setHistoryOpen(false)
+      const record = await window.nawaHistory.get(id)
+      if (record.chatKind === 'file' && record.folder) {
+        remember(record)
+        const status = await window.nawaSources.statuses([record.folder], false)
+        if (status[0]?.source?.availability === 'available') props.onOpenFile(record.folder)
+        else activate(record)
+        if (alive.current) setHistoryOpen(false)
+        return
+      }
+      if (record.folder !== props.folder) {
+        remember(record)
+        if (alive.current) setHistoryOpen(false)
+        if (!props.onNavigateToFolder?.(record.folder)) {
+          activate(record)
+          setError(
+            'The source is unavailable. This saved conversation remains readable; select available sources to continue.',
+          )
+        }
+      } else {
+        activate(record)
+        if (alive.current) setHistoryOpen(false)
+      }
     })
   const renameChat = (id: string, title: string) =>
     transition(async () => {
@@ -350,10 +381,12 @@ function HistoryWorkspace(props: WorkspaceChatProps) {
         className="ws-chat workspace-chat-main nawa-chat-panel"
         aria-label={s('Nawa conversation history')}
       >
-        <header className="ws-chat-head">
-          <NawaIcon size={27} />
-          <h2>{s('Nawa assistant')}</h2>
-        </header>
+        <ChatPanelHeader
+          lang={lang}
+          leadingControl={<ChatNewButton lang={lang} disabled onClick={() => {}} />}
+          onCollapse={props.onClose}
+          collapseLabel={s('Hide chat')}
+        />
         <div className="ws-chat-notice" role={error ? 'alert' : 'status'}>
           {error ||
             (loading ? agentStatusText(lang).historyOpening : agentStatusText(lang).historyEmpty)}
@@ -387,50 +420,38 @@ function HistoryWorkspace(props: WorkspaceChatProps) {
       }}
       onHide={props.onClose}
       historyOpen={historyOpen}
+      historyAnchorRef={historyAnchorRef}
       toggleHistory={() => setHistoryOpen((value) => !value)}
       onSaved={() => {
         if (alive.current) setHistoryVersion((value) => value + 1)
       }}
-      historyDropdown={
-        <HistoryDropdown
-          folder={props.folder}
-          currentId={session.id}
-          title={session.title}
-          version={historyVersion}
-          disabled={transitioning}
-          onOpen={openChat}
-        />
-      }
       historyPanel={
-        <PanelDialog
-          open={historyOpen}
-          title={s('Manage history')}
-          onClose={() => setHistoryOpen(false)}
-        >
-          {historyOpen && (
-            <HistoryPanel
-              folder={props.folder}
-              currentId={session.id}
-              version={historyVersion}
-              databasePath={databasePath}
-              onOpen={openChat}
-              onRename={renameChat}
-              onDelete={deleteChat}
-              recentlyDeletedId={lastDeletedId}
-              onArchive={(id, archived) =>
-                historyAction(() => window.nawaHistory.archive(id, archived))
-              }
-              onRestore={(id) =>
-                historyAction(async () => {
-                  await window.nawaHistory.restore(id)
-                  if (lastDeletedId === id) setLastDeletedId(null)
-                })
-              }
-              onPurge={(id) => historyAction(() => window.nawaHistory.purge(id))}
-              onClose={() => setHistoryOpen(false)}
-            />
-          )}
-        </PanelDialog>
+        historyOpen ? (
+          <HistoryPanel
+            folder={props.folder}
+            anchorRef={historyAnchorRef}
+            currentId={session.id}
+            version={historyVersion}
+            onOpen={async (id) => {
+              await openChat(id)
+              setHistoryOpen(false)
+            }}
+            onRename={renameChat}
+            onDelete={deleteChat}
+            recentlyDeletedId={lastDeletedId}
+            onArchive={(id, archived) =>
+              historyAction(() => window.nawaHistory.archive(id, archived))
+            }
+            onRestore={(id) =>
+              historyAction(async () => {
+                await window.nawaHistory.restore(id)
+                if (lastDeletedId === id) setLastDeletedId(null)
+              })
+            }
+            onPurge={(id) => historyAction(() => window.nawaHistory.purge(id))}
+            onClose={() => setHistoryOpen(false)}
+          />
+        ) : null
       }
     />
   )
@@ -446,10 +467,10 @@ type DirectoryChatProps = WorkspaceChatProps & {
   onNew: () => void
   onHide: () => void
   historyOpen: boolean
+  historyAnchorRef: RefObject<HTMLDivElement | null>
   toggleHistory: () => void
   onSaved: () => void
   historyPanel: ReactNode
-  historyDropdown: ReactNode
 }
 
 function DirectoryChat({
@@ -457,6 +478,7 @@ function DirectoryChat({
   folderName,
   registeredRoots,
   onAddFolder,
+  onSelectFiles,
   scopePaths,
   scopeDirs = [],
   onOpenFile,
@@ -469,10 +491,10 @@ function DirectoryChat({
   onNew,
   onHide,
   historyOpen,
+  historyAnchorRef,
   toggleHistory,
   onSaved,
   historyPanel,
-  historyDropdown,
 }: DirectoryChatProps) {
   const { s } = useSidebarText()
   const { lang } = useI18n()
@@ -481,9 +503,46 @@ function DirectoryChat({
   langRef.current = lang
   const headerTarget = useContext(ChatHeaderTarget)
   const [reviewOpen, setReviewOpen] = useState(false)
-  const [optionsOpen, setOptionsOpen] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [contextOpen, setContextOpen] = useState(false)
+  const contextMenuAnchor = useRef<HTMLDivElement>(null)
   const [citation, setCitation] = useState<DirectoryCitation | null>(null)
   const [citationCurrent, setCitationCurrent] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (!contextOpen) return
+    const dismiss = (event: PointerEvent) => {
+      if (!contextMenuAnchor.current?.contains(event.target as Node)) setContextOpen(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setContextOpen(false)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [contextOpen])
+  useEffect(() => {
+    if (!historyOpen) return
+    const dismiss = (event: PointerEvent) => {
+      const target = event.target
+      if (
+        !historyAnchorRef.current?.contains(target as Node) &&
+        !(target instanceof Element && target.closest('.nawa-history-panel'))
+      )
+        toggleHistory()
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') toggleHistory()
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [historyOpen, historyAnchorRef, toggleHistory])
   const openCitation = useCallback((value: DirectoryCitation) => setCitation(value), [])
   useEffect(() => {
     let live = true
@@ -692,7 +751,7 @@ function DirectoryChat({
         buffer.edit((record) => ({ ...record, baselineId: baseline.id }))
         await buffer.flush()
         result = {
-          status: baseline.complete ? 'unchanged' : 'incomplete',
+          status: baseline.complete ? 'baseline-created' : 'incomplete',
           since: baseline.startedAt,
           checkedAt: baseline.finishedAt,
           added: 0,
@@ -920,6 +979,7 @@ function DirectoryChat({
     let restored: AgentMessage[] = [],
       validation: DirectoryValidation = { evidence: [], durationMs: 0, sourceCount: 0 }
     let preparedCatalog: { path: string; content: string } | undefined
+    let analyticalHistory: string | undefined
     try {
       const rawSettings = await loadSettings()
       if (!current()) return
@@ -1224,6 +1284,18 @@ function DirectoryChat({
         },
       })
       actionClient.current = files
+      if (
+        !options?.answerOnly &&
+        route.unresolved.length &&
+        !['metadata', 'edit', 'tools'].includes(route.intent)
+      ) {
+        finish(
+          format(analyticsResultStrings[langRef.current].selectFile, {
+            files: route.unresolved.join(', '),
+          }),
+        )
+        return
+      }
       const candidates = ['metadata', 'tools'].includes(route.intent)
         ? []
         : historyCandidates(previousMessages, capturedScope).filter(
@@ -1247,6 +1319,10 @@ function DirectoryChat({
         const accepted = await files.restoreEvidence(candidates)
         if (!current()) return
         restored = restoreCompletedHistory(previousMessages, capturedScope, accepted)
+        if (route.intent === 'explanation' && !options?.answerOnly) {
+          analyticalHistory = await analyticalHistoryContext(files, candidates, accepted)
+          if (!current()) return
+        }
         preparedCatalog = previousMessages
           .filter(
             (message) =>
@@ -1398,17 +1474,24 @@ function DirectoryChat({
         selection: selected,
         readSelected: (path, offset, max) => files.readFile(path, offset, max),
       })
+      const analysis = analyticsSkill(files, {
+        prepareExport: !!preparation,
+        historyContext: analyticalHistory,
+      })
       const routed = routedDirectorySkill(route, {
         reader,
         inspection: directoryInspectionSkill(files, selected),
-        analytics: analyticsSkill(files, { prepareExport: !!preparation }),
+        analytics: analysis,
         knowledge: knowledgeSkill,
         mutation: directoryMutationSkill(files, selected),
       })
       let tableTaskContext: string | undefined
       if (route.evidence.calculation && selected.files.length && !preparation) {
         try {
-          tableTaskContext = await selectedTableTaskContext(files, route.target ?? selected.files)
+          tableTaskContext = await selectedTableTaskContext(
+            files,
+            route.targets.length ? route.targets : selected.files,
+          )
         } catch {
           // Keep tools available to diagnose unavailable, changed or unprepared tables.
         }
@@ -1426,6 +1509,14 @@ function DirectoryChat({
         transport: transport(),
         skill: {
           ...routed,
+          verifyResponse: (draft, calls) => {
+            // Check the native answer directly when every requested calculation is available.
+            // An extra model turn solely to restate a count can exhaust a small context window.
+            const complete = options?.answerOnly
+              ? null
+              : routed.recoverResponse(draft, langRef.current, true)
+            return routed.verifyResponse?.(complete ?? draft, calls) ?? null
+          },
           get tools() {
             return options?.answerOnly ? [] : routed.tools
           },
@@ -1465,7 +1556,9 @@ function DirectoryChat({
         ...agentPolicyOf(settings),
         maxTurns: Math.min(route.maxTurns, agentPolicyOf(settings).maxTurns),
         verifyResponse: (text) => files.verifyInspections(text),
-        validateResponse: async (text) => {
+        recoverResponse: (text) =>
+          options?.answerOnly ? null : routed.recoverResponse(text, langRef.current),
+        validateResponse: async (text, calls) => {
           if (options?.answerOnly) return
           if (current())
             updateActivity((value) =>
@@ -1480,11 +1573,8 @@ function DirectoryChat({
               }),
             )
           try {
-            const unverified = routed.verifyEvidence(text)
-            if (unverified)
-              throw new Error(
-                'The answer could not be verified against the saved file or a native analytical result. Ask again with the individual source selected, or request a location summary.',
-              )
+            const unverified = routed.verifyResponse?.(text, calls)
+            if (unverified) throw new Error(unverified)
             validation = await files.validateEvidence(text)
             const summary =
               validation.sourceCount > 0
@@ -1503,7 +1593,9 @@ function DirectoryChat({
                   value,
                   'response.validate',
                   'failed',
-                  'Source verification failed',
+                  analysis.exportPending()
+                    ? analyticsResultStrings[langRef.current].exportUnfinished
+                    : 'Source verification failed',
                   messageText(cause),
                 ),
               )
@@ -1584,7 +1676,15 @@ function DirectoryChat({
             )
             if (completion.notice) setNotice(labels[completion.notice])
           },
-          onError: (error) => finish(error, true),
+          onError: (error) => {
+            if (analysis.exportPending())
+              finish(
+                analyticsResultStrings[langRef.current].exportUnfinished + '\n\n' + error,
+                true,
+                true,
+              )
+            else finish(error, true)
+          },
         },
       })
       loop.restore(restored)
@@ -1722,16 +1822,86 @@ function DirectoryChat({
     <ChatNewButton lang={lang} disabled={busy || actionPending || transitioning} onClick={onNew} />
   )
   const optionsAction = (
-    <button
-      type="button"
-      className={headerTarget ? 'ex-tool' : 'ws-chat-close'}
-      aria-label={s('More chat options')}
-      title={s('More chat options')}
-      aria-haspopup="dialog"
-      onClick={() => setOptionsOpen(true)}
+    <ChatOptionsMenu lang={lang} className={headerTarget ? 'ex-tool' : 'ai-header-btn'}>
+      {(closeMenu) => (
+        <>
+          {headerTarget?.panelActions(closeMenu)}
+          <button
+            role="menuitem"
+            type="button"
+            className="set-btn nawa-chat-export"
+            onClick={() => exportConversation(data.title, messages, 'md')}
+          >
+            <Icon name="download" size={16} />
+            {labels.export}
+          </button>
+          <button
+            role="menuitem"
+            type="button"
+            className="set-btn"
+            aria-expanded={historyOpen}
+            onClick={() => {
+              closeMenu()
+              setTimeout(toggleHistory, 0)
+            }}
+          >
+            {s('Manage history')}
+          </button>
+          <PrepareExportButton
+            menuItem
+            paths={selection.files}
+            folder={folder}
+            disabled={busy || transitioning || !!selectionIssue}
+            onPrepare={(paths, opened) => {
+              closeMenu()
+              void send({ paths, folder: opened })
+            }}
+          />
+          <button
+            role="menuitem"
+            type="button"
+            className="set-btn"
+            onClick={() => {
+              closeMenu()
+              onHide()
+            }}
+          >
+            {s('Hide chat')}
+          </button>
+          <button type="button" role="menuitem" onClick={() => setDetailsOpen(true)}>
+            <Icon name="info" size={16} />
+            {s('Conversation details')}
+          </button>
+        </>
+      )}
+    </ChatOptionsMenu>
+  )
+  const saveStatus = s(
+    buffer.error ? 'Save needs attention' : buffer.dirty ? 'Saving locally…' : 'Saved locally',
+  )
+  const conversationControl = (
+    <fieldset
+      className="nawa-chat-conversation-row"
+      disabled={busy || actionPending || transitioning}
     >
-      {headerTarget ? <Icon name="more" size={18} /> : s('More')}
-    </button>
+      <div className="nawa-directory-history-anchor" ref={historyAnchorRef}>
+        <button
+          type="button"
+          className="nawa-chat-history ex-tool"
+          aria-label={labels.history}
+          title={labels.history}
+          aria-haspopup="menu"
+          aria-expanded={historyOpen}
+          onClick={toggleHistory}
+        >
+          <Icon name="recent" size={16} />
+        </button>
+        {historyPanel}
+      </div>
+      <span role="status" className="ex-sr-only">
+        {saveStatus}
+      </span>
+    </fieldset>
   )
   return (
     <section
@@ -1741,134 +1911,73 @@ function DirectoryChat({
       {headerTarget ? (
         <>
           {createPortal(newChatAction, headerTarget.newChat)}
+          {createPortal(conversationControl, headerTarget.history)}
           {createPortal(optionsAction, headerTarget.options)}
         </>
       ) : (
         <ChatPanelHeader
           lang={lang}
-          brand={<NawaIcon size={22} />}
-          newChatControl={newChatAction}
+          leadingControl={newChatAction}
           onCollapse={onHide}
           collapseLabel={s('Hide chat')}
         >
+          {conversationControl}
           {optionsAction}
         </ChatPanelHeader>
       )}
-      {historyPanel}
-      <div className="chat-session-toolbar">
-        <fieldset
-          className="nawa-chat-conversation-row"
-          disabled={busy || actionPending || transitioning}
-        >
-          {historyDropdown}
-          <button type="button" aria-expanded={historyOpen} onClick={toggleHistory}>
-            {labels.history}
-          </button>
-        </fieldset>
-        <span role="status">
-          {s(
-            buffer.error
-              ? 'Save needs attention'
-              : buffer.dirty
-                ? 'Saving locally…'
-                : 'Saved locally',
-          )}{' '}
-          · {s('{count} messages', { count: data.messages.length })}
-        </span>
-        {(data.versions?.length ?? 0) > 1 && (
-          <label>
-            {labels.versions}{' '}
-            <select
-              aria-label={labels.versions}
-              value={data.activeVersionId}
-              disabled={busy || actionPending || transitioning}
-              onChange={(event) =>
-                void switchVersion(event.target.value).catch((cause) =>
+      {session.folder !== folder && (
+        <p className="ws-chat-notice" role="status">
+          {s('Conversation source')}: <bdi>{session.folder}</bdi>.{' '}
+          {s('The current selection applies to new messages.')}
+        </p>
+      )}
+
+      {(data.sourceConversationId ||
+        explanationOnly ||
+        (activeVersion?.kind === 'delete' && activeVersion.parentVersionId)) && (
+        <div className="chat-session-toolbar">
+          {activeVersion?.kind === 'delete' && activeVersion.parentVersionId && (
+            <button
+              type="button"
+              disabled={busy || actionPending}
+              onClick={() =>
+                void switchVersion(activeVersion.parentVersionId!).catch((cause) =>
                   setNotice(messageText(cause)),
                 )
               }
             >
-              {data.versions?.map((version, index) => (
-                <option key={version.id} value={version.id}>
-                  {index + 1} / {data.versions?.length} · {version.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {activeVersion?.kind === 'delete' && activeVersion.parentVersionId && (
-          <button
-            type="button"
-            disabled={busy || actionPending}
-            onClick={() =>
-              void switchVersion(activeVersion.parentVersionId!).catch((cause) =>
-                setNotice(messageText(cause)),
-              )
-            }
-          >
-            {labels.undoChat}
-          </button>
-        )}
-        <button type="button" onClick={() => exportConversation(data.title, messages, 'md')}>
-          {labels.export}
-        </button>
-        {data.sourceConversationId && (
-          <button
-            type="button"
-            className="chat-session-source"
-            disabled={busy || actionPending}
-            onClick={() =>
-              void manage(async () => {
-                onActivate(await window.nawaHistory.get(data.sourceConversationId!))
-              }).catch((cause) => setNotice(messageText(cause)))
-            }
-          >
-            {labels.original} · {labels.currentFiles}
-          </button>
-        )}
-        {explanationOnly && (
-          <span className="chat-session-source">
-            {labels.regenerate} · {s('No file changes')}
-          </span>
-        )}
-      </div>
-      <PanelDialog
-        open={optionsOpen}
-        title={s('Chat options')}
-        onClose={() => setOptionsOpen(false)}
-      >
-        <div className="nawa-chat-options">
-          <button
-            type="button"
-            className="set-btn"
-            aria-expanded={historyOpen}
-            onClick={() => {
-              setOptionsOpen(false)
-              setTimeout(toggleHistory, 0)
-            }}
-          >
-            {s('Manage history')}
-          </button>
-          <PrepareExportButton
-            paths={selection.files}
-            folder={folder}
-            disabled={busy || transitioning || !!selectionIssue}
-            onPrepare={(paths, opened) => {
-              setOptionsOpen(false)
-              void send({ paths, folder: opened })
-            }}
-          />
-          <button
-            type="button"
-            className="set-btn"
-            onClick={() => {
-              setOptionsOpen(false)
-              onHide()
-            }}
-          >
-            {s('Hide chat')}
-          </button>
+              {labels.undoChat}
+            </button>
+          )}
+          {data.sourceConversationId && (
+            <button
+              type="button"
+              className="chat-session-source"
+              disabled={busy || actionPending}
+              onClick={() =>
+                void manage(async () => {
+                  onActivate(await window.nawaHistory.get(data.sourceConversationId!))
+                }).catch((cause) => setNotice(messageText(cause)))
+              }
+            >
+              {labels.original} · {labels.currentFiles}
+            </button>
+          )}
+          {explanationOnly && (
+            <span className="chat-session-source">
+              {labels.regenerate} · {s('No file changes')}
+            </span>
+          )}
         </div>
+      )}
+      <PanelDialog
+        open={detailsOpen}
+        title={s('Conversation details')}
+        onClose={() => setDetailsOpen(false)}
+      >
+        <p className="nawa-chat-local-status">
+          {saveStatus} · {s('{count} messages', { count: data.messages.length })}
+        </p>
         <ChangeNotice
           report={comparison}
           checking={checking}
@@ -2091,7 +2200,84 @@ function DirectoryChat({
           </div>
         )}
         <fieldset className="ws-chat-composer" disabled={transitioning}>
+          <div className="chat-composer-sources">
+            <ChatBranchMenu
+              lang={lang}
+              versions={data.versions ?? []}
+              activeId={data.activeVersionId}
+              disabled={busy || actionPending || transitioning}
+              onSelect={(id) =>
+                void switchVersion(id).catch((cause) => setNotice(messageText(cause)))
+              }
+            />
+            <SourceStatusBar
+              paths={[...(session.folder ? [session.folder] : []), ...selection.files]}
+              disabled={busy || transitioning}
+            />
+          </div>
           <AiComposer
+            layout="inline"
+            leadingControl={
+              <div className="nawa-composer-add-anchor" ref={contextMenuAnchor}>
+                <button
+                  type="button"
+                  className="nawa-composer-add"
+                  aria-label={s('Chat context')}
+                  title={s('Chat context')}
+                  aria-haspopup="menu"
+                  aria-expanded={contextOpen}
+                  onClick={() => setContextOpen((open) => !open)}
+                >
+                  <Icon name="plus" size={21} />
+                </button>
+                {contextOpen && (
+                  <div
+                    className="nawa-chat-context-menu"
+                    role="menu"
+                    aria-label={s('Chat context')}
+                  >
+                    <p>{s('Select files in the main panel, then ask a question.')}</p>
+                    {!!(selection.files.length || selection.directories.length) && (
+                      <ul className="nawa-chat-context-files">
+                        {[...selection.directories, ...selection.files].map((path) => (
+                          <li key={path} dir="auto" title={path}>
+                            {path.split(/[\\/]/).pop()}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {onSelectFiles && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="set-btn"
+                        onClick={() => {
+                          setContextOpen(false)
+                          onSelectFiles()
+                        }}
+                      >
+                        <Icon name="folder" size={16} />
+                        {s('Choose files in workspace')}
+                      </button>
+                    )}
+                    {onAddFolder && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="set-btn"
+                        onClick={() => {
+                          setContextOpen(false)
+                          onAddFolder()
+                        }}
+                      >
+                        <Icon name="plus" size={16} />
+                        {s('Add / open folder')}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            }
             queueStrip={
               <AiQueueStrip
                 items={msgQueue.queued}
@@ -2113,6 +2299,7 @@ function DirectoryChat({
             footerStart={
               <div className="nawa-composer-controls">
                 <ChatModelPicker
+                  compact
                   translate={s}
                   emptyHint={s('Add saved models in Models.')}
                   loadSettings={loadSettings}
@@ -2131,6 +2318,7 @@ function DirectoryChat({
             busy={busy}
             textareaRef={inputRef}
             iconOnly
+            sendIconEnabled={<Icon name="up" size={20} />}
             sendDisabled={!!selectionIssue || actionPending}
             placeholder={s('Ask about your files…')}
             ariaLabel={s('Message Nawa')}

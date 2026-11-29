@@ -1,18 +1,23 @@
+// Modified for Nawa: file capability restoration from GenOffice.
+
 # Pivot table guide (pivot)
 
 ## When to pivot vs. formula aggregation
+
+Questions asking for a count or summary alone are read-only: use aggregate_range and answer in chat. The table-writing workflows below apply only when the user requests a worksheet artifact. Respect the current streaming/formula-readiness and calculation budgets; a formula fallback does not bypass those limits.
 
 - The user asks for a "pivot table", or wants the result interactive in Excel (drag fields, refresh) → **add_pivot** (real pivot table).
 - They just want "summarize by dimension" and will keep computing/charting from the summary values → a formula aggregation table also works (see the fallback plan): the result is real cell formulas that stay computable.
 
 ## Creating a pivot table (add_pivot)
 
-`{op:"add_pivot", sheetId, sourceRange:"A1:F1000", targetCell:"H1", targetSheetId?, rowFields, columnField?, pageFields?, values:[{field, agg, showDataAs?, name?}], name?}`
+`{op:"add_pivot", sheetId, sourceRange:"A1:F1000", targetCell:"H1", targetSheetId?, rowFields, columnField?, pageFields?, values:[{field, agg, showDataAs?, baseField?, baseItem?, numFmt?, name?}], name?}`
 
 - **The first row of sourceRange must be headers** (non-empty and mutually unique); rowFields/columnField/values.field all use the header text.
 - rowFields: row dimensions, 1–8 (string or array, **outermost first**); with multiple levels, rows group hierarchically and per-level subtotal rows are added automatically. columnField: column dimension (optional, at most 1; **when columnField is given, values may only have 1 entry**).
-- values: `{field:"Amount", agg:"sum"|"count"|"average"|"max"|"min"|"product"|"countNums", showDataAs?, name?}`, 1–8 entries; a values field cannot also be a row/column/page dimension; `name` overrides the "Sum of Amount" caption.
-- showDataAs (value display mode, optional): `"percentOfTotal"` (% of grand total) | `"percentOfRow"` (% of row total) | `"percentOfCol"` (% of column total) | `"percentOfParentRow"` | `"percentOfParentCol"` (% of the next level up) | `"index"`; percent modes display with the 0.00% format by default.
+- values: `{field:"Amount", agg:"sum"|"count"|"average"|"max"|"min"|"product"|"countNums"|"stdDev"|"stdDevp"|"var"|"varp", showDataAs?, baseField?, baseItem?, numFmt?, name?}`, 1–8 entries; a values field cannot also be a row/column/page dimension; `name` overrides the "Sum of Amount" caption.
+- showDataAs (value display mode, optional): `"percentOfTotal"` (% of grand total) | `"percentOfRow"` | `"percentOfCol"` (% of row/column total) | `"percentOfParentRow"` | `"percentOfParentCol"` (% of the next level up) | "percentOfParent" (% of the base field's parent-level total; `baseField` names a row/column field) | `"difference"` (value − base item; blank on the base item and totals) | `"percentDiff"` ((value−base)/base) | `"percentOf"` (value/base) | "runTotal" (running total along the base field's items, restarting per outer member / other-axis group) | `"percentOfRunningTotal"` | `"rankAscending"` / `"rankDescending"` (RANK.EQ-style, ties share the smaller rank) | `"index"`; percent modes display with the 0.00% format by default.
+- baseField/baseItem (needed by the base-field showDataAs modes): `baseField` must be a row/column dimension header (e.g. a rowFields entry); `baseItem` is a member label of that field, required by difference / percentDiff / percentOf.
 - pageFields (report filters, optional, ≤4): header names or `{field, item}`; they render as "Field | (All)" rows above the table (plus a blank row) and a chosen `item` restricts the whole report to matching source rows.
 - targetCell: top-left of the output region, **must not overlap the source region** (put it in blank space right of the source, or use targetSheetId to place it on a summary sheet).
 - How it takes effect: on apply, aggregated results (including subtotal and Grand Total rows/columns) are written directly to the target cells and are immediately visible; on save, native pivot parts are written (refreshOnLoad), so **the file opens in Excel as a live interactive pivot table**.
@@ -43,7 +48,7 @@
 
 ## Fallback plan: formula aggregation table (for irregular data or when live formulas are needed)
 
-Compute the summary grid directly with `SUMIFS`/`COUNTIFS`/`AVERAGEIFS`:
+For a requested live worksheet summary, use bounded `SUMIFS`/`COUNTIFS`/`AVERAGEIFS` ranges only when source values and types are suitable and the live engine can cover them. Whole-column references exceed the AI calculation budget. For ISO text dates, do not assume numeric date criteria will match; use typed aggregate filters and, when requested, materialize the verified results instead.
 
 **Single-dimension summary** (sales by region):
 
@@ -60,7 +65,7 @@ Compute the summary grid directly with `SUMIFS`/`COUNTIFS`/`AVERAGEIFS`:
     "op": "set_formula",
     "sheetId": "s2",
     "address": "B2",
-    "formula": "=SUMIFS(Sheet1!$C:$C,Sheet1!$A:$A,A2)"
+    "formula": "=SUMIFS(Sheet1!$C$2:$C$500,Sheet1!$A$2:$A$500,A2)"
   }
 ]
 ```
@@ -69,7 +74,7 @@ Compute the summary grid directly with `SUMIFS`/`COUNTIFS`/`AVERAGEIFS`:
 
 **Two-dimension cross-tab** (region × month): row headers hold regions, column headers hold months, and each intersection uses a double-criteria `=SUMIFS(src!amount, src!region, $rowHeader, src!month, colHeader$)` (note the `$` locking directions for filling).
 
-**Deduplicating dimension values**: when the source's dimension values are unknown, first `read_range` the source column, write the deduplicated dimension values into the row/column headers in your proposal, then attach the SUMIFS.
+**Dimension values**: use aggregate_range for verified distinct counts/frequencies. Its topValues list is bounded; it is complete only when it covers the reported distinct count. Never treat a truncated frequency list as every category. Use a native pivot within its limits, a user-selected category scope, or explain the unsupported population instead of paging a huge column into chat or fabricating missing categories.
 
 ## Companion steps
 

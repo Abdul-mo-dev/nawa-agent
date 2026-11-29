@@ -16,6 +16,45 @@ async function part(path: string, name: string): Promise<string> {
 }
 
 describe('nawa sheet apply --ops (workbook DSL)', () => {
+  it('moves a range through the CLI and preserves the copied formulas after saving', async () => {
+    const dir = tempDir()
+    const out = await book(dir, [
+      ['Username', 'Date'],
+      ['alice', '=1+2'],
+      ['bob', 45000],
+    ])
+    const ops = join(dir, 'move.json')
+    writeFileSync(
+      ops,
+      JSON.stringify([{ op: 'move_range', sheet: 'table', source: 'A1:B2', target: 'D1' }]),
+    )
+    expect((await run(['sheet', 'apply', out, '--ops', ops])).code).toBe(0)
+    const reopened = await cells(out, 'xl/worksheets/sheet1.xml')
+    expect(reopened.get('D1')?.value).toBe('Username')
+    expect(reopened.get('D2')?.value).toBe('alice')
+    expect(reopened.get('E2')?.formula).toBe('1+2')
+    expect(reopened.get('A2')?.value ?? null).toBeNull()
+    expect(reopened.get('B2')?.formula).toBeUndefined()
+    expect(reopened.get('A3')?.value).toBe('bob')
+  })
+
+  it('refuses an overlapping move without writing the workbook', async () => {
+    const dir = tempDir()
+    const out = await book(dir, [
+      ['Username', 'Date'],
+      ['alice', 45000],
+    ])
+    const before = readFileSync(out)
+    const ops = join(dir, 'move.json')
+    writeFileSync(
+      ops,
+      JSON.stringify([{ op: 'move_range', sheet: 'table', source: 'A1:B2', target: 'B1' }]),
+    )
+    const result = await run(['sheet', 'apply', out, '--ops', ops])
+    expect(result.code).not.toBe(0)
+    expect(readFileSync(out)).toEqual(before)
+  })
+
   it('set_cell writes a string starting with "=" as a formula unless type is text', async () => {
     const dir = tempDir()
     const out = await book(dir, [['a', 1]])

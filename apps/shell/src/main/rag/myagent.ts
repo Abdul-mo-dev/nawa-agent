@@ -708,6 +708,32 @@ export class MyAgentRag {
     return out
   }
   /** Forget only Nawa's mapping; never delete shared MyAgent server documents. */
+  async relocate(
+    s: RagSettings,
+    oldPath: string,
+    newPath: string,
+    directory: boolean,
+  ): Promise<void> {
+    await this.load()
+    const { relative, resolve } = await import('node:path')
+    for (const [id, entry] of [...this.entries]) {
+      if (
+        entry.server !== myAgentUrl(s.serverUrl) ||
+        (!samePath(entry.path, oldPath) && !(directory && within(oldPath, entry.path)))
+      )
+        continue
+      this.entries.delete(id)
+      const path = resolve(newPath, relative(oldPath, entry.path))
+      // Server document locators may depend on their path. Require a fresh mapping at the new location.
+      this.entries.set(this.key(entry.server, path), {
+        ...entry,
+        path,
+        status: 'stale',
+        error: 'Source moved. Refresh the MyAgent mapping before using server content.',
+      })
+    }
+    await this.save()
+  }
   async forgetFile(s: RagSettings, path: string): Promise<void> {
     await this.load()
     for (const [id, entry] of this.entries)

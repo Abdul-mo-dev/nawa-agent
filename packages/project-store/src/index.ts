@@ -1,4 +1,6 @@
 export { ProjectStore, canonicalPathKey } from './store.js'
+export { SourceCatalog, getSourceCatalog, fingerprintSource } from './source-catalog.js'
+export type { SourceStatus, SourceOperation, ArtifactStatus } from './source-types.js'
 export type {
   ChatMessage,
   ChatMeta,

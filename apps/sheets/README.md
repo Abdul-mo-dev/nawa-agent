@@ -47,7 +47,7 @@ The desktop layout follows established spreadsheet conventions to reduce migrati
 
 ## Safety boundary
 
-The renderer cannot access Node.js or the filesystem. AI output is treated as untrusted input and must pass the DSL schema, revision checks, dry-run preview, and explicit approval. Arbitrary JavaScript and Python execution are intentionally excluded.
+The renderer cannot access Node.js or the filesystem. AI output is treated as untrusted input and must pass the DSL schema, revision checks and dry-run validation. Editor change batches apply immediately with an Undo control; directory-chat preparation and saving use their separate approval workflow. Arbitrary JavaScript and Python execution are intentionally excluded.
 
 The UI opens external XLSX packages in streaming mode. The Rust sidecar indexes worksheet XML into temporary row chunks while Univer holds only the current viewport and its buffer. Styles are attached to streamed cells. Drawing relationships, chart caches, anchors, and image metadata are read from their small OOXML parts without loading large worksheets into memory. Embedded image bytes are fetched through a separate size-limited IPC request. Cell edits are journaled in the renderer and saved through the main process, which verifies the on-disk file hash, rewrites only the edited worksheet entries, and fails closed if any other package entry would change. The demo workbook retains the local AI preview, transaction, and undo workflow.
 

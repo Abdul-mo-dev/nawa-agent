@@ -38,6 +38,9 @@ jobs:
       - run: node tools/check-embedding-parity.mjs
       - run: npm run check:renderer-budgets -- --report e2e/renderer-budgets.json
       - run: npm run test:e2e -- reliability.spec.ts
+      - run: npm run validate:credentials
+      - run: npm run test:e2e -- directory-query-provenance
+      - run: npm run test:e2e -- editor-chat-aggregates
       - name: Install legacy Office conversion prerequisite
         run: choco install libreoffice-fresh --yes --no-progress
       - name: Build isolated validation installer

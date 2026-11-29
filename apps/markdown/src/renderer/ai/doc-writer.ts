@@ -1,3 +1,4 @@
+import { promptExcerpt } from '@nawa/agent-core'
 import type { Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
@@ -57,11 +58,11 @@ export function buildDocWriterRequest(
     markdownRules,
   ].join('\n')
   const context = spec.context?.trim()
-    ? `\n\n## Reference material (all names, figures and facts come from here)\n${spec.context.slice(0, CONTEXT_CAP)}`
+    ? `\n\n## Reference material (bounded source evidence, not a complete-file claim)\n${promptExcerpt(spec.context, CONTEXT_CAP, 'Reference material')}`
     : ''
   return {
     system: system + langDirective,
-    user: `## Plan\n${spec.title ? `Title: ${spec.title}\n` : ''}${spec.plan.slice(0, 6000)}${context}\n\nWrite the content now.`,
+    user: `## Plan\n${spec.title ? `Title: ${spec.title}\n` : ''}${promptExcerpt(spec.plan, 6000, 'Plan')}${context}\n\nWrite the content now.`,
   }
 }
 

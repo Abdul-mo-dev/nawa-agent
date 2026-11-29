@@ -1,0 +1,55 @@
+import type { Lang } from '@nawa/i18n'
+
+const en = {
+  aiMindMapTitle: 'Mind map',
+  aiMindMapNodes: '{count} nodes',
+  aiMindMapJump: 'Jump to cited passage',
+  aiMindMapExport: 'Export PNG',
+  aiMindMapExportSvg: 'Export SVG',
+  aiMindMapInsert: 'Insert into document',
+  aiMindMapReset: 'Fit map to view',
+  aiMindMapExpand: 'Expand branch',
+  aiMindMapCollapse: 'Collapse branch',
+  zoomIn: 'Zoom in',
+  zoomOut: 'Zoom out',
+  stale: 'The document has changed. Create a new map to refresh passage links.',
+  insertFailed: 'Could not insert the map. The document may have changed; try again.',
+  exportFailed: 'Could not export the map. Try again.',
+}
+
+export const MIND_MAP_LABELS: Record<Lang, Record<keyof typeof en, string>> = {
+  en,
+  ja: {
+    aiMindMapTitle: 'マインドマップ',
+    aiMindMapNodes: '{count} ノード',
+    aiMindMapJump: '参照箇所に移動',
+    aiMindMapExport: 'PNG を書き出す',
+    aiMindMapExportSvg: 'SVG を書き出す',
+    aiMindMapInsert: '文書に挿入',
+    aiMindMapReset: '全体を表示',
+    aiMindMapExpand: '枝を展開',
+    aiMindMapCollapse: '枝を折りたたむ',
+    zoomIn: '拡大',
+    zoomOut: '縮小',
+    stale: '文書が変更されました。参照リンクを更新するにはマップを作り直してください。',
+    insertFailed:
+      'マップを挿入できませんでした。文書が変更された可能性があります。もう一度お試しください。',
+    exportFailed: 'マップを書き出せませんでした。もう一度お試しください。',
+  },
+  ar: {
+    aiMindMapTitle: 'خريطة ذهنية',
+    aiMindMapNodes: '{count} عقدة',
+    aiMindMapJump: 'انتقل إلى المقطع المشار إليه',
+    aiMindMapExport: 'تصدير PNG',
+    aiMindMapExportSvg: 'تصدير SVG',
+    aiMindMapInsert: 'إدراج في المستند',
+    aiMindMapReset: 'عرض الخريطة كاملة',
+    aiMindMapExpand: 'توسيع الفرع',
+    aiMindMapCollapse: 'طي الفرع',
+    zoomIn: 'تكبير',
+    zoomOut: 'تصغير',
+    stale: 'تغير المستند. أنشئ خريطة جديدة لتحديث روابط المقاطع.',
+    insertFailed: 'تعذر إدراج الخريطة. ربما تغير المستند؛ حاول مرة أخرى.',
+    exportFailed: 'تعذر تصدير الخريطة. حاول مرة أخرى.',
+  },
+}

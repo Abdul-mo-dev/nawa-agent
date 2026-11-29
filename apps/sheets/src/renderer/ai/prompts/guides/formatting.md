@@ -24,9 +24,9 @@ One operation per range (range-level, up to 200,000 cells — formatting a whole
 - Large numbers: `#,##0`; keep decimal places consistent within a column
 - Dates: `yyyy-mm-dd`
 
-### Currency must be locale-locked (critical, most common mistake)
+### Currency formats for requested financial formatting
 
-**Never use bare `$#,##0.00`** — Chinese-locale Excel remaps a bare `$` to `¥`, making a USD table display CNY symbols. Always force the currency symbol with a bracketed locale prefix:
+For a newly created currency column with a verified unit, use an explicit symbol/locale format rather than inferring currency from the UI locale. Preserve existing formats during unrelated edits. Formatting changes display only; they do not convert amounts between currencies. Examples for established source units:
 
 - USD: `[$$-409]#,##0.00` (or integer `[$$-409]#,##0`)
 - CNY: `[$¥-804]#,##0.00`
@@ -51,4 +51,4 @@ At thousand/million scale, decimals are usually 0 (`[$$-409]#,##0`) and the unit
 - **Total/subtotal rows**: highlight with bold or a light fill; don't over-decorate.
 - **Color accessibility**: keep high contrast between text and background; avoid harsh high-saturation palettes except to emphasize key values.
 - **Financial model conventions** (when the user is building a financial model or asks for professional formatting): hard-coded inputs in blue #0000FF, formula calculations in black, cross-sheet references in green #008000.
-- **Styling failures never block**: if a format-class operation is rejected, prioritize delivering correct data; do not retry styling repeatedly.
+- A rejected mixed data/style batch applied nothing. Correct or remove unsupported formatting and resubmit the required data operations; report only confirmed applied results and avoid repeated cosmetic retries.

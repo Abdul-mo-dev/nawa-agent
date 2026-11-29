@@ -67,7 +67,7 @@ describe('AI bubble markdown: fenced code', () => {
       ['Use:', '```ts', 'const x = **not bold**', '  indented | pipe', '```', 'Done.'].join('\n'),
     )
     expect(html).toContain(
-      '<pre class="ai-md-pre"><code>const x = **not bold**\n  indented | pipe</code></pre>',
+      '<pre class="ai-md-pre" dir="ltr"><code>const x = **not bold**\n  indented | pipe</code></pre>',
     )
     expect(html).not.toContain('<strong>')
     expect(html).toContain('<p>Done.</p>')

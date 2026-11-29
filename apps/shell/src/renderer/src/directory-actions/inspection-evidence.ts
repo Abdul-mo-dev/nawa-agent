@@ -1,6 +1,6 @@
 import type { DirectoryInspection } from '../../../shared/directory-actions-api'
 
-export const WORKSHEET_BOUNDS_GUIDANCE = 'Worksheet dimensions and used-range endpoints describe bounds, not employee, record, non-empty or distinct counts. Do not subtract a presumed header from the last row to answer a count. Use a scoped MyAgent SQL aggregate, an approved analytical query, or inspect the header and aggregate_range over the relevant ID column. Check blanks, duplicates, hidden rows and coverage; report what was actually counted.'
+export const WORKSHEET_BOUNDS_GUIDANCE = 'Worksheet dimensions and used-range endpoints give cell positions. Count rows, nonblank values or distinct values using the appropriate tool. Do not subtract a presumed header from the last row to answer a count. Use a reviewed query for policy-controlled totals. For a worksheet field count, inspect the header and run aggregate_range on the named field below its header or the single-column range explicitly requested. Report sheet, range, filters, hidden-row inclusion and nonblank/distinct counts. A worksheet row position does not establish a business entity.'
 
 /** The live editor's size shortcut is inappropriate for directory record counts. */
 export function worksheetContextEvidence(context: string): string {

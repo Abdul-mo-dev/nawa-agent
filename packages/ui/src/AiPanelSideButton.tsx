@@ -1,23 +1,26 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import React, { useState } from 'react'
-import type { Lang } from '@nawa/i18n'
+import { htmlDir, type Lang } from '@nawa/i18n'
 import { AI_PANEL_SIDE_LABELS } from './strings-ai-panel-side'
-import type { AiPanelPrefs, AiPanelSide } from './ai-panel-prefs'
+import { aiPanelPhysicalSide, type AiPanelPrefs, type AiPanelSide } from './ai-panel-prefs'
 import { applyAiPanelPrefs, useAiPanelPrefs } from './ai-panel-prefs-store'
 
 export function AiPanelSideButton({
   lang,
   onMove,
   className,
+  menuItem = false,
 }: {
   lang: Lang
   onMove: (side: AiPanelSide) => Promise<AiPanelPrefs>
   className?: string
+  menuItem?: boolean
 }) {
   const { side } = useAiPanelPrefs()
   const [pending, setPending] = useState(false)
   const destination = side === 'left' ? 'right' : 'left'
-  const label = AI_PANEL_SIDE_LABELS[lang][destination]
+  const physicalDestination = aiPanelPhysicalSide(destination, htmlDir(lang))
+  const label = AI_PANEL_SIDE_LABELS[lang][physicalDestination]
   const move = async () => {
     setPending(true)
     try {
@@ -31,6 +34,7 @@ export function AiPanelSideButton({
   return (
     <button
       type="button"
+      role={menuItem ? 'menuitem' : undefined}
       className={`ai-header-btn ai-panel-side-button${className ? ` ${className}` : ''}`}
       data-tip={label}
       aria-label={label}
@@ -47,7 +51,7 @@ export function AiPanelSideButton({
         strokeLinecap="round"
         strokeLinejoin="round"
         aria-hidden="true"
-        style={destination === 'left' ? { transform: 'scaleX(-1)' } : undefined}
+        style={physicalDestination === 'left' ? { transform: 'scaleX(-1)' } : undefined}
       >
         <rect x="1.5" y="2.5" width="13" height="11" rx="1" />
         <path d="M11.5 2.5v11M4 8h5M7 5.8 9.2 8 7 10.2" />

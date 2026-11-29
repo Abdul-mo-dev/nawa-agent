@@ -1,5 +1,4 @@
-import { createServer } from 'vite'
-import react from '@vitejs/plugin-react'
+import { createReviewServer } from './server.mjs'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -9,15 +8,7 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const output = path.join(root, '.task/employee-count-review')
 await fs.mkdir(output, { recursive: true })
-const server = await createServer({
-  root,
-  configFile: false,
-  plugins: [react()],
-  optimizeDeps: { noDiscovery: true, include: ['react', 'react-dom/client', 'react/jsx-runtime'] },
-  server: { host: '127.0.0.1', port: 5193 },
-  logLevel: 'error',
-})
-await server.listen()
+const server = await createReviewServer()
 const browser = await chromium.launch({ headless: true })
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
 const errors = []

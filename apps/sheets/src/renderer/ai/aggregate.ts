@@ -11,6 +11,8 @@ import type { CellScalar } from '@nawa/xlsx-gateway/domain/workbook.types'
 const MAX_DISTINCT_TRACKED = 200_000
 
 export interface RangeAggregate {
+  readonly scannedRows?: number
+  readonly matchedRows?: number
   readonly cells: number
   readonly nonEmpty: number
   /** null when distinct tracking overflowed MAX_DISTINCT_TRACKED */
@@ -114,6 +116,12 @@ export function formatRangeAggregate(
       ? `- distinct values: more than ${formatNumber(MAX_DISTINCT_TRACKED)} (tracking stopped)`
       : `- distinct values: ${formatNumber(aggregate.distinct)}`,
   ]
+  if (aggregate.scannedRows !== undefined)
+    lines.splice(
+      1,
+      0,
+      `- matched rows: ${formatNumber(aggregate.matchedRows ?? 0)} of ${formatNumber(aggregate.scannedRows)} scanned rows (all supplied conditions; no worksheet changes)`,
+    )
   if (aggregate.numericCount > 0) {
     lines.push(
       `- numeric cells: ${formatNumber(aggregate.numericCount)}, sum: ${formatNumber(aggregate.sum)}, ` +

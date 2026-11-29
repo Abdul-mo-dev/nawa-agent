@@ -36,6 +36,7 @@ vi.mock('../../slides/src/main/session-state', () => ({ configureSlidesRuntime: 
 vi.mock('../../pdf/src/main/pdf-main', () => ({ configurePdfRuntime: vi.fn() }))
 vi.mock('../../markdown/src/main/markdown-main', () => ({
   configureMarkdownRuntime: vi.fn(),
+  setMarkdownWikiScope: vi.fn(),
   markdownAdoptSavedPath: vi.fn((contents: { id: number }, filePath: string) =>
     nativePaths.set(contents.id, filePath),
   ),
@@ -198,5 +199,36 @@ describe('browser native host save workflows', () => {
     })
     expect(await host.invoke(tab as any, 'docs:confirm-document-replace', [])).toBe(true)
     expect(await readFile(tab.absolute, 'utf8')).toBe('saved first')
+  })
+
+  it('linked Markdown navigation returns a mounted relative note without changing the source tab', async () => {
+    const { host, tab, directory } = await fixture('markdown')
+    const target = path.join(directory, 'Target.md')
+    await writeFile(target, '# Target')
+    const opened = await host.invoke(tab as any, 'markdown:open-wiki-note', [target])
+    expect(opened).toEqual({ mount: tab.mount, path: 'Target.md' })
+    expect(tab.path).toBe('original.md')
+    await expect(
+      host.invoke(tab as any, 'markdown:open-wiki-note', [
+        path.join(directory, '..', 'outside.md'),
+      ]),
+    ).rejects.toMatchObject({ status: 403 })
+    await writeFile(path.join(directory, 'program.exe'), 'not a note')
+    await expect(
+      host.invoke(tab as any, 'markdown:open-wiki-note', [path.join(directory, 'program.exe')]),
+    ).rejects.toMatchObject({ status: 415 })
+  })
+
+  it('does not expose the desktop instruction skill library in browser mode', async () => {
+    const { host, tab } = await fixture('markdown')
+    expect(await host.invoke(tab as any, 'chat-skills:available', [])).toBe(false)
+    for (const channel of [
+      'chat-skills:list',
+      'chat-skills:resolve',
+      'chat-skills:import',
+      'chat-skills:remove',
+    ]) {
+      await expect(host.invoke(tab as any, channel, [])).rejects.toMatchObject({ status: 403 })
+    }
   })
 })

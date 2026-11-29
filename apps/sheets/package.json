@@ -56,8 +56,10 @@
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "rxjs": "^7.8.2",
-    "zod": "^4.3.6",
-    "@nawa/branding": "*"
+    "zod": "^4.6.7",
+    "@nawa/branding": "*",
+    "officecrypto-tool": "^0.0.19",
+    "cfb": "^1.2.2"
   },
   "devDependencies": {
     "@nawa/project-store": "*",
@@ -65,12 +67,12 @@
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.0.4",
-    "electron": "^43.7.6",
+    "electron": "^43.8.6",
     "electron-vite": "^5.0.0",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
-    "vite": "^7.3.1",
-    "vitest": "^4.1.11"
+    "vite": "^7.3.7",
+    "vitest": "^4.1.12"
   },
   "author": "Nawa",
   "x-nawa-modified": "Product branding and upgrade compatibility."

@@ -41,7 +41,9 @@ export const RAG_TEXT_EXTENSIONS = [
 ] as const
 export const RAG_OFFICE_EXTENSIONS = [
   'odt',
+  'ott',
   'odp',
+  'otp',
   'docx',
   'docm',
   'dotx',

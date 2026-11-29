@@ -1,6 +1,7 @@
 import { en } from './en'
 
 export const ar = {
+  omitted: 'حُذف بعض المحتوى أو بُسّط ({count} عنصرًا). قارن النسخة المحوّلة بالأصل.',
   modernCopy: 'ستُحفظ التعديلات في نسخة .{to} الجديدة هذه. يبقى ملف .{from} الأصلي دون تغيير.',
   workbookCopy: 'ستُحفظ التعديلات في نسخة .xlsx الجديدة هذه. يبقى ملف .{from} الأصلي دون تغيير.',
   workbookImport:
@@ -10,7 +11,7 @@ export const ar = {
   notice:
     'تم استيراد .{from} كنسخة .{to} قابلة للتحرير. اختر ملفًا جديدًا عند الحفظ؛ يبقى الأصل دون تغيير. قد يتغير التخطيط أو التحريك، ولا تُحفظ وحدات الماكرو.',
   missing:
-    'ثبّت LibreOffice لاستيراد ملفات Office أو OpenDocument، أو اضبط NAWA_LIBREOFFICE_PATH على ملفه التنفيذي وأعد تشغيل Nawa.',
+    'ثبّت LibreOffice لاستيراد ملفات Office الثنائية القديمة أو RTF، أو اضبط NAWA_LIBREOFFICE_PATH على ملفه التنفيذي وأعد تشغيل Nawa.',
   tooLarge: 'يقتصر استيراد ملفات Office على 64 MiB.',
   failed: 'تعذّر تحويل الملف. قد يكون تالفًا أو محميًا بكلمة مرور أو غير مدعوم.',
   encrypted:

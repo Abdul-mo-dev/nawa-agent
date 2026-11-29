@@ -89,6 +89,7 @@ export const DEFAULT_ANALYTICS_SETTINGS: AnalyticsSettings = {
   retainedResults: 500,
 }
 export interface AnalyticsFileStatus {
+  sourceId?: string
   path: string
   state:
     | 'not-imported'
@@ -205,6 +206,19 @@ export interface AnalysisRequest {
   current?: { from: string; to: string }
   previous?: { from: string; to: string }
 }
+/** Current receipts share a prefix. Older raw SQL receipts used a bare UUID. */
+export const ANALYSIS_ID_PREFIX = 'analysis_'
+export function citedAnalysisId(citation: string): string | undefined {
+  const match = /^RAG:([^:]+):[1-9]\d*$/.exec(citation)
+  if (!match) return undefined
+  const id = match[1]
+  return (id.startsWith(ANALYSIS_ID_PREFIX) &&
+    /^[a-f0-9-]+$/i.test(id.slice(ANALYSIS_ID_PREFIX.length))) ||
+    /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)
+    ? id
+    : undefined
+}
+
 export interface AnalyticsResult {
   id: string
   createdAt: number

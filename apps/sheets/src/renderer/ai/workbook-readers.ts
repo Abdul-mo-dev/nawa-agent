@@ -1,3 +1,4 @@
+import { isSheetFilterReady, sheetFilterMode } from '../filter-readiness'
 // Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Read-only workbook views for the AI skill layer (read_cells, read_formats,
@@ -344,6 +345,9 @@ export function getActiveSheetInfo(
     return {
       mode: 'lazy',
       streaming: !state.formulaMode,
+      filterReady: isSheetFilterReady(state, sheetId),
+      filterMode: sheetFilterMode(state, sheetId),
+      fullyLoaded: state.flags.preloadComplete,
       sheetId,
       sheetName: worksheet.getSheetName(),
       knownAddresses: [],

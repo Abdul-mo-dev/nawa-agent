@@ -143,14 +143,31 @@ describe('lazyGateError', () => {
     expect(lazyGateError(state, { op: 'merge_cells', sheetId: 'sh1', range: 'C1:D1' })).toBeNull()
   })
 
-  it('blocks filter ops until the workbook is fully loaded', () => {
+  it.each([true, false])(
+    'allows every filter op after full loading (formulaMode=%s)',
+    (formulaMode) => {
+      const state = lazyState({ formulaMode, flags: { preloadComplete: true } })
+      for (const operation of [
+        { op: 'set_filter', sheetId: 'sh1', range: 'A1:B5' },
+        { op: 'set_filter_criteria', sheetId: 'sh1', column: 'A', values: ['alice'] },
+        { op: 'clear_filter', sheetId: 'sh1' },
+      ] as const) {
+        expect(lazyGateError(state, operation as WorkbookOperation)).toBeNull()
+      }
+    },
+  )
+
+  it('blocks filter ops while a resident preload is in progress', () => {
     const loading = lazyState({ flags: { preloadComplete: false } })
     expect(lazyGateError(loading, { op: 'set_filter', sheetId: 'sh1', range: 'A1:B5' })).toContain(
       'still loading',
     )
-    const streamed = lazyState({ formulaMode: false, flags: { preloadComplete: false } })
+    const streamed = lazyState({
+      formulaMode: false,
+      flags: { preloadComplete: false, preloadRunning: true },
+    })
     expect(lazyGateError(streamed, { op: 'clear_filter', sheetId: 'sh1' })).toContain(
-      'fully-loaded mode',
+      'still loading',
     )
     expect(
       lazyGateError(lazyState(), {
@@ -244,7 +261,7 @@ describe('lazyGateError', () => {
     expect(lazyGateError(state, { op: 'set_filter', sheetId: 'new1', range: 'A1:B5' })).toBeNull()
   })
 
-  it('blocks filter edits on table-owned filters', () => {
+  it('allows filter edits on table-owned filters saved by the gateway', () => {
     const state = lazyState({
       filterOrigins: new Map([
         [
@@ -260,7 +277,7 @@ describe('lazyGateError', () => {
         column: 'A',
         values: ['x'],
       }),
-    ).toContain('table')
+    ).toBeNull()
   })
 
   it('blocks set_data_validation until the sheet is indexed', () => {
@@ -351,10 +368,13 @@ describe('proposeOperations: gate rejection (lazy workbook)', () => {
   })
 
   it('rejects filter ops while the workbook is still loading', () => {
-    const state = lazyState({ formulaMode: false, flags: { preloadComplete: false } })
+    const state = lazyState({
+      formulaMode: false,
+      flags: { preloadComplete: false, preloadRunning: true },
+    })
     const outcome = propose(state, { op: 'set_filter', sheetId: 'sh1', range: 'A1:B5' })
     expect(outcome.ok).toBe(false)
-    if (!outcome.ok) expect(outcome.error).toContain('fully-loaded mode')
+    if (!outcome.ok) expect(outcome.error).toContain('still loading')
   })
 
   it('rejects set_data_validation while the sheet is still indexing', () => {

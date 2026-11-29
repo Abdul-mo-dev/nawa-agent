@@ -241,6 +241,9 @@ interface ExcelShellProps {
   readonly chat: readonly AiChatMessage[]
   readonly historicChat?: readonly AiChatMessage[]
   readonly chatToolbar?: ReactNode
+  readonly chatHeaderActions?: ReactNode
+  readonly chatOptions?: ReactNode
+  readonly chatSources?: ReactNode
   readonly chatActions?: (
     index: number,
     renderMessage?: (editor: ReactNode) => ReactNode,
@@ -262,7 +265,8 @@ interface ExcelShellProps {
     instruction?: string,
     attachments?: readonly AttachmentMeta[],
     retryIndex?: number,
-  ) => void
+    skillIds?: readonly string[],
+  ) => boolean | void
   readonly onStop: () => void
   readonly onNewChat: () => void
   readonly onUndo: (steps?: number) => void
@@ -303,6 +307,7 @@ interface ExcelShellProps {
   /// file-backed session (the in-memory demo workbook has nowhere to copy).
   readonly canSaveAs: boolean
   readonly onSaveAs: () => void
+  readonly onWorkbookPassword?: (() => void) | undefined
   /// QAT redo (workbook history, same path as the app menu's ⇧⌘Z); undo
   /// shares the AI panel's onUndo above.
   readonly onRedo: () => void
@@ -460,6 +465,9 @@ export function ExcelShell({
   chat,
   historicChat,
   chatToolbar,
+  chatHeaderActions,
+  chatOptions,
+  chatSources,
   chatActions,
   conversationReset,
   attachments,
@@ -532,6 +540,7 @@ export function ExcelShell({
   onSave,
   canSaveAs,
   onSaveAs,
+  onWorkbookPassword,
   onRedo,
   canUndo,
   canRedo,
@@ -894,6 +903,17 @@ export function ExcelShell({
               onChange={(e) => onAutoSaveChange(e.target.checked)}
             />
           </label>
+          {onWorkbookPassword && (
+            <button
+              type="button"
+              className="qa-btn"
+              data-tip={t('dlgWorkbookPassword')}
+              aria-label={t('dlgWorkbookPassword')}
+              onClick={onWorkbookPassword}
+            >
+              🔒
+            </button>
+          )}
           <span className="qa-sep" aria-hidden="true" />
           {visibleTabs.map((tab) => (
             <button
@@ -952,6 +972,9 @@ export function ExcelShell({
       <div className="sheet-body">
         <AiChatPanel
           chatToolbar={chatToolbar}
+          chatHeaderActions={chatHeaderActions}
+          chatOptions={chatOptions}
+          chatSources={chatSources}
           chatActions={chatActions}
           conversationReset={conversationReset}
           isOpen={isCopilotOpen}
@@ -969,10 +992,9 @@ export function ExcelShell({
           aiBusy={aiBusy}
           onPromptChange={onPromptChange}
           onSend={onSend}
-          onSendQueued={(text, atts) => {
+          onSendQueued={(text, atts, skills) => {
             if (aiBusy) return false
-            onSend(text, atts)
-            return true
+            return onSend(text, atts, undefined, skills) !== false
           }}
           onStop={onStop}
           onNewChat={onNewChat}
@@ -3300,9 +3322,11 @@ function Ribbon({
         <RibbonGroup label={t('appGroupNotes')}>
           {largeMenu(t('appGroupNotes'), '🗒', t('appNotesDetail'), [
             { value: 'note-open', label: t('appNewNote') },
+            { value: 'note-insert-picture', label: t('appNoteInsertPicture') },
             { value: 'note-show-toggle', label: t('appShowHideNote') },
             { value: 'note-show-all', label: t('appShowAllNotes') },
             { value: 'notes-convert', label: t('appConvertToNotes') },
+            { value: 'note-pictures-pane-toggle', label: t('appNotePicturesToggle') },
           ])}
         </RibbonGroup>
         <RibbonGroup label={t('appGroupProtection')}>

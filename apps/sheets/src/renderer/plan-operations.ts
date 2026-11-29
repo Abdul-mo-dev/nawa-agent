@@ -1,3 +1,4 @@
+import { isSheetFilterReady } from './filter-readiness'
 // Modified for Nawa: product branding and upgrade compatibility.
 /**
  * AI change-plan builders for the sheets renderer.
@@ -631,7 +632,7 @@ export function proposeOperations(
                 ok: false,
                 error:
                   `Table "${operation.tableName}" does not exist in this session. Only tables created via add_table can be modified — ` +
-                  'for tables that came with the file, save and reopen before modifying.',
+                  'structural editing of tables that came with the file is not supported; saving/reopening does not enable it.',
               }
             }
             const dataRows = tableEntry.area.endRow - tableEntry.area.startRow
@@ -1045,24 +1046,14 @@ export function lazyGateFailure(
     return null
   }
   if (FILTER_GATED_OPS.has(operation.op)) {
-    if (!isAddedSheet && (!state.formulaMode || !state.flags.preloadComplete)) {
-      return state.formulaMode
-        ? {
-            reason:
-              'Filter changes need the workbook fully loaded — it is still loading; retry after loading completes.',
-            messageKey: 'appFullLoadRunning',
-          }
-        : {
-            reason:
-              'Filter changes need the fully-loaded mode — this workbook is too large and streams partially, so filters cannot be edited.',
-          }
-    }
-    if (state.filterOrigins.get(sheetId)?.origin === 'table') {
+    if (!isSheetFilterReady(state, sheetId)) {
       return {
-        reason: "This sheet's auto-filter belongs to a table — table filters cannot be edited yet.",
-        messageKey: 'appTableFilterNoEdit',
+        reason:
+          'Filter changes must wait while the workbook is still loading; retry after loading completes.',
+        messageKey: 'appFullLoadRunning',
       }
     }
+    // Table filters are persisted in their table part by the save gateway.
     return null
   }
   if (

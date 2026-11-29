@@ -5,10 +5,14 @@ import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   cleanupExpiredPastedFiles,
+  createWorkbookScratchDirectory,
+  cleanupAbandonedWorkbookScratch,
+  cleanupWorkbookSnapshot,
+  cleanupWorkbookScratchDirectory,
   cleanupImportTempDirectory,
   cleanupSessionResources,
   PASTED_FILE_TTL_MS,
@@ -96,5 +100,47 @@ describe('pasted-image TTL cleanup', () => {
     expect(existsSync(recentOwned)).toBe(true)
     expect(existsSync(arbitrary)).toBe(true)
     expect(existsSync(nestedOwned)).toBe(true)
+  })
+})
+
+describe('private workbook working copies', () => {
+  it('cleans a closed session private directory but refuses arbitrary sibling paths', async () => {
+    const root = await tempRoot()
+    const directory = await createWorkbookScratchDirectory(root)
+    const snapshot = join(directory, `${randomUUID()}.xlsx`)
+    await writeFile(snapshot, 'decrypted working bytes')
+    await cleanupSessionResources({
+      tempRoot: root,
+      snapshotPath: snapshot,
+      closeSidecar: async () => {},
+    })
+    expect(existsSync(directory)).toBe(false)
+    const sibling = join(root, 'user-data')
+    await mkdir(sibling)
+    const userFile = join(sibling, `${randomUUID()}.xlsx`)
+    await writeFile(userFile, 'keep')
+    await cleanupWorkbookSnapshot(root, userFile)
+    await cleanupWorkbookScratchDirectory(root, sibling)
+    expect(existsSync(userFile)).toBe(true)
+  })
+  it('sweeps dead-process workspaces while keeping active processes and unrecognized directories', async () => {
+    const root = await tempRoot()
+    const live = await createWorkbookScratchDirectory(root)
+    const dead = join(root, 'nawa-sheets-private', `2147483000-${randomUUID()}`)
+    const unknown = join(root, 'nawa-sheets-private', 'user-folder')
+    await mkdir(dead)
+    await mkdir(unknown)
+    const kill = vi.spyOn(process, 'kill').mockImplementation((pid) => {
+      if (pid === 2147483000) throw Object.assign(new Error('no such process'), { code: 'ESRCH' })
+      return true
+    })
+    try {
+      await cleanupAbandonedWorkbookScratch(root)
+    } finally {
+      kill.mockRestore()
+    }
+    expect(existsSync(dead)).toBe(false)
+    expect(existsSync(live)).toBe(true)
+    expect(existsSync(unknown)).toBe(true)
   })
 })

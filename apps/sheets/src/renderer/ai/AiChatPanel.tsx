@@ -1,5 +1,6 @@
+import { useChatSkills, ChatSkillsMenu, ChatSkillChips } from '@nawa/ui'
 // Modified for Nawa: product branding and upgrade compatibility.
-import { ChatPanelHeader } from '@nawa/ui'
+import { ChatPanelHeader, ChatNewButton } from '@nawa/ui'
 import { loadChatModelSettings } from './transport'
 import { ChatModelPicker } from '@nawa/ui'
 import { setRendererChatModel, getRendererChatModel } from '@nawa/ai-provider/browser'
@@ -177,6 +178,7 @@ export interface AiToolChip {
 }
 
 export interface AiChatMessage {
+  readonly skills?: readonly string[]
   readonly selectionScope?: FrozenSelection | null
   readonly role: 'user' | 'assistant'
   readonly text: string
@@ -201,6 +203,9 @@ export function AiChatPanel({
   chat,
   historicChat = [],
   chatToolbar,
+  chatHeaderActions,
+  chatOptions,
+  chatSources,
   chatActions,
   conversationReset,
   attachments,
@@ -232,6 +237,9 @@ export function AiChatPanel({
   readonly chat: readonly AiChatMessage[]
   readonly historicChat?: readonly AiChatMessage[]
   readonly chatToolbar?: React.ReactNode
+  readonly chatHeaderActions?: React.ReactNode
+  readonly chatOptions?: React.ReactNode
+  readonly chatSources?: React.ReactNode
   readonly chatActions?:
     | ((
         index: number,
@@ -260,9 +268,14 @@ export function AiChatPanel({
     instruction?: string,
     attachments?: readonly AttachmentMeta[],
     retryIndex?: number,
-  ) => void
+    skillIds?: readonly string[],
+  ) => boolean | void
   /** a queued message is ready to run: return false to keep it queued (panel busy some other way) */
-  readonly onSendQueued?: (instruction: string, attachments: readonly AttachmentMeta[]) => boolean
+  readonly onSendQueued?: (
+    instruction: string,
+    attachments: readonly AttachmentMeta[],
+    skills: readonly string[],
+  ) => boolean
   readonly onStop: () => void
   readonly onNewChat: () => void
   readonly onUndo: (steps: number) => void
@@ -283,12 +296,16 @@ export function AiChatPanel({
   readonly onCollapse: () => void
 }): React.JSX.Element {
   const { t, lang } = useI18n()
+  const chatSkills = useChatSkills(conversationReset)
   /** messages queued while a reply runs; the pump re-sends them through onSend on settle */
-  const msgQueue = useChatRunQueue<readonly AttachmentMeta[]>({
+  const msgQueue = useChatRunQueue<{
+    attachments: readonly AttachmentMeta[]
+    skills: readonly string[]
+  }>({
     busy: aiBusy,
     halted: chat.at(-1)?.isError === true || chat.at(-1)?.undelivered === true,
     resetKey: conversationReset,
-    submit: (text, atts) => onSendQueued?.(text, atts) ?? false,
+    submit: (text, meta) => onSendQueued?.(text, meta.attachments, meta.skills) ?? false,
   })
   // Panel chrome follows the UI language; message text follows its own content (dir=auto below)
   const isRtl = lang === 'ar'
@@ -398,7 +415,8 @@ export function AiChatPanel({
   const send = (): void => {
     if (!canSend) return
     stickToBottomRef.current = true
-    onSend()
+    const skills = chatSkills.capture()
+    if (onSend(undefined, undefined, undefined, skills) !== false) chatSkills.consume(skills)
   }
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
@@ -408,7 +426,9 @@ export function AiChatPanel({
     // the queued message owns the composer attachments; the pump hands them to onSend
     const atts = attachments
     for (const a of atts) onRemoveAttachment(a.path)
-    msgQueue.enqueue(text, atts)
+    const skills = chatSkills.capture()
+    msgQueue.enqueue(text, { attachments: atts, skills })
+    chatSkills.consume(skills)
     onPromptChange('')
   }
 
@@ -459,19 +479,32 @@ export function AiChatPanel({
       <AiPanelResizer panel={panelWidth} lang={lang} />
       <ChatPanelHeader
         lang={lang}
-        brand={<NawaMark size={22} />}
-        onNewChat={() => {
-          msgQueue.clear()
-          onNewChat()
-        }}
+        leadingControl={
+          <ChatNewButton
+            lang={lang}
+            disabled={aiBusy}
+            onClick={() => {
+              msgQueue.clear()
+              onNewChat()
+            }}
+          />
+        }
+        newChatControl={<></>}
         disabled={aiBusy}
+        options={
+          <>
+            {chatOptions}
+            <AiPanelSideButton
+              menuItem
+              lang={lang}
+              onMove={(side) => window.desktopApi.setAiPanelPrefs({ side })}
+            />
+          </>
+        }
         onCollapse={onCollapse}
         collapseLabel={t('aiCollapsePanel')}
       >
-        <AiPanelSideButton
-          lang={lang}
-          onMove={(side) => window.desktopApi.setAiPanelPrefs({ side })}
-        />
+        {chatHeaderActions}
       </ChatPanelHeader>
 
       {chatToolbar}
@@ -626,7 +659,15 @@ export function AiChatPanel({
 
       <div className="ai-composer">
         {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
+        {chatSources}
+        {chatSkills.available && (
+          <div className="chat-skills-draft">
+            <ChatSkillChips ids={chatSkills.selected} lang={lang} onRemove={chatSkills.toggle} />
+            <ChatSkillsMenu draft={chatSkills} lang={lang} />
+          </div>
+        )}
         <AiComposer
+          layout="inline"
           queueStrip={
             <AiQueueStrip
               items={msgQueue.queued}
@@ -757,6 +798,13 @@ export function AiChatPanel({
 
           footerStart={
             <>
+              <ChatModelPicker
+                loadSettings={loadChatModelSettings}
+                onChange={setRendererChatModel}
+                initialId={getRendererChatModel()}
+                disabled={aiBusy}
+                compact
+              />
               <button
                 className="ai-attach-btn"
                 onClick={onPickAttachments}
@@ -765,12 +813,6 @@ export function AiChatPanel({
               >
                 <img src={attachIcon} alt="" aria-hidden />
               </button>
-              <ChatModelPicker
-                loadSettings={loadChatModelSettings}
-                onChange={setRendererChatModel}
-                initialId={getRendererChatModel()}
-                disabled={aiBusy}
-              />
             </>
           }
           textareaRef={inputRef}

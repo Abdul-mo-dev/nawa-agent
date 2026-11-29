@@ -13,6 +13,7 @@ import {
   saveWorkbookViaSidecar,
 } from '@nawa/xlsx-gateway/gateway/xlsx-package-io'
 import { XlsxSidecarClient } from '../src/main/xlsx-sidecar-client'
+import { workbookRangeResultSchema } from '../src/shared/desktop-api'
 import { buildEditFixture } from './fixture-builder'
 
 describe('saveWorkbookViaSidecar', () => {
@@ -72,6 +73,175 @@ describe('saveWorkbookViaSidecar', () => {
       ])
       expect(savedBytes?.equals(sourceBytes ?? Buffer.of())).toBe(true)
     }
+  })
+
+  it('reopens username table filters with their criteria and can broaden them without losing data', async () => {
+    const sourcePath = join(directory, 'username-source.xlsx')
+    const targetPath = join(directory, 'username-filtered.xlsx')
+    const zip = await JSZip.loadAsync(await buildEditFixture())
+    zip.file(
+      'xl/worksheets/sheet1.xml',
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+        '<dimension ref="A1:B4"/><sheetData>' +
+        '<row r="1"><c r="A1" t="inlineStr"><is><t>Username</t></is></c><c r="B1" t="inlineStr"><is><t>Date</t></is></c></row>' +
+        '<row r="2"><c r="A2" t="inlineStr"><is><t>alice</t></is></c><c r="B2"><v>46000</v></c></row>' +
+        '<row r="3"><c r="A3" t="inlineStr"><is><t>bob</t></is></c><c r="B3"><v>46001</v></c></row>' +
+        '<row r="4"><c r="A4" t="inlineStr"><is><t>alice</t></is></c><c r="B4"><v>46002</v></c></row>' +
+        '</sheetData></worksheet>',
+    )
+    await writeFile(sourcePath, await zip.generateAsync({ type: 'nodebuffer' }))
+    const range = { startRow: 0, endRow: 3, startColumn: 0, endColumn: 1 }
+    await saveWorkbookViaSidecar({
+      client,
+      sourcePath,
+      targetPath,
+      edits: [],
+      tableAdditions: [
+        {
+          sheetName: 'Data',
+          area: range,
+          name: 'Users',
+          columnNames: ['Username', 'Date'],
+          bandedRows: true,
+        },
+      ],
+      filterStates: [
+        {
+          sheetName: 'Data',
+          filter: { range, columns: [{ colId: 0, values: ['alice'] }] },
+          hiddenRows: [2],
+          visibilityRange: range,
+        },
+      ],
+    })
+
+    const readSaved = async () => {
+      const opened = (await client.open(targetPath)) as {
+        sessionId: string
+        sheets: { id: string; name: string }[]
+      }
+      try {
+        const sheet = opened.sheets.find((candidate) => candidate.name === 'Data')!
+        const read = async () =>
+          workbookRangeResultSchema.parse(
+            await client.readRange({ sessionId: opened.sessionId, sheetId: sheet.id, range }),
+          )
+        await expect.poll(async () => (await read()).indexingComplete).toBe(true)
+        return await read()
+      } finally {
+        await client.close(opened.sessionId)
+      }
+    }
+    const filtered = await readSaved()
+    expect(filtered.autoFilter).toEqual(range)
+    expect(filtered.autoFilterColumns).toEqual([{ colId: 0, values: ['alice'] }])
+    expect(filtered.rows).toContainEqual(expect.objectContaining({ row: 2, hidden: true }))
+    expect(filtered.cells.filter((cell) => cell.column === 0).map((cell) => cell.value)).toEqual([
+      'Username',
+      'alice',
+      'bob',
+      'alice',
+    ])
+
+    await saveWorkbookViaSidecar({
+      client,
+      sourcePath: targetPath,
+      targetPath,
+      edits: [],
+      filterStates: [
+        {
+          sheetName: 'Data',
+          filter: { range, columns: [{ colId: 0, values: ['alice', 'bob'] }] },
+          hiddenRows: [],
+          visibilityRange: range,
+        },
+      ],
+    })
+    const broadened = await readSaved()
+    expect(broadened.autoFilterColumns).toEqual([{ colId: 0, values: ['alice', 'bob'] }])
+    expect(broadened.rows.some((row) => row.hidden)).toBe(false)
+    expect(broadened.cells).toEqual(filtered.cells)
+  })
+
+  it('reads, edits, and reopens mixed legacy and extended validations', async () => {
+    const sourcePath = join(directory, 'extended-validation-source.xlsx')
+    const targetPath = join(directory, 'extended-validation-saved.xlsx')
+    const zip = await JSZip.loadAsync(await buildEditFixture())
+    const sourceSheet = await zip.file('xl/worksheets/sheet1.xml')!.async('text')
+    const unrelated = '<ext uri="nawa-test"><preserved/></ext>'
+    zip.file(
+      'xl/worksheets/sheet1.xml',
+      sourceSheet.replace(
+        '</worksheet>',
+        '<dataValidations count="1"><dataValidation type="whole" sqref="B2:B5">' +
+          '<formula1>1</formula1><formula2>9</formula2></dataValidation></dataValidations>' +
+          '<extLst>' +
+          unrelated +
+          '<ext uri="{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}" ' +
+          'xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">' +
+          '<x14:dataValidations xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main" count="1">' +
+          '<x14:dataValidation type="list"><x14:formula1><xm:f>Data!$A$1:$A$2</xm:f></x14:formula1>' +
+          '<xm:sqref>C2:C5</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst></worksheet>',
+      ),
+    )
+    await writeFile(sourcePath, await zip.generateAsync({ type: 'nodebuffer' }))
+    const readRules = async (path: string) => {
+      const opened = (await client.open(path)) as {
+        sessionId: string
+        sheets: { id: string; name: string }[]
+      }
+      try {
+        const read = async () =>
+          workbookRangeResultSchema.parse(
+            await client.readRange({
+              sessionId: opened.sessionId,
+              sheetId: opened.sheets.find((sheet) => sheet.name === 'Data')!.id,
+              range: { startRow: 0, endRow: 4, startColumn: 0, endColumn: 2 },
+            }),
+          )
+        await expect.poll(async () => (await read()).indexingComplete).toBe(true)
+        return (await read()).dataValidations
+      } finally {
+        await client.close(opened.sessionId)
+      }
+    }
+    const initial = await readRules(sourcePath)
+    expect(initial).toHaveLength(2)
+    expect(initial.find((rule) => rule.ruleType === 'list')).toMatchObject({
+      formulas: ['Data!$A$1:$A$2'],
+      ranges: [{ startRow: 1, endRow: 4, startColumn: 2, endColumn: 2 }],
+    })
+    await saveWorkbookViaSidecar({
+      client,
+      sourcePath,
+      targetPath,
+      edits: [],
+      dvStates: [
+        {
+          sheetName: 'Data',
+          rules: initial.map((rule) => ({
+            ranges: rule.ranges,
+            rule: {
+              type: rule.ruleType,
+              formula1: rule.ruleType === 'list' ? '=Data!$A$1:$A$3' : rule.formulas[0],
+              formula2: rule.formulas[1],
+              allowBlank: true,
+            },
+          })),
+        },
+      ],
+    })
+    const reopened = await readRules(targetPath)
+    expect(reopened).toHaveLength(2)
+    expect(reopened.find((rule) => rule.ruleType === 'list')).toMatchObject({
+      formulas: ['Data!$A$1:$A$3'],
+      ranges: initial.find((rule) => rule.ruleType === 'list')!.ranges,
+      allowBlank: true,
+    })
+    expect(reopened.find((rule) => rule.ruleType === 'whole')?.formulas).toEqual(['1', '9'])
+    const saved = await JSZip.loadAsync(await readFile(targetPath))
+    expect(await saved.file('xl/worksheets/sheet1.xml')!.async('text')).toContain(unrelated)
+    expect(await readFile(sourcePath)).toEqual(await zip.generateAsync({ type: 'nodebuffer' }))
   })
 
   it('reopens its own output: a second edit chains on the saved file', async () => {

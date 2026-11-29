@@ -10,6 +10,7 @@ import { ocrImage } from './rag/ocr'
 import type { WorkspaceFileText } from '../shared/home-api'
 import { HOME_CHANNELS } from '../shared/home-api'
 import { WorkspaceFolderStore } from './workspace-folders'
+import { registerSourceManagement } from './source-management'
 
 interface WorkspaceIpcOptions {
   initialRoot: () => string
@@ -19,12 +20,16 @@ interface WorkspaceIpcOptions {
   starredPaths: () => ReadonlySet<string>
   rootsChanged?: () => void
   contentsChanged?: () => void
+  sourceMoved?: (oldPath: string, newPath: string, directory: boolean, operationId?: string) => void
+  isOpenPath?: (path: string) => boolean
 }
 
 export function registerWorkspaceIpc(options: WorkspaceIpcOptions): {
   contains: (path: unknown) => path is string
   isRoot: (path: string) => boolean
   paths: () => readonly string[]
+  sourceMoved: (oldPath: string, newPath: string, directory: boolean) => void
+  sourceDeleted: (path: string, directory: boolean) => void
 } {
   let store: WorkspaceFolderStore | null = null
   const getStore = () =>
@@ -32,7 +37,7 @@ export function registerWorkspaceIpc(options: WorkspaceIpcOptions): {
       statePath: join(app.getPath('userData'), 'workspace-folders.json'),
       initialRoot: options.initialRoot,
     }))
-  registerHistoryIpc({
+  const history = registerHistoryIpc({
     isHomeSender: options.isHomeSender,
     roots: async () => (await getStore().list()).map((root) => root.path),
   })
@@ -99,7 +104,7 @@ export function registerWorkspaceIpc(options: WorkspaceIpcOptions): {
     })
   }
 
-  registerDirectoryActionsIpc({
+  const preparation = registerDirectoryActionsIpc({
     roots: async () => (await getStore().list()).map((root) => root.path),
     isHomeSender: options.isHomeSender,
     readText: async (path, maxChars, offset) => {
@@ -132,7 +137,33 @@ export function registerWorkspaceIpc(options: WorkspaceIpcOptions): {
       send(HOME_CHANNELS.folderChanged, dirs)
       options.contentsChanged?.()
     },
+    committed: (receipt, directory) => {
+      if (receipt.status) return
+      if ((receipt.operation === 'rename' || receipt.operation === 'move') && receipt.destination) {
+        sources.moved(receipt.path, receipt.destination, directory)
+      } else if (['delete', 'delete-folder', 'delete-permanently'].includes(receipt.operation))
+        sources.deleted(receipt.path, directory)
+    },
   })
+  const sources = registerSourceManagement({
+    roots: async () => (await getStore().list()).map((root) => root.path),
+    isHomeSender: options.isHomeSender,
+    history,
+    preparation,
+    moved: options.sourceMoved,
+    isOpenPath: options.isOpenPath,
+    inventory: (folder) => getStore().scope(folder),
+    attach: async (path) => {
+      await getStore().add(path)
+      rootsChanged()
+    },
+    relocateRoots: async (oldPath, newPath) => {
+      await getStore().relocateRoots(oldPath, newPath)
+      rootsChanged()
+    },
+    changed: () => send(HOME_CHANNELS.folderChanged, []),
+  })
+  history.beforeReads(sources.ready)
   handle('home:workspace-roots', async () => {
     const roots = await getStore().list()
     const nextKey = roots.map((root) => root.path).join('\0')
@@ -215,5 +246,7 @@ export function registerWorkspaceIpc(options: WorkspaceIpcOptions): {
     contains: (path: unknown): path is string => getStore().contains(path),
     isRoot: (path: string) => getStore().isRoot(path),
     paths: () => getStore().registeredRoots(),
+    sourceMoved: sources.moved,
+    sourceDeleted: sources.deleted,
   }
 }

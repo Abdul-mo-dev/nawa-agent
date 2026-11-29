@@ -110,7 +110,7 @@ export async function parseFileToRag(path: string, ocr?: RagOcrOptions): Promise
     const { archiveDocument } = await import('./rag-archive')
     return archiveDocument(await readFile(path), title, (entry) => parseFileToRag(entry, ocr))
   }
-  if (ext === 'odt' || ext === 'odp') {
+  if (ext === 'odt' || ext === 'ott' || ext === 'odp' || ext === 'otp') {
     const { openDocumentRag } = await import('./opendocument')
     return openDocumentRag(await readFile(path), title, ext)
   }

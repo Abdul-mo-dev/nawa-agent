@@ -44,6 +44,8 @@ export interface ConversationVersion {
 }
 
 export interface ConversationSummary {
+  sourceId?: string
+  chatKind?: 'file' | 'directory'
   id: string
   folder: string | null
   folderName: string
@@ -88,7 +90,7 @@ export interface HistoryChange {
   entryType: string
 }
 export interface HistoryComparison {
-  status: 'unchanged' | 'changed' | 'incomplete' | 'no-baseline'
+  status: 'unchanged' | 'changed' | 'incomplete' | 'no-baseline' | 'baseline-created'
   since: number | null
   checkedAt: number
   added: number

@@ -220,3 +220,13 @@ describe('write_document tool', () => {
     expect(texts(editor)).toEqual([''])
   })
 })
+
+it('marks bounded plan/reference input as incomplete', () => {
+  const { user } = buildDocWriterRequest(
+    { plan: 'p'.repeat(6001), context: 'c'.repeat(8001) },
+    '',
+    '',
+  )
+  expect(user).toContain('[Plan truncated;')
+  expect(user).toContain('[Reference material truncated;')
+})

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { watch, type FSWatcher } from 'node:fs'
 import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, resolve, relative } from 'node:path'
 import {
   authorizePath,
   hashFile,
@@ -23,6 +23,7 @@ interface SavedFile {
   analysis?: Pipeline
 }
 interface ObservedFile extends SavedFile {
+  work?: Partial<Record<PreparationKind, 'running' | 'waiting-for-save' | 'retrying'>>
   stamp?: string
   stableSince?: number
   verifiedStamp?: string
@@ -42,6 +43,7 @@ interface Options {
   ): Promise<void>
   remove(kind: PreparationKind, path: string, signal: AbortSignal): Promise<void>
   changed(directory?: string): void
+  recordIdentity?(path: string): void
   /** Injected only by tests; production uses directory notifications plus polling. */
   watchDirectory?: typeof watch
   now?: () => number
@@ -73,6 +75,64 @@ export class PreparedFileRefresh {
   private readonly now: () => number
   private readonly stableMs: number
   private readonly missingMs: number
+  private relocationHolds = 0
+  holdRelocation(): () => void {
+    this.relocationHolds++
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      this.relocationHolds--
+      this.schedule()
+    }
+  }
+
+  async statuses(paths: string[]) {
+    await this.ready
+    return paths.map((path) => {
+      const entry = this.files.get(key(path))
+      return {
+        path,
+        search: this.pipelineStatus(entry, 'search'),
+        analysis: this.pipelineStatus(entry, 'analysis'),
+        limitReached: !entry && this.files.size >= MAX_FILES,
+      }
+    })
+  }
+  private pipelineStatus(entry: ObservedFile | undefined, kind: PreparationKind) {
+    return {
+      enrolled: !!entry?.[kind],
+      state: !entry?.[kind]
+        ? 'not-enrolled'
+        : this.relocationHolds
+          ? 'reconciling-source'
+          : this.paused.has(kind)
+            ? 'paused'
+            : (entry.work?.[kind] ??
+              ((entry.retry?.[kind] ?? 0) > this.now() ? 'retrying' : 'idle')),
+      retryAt: entry?.retry?.[kind] ?? null,
+    }
+  }
+  /** Rebind explicit enrollment after a confirmed operation, including across restarts. */
+  async relocate(oldPath: string, newPath: string, directory: boolean): Promise<void> {
+    await this.ready
+    // Wait for admitted work; it can only publish its original, verified revision.
+    await this.running
+    for (const [id, entry] of [...this.files]) {
+      if (key(entry.path) !== key(oldPath) && !(directory && within(oldPath, entry.path))) continue
+      this.files.delete(id)
+      entry.path = resolve(newPath, relative(oldPath, entry.path))
+      if (key(entry.folder) === key(oldPath) || (directory && within(oldPath, entry.folder)))
+        entry.folder = resolve(newPath, relative(oldPath, entry.folder))
+      else if (!within(entry.folder, entry.path)) entry.folder = dirname(entry.path)
+      entry.stamp = undefined
+      entry.verifiedStamp = undefined
+      if (entry.search) entry.search.hash = ''
+      this.files.set(key(entry.path), entry)
+    }
+    await this.save()
+    this.schedule()
+  }
 
   constructor(private options: Options) {
     this.manifest = join(options.stateDirectory, 'prepared-files-v1.json')
@@ -249,6 +309,7 @@ export class PreparedFileRefresh {
     }
   }
   private async run(): Promise<void> {
+    if (this.relocationHolds) return
     const roots = await this.options.roots()
     await this.syncWatchers(roots)
     const work: Record<PreparationKind, (() => Promise<void>)[]> = { analysis: [], search: [] }
@@ -258,12 +319,14 @@ export class PreparedFileRefresh {
       const time = this.now()
       try {
         await regularFile(roots, entry.path, Number.MAX_SAFE_INTEGER)
+        this.options.recordIdentity?.(entry.path)
         const stat = await lstat(entry.path)
         const stamp = JSON.stringify([stat.size, stat.mtimeMs, stat.ctimeMs, stat.ino])
         entry.missingSince = undefined
         if (entry.stamp !== stamp) {
           entry.stamp = stamp
           entry.stableSince = time
+          entry.work = { analysis: 'waiting-for-save', search: 'waiting-for-save' }
           this.options.changed(dirname(entry.path))
           this.schedule()
           continue
@@ -278,6 +341,7 @@ export class PreparedFileRefresh {
         if (!retryDue && entry.verifiedStamp === stamp && time - entry.verifiedAt! < VERIFY_MS)
           continue
         const hash = await hashFile(entry.path)
+        entry.work = {}
         entry.verifiedStamp = stamp
         entry.verifiedAt = time
         // Separate promises keep an unavailable embedding service from blocking table preparation.
@@ -292,6 +356,8 @@ export class PreparedFileRefresh {
             )
               return
             try {
+              entry.work ??= {}
+              entry.work[kind] = 'running'
               await this.options.refresh(
                 kind,
                 entry.folder,
@@ -311,6 +377,10 @@ export class PreparedFileRefresh {
             } catch {
               entry.retry ??= {}
               entry.retry[kind] = this.now() + 60000
+              entry.work![kind] = 'retrying'
+            } finally {
+              if (entry.work?.[kind] === 'running') delete entry.work[kind]
+              this.options.changed(dirname(entry.path))
             }
           })
       } catch (error) {

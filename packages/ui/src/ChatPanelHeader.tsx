@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react'
 import { htmlDir, type Lang } from '@nawa/i18n'
 import { CHAT_LABELS } from './ChatMessageActions'
+import { ChatOptionsMenu } from './ChatOptionsMenu'
 import './chat-panel.css'
 
 export function ChatNewButton({
@@ -44,34 +45,43 @@ export function ChatNewButton({
 export function ChatPanelHeader({
   lang,
   brand,
+  leadingControl,
   onNewChat,
   disabled,
   newChatControl,
   onCollapse,
   collapseLabel,
+  options,
   children,
   className = '',
 }: {
   lang: Lang
-  brand: ReactNode
+  brand?: ReactNode
+  /** Replaces the brand area when the host uses a conversation-first header. */
+  leadingControl?: ReactNode
   onNewChat?: (() => void) | undefined
   disabled?: boolean | undefined
   newChatControl?: ReactNode
   onCollapse?: (() => void) | undefined
   collapseLabel?: string | undefined
+  /** Secondary actions live behind the same options control as workspace chat. */
+  options?: ReactNode
   children?: ReactNode
   className?: string | undefined
 }) {
   return (
     <header className={`ai-panel-header nawa-chat-header ${className}`} dir={htmlDir(lang)}>
-      <span className="ai-panel-title nawa-chat-brand" dir="ltr">
-        {brand}
-        <span>Nawa</span>
-      </span>
+      {leadingControl ?? (
+        <span className="ai-panel-title nawa-chat-brand" dir="ltr">
+          {brand}
+          <span>Nawa</span>
+        </span>
+      )}
       <div className="ai-panel-header-actions nawa-chat-header-actions">
         {newChatControl ??
           (onNewChat && <ChatNewButton lang={lang} onClick={onNewChat} disabled={disabled} />)}
         {children}
+        {options && <ChatOptionsMenu lang={lang}>{options}</ChatOptionsMenu>}
         {onCollapse && (
           <button
             type="button"
@@ -98,39 +108,5 @@ export function ChatPanelHeader({
         )}
       </div>
     </header>
-  )
-}
-
-export function ChatConversationSelector({
-  label,
-  value,
-  title,
-  disabled,
-  options,
-  onSelect,
-}: {
-  label: string
-  value: string
-  title?: string | undefined
-  disabled?: boolean | undefined
-  options: readonly { id: string; title: string }[]
-  onSelect(id: string): void
-}) {
-  return (
-    <select
-      className="nawa-chat-conversation"
-      dir="auto"
-      aria-label={label}
-      title={title}
-      value={value}
-      disabled={disabled}
-      onChange={(event) => onSelect(event.target.value)}
-    >
-      {options.map((option) => (
-        <option key={option.id} value={option.id}>
-          {option.title}
-        </option>
-      ))}
-    </select>
   )
 }

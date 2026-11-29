@@ -980,7 +980,7 @@ async function openAndBuild(
   adoptEmbeddedFonts(opened)
   sessions.set(wc.id, {
     path,
-    diskRevision: createHash('sha256').update(raw).digest('hex'),
+    diskRevision: imported?.sourceHash ?? createHash('sha256').update(raw).digest('hex'),
     opened,
     fitWidthPx,
     undoStack: [],
@@ -1000,7 +1000,7 @@ async function openAndBuild(
     slides,
     size: { cx: opened.deck.size.cx, cy: opened.deck.size.cy },
     defaultFont: deckDefaultFont(opened),
-    ...(imported ? { importedFrom: imported.extension } : {}),
+    ...(imported ? { importedFrom: imported.extension, importDropped: imported.dropped } : {}),
   }
 }
 
@@ -4796,6 +4796,10 @@ function getSlidesProjectStore(): ProjectStore {
 export function registerProjectIpc(): void {
   if (slidesProjectIpcRegistered) return
   slidesProjectIpcRegistered = true
+  ipcMain.handle('project:sourceStatus', (event, args: { projectId: string; chatId: string }) => {
+    assertDirectoryStagePicker(event.sender)
+    return getSlidesProjectStore().sourceStatus(args.projectId, args.chatId)
+  })
 
   ipcMain.handle(
     'project:resolveChat',

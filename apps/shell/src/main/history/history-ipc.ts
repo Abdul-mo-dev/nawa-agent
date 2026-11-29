@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { CONVERSATION_CHANNEL, isHistoryScanCancelled } from '../../shared/conversation-api'
 import workerSource from './history-worker.cjs?raw'
+import { getSourceCatalog } from '@nawa/project-store'
+import { authorizePath, within } from '../directory-actions/file-safety'
 
 interface Options {
   isHomeSender: (sender: WebContents) => boolean
@@ -37,13 +39,14 @@ const OPERATIONS = new Set([
 ])
 
 /** A single trusted worker owns the SQLite connection; filesystem scans are bounded and asynchronous. */
-export function registerHistoryIpc(options: Options): void {
+export function registerHistoryIpc(options: Options) {
   const databasePath = join(app.getPath('userData'), 'history', 'conversations.sqlite3')
   let worker: Worker | null = null
   let ready: Promise<void> | null = null
   let nextId = 0
   let closing = false
   let quitRequested = false
+  let beforeRead: (() => Promise<unknown>) | undefined
   const clients = new Set<number>()
   const pending = new Map<
     number,
@@ -175,8 +178,36 @@ export function registerHistoryIpc(options: Options): void {
       shell.showItemInFolder(databasePath)
       return
     }
+    if (['list', 'get', 'create'].includes(operation)) await beforeRead?.()
     const scanning = operation === 'capture' || operation === 'compare'
     const roots = scanning ? await options.roots() : []
+    if (
+      operation === 'create' &&
+      payload &&
+      typeof payload === 'object' &&
+      'folder' in payload &&
+      typeof payload.folder === 'string'
+    ) {
+      const catalog = getSourceCatalog(app.getPath('userData'))
+      const folder = payload.folder
+      const { lstat } = await import('node:fs/promises')
+      let chatKind = 'directory'
+      try {
+        chatKind = (await lstat(payload.folder)).isFile() ? 'file' : 'directory'
+      } catch {
+        /* Legacy/unavailable binding. */
+      }
+      const allowed = (await options.roots()).some((root) => within(root, folder))
+      if (allowed)
+        try {
+          await authorizePath(await options.roots(), payload.folder)
+          await catalog.observe(payload.folder)
+        } catch {
+          /* Retain an unavailable historical binding. */
+        }
+      const known = catalog.known(payload.folder)
+      payload = { ...payload, sourceId: known?.sourceId, chatKind }
+    }
     const result = await call(operation, payload, owner, roots)
     if (scanning && isHistoryScanCancelled(result)) return result
     if (scanning && JSON.stringify(roots) !== JSON.stringify(await options.roots())) {
@@ -204,4 +235,11 @@ export function registerHistoryIpc(options: Options): void {
       }
     })()
   })
+  return {
+    relocate: (oldPath: string, newPath: string, directory: boolean) =>
+      call('relocate', { oldPath, newPath, directory }),
+    beforeReads: (barrier: () => Promise<unknown>) => {
+      beforeRead = barrier
+    },
+  }
 }

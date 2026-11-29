@@ -33,14 +33,15 @@
   },
   "devDependencies": {
     "typescript": "^5.9.3",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   },
   "dependencies": {
     "@nawa/file-formats": "*",
     "@nawa/zip-gate": "*",
     "jszip": "^3.10.2",
     "parse5": "^8.0.1",
-    "@nawa/branding": "*"
+    "@nawa/branding": "*",
+    "@nawa/odf2ooxml": "*"
   },
   "x-nawa-modified": "Product branding and upgrade compatibility."
 }

@@ -1,3 +1,4 @@
+import { exposeChatSkills } from '@nawa/agent-core/chat-skills-api'
 // Modified for Nawa: product branding and upgrade compatibility.
 import type { AiPanelPrefs } from '@nawa/ui'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
@@ -473,6 +474,8 @@ const filesApi: DesktopFilesApi = {
 contextBridge.exposeInMainWorld('desktop', filesApi)
 
 const projectApi: ProjectApi = {
+  sourceStatus: (args: { projectId: string; chatId: string }) =>
+    ipcRenderer.invoke('project:sourceStatus', args),
   resolveChat: (args) => ipcRenderer.invoke('project:resolveChat', args),
   appendChat: (args) => ipcRenderer.invoke('project:appendChat', args),
   loadChat: (args) => ipcRenderer.invoke('project:loadChat', args),
@@ -485,3 +488,5 @@ contextBridge.exposeInMainWorld('projectApi', projectApi)
 // open documents dragged from the OS onto this tab as a new shell tab
 installDirectoryEditorBridge()
 installDropOpenBridge()
+
+exposeChatSkills(contextBridge, ipcRenderer)

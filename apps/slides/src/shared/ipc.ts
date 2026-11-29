@@ -85,6 +85,7 @@ export interface SetEffectsPatch {
 
 export interface OpenResult {
   importedFrom?: import('@nawa/file-formats').OfficeImportExtension
+  importDropped?: Array<{ what: string; count: number }>
   path: string
   slides: RenderSlide[]
   /** Slide page size in EMU */

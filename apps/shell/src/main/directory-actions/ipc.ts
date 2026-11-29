@@ -15,6 +15,7 @@ import { legacyOfficeMessage, normalizeLang } from '@nawa/i18n'
 import { importSheetsCopy } from '../../../../sheets/src/main/sheets-main'
 import { WorkbookImportTooLargeError } from '../../../../sheets/src/main/workbook-import'
 import { app, ipcMain, shell, type WebContents } from 'electron'
+import { getSourceCatalog } from '@nawa/project-store'
 import { dirname } from 'node:path'
 import type { AgentToolCall, DirectoryInteractionReply } from '@nawa/agent-core'
 import type {
@@ -33,14 +34,22 @@ export function registerDirectoryActionsIpc(options: {
   extract(path: string): Promise<string>
   readText?: import('./manager').ActionDependencies['readText']
   changed(directories: string[]): void
-}): void {
+  committed?(
+    receipt: import('../../shared/directory-actions-api').DirectoryCommit,
+    directory: boolean,
+  ): void
+}) {
   const search = new DirectorySearchService({
     stateDirectory: app.getPath('userData'),
     roots: options.roots,
   })
   const rag = registerRagIpc({
     ...options,
-    onIndexed: (folder, sources, profile) => refresh.remember('search', folder, sources, profile),
+    onIndexed: async (folder, sources, profile) => {
+      for (const source of sources)
+        await getSourceCatalog(app.getPath('userData')).observe(source.path)
+      await refresh.remember('search', folder, sources, profile)
+    },
     onCleared: (folder) => refresh.forget('search', folder),
     onCancelled: () => refresh.pause('search'),
   })
@@ -51,13 +60,21 @@ export function registerDirectoryActionsIpc(options: {
   })
   const analytics = registerAnalyticsIpc({
     ...options,
-    onPrepared: (folder, sources) => refresh.remember('analysis', folder, sources),
+    onPrepared: async (folder, sources) => {
+      for (const source of sources)
+        await getSourceCatalog(app.getPath('userData')).observe(source.path)
+      await refresh.remember('analysis', folder, sources)
+    },
     onCleared: (folder) => refresh.forget('analysis', folder),
     onCancelled: () => refresh.pause('analysis'),
   })
   const refresh = new PreparedFileRefresh({
     stateDirectory: app.getPath('userData'),
     roots: options.roots,
+    recordIdentity: (path) => {
+      const catalog = getSourceCatalog(app.getPath('userData'))
+      if (!catalog.known(path)) void catalog.observe(path, false).catch(() => undefined)
+    },
     refresh: async (kind, folder, path, profile, signal) => {
       if (kind === 'analysis') {
         const result = await analytics.prepareSelected(0, folder, [path], signal)
@@ -75,12 +92,23 @@ export function registerDirectoryActionsIpc(options: {
   const owners = new Set<number>()
   const getManager = () =>
     (manager ??= new DirectoryActionManager({
+      sourceIdentity: (path) => getSourceCatalog(app.getPath('userData')).known(path)?.sourceId,
       roots: options.roots,
       stateDirectory: app.getPath('userData'),
       open: openNativeStage,
       importOffice: async (path) => {
         try {
-          return (await importLegacyOffice(path)).bytes
+          const imported = await importLegacyOffice(path)
+          return {
+            bytes: imported.bytes,
+            warnings: imported.dropped?.length
+              ? [
+                  legacyOfficeMessage(normalizeLang(app.getLocale()), 'omitted', {
+                    count: imported.dropped.reduce((sum, item) => sum + item.count, 0),
+                  }),
+                ]
+              : [],
+          }
         } catch (cause) {
           if (cause instanceof LegacyOfficeImportError)
             throw new Error(legacyOfficeMessage(normalizeLang(app.getLocale()), cause.code), {
@@ -97,7 +125,7 @@ export function registerDirectoryActionsIpc(options: {
             bytes: imported.bytes,
             warnings: [
               legacyOfficeMessage(lang, 'workbookCopy', { from: imported.format }),
-              ...(['xls', 'ods', 'xlsb'].includes(imported.format)
+              ...(['xls', 'ods', 'ots', 'xlsb'].includes(imported.format)
                 ? [
                     legacyOfficeMessage(lang, 'workbookImport', {
                       formulas: imported.formulasAsValues,
@@ -133,6 +161,7 @@ export function registerDirectoryActionsIpc(options: {
       convert: convertWorkflowFile,
       quality: reviewWorkflowFile,
       changed: (path) => options.changed([dirname(path)]),
+      committed: options.committed,
     }))
   const trackOwner = (sender: WebContents): void => {
     const owner = sender.id
@@ -309,4 +338,63 @@ export function registerDirectoryActionsIpc(options: {
     clearInterval(expiry)
     for (const owner of owners) void manager?.cancelOwner(owner).catch(console.error)
   })
+  const relocationHolds = new Map<string, () => void>()
+  const hold = (oldPath: string, newPath: string) => {
+    const key = JSON.stringify([oldPath, newPath])
+    if (!relocationHolds.has(key)) relocationHolds.set(key, refresh.holdRelocation())
+    return key
+  }
+  return {
+    holdRelocations: (events: import('@nawa/project-store').SourceOperation[]) => {
+      for (const event of events) if (event.kind === 'move') hold(event.oldPath, event.newPath!)
+    },
+    receipts: (paths: string[]) => analytics.request(0, { action: 'receipts', payload: { paths } }),
+    forgetReceipts: (paths: string[]) =>
+      analytics.request(0, { action: 'forget-receipts', payload: { paths } }),
+    verifyEvidence: async (source: import('../../shared/directory-evidence').DirectoryEvidence) => {
+      if (source.analytics?.length)
+        await analytics.selected(
+          0,
+          [source.path],
+          'verify',
+          { sources: source.analytics },
+          new AbortController().signal,
+        )
+      if (source.myAgent)
+        await rag.toolsSelected(
+          [source.path],
+          'source-recheck',
+          'verify',
+          { sources: [source.myAgent] },
+          AbortSignal.timeout(7500),
+        )
+    },
+    relocate: async (oldPath: string, newPath: string, directory: boolean) => {
+      const key = hold(oldPath, newPath)
+      await refresh.relocate(oldPath, newPath, directory)
+      await rag.relocate(oldPath, newPath, directory)
+      await analytics.relocate(oldPath, newPath, directory)
+      await search.relocate(oldPath, newPath, directory)
+      relocationHolds.get(key)?.()
+      relocationHolds.delete(key)
+    },
+    statuses: async (paths: string[], verify = true) => {
+      const [searchState, analysisState, background] = await Promise.allSettled([
+        rag.statuses(paths, verify),
+        analytics.request(0, { action: 'statuses', paths, verify }),
+        refresh.statuses(paths),
+      ])
+      return {
+        search: searchState.status === 'fulfilled' ? searchState.value : [],
+        analysis:
+          analysisState.status === 'fulfilled'
+            ? (analysisState.value as import('../../shared/analytics-api').AnalyticsFileStatus[])
+            : [],
+        background: background.status === 'fulfilled' ? background.value : [],
+        errors: [searchState, analysisState, background]
+          .filter((value): value is PromiseRejectedResult => value.status === 'rejected')
+          .map((value) => String(value.reason)),
+      }
+    },
+  }
 }

@@ -9,7 +9,7 @@ export const en = {
   aiAskBtn: 'Ask AI',
   aiCheckBtn: 'AI Check',
   aiCheckPrompt:
-    'Check this sheet for problems: 1) formula errors (#REF!, #DIV/0!, etc.), ranges that do not cover all the data, totals rows missing columns; 2) numbers and text mixed in one column, inconsistent date formats, obvious outliers and duplicate rows; 3) totals that do not match the detail rows, percentage columns that do not add up to 100%. List the issues found and suggest fixes',
+    'Check this sheet for problems: 1) formula errors (#REF!, #DIV/0!, etc.), ranges that do not cover all the data, totals rows missing columns; 2) numbers and text mixed in one column, inconsistent date formats, obvious outliers and duplicate rows; 3) totals that do not match the detail rows, percentages that are verified parts of one complete whole but do not add up to 100%. List the issues found and suggest fixes',
   aiAnalyzeBtn: 'AI Analyze',
   aiAnalyzePrompt:
     'Analyze the data in this sheet and summarize key findings, trends, and anomalies',

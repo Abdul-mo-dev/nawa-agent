@@ -1,6 +1,8 @@
 import { en } from './en'
 
 export const ja = {
+  omitted:
+    '一部の内容が省略または簡略化されました（{count} 件）。変換したコピーを元の文書と比較してください。',
   modernCopy:
     '編集結果はこの新しい .{to} コピーに保存されます。元の .{from} ファイルは変更されません。',
   workbookCopy:
@@ -12,7 +14,7 @@ export const ja = {
   notice:
     '.{from} を編集可能な .{to} のコピーとして読み込みました。保存時に新しいファイルを選び、元のファイルは変更されません。レイアウトやアニメーションが変わる場合があり、マクロは保持されません。',
   missing:
-    'Office または OpenDocument ファイルを読み込むには LibreOffice をインストールするか、NAWA_LIBREOFFICE_PATH に実行ファイルを指定して Nawa を再起動してください。',
+    '古いバイナリ形式の Office または RTF ファイルを読み込むには LibreOffice をインストールするか、NAWA_LIBREOFFICE_PATH に実行ファイルを指定して Nawa を再起動してください。',
   tooLarge: 'Office ファイルの読み込み上限は 64 MiB です。',
   failed:
     'ファイルを変換できませんでした。破損、パスワード保護、または未対応の形式の可能性があります。',

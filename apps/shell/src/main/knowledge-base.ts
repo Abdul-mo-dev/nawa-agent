@@ -16,6 +16,7 @@
 import { statSync } from 'node:fs'
 import { basename, dirname, extname } from 'node:path'
 import { parseFileToText } from '@nawa/file-parse'
+import { fingerprintSource } from '@nawa/project-store'
 
 /** characters of parsed text one read_knowledge_file page returns (aligned
  *  with the chat-attachment reader, files-skill.ts, so models meet one paging
@@ -121,7 +122,7 @@ export function searchKnowledgeBase(
  *  attachment reader, whose errors carry locale strings and a larger budget) */
 export async function readKnowledgeFileText(filePath: string): Promise<string> {
   const stat = statSync(filePath)
-  const stamp = `${stat.mtimeMs}:${stat.size}`
+  const stamp = await fingerprintSource(filePath)
   const cached = kbTextCache.get(filePath)
   if (cached && cached.stamp === stamp) return cached.text
   if (stat.size > KB_READ_MAX_BYTES) {
@@ -134,6 +135,10 @@ export async function readKnowledgeFileText(filePath: string): Promise<string> {
     throw new Error(parsed.error ?? 'unreadable file')
   }
   kbTextCache.set(filePath, { stamp, text: parsed.text })
+  if ((await fingerprintSource(filePath)) !== stamp) {
+    kbTextCache.delete(filePath)
+    throw new Error('Knowledge source changed during extraction.')
+  }
   if (kbTextCache.size > KB_TEXT_CACHE_MAX) {
     const oldest = kbTextCache.keys().next().value
     if (oldest) kbTextCache.delete(oldest)
@@ -143,6 +148,7 @@ export async function readKnowledgeFileText(filePath: string): Promise<string> {
 
 /** one page of a corpus file's text */
 export interface KbReadPage {
+  sourceHash?: string
   text: string
   /** total parsed characters, so the reader knows whether to page on */
   totalChars: number
@@ -150,12 +156,16 @@ export interface KbReadPage {
 }
 
 export async function readKnowledgeFilePage(filePath: string, offset: number): Promise<KbReadPage> {
+  const sourceHash = await fingerprintSource(filePath)
   const text = await readKnowledgeFileText(filePath)
+  if ((await fingerprintSource(filePath)) !== sourceHash)
+    throw new Error('Knowledge source changed during reading.')
   const start = Number.isFinite(offset) ? Math.max(0, Math.floor(offset)) : 0
-  if (start >= text.length) return { text: '', totalChars: text.length, offset: start }
+  if (start >= text.length) return { text: '', totalChars: text.length, offset: start, sourceHash }
   return {
     text: text.slice(start, start + KB_READ_CHUNK_CHARS),
     totalChars: text.length,
     offset: start,
+    sourceHash,
   }
 }

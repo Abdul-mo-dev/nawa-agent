@@ -31,7 +31,13 @@ export default defineConfig({
     // runtime, so the drop-open bridge must be bundled, not externalized.
     plugins: [
       externalizeDepsPlugin({
-        exclude: ['@nawa/branding', '@nawa/file-formats', '@nawa/electron-utils'],
+        exclude: [
+          '@nawa/agent-core',
+          '@nawa/agent-core/chat-skills-api',
+          '@nawa/branding',
+          '@nawa/file-formats',
+          '@nawa/electron-utils',
+        ],
       }),
     ],
   },

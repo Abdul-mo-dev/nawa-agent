@@ -75,6 +75,8 @@ export interface ProjectData extends ProjectInfo {
 }
 
 export interface ProjectIndex {
+  /** Durable idempotency keys for replayed source operations. */
+  appliedFileMoves?: string[]
   projects: ProjectInfo[]
   /** absolute path → projectId */
   fileMap: Record<string, string>

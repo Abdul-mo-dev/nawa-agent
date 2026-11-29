@@ -1,4 +1,5 @@
 import type { AgentStreamHandle, AgentTransport } from './types'
+import { REFERENCE_DATA_GUIDANCE } from './prompt-policy'
 
 /**
  * One tool-less streaming request whose reply body IS the artifact (a page, a
@@ -81,7 +82,11 @@ export function streamText(opts: StreamTextOptions): Promise<StreamTextOutcome> 
       return
     }
     handle = opts.transport.stream(
-      { system: opts.system, messages: [{ role: 'user', text: opts.user }], tools: [] },
+      {
+        system: REFERENCE_DATA_GUIDANCE + '\n\n' + opts.system,
+        messages: [{ role: 'user', text: opts.user }],
+        tools: [],
+      },
       {
         onDelta: (delta) => {
           if (settled) return

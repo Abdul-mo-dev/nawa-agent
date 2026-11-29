@@ -767,7 +767,7 @@ pub fn convert_to_xlsx(source: &Path, target: &Path) -> Result<ConvertResult, Si
     }
     let ods = source
         .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("ods"));
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("ods") || ext.eq_ignore_ascii_case("ots"));
     let xls = source
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("xls"));
@@ -1152,6 +1152,41 @@ mod tests {
         assert!(sheet.contains(r#"<c r="A2" s="1"><v>45293</v></c>"#));
         assert!(!sheet.contains("of:="));
         assert!(!sheet.contains("UNSUPPORTED("));
+    }
+
+    #[test]
+    fn converts_ots_templates_with_ods_formula_semantics() {
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/workbook-imports/basic.ods");
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("template.OTS");
+        let target = dir.path().join("converted.xlsx");
+        write_zip_entries(
+            &source,
+            &[
+                (
+                    "mimetype".into(),
+                    "application/vnd.oasis.opendocument.spreadsheet-template".into(),
+                ),
+                ("content.xml".into(), read_entry(&fixture, "content.xml")),
+                (
+                    "META-INF/manifest.xml".into(),
+                    read_entry(&fixture, "META-INF/manifest.xml").replace(
+                        "application/vnd.oasis.opendocument.spreadsheet",
+                        "application/vnd.oasis.opendocument.spreadsheet-template",
+                    ),
+                ),
+            ],
+        );
+        let before = std::fs::read(&source).unwrap();
+        let result = convert_to_xlsx(&source, &target).unwrap();
+        assert_eq!(result.sheets, 2);
+        assert_eq!(result.formulas_as_values, 1);
+        let sheet = read_entry(&target, "xl/worksheets/sheet1.xml");
+        assert!(sheet.contains("<f>SUM(A1:B1)</f>"));
+        assert!(sheet.contains("<f>'Other Sheet'!A1</f>"));
+        assert!(!sheet.contains("of:="));
+        assert_eq!(std::fs::read(source).unwrap(), before);
     }
 
     #[test]

@@ -296,6 +296,13 @@ import {
   type ViewMode,
 } from './components/ribbon-tabs'
 import { ComparePanel } from './components/ComparePanel'
+import type { MergeDataSource } from '../shared/ipc'
+import { currentDocGeneration } from './file-actions'
+import {
+  buildMailMergeFiles,
+  type MailMergeRequest,
+  type MailMergeResponse,
+} from './mail-merge/output'
 import {
   EditorContextMenu,
   FontDialog,
@@ -1010,6 +1017,16 @@ export function App() {
   const [themeColorsDirty, setThemeColorsDirty] = useState(false)
   const [commentComposing, setCommentComposing] = useState(false)
   const [trackChanges, setTrackChanges] = useState(false)
+  // only the document toggle (ribbon / status bar / shortcut) maps to w:trackRevisions
+  const [trackRevisionsDirty, setTrackRevisionsDirty] = useState(false)
+  const setTrackChangesByUser = useCallback((on: boolean) => {
+    setTrackChanges(on)
+    setTrackRevisionsDirty(true)
+  }, [])
+  const toggleTrackChangesByUser = useCallback(() => {
+    setTrackChanges((v) => !v)
+    setTrackRevisionsDirty(true)
+  }, [])
   const [revisionDisplay, setRevisionDisplay] = useState<RevisionDisplayMode>('all')
   /** the user picked a Markup view this session: opening another document keeps it */
   const markupPickedRef = useRef(false)
@@ -2051,6 +2068,9 @@ export function App() {
     setThemeFontsDirty,
     setThemeColors,
     setThemeColorsDirty,
+    trackChanges,
+    trackRevisionsDirty,
+    setTrackRevisionsDirty,
     setTrackChanges,
     protection,
     protectionDirty,
@@ -2776,6 +2796,59 @@ export function App() {
       setShowPagePreview(false)
     }
   }, [])
+
+  // ---- Mailings: the data source and the merge ----
+
+  /** the recipient list the user picked; null until they pick one */
+  const [mergeSource, setMergeSource] = useState<MergeDataSource | null>(null)
+  const mergeDocumentGeneration = currentDocGeneration()
+  useEffect(() => setMergeSource(null), [mergeDocumentGeneration])
+
+  /** open the file dialog and read the recipient list the user chose */
+  const pickMergeDataSource = useCallback(async () => {
+    const generation = currentDocGeneration()
+    const result = await window.desktop.pickMergeDataSource()
+    if (currentDocGeneration() !== generation) return
+    if (!result) return
+    if (!result.ok) {
+      setStatus(result.error)
+      return
+    }
+    setMergeSource(result.source)
+    setStatus(
+      t('appMergeSourceLoaded', {
+        name: result.source.name,
+        n: result.source.records.length,
+      }),
+    )
+  }, [])
+
+  /** build the merged documents and write them where the user says */
+  const mergeMailings = useCallback(
+    async (request: MailMergeRequest): Promise<MailMergeResponse> => {
+      try {
+        const files = await buildMailMergeFiles(fileCtxRef.current, request)
+        if (files.length === 0) return { ok: false, error: t('appMergeNothingToWrite') }
+        const written = await window.desktop.writeMergeOutput({
+          mode: request.mode,
+          files: files.map((file) => ({
+            name: file.name,
+            data: file.bytes.buffer.slice(
+              file.bytes.byteOffset,
+              file.bytes.byteOffset + file.bytes.byteLength,
+            ) as ArrayBuffer,
+          })),
+        })
+        if (written.ok) {
+          setStatus(t('appMergeWritten', { n: written.count ?? files.length }))
+        }
+        return written
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      }
+    },
+    [],
+  )
 
   // ---- References: footnotes / endnotes ----
 
@@ -5454,7 +5527,7 @@ export function App() {
       // Track changes ⇧⌘E; forced by an editing restriction it cannot be turned off
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.code === 'KeyE' && doc) {
         e.preventDefault()
-        if (!trackChangesForced) setTrackChanges((v) => !v)
+        if (!trackChangesForced) toggleTrackChangesByUser()
       }
       // Word count ⇧⌘G
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.code === 'KeyG' && doc) {
@@ -5506,6 +5579,7 @@ export function App() {
     insertField,
     runAiProofread,
     trackChangesForced,
+    toggleTrackChangesByUser,
   ])
 
   // double-click an inline equation / click an equation block's edit button (ones with LaTeX source) → reopen the equation dialog for editing
@@ -6660,7 +6734,7 @@ export function App() {
     onDeleteAllComments: (resolvedOnly: boolean) =>
       deleteAllCommentsImpl(reviewCtxRef.current, resolvedOnly),
     onGotoComment: (dir: 1 | -1) => gotoCommentImpl(reviewCtxRef.current, dir),
-    onTrackChanges: setTrackChanges,
+    onTrackChanges: setTrackChangesByUser,
     onSpellcheck: (on: boolean) => {
       if (largeDocSpellOff) setLargeDocSpellOff(false)
       setSpellcheck(on)
@@ -6684,6 +6758,8 @@ export function App() {
     },
     onProtectDoc: () => setShowProtectDialog(true),
     onCompare: () => void compareWithFile(),
+    onPickMergeDataSource: () => void pickMergeDataSource(),
+    onMergeMailings: mergeMailings,
     onViewMode: setViewMode,
     onReadMode: setReadMode,
     onShowGrid: setShowGrid,
@@ -7141,6 +7217,7 @@ export function App() {
 .editor-scroll .doc-page.measuring-columns { column-count: auto; width: ${colFlow.colWidthPx + twipsToPx(canvasSection?.marginLeft ?? section?.marginLeft ?? 0) + twipsToPx(canvasSection?.marginRight ?? section?.marginRight ?? 0)}px; }`}</style>
       )}
       <Ribbon
+        mergeSource={mergeSource}
         actionsRef={ribbonActionsRef}
         quickActions={quickActions}
         editor={editor}
@@ -7623,7 +7700,7 @@ export function App() {
                     data-tip={t('ribbonTrackChangesTip')}
                     aria-pressed={trackChanges}
                     disabled={isProtected || trackChangesForced}
-                    onClick={() => setTrackChanges((v) => !v)}
+                    onClick={toggleTrackChangesByUser}
                   >
                     {t(trackChanges ? 'appTrackChangesOn' : 'appTrackChangesOff')}
                   </button>

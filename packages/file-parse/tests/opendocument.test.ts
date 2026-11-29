@@ -1,3 +1,4 @@
+import { odfFixture } from '../../odf2ooxml/tests/fixture'
 import { resolve } from 'node:path'
 import { expect, it } from 'vitest'
 import JSZip from 'jszip'
@@ -81,3 +82,15 @@ it('bounds XML text expansion and actual ZIP inflation', async () => {
     ),
   ).rejects.toThrow('limit')
 })
+
+it.each(['ott', 'otp'] as const)(
+  'extracts .%s templates for attachments and search',
+  async (extension) => {
+    const path = writeFixture(`template.${extension}`, await odfFixture(extension))
+    const text = await parseFileToText(path)
+    expect(text.ok).toBe(true)
+    expect(text.text).toContain(extension === 'ott' ? 'Template report' : 'Template presentation')
+    const rag = await parseFileToRag(path)
+    expect(rag.format).toBe(extension)
+  },
+)

@@ -81,6 +81,9 @@ function pkgOf(files: Map<string, string>) {
       return content
     },
     write: (path: string, content: string) => void files.set(path, content),
+    addBinary: (path: string, bytes: Uint8Array) => {
+      files.set(path, Buffer.from(bytes).toString('base64'))
+    },
     add: (path: string, content: string) => void files.set(path, content),
     remove: (path: string) => void files.delete(path),
   }

@@ -109,19 +109,27 @@
 .nawa-workspace-panel[hidden] {
   display: none !important;
 }
-.nawa-workspace-tabs-header {
+.nawa-workspace-control-panel > .nawa-chat-header {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 2px;
+  gap: 8px;
   flex: none;
-  padding: 6px;
+  min-height: 44px;
+  padding: 6px 8px;
   border-bottom: 1px solid var(--ex-line);
 }
-.nawa-workspace-tabs-header > .ex-tool,
-.nawa-workspace-chat-options > .ex-tool {
-  width: 30px;
-  flex: none;
+.nawa-workspace-chat-header .nawa-chat-header-actions {
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+.nawa-workspace-chat-header :is(.ai-header-btn, .ex-tool, .nawa-index-selected) {
+  flex: 0 0 28px;
+  width: 28px;
+  min-width: 28px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
 }
 .nawa-workspace-chat-actions,
 .nawa-workspace-chat-options {
@@ -139,7 +147,9 @@
 .nawa-workspace-index {
   position: relative;
   flex: none;
-  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 .nawa-index-selected {
   display: flex;
@@ -172,83 +182,20 @@
   }
 }
 .nawa-workspace-index .nawa-index-warning {
-  position: absolute;
-  inset-block-start: -5px;
-  inset-inline-end: -5px;
-  width: 18px;
-  height: 18px;
-  min-height: 18px;
-  padding: 1px;
   color: var(--ex-danger);
-  background: var(--ex-surface);
-  border-radius: 50%;
 }
-@container (max-width:420px) {
-  .nawa-workspace-tabs-header .nawa-workspace-title {
-    display: none;
-  }
-}
-.nawa-workspace-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  min-height: 32px;
-  padding-inline: 6px;
-  font-size: 14px;
-}
-.nawa-workspace-title strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ex-inspector-tabs.nawa-workspace-tablist {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
+.ex-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
   border: 0;
-  gap: 2px;
 }
-.ex-inspector-tabs.nawa-workspace-tablist > button[role='tab'] {
-  position: relative;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  min-height: 44px;
-  padding: 6px 3px;
-  margin: 0;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 6px 6px 0 0;
-  background: transparent;
-  font-size: 12px;
-  line-height: 1.4;
-  text-align: center;
-  overflow-wrap: anywhere;
-  color: var(--ex-muted);
-}
-.nawa-workspace-tablist > button > svg {
-  flex: none;
-}
-.nawa-workspace-tablist > button > span {
-  min-width: 0;
-}
-.ex-inspector-tabs.nawa-workspace-tablist > button:hover {
-  background: var(--ex-hover);
-}
-.ex-inspector-tabs.nawa-workspace-tablist > button[aria-selected='true'] {
-  color: var(--ex-accent);
-  background: var(--ex-accent-soft);
-  border-bottom-color: var(--ex-accent);
-  font-weight: 650;
-}
-.nawa-panel-theme :is(button, input, select, textarea, summary):focus-visible,
-.ex-inspector .ws-chat-input:focus-visible {
+.nawa-panel-theme :is(button, input, select, textarea, summary):focus-visible {
   outline: 2px solid var(--ex-accent);
   outline-offset: 2px;
 }
@@ -269,8 +216,7 @@
   overflow: auto;
   padding: var(--panel-space);
 }
-.nawa-workspace-panel.is-ai,
-.nawa-workspace-panel.is-provider {
+.nawa-workspace-panel.is-ai {
   overflow: hidden;
   padding: 0;
 }
@@ -281,36 +227,9 @@
   width: 100%;
   max-width: none;
 }
-.nawa-tab-dot {
-  position: absolute;
-  inset-inline-end: 3px;
-  top: 4px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ex-accent);
-}
 .nawa-toolbar-activity {
   color: var(--ex-accent);
   font-size: 12px;
-}
-.nawa-panel-activity {
-  flex: none;
-  text-align: start;
-  border: 0;
-  border-bottom: 1px solid var(--ex-line);
-  background: var(--ex-accent-soft);
-  color: var(--ex-accent);
-  padding: 8px 12px;
-  font: inherit;
-  cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.nawa-panel-activity.is-error {
-  color: var(--ex-danger);
-  background: var(--ex-danger-soft);
 }
 .nawa-panel-backdrop {
   position: fixed;
@@ -322,8 +241,8 @@
   position: fixed;
   inset-block-start: calc(var(--shell-titlebar-height, 40px) + 12px);
   inset-block-end: 12px;
-  left: 12px;
-  right: auto;
+  inset-inline-start: 12px;
+  inset-inline-end: auto;
   width: min(440px, calc(100vw - 24px));
   max-width: calc(100vw - 24px);
   z-index: 6101;
@@ -332,16 +251,11 @@
   box-shadow: var(--ex-shadow);
 }
 html[data-ai-panel-side='right'] .nawa-workspace-control-panel.is-drawer {
-  left: auto;
-  right: 12px;
+  inset-inline-start: auto;
+  inset-inline-end: 12px;
 }
 .nawa-workspace-control-panel.is-expanded {
   width: calc(100vw - 24px);
-}
-@container (max-width:360px) {
-  .nawa-workspace-tablist > button > svg {
-    display: none;
-  }
 }
 .nawa-panel-theme :is(.set-input, .set-dd) {
   width: 100%;
@@ -394,22 +308,8 @@ html[data-ai-panel-side='right'] .nawa-workspace-control-panel.is-drawer {
   font-size: 16px;
   margin: 0 0 12px;
 }
-.nawa-provider-panel,
-.nawa-provider-panel .nawa-model-pane {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-}
 .nawa-model-scroll {
   min-width: 0;
-}
-.nawa-provider-panel .nawa-model-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: var(--panel-space);
 }
 .nawa-panel-theme .set-pane-footer {
   flex: none;
@@ -464,73 +364,8 @@ html[data-ai-panel-side='right'] .nawa-workspace-control-panel.is-drawer {
   color: var(--ex-danger);
   overflow-wrap: anywhere;
 }
-.nawa-knowledge-nav {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-  padding: 4px;
-  margin-bottom: 16px;
-  border: 1px solid var(--ex-line);
-  border-radius: var(--panel-radius);
-  background: var(--ex-nav);
-}
-.nawa-knowledge-nav button {
-  min-width: 0;
-  min-height: 36px;
-  padding: 6px;
-  border: 0;
-  border-radius: 6px;
-  color: var(--ex-muted);
-  background: transparent;
-  font: inherit;
-  overflow-wrap: anywhere;
-}
-.nawa-knowledge-nav button[aria-current='page'] {
-  color: var(--ex-accent);
-  background: var(--ex-accent-soft);
-  font-weight: 650;
-}
-.nawa-knowledge-nav button:hover {
-  background: var(--ex-hover);
-}
-.nawa-knowledge-view[hidden],
 .nawa-rag-analytics-panel [hidden] {
   display: none !important;
-}
-.nawa-knowledge-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.nawa-knowledge-heading h3 {
-  margin: 0;
-  font-size: 15px;
-}
-.nawa-knowledge-help {
-  margin: 8px 0 16px;
-  color: var(--ex-muted);
-  overflow-wrap: anywhere;
-}
-.nawa-knowledge-notice {
-  width: 100%;
-  min-height: 36px;
-  margin-bottom: 12px;
-  padding: 8px;
-  border: 1px solid var(--ex-line);
-  border-radius: 6px;
-  color: var(--ex-accent);
-  background: var(--ex-accent-soft);
-  font: inherit;
-  text-align: start;
-  overflow-wrap: anywhere;
-}
-.nawa-knowledge-notice.is-error {
-  color: var(--ex-danger);
-  background: var(--ex-danger-soft);
 }
 .nawa-knowledge-back {
   margin-top: 16px;
@@ -722,90 +557,6 @@ html[data-ai-panel-side='right'] .nawa-workspace-control-panel.is-drawer {
   flex-basis: 100%;
   margin: 0;
 }
-.ex-inspector .ws-chat-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-}
-.ex-inspector .ws-chat-scroll .ws-chat-log {
-  min-height: 0;
-  overflow: visible;
-  padding: 16px 12px;
-}
-.ex-inspector .ws-chat-scroll .ws-chat-scope {
-  max-height: none;
-  overflow: visible;
-  margin: 8px 12px;
-}
-.ex-inspector .ws-chat-scroll .nawa-selection-items {
-  max-height: none;
-  overflow: visible;
-}
-.ex-inspector .ws-chat-scroll .nawa-history-change {
-  max-height: none;
-  overflow: visible;
-  font-size: 12px;
-}
-.ex-inspector .ws-chat.workspace-chat-main .ws-chat-head {
-  display: flex;
-  flex-wrap: wrap;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--ex-line);
-  gap: 6px;
-}
-.ex-inspector .nawa-history-dropdown {
-  margin: 0;
-  font-size: 13px;
-}
-.ex-inspector .ws-chat-head > .ws-chat-close {
-  min-height: 32px;
-  font-size: 12px;
-}
-.ex-inspector .ws-chat-footer {
-  flex: none;
-  border-top: 1px solid var(--ex-line);
-  background: var(--ex-nav);
-}
-.ex-inspector .ws-chat-footer .nawa-chat-model-control {
-  border: 0;
-  padding: 8px 12px 0;
-}
-.ex-inspector .ws-chat-footer .ws-chat-input-row {
-  margin: 8px 12px;
-}
-.ex-inspector .ws-chat-footer .ws-chat-input {
-  min-height: 56px;
-  max-height: 120px;
-  resize: vertical;
-  font-size: 14px;
-}
-.ex-inspector .ws-chat-footer .ws-chat-input-row:focus-within {
-  outline: 2px solid var(--ex-accent);
-  outline-offset: 1px;
-}
-.ex-inspector .ws-chat-footer .ws-chat-input:focus-visible {
-  outline: none;
-}
-.ex-inspector .ws-chat-footer .ws-chat-send {
-  min-height: 34px;
-  font-size: 13px;
-}
-.ex-inspector .ws-chat-footer .nawa-history-save-status {
-  padding: 0 12px 8px;
-  font-size: 12px;
-  text-align: start;
-}
-.ex-inspector .ws-chat-scroll .workspace-privacy-note {
-  padding: 8px 12px;
-  font-size: 12px;
-}
-.ex-inspector .ws-chat-scroll .workspace-scope-help,
-.ex-inspector .ws-chat-scroll .ws-chat-meta {
-  font-size: 12px;
-}
-.ex-inspector .ws-chat-scroll .ws-chat-msg {
-  font-size: 14px;
-}
 .ex-inspector.nawa-panel-theme .ws-chat-close {
   font-size: 12px;
   min-height: 32px;
@@ -814,27 +565,9 @@ html[data-ai-panel-side='right'] .nawa-workspace-control-panel.is-drawer {
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-.ex-inspector.nawa-panel-theme .workspace-message-role,
-.ex-inspector.nawa-panel-theme .workspace-message-role time,
-.ex-inspector.nawa-panel-theme .nawa-message-model {
-  font-size: 12px;
-}
-.nawa-panel-theme .nawa-selection-item > bdi {
-  overflow-wrap: anywhere;
-  min-width: 0;
-  flex: 1;
-}
 .ex-inspector.nawa-panel-theme .ws-chat-footer {
   max-height: 60%;
   overflow: auto;
-}
-.nawa-scope-summary {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px;
-  cursor: pointer;
-  font-size: 13px;
 }
 .nawa-chat-review-launch {
   margin: 8px 12px;
@@ -846,15 +579,6 @@ html[data-ai-panel-side='right'] .nawa-workspace-control-panel.is-drawer {
   gap: 8px;
   align-items: center;
   justify-content: space-between;
-}
-@media (max-height: 620px) {
-  .ex-inspector .ws-chat-footer .ws-chat-input {
-    min-height: 40px;
-    max-height: 76px;
-  }
-  .nawa-workspace-context > small {
-    display: none;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .nawa-panel-theme * {

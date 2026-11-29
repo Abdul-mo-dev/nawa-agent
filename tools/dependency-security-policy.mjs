@@ -17,7 +17,7 @@ export function evaluateAudit(audit, policy, installedVersion, now = new Date())
       if (
         !rule ||
         rule.package !== advisory.name ||
-        rule.version !== version ||
+        !matchesReviewedVersions(rule, version) ||
         advisory.severity === 'critical' ||
         !Number.isFinite(Date.parse(rule.reviewBy)) ||
         Date.parse(rule.reviewBy) <= now.getTime() ||
@@ -30,4 +30,40 @@ export function evaluateAudit(audit, policy, installedVersion, now = new Date())
   }
   if (failures.length) throw new Error(`Unmitigated dependency advisories:\n${failures.join('\n')}`)
   return [...reviewed]
+}
+
+function matchesReviewedVersions(rule, installed) {
+  // A build tree can contain several incompatible major versions. Review the
+  // exact set explicitly; missing installs, partial matches, and drift fail.
+  if (rule.version !== undefined && rule.versions !== undefined) return false
+  const expected = rule.versions ?? (rule.version === undefined ? [] : [rule.version])
+  const actual = typeof installed === 'string' ? [installed] : installed
+  if (!Array.isArray(expected) || !Array.isArray(actual) || !expected.length || !actual.length)
+    return false
+  if ([...expected, ...actual].some((value) => typeof value !== 'string' || !value.trim()))
+    return false
+  return (
+    JSON.stringify([...new Set(expected)].sort()) === JSON.stringify([...new Set(actual)].sort())
+  )
+}
+
+/** Enforce the reachability premise in the release gate, including when registry advisories disappear. */
+export function assertDevelopmentOnlyMitigations(lock, policy) {
+  if (!lock?.packages || typeof lock.packages !== 'object' || Array.isArray(lock.packages))
+    throw new Error('A complete lockfile is required for dependency reachability review.')
+  for (const rule of policy.mitigations) {
+    if (rule.developmentOnly !== true) continue
+    const entries = Object.entries(lock.packages).filter(([path]) =>
+      path.endsWith(`node_modules/${rule.package}`),
+    )
+    if (!entries.length || entries.some(([, entry]) => entry?.dev !== true))
+      throw new Error(
+        `${rule.package}: development-only mitigation no longer applies; review production reachability.`,
+      )
+    if (
+      !Number.isFinite(Date.parse(rule.reviewedAt)) ||
+      Date.parse(rule.reviewedAt) >= Date.parse(rule.reviewBy)
+    )
+      throw new Error(`${rule.package}: invalid mitigation review dates.`)
+  }
 }

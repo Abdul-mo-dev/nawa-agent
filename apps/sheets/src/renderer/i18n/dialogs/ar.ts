@@ -655,4 +655,16 @@ export const ar = {
   dlgSizeMoveOnly: 'نقل دون تغيير الحجم مع الخلايا',
   dlgSizeFixed: 'عدم النقل أو تغيير الحجم مع الخلايا',
   dlgSizeInvalid: 'أدخل حجمًا وتدويرًا صالحين.',
+  dlgPivotBaseField: 'الحقل الأساسي',
+
+  dlgPivotBaseItem: 'العنصر الأساسي',
+  dlgWorkbookUnlock: 'فتح مصنف مشفر',
+  dlgWorkbookPasswordLabel: 'كلمة المرور',
+  dlgWorkbookPassword: 'كلمة مرور المصنف…',
+  dlgWorkbookUnlockNote: 'أدخل كلمة المرور لفتح هذا المصنف.',
+  dlgWorkbookPasswordNote:
+    'عيّن أو غيّر كلمة المرور اللازمة لفتح المصنف. اترك الحقلين فارغين لإزالتها. يسري التغيير عند الحفظ. لا يمكن استعادة كلمة مرور منسية.',
+  dlgWorkbookWrongPassword: 'كلمة المرور غير صحيحة. حاول مجددًا.',
+  dlgWorkbookPasswordPending: 'تم تحديث كلمة مرور المصنف. احفظ لتطبيق التغيير.',
+  dlgWorkbookPasswordCanceled: 'تم إلغاء تغيير كلمة مرور المصنف.',
 } satisfies Record<keyof typeof en, string>

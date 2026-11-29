@@ -618,7 +618,7 @@ export function shiftCrossSheetFormulas(
         `<f${attributes ?? ''}>${rewrite(body)}</f>`,
     )
     xml = xml.replace(
-      /<(formula[12]?)>([\s\S]*?)<\/\1>/g,
+      /<(formula[12]?|xm:f)>([\s\S]*?)<\/\1>/g,
       (_full, tag: string, body: string) => `<${tag}>${rewrite(body)}</${tag}>`,
     )
     // Attribute value: `"` must stay `&quot;` (a quoted sheet name may carry one).
@@ -1443,7 +1443,7 @@ function transformFormulas(xml: string, sheetName: string, shift: Shift, axis: A
     },
   )
   result = result.replace(
-    /<(formula[12]?)>([\s\S]*?)<\/\1>/g,
+    /<(formula[12]?|xm:f)>([\s\S]*?)<\/\1>/g,
     (_full, tag: string, body: string) =>
       `<${tag}>${escapeXmlText(shiftFormulaText(decodeEntities(body), sheetName, shift, axis))}</${tag}>`,
   )
@@ -1506,6 +1506,44 @@ function transformRangedFeatures(xml: string, shift: Shift, axis: Axis): string 
       return count === 0 ? '' : `${prefix}${count}${mid}${inner}${close}`
     },
   )
+  // Extended validation stores its target ranges in xm:sqref children.
+  // Update these independently from formula references and preserve other
+  // extension payloads, including x14 conditional formatting.
+  let removedValidationSection = false
+  result = result.replace(
+    /<x14:dataValidations\b([^>]*)>([\s\S]*?)<\/x14:dataValidations>/g,
+    (_section, attributes: string, body: string) => {
+      const shifted = body.replace(
+        /<x14:dataValidation\b[^>]*>[\s\S]*?<\/x14:dataValidation>/g,
+        (entry) => {
+          const sqref = /<xm:sqref>([\s\S]*?)<\/xm:sqref>/.exec(entry)
+          if (!sqref?.[1]) return entry
+          const ranges = decodeEntities(sqref[1])
+            .trim()
+            .split(/\s+/)
+            .map((ref) => moveRefRange(ref, shift, axis))
+            .filter((ref): ref is string => ref !== null)
+          return ranges.length === 0
+            ? ''
+            : entry.replace(
+                /<xm:sqref>[\s\S]*?<\/xm:sqref>/,
+                () => `<xm:sqref>${ranges.join(' ')}</xm:sqref>`,
+              )
+        },
+      )
+      const count = (shifted.match(/<x14:dataValidation\b/g) ?? []).length
+      if (count === 0) {
+        removedValidationSection = true
+        return ''
+      }
+      return `<x14:dataValidations${setTagAttribute(attributes, 'count', String(count))}>${shifted}</x14:dataValidations>`
+    },
+  )
+  if (removedValidationSection) {
+    result = result
+      .replace(/<ext\b[^>]*\buri="\{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF\}"[^>]*>\s*<\/ext>/gi, '')
+      .replace(/<extLst\b[^>]*>\s*<\/extLst>/g, '')
+  }
   return result
 }
 

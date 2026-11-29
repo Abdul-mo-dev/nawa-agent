@@ -23,6 +23,8 @@ import type {
 import { t } from '../i18n/locale'
 import { formatRangeAggregate, type RangeAggregate } from './aggregate'
 import { guideCatalogSummary, loadGuides } from './guides'
+import { executeAggregateQuery, workbookHeaderContext } from './aggregate-query'
+import type { AggregateFilter } from './aggregate-filters'
 
 /**
  * The workbook DSL as an AgentSkill tool set: read-only context/reader tools
@@ -75,6 +77,9 @@ export interface ActiveSheetInfo {
    * stream in per viewport, and the live formula engine never sees the whole
    * data (formula writes over the file's sheets are gated) */
   readonly streaming?: boolean | undefined
+  readonly fullyLoaded?: boolean
+  readonly filterReady?: boolean
+  readonly filterMode?: 'resident' | 'projection' | 'loading'
   readonly sheetId: string
   readonly sheetName: string
   /** demo mode only: current revision, needed for the CAS-checked plan() call */
@@ -209,7 +214,7 @@ export interface SheetsSkillDeps {
   readCells(
     addresses: readonly string[],
     sheetId?: string,
-  ): Record<string, { value: CellScalar; formula?: string }>
+  ): Record<string, { value: CellScalar; formula?: string; rawValue?: CellScalar | undefined }>
   /** per-cell explicit formatting; cells with no explicit format are omitted */
   readFormats(addresses: readonly string[], sheetId?: string): Record<string, CellFormatState>
   /** formatted report of a sheet's feature state (filters, CF, DV, names, visuals, …) */
@@ -237,6 +242,7 @@ export interface SheetsSkillDeps {
   aggregateRange?(
     sheetId: string | undefined,
     range: RangeBounds,
+    options?: { filters: readonly AggregateFilter[] },
   ): Promise<{ ok: true; aggregate: RangeAggregate } | { ok: false; error: string }>
   /** `applied` resolves with the real apply result (the lazy path applies async);
    * the tool awaits it so the model never hears "applied" for a batch that failed */
@@ -253,7 +259,6 @@ export interface SheetsSkillDeps {
 const MAX_READ_ADDRESSES = 100
 /** Max cells per streamed block; the App's ensureRangeLoaded enforces it too. */
 export const MAX_READ_RANGE_CELLS = 2000
-const MAX_AGGREGATE_CELLS = 1_000_000
 const MAX_AGGREGATE_TOP_VALUES = 50
 const DEFAULT_AGGREGATE_TOP_VALUES = 10
 /** Read-back after write: max number of formula cells whose results are read back */
@@ -269,7 +274,7 @@ export const WORKBOOK_TOOLS: AgentToolDef[] = [
     name: 'get_workbook_context',
     description:
       'Get a workbook overview: all sheets (id/name/data-extent rows-columns), active sheet, current selection, known non-empty cell addresses. ' +
-      'For data-size questions (how many rows / how much data), answer from the data extent here instead of reading block by block; use read_range or read_cells when concrete values are needed.',
+      'Data extents are worksheet bounds, not counts of records or non-empty values. Use aggregate_range for record/field counts; read_range or read_cells provides concrete values.',
     inputSchema: { type: 'object', properties: {}, required: [] },
   },
   {
@@ -301,10 +306,55 @@ export const WORKBOOK_TOOLS: AgentToolDef[] = [
       'numeric sum/average/min/max, and the most frequent values. Handles very large ranges (up to 1,000,000 cells) efficiently. ' +
       'ALWAYS use this for questions like "how many distinct suppliers/customers", value distributions, or column totals on large sheets — ' +
       'never loop read_range over big data and never write COUNTIF/SUMPRODUCT distinct-count formulas (they are rejected as too expensive). ' +
-      'Aggregate one column at a time for meaningful distinct counts.',
+      'Resolve a named field with column (an exact header name) instead of guessing letters. Filters apply to complete rows before aggregating the target; type=date compares ISO text and Excel date serials regardless of display format. All filters are ANDed; date intervals should use gte start and lt next-period start. No helper formulas or worksheet changes are needed.',
     inputSchema: {
       type: 'object',
+      anyOf: [{ required: ['range'] }, { required: ['column'] }],
       properties: {
+        column: {
+          type: 'string',
+          description:
+            'Exact header name, e.g. a field returned in the first-row labels. Aggregates all data rows after headerRow. Omit range when using column.',
+        },
+        headerRow: {
+          type: 'integer',
+          minimum: 1,
+          description:
+            'Actual one-based header row; default 1. Read the layout first if row 1 is a title.',
+        },
+        filters: {
+          type: 'array',
+          maxItems: 16,
+          description:
+            'Conditions on complete source rows, applied before target-column aggregation. All conditions must match. Missing column/columnLetter uses the single target column.',
+          items: {
+            type: 'object',
+            properties: {
+              column: {
+                type: 'string',
+                description:
+                  'Exact header name of a condition field; choose column or columnLetter.',
+              },
+              columnLetter: {
+                type: 'string',
+                description:
+                  'Explicit worksheet column letter for headerless/duplicate-header data.',
+              },
+              op: {
+                type: 'string',
+                enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains', 'is-empty', 'not-empty'],
+              },
+              type: {
+                type: 'string',
+                enum: ['text', 'number', 'date'],
+                description:
+                  'Comparison type; default text. Use date for ISO date text or numeric Excel serial dates, including General-formatted cells.',
+              },
+              value: { type: ['string', 'number', 'boolean', 'null'] },
+            },
+            required: ['op'],
+          },
+        },
         range: {
           type: 'string',
           description: 'Range like "D2:D88588" (typically one column, excluding the header)',
@@ -318,7 +368,6 @@ export const WORKBOOK_TOOLS: AgentToolDef[] = [
           description: 'How many most-frequent values to return (0-50, default 10)',
         },
       },
-      required: ['range'],
     },
   },
   {
@@ -496,7 +545,7 @@ export const WORKBOOK_TOOLS: AgentToolDef[] = [
       '{op:"set_cell",sheetId,address,value} | {op:"set_formula",sheetId,address,formula(starts with =)} | ' +
       '{op:"clear_cell",sheetId,address} | {op:"rename_sheet",sheetId,name}. ' +
       'Field definitions for the remaining operations live in the guides — load_guide before using them: ' +
-      'writing(set_range/fill_range/copy_range/convert_to_values/clear_range/find_replace) | formatting(format_range) | ' +
+      'writing(set_range/fill_range/copy_range/move_range/convert_to_values/clear_range/find_replace) | formatting(format_range) | ' +
       'layout(sort_range/merge_cells/unmerge_cells/set_row_height/set_col_width/set_rows_hidden/set_cols_hidden/set_freeze/set_page_setup) | ' +
       'structure(insert_rows/delete_rows/insert_cols/delete_cols/add_sheet/delete_sheet/' +
       'duplicate_sheet/set_sheet_hidden/move_sheet/protect_sheet) | ' +
@@ -506,9 +555,9 @@ export const WORKBOOK_TOOLS: AgentToolDef[] = [
       'data(set_hyperlink/set_filter/clear_filter/set_filter_criteria/add_conditional_format/' +
       'clear_conditional_formats/set_data_validation/set_note/add_defined_name/delete_defined_name). ' +
       'Limits: structural operations (row/column insert-delete, sheet add/delete/duplicate/move/hide) cannot share a batch with other classes; at most 2000 expanded cell changes — ' +
-      'except the range-level bulk ops fill_range / copy_range / convert_to_values / clear_range / find_replace / sort_range / format_range, which handle up to 200,000 cells in one op ' +
+      'except the range-level bulk ops fill_range / copy_range / move_range / convert_to_values / clear_range / find_replace / sort_range / format_range, which handle up to 200,000 cells in one op ' +
       '(use fill_range to fill a formula or pattern down a whole column instead of huge set_range batches, ' +
-      'copy_range to duplicate a large block once, convert_to_values to freeze formulas into their computed values); ' +
+      'copy_range to duplicate a large block once, move_range to copy a block then clear its source (also across sheets), convert_to_values to freeze formulas into their computed values); ' +
       'sheetId must be an id returned by get_workbook_context.',
     inputSchema: {
       type: 'object',
@@ -659,22 +708,33 @@ export function buildWorkbookContext(deps: SheetsSkillDeps): string {
     info.mode === 'demo'
       ? `Mode: demo workbook, current revision=${info.revision}`
       : info.streaming
-        ? 'Mode: imported file in LARGE-FILE STREAMING MODE — the file is too big for a full load, so the grid ' +
-          'materializes the viewed region on demand. Consequences: (1) formulas you write stay live — their ' +
+        ? (info.fullyLoaded
+            ? 'Mode: imported file in VALUE MODE — all row data is fully loaded. '
+            : 'Mode: imported file in LARGE-FILE STREAMING MODE — the grid materializes viewed regions on demand. ') +
+          'Live-formula and structural budgets still apply: (1) formulas you write stay live — their ' +
           'referenced file cells are loaded into the engine automatically — but only within a session budget of ' +
           '~50,000 referenced cells; batches beyond it are rejected: compute with aggregate_range and write static ' +
           'values instead; (2) to extract/split rows, use copy_range with filterColumn/filterValues (copies matching ' +
           'rows as static values, reading the real file data) into a sheet created with add_sheet rows/columns sized ' +
           'to the expected data (aggregate_range gives per-value counts) — never FILTER-formula spills; ' +
-          '(3) add_pivot, refresh_pivot, duplicate_sheet, and filter edits are unavailable on the ' +
+          '(3) add_pivot, refresh_pivot and duplicate_sheet are unavailable on the ' +
           "file's sheets; sort_range works, but ranges of 2000 cells or fewer must be read_range'd (loaded) first. " +
           'Sheets added this session are fully live and exempt from all of this.'
         : 'Mode: imported real xlsx file (some regions may still be streaming in)',
   ]
+  if (info.filterReady !== undefined) {
+    lines.push(
+      info.filterReady
+        ? info.filterMode === 'projection'
+          ? 'Filter edits are available on the active sheet through complete column reads from the file. Use set_filter and set_filter_criteria to filter usernames/dates without deleting rows; evaluation may wait for file indexing. Never infer counts from the viewport.'
+          : 'Filter edits are available on the active sheet: all its row data is loaded. Use set_filter and set_filter_criteria to filter usernames/dates without deleting rows.'
+        : 'Filter edits on file-backed sheets require complete row data; the active sheet is still partially loaded. Do not infer filter counts from the viewport.',
+    )
+  }
   if (active?.rows && active.columns) {
     lines.push(
       `Active sheet data area: A1:${columnLabel(active.columns - 1)}${active.rows}` +
-        ' (answer data-size questions directly from this — do not tally block by block with read_range)',
+        ' (worksheet bounds only; headers, blanks and formatting can extend them. Use aggregate_range for record or non-empty field counts, never count read_range pages)',
     )
   }
   if (info.sheets.length > 1) {
@@ -730,7 +790,7 @@ export function buildWorkbookContext(deps: SheetsSkillDeps): string {
       'No known non-empty cell information yet; read on demand with read_range/read_cells.',
     )
   }
-  return lines.join('\n')
+  return lines.join('\n') + workbookHeaderContext(deps)
 }
 
 function describeFormatState(format: CellFormatState): string {
@@ -771,17 +831,27 @@ function escapeCellText(text: string): string {
     .replace(/\n/g, '\\n')
 }
 
-function formatCellScalar(cell: { value: CellScalar; formula?: string | undefined }): string {
+function formatCellScalar(cell: {
+  value: CellScalar
+  formula?: string | undefined
+  rawValue?: CellScalar | undefined
+}): string {
+  // Projected filters compare the file value; formatted dates/numbers also
+  // need their underlying value in the agent's read evidence.
+  const raw =
+    typeof cell.rawValue === 'number' && String(cell.rawValue) !== String(cell.value)
+      ? ` (raw: ${cell.rawValue})`
+      : ''
   // Formula cells prefer the value (the AI reasons from computed values, with
   // the formula as provenance); when the value isn't computed yet, give only the
   // formula
   if (cell.formula) {
     return cell.value === null || cell.value === undefined
       ? escapeCellText(cell.formula)
-      : `${escapeCellText(String(cell.value))} (${escapeCellText(cell.formula)})`
+      : `${escapeCellText(String(cell.value))} (${escapeCellText(cell.formula)})${raw}`
   }
   if (cell.value === null) return '(empty)'
-  return escapeCellText(String(cell.value))
+  return escapeCellText(String(cell.value)) + raw
 }
 
 function formatPlanSummary(plan: ChangePlan): string {
@@ -912,43 +982,17 @@ export function executeWorkbookTool(
     }
 
     case 'aggregate_range': {
-      const raw = call.input.range
-      if (typeof raw !== 'string' || !raw.trim())
-        return fail(t('aiToolAggregate'), 'range must be a non-empty string')
-      const rangeLabel = raw.trim().toUpperCase()
-      let bounds
-      try {
-        bounds = parseRange(rangeLabel)
-      } catch {
-        return fail(t('aiToolAggregate'), `Cannot parse range: ${raw}`)
-      }
-      if (rangeCellCount(bounds) > MAX_AGGREGATE_CELLS) {
-        return fail(
-          t('aiToolAggregate'),
-          `The range contains more than ${MAX_AGGREGATE_CELLS.toLocaleString('en-US')} cells; aggregate one column (or a smaller block) at a time.`,
-        )
-      }
-      if (!deps.aggregateRange) {
-        return fail(t('aiToolAggregate'), 'aggregate_range is not available in this context.')
-      }
-      const parsedSheet = parseReadSheetId(
-        call.input,
-        deps.getActiveSheetInfo(),
-        t('aiToolAggregate'),
-      )
-      if ('fail' in parsedSheet) return parsedSheet.fail
-      const sheetId = parsedSheet.sheetId
       const topRaw = call.input.topValues
       const topValues =
         typeof topRaw === 'number' && Number.isFinite(topRaw)
           ? Math.min(Math.max(Math.floor(topRaw), 0), MAX_AGGREGATE_TOP_VALUES)
           : DEFAULT_AGGREGATE_TOP_VALUES
-      return deps.aggregateRange(sheetId, bounds).then((outcome) =>
+      return executeAggregateQuery(call.input, deps).then((outcome) =>
         outcome.ok
           ? {
-              output: formatRangeAggregate(rangeLabel, outcome.aggregate, topValues),
+              output: `Aggregate source: ${outcome.identity}\nWorksheet counts: ${JSON.stringify({ nonEmpty: outcome.aggregate.nonEmpty, distinct: outcome.aggregate.distinct, cells: outcome.aggregate.cells, scannedRows: outcome.aggregate.scannedRows, matchedRows: outcome.aggregate.matchedRows })}\n${formatRangeAggregate(outcome.rangeLabel, outcome.aggregate, topValues)}`,
               mutated: false,
-              summary: t('aiToolAggregateOf', { range: rangeLabel }),
+              summary: t('aiToolAggregateOf', { range: outcome.rangeLabel }),
             }
           : fail(t('aiToolAggregate'), outcome.error),
       )
@@ -1314,7 +1358,7 @@ export function executeWorkbookTool(
         // per-cell plan entries), so read back each target's corners to
         // confirm the write actually landed and its shifted formulas compute.
         for (const op of operations) {
-          if (op.op !== 'fill_range' && op.op !== 'copy_range') continue
+          if (op.op !== 'fill_range' && op.op !== 'copy_range' && op.op !== 'move_range') continue
           const bounds = op.op === 'fill_range' ? parseRange(op.target) : copyTargetBounds(op)
           const first = formatAddress(bounds.startRow, bounds.startColumn)
           formulaCells.push({ sheetId: op.sheetId, address: first })

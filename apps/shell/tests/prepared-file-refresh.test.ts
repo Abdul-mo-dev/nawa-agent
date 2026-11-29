@@ -129,6 +129,30 @@ it('refreshes a saved file once, reuses unchanged data, and never adds neighbori
   ).toHaveLength(1)
 })
 
+it('keeps explicit enrollment across rename and holds background work until reconciliation completes', async () => {
+  const f = await fixture()
+  await f.remember('search')
+  const renamed = join(f.folder, 'renamed.csv')
+  const release = f.service.holdRelocation()
+  await rename(f.file, renamed)
+  await f.service.relocate(f.file, renamed, false)
+  await f.settle()
+  expect(f.refresh).not.toHaveBeenCalled()
+  expect((await f.service.statuses([renamed]))[0]!.search).toMatchObject({
+    enrolled: true,
+    state: 'reconciling-source',
+  })
+  release()
+  await f.settle()
+  expect(f.refresh).toHaveBeenCalledWith(
+    'search',
+    f.folder,
+    renamed,
+    'authorized-profile',
+    expect.any(AbortSignal),
+  )
+})
+
 it('waits for repeated saves to settle and handles editor atomic replacement', async () => {
   const f = await fixture()
   await f.remember()
@@ -311,7 +335,9 @@ it('rebuilds real SQLite data with exact totals and rejects receipts from previo
   f.advance(51)
   await f.service.check()
   expect(engine.store.datasets([f.file])).toEqual([])
-  expect(engine.store.result(before.id)).toBeUndefined()
+  expect(engine.store.result(before.id)?.id).toBe(before.id)
+  expect(engine.store.receipts([f.file]).some((receipt) => receipt.id === before.id)).toBe(true)
+  await expect(engine.verify(before.sources, [f.file])).rejects.toThrow()
 })
 
 it('reports a missing analytical source before it has any imported table generation', async () => {

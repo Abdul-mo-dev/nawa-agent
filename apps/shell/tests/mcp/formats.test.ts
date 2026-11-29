@@ -24,6 +24,7 @@ describe('format registry', () => {
       'doc',
       'dot',
       'odt',
+      'ott',
       'rtf',
     ])
     expect(formatFamily('xlsx').editorOpen).toEqual([
@@ -35,6 +36,7 @@ describe('format registry', () => {
       'csv',
       'tsv',
       'ods',
+      'ots',
       'xlsb',
     ])
     expect(formatFamily('pptx').editorOpen).toEqual([
@@ -48,6 +50,7 @@ describe('format registry', () => {
       'pps',
       'pot',
       'odp',
+      'otp',
     ])
   })
 
@@ -144,7 +147,17 @@ describe('capabilityReport', () => {
     const report = capabilityReport()
     expect(report.map((r) => r.family)).toEqual(['docx', 'xlsx', 'pptx', 'md', 'html', 'pdf'])
     const docx = report.find((r) => r.family === 'docx')!
-    expect(docx.editor.open).toEqual(['docx', 'docm', 'dotx', 'dotm', 'doc', 'dot', 'odt', 'rtf'])
+    expect(docx.editor.open).toEqual([
+      'docx',
+      'docm',
+      'dotx',
+      'dotm',
+      'doc',
+      'dot',
+      'odt',
+      'ott',
+      'rtf',
+    ])
     expect(docx.editor.export).toEqual(['pdf'])
     expect(docx.mcp).toEqual({ generate: 'docx', save: ['docx'], read: 'docx' })
     // editor-only family carries no mcp key

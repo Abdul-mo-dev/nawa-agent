@@ -9,13 +9,14 @@ export default defineConfig({
   // so externalizing them would break Node ESM resolution at runtime.
   main: {
     build: {
-      externalizeDeps: { exclude: ['@nawa/branding'] },
+      externalizeDeps: { exclude: ['@nawa/branding', '@nawa/zip-gate', '@nawa/odf2ooxml'] },
       rollupOptions: { external: ['node:sqlite', '@napi-rs/canvas'] },
     },
     // node:sqlite is a Node 22+ builtin the bundler's builtin list may predate
   },
   preload: {
     build: {
+      externalizeDeps: { exclude: ['@nawa/agent-core', '@nawa/agent-core/chat-skills-api'] },
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/preload/index.ts'),

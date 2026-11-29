@@ -700,8 +700,96 @@ pub(crate) fn read_sheet_tables(
         let mut name = None;
         let mut columns = Vec::new();
         let mut filter_active = false;
+        let mut filter_range = None;
+        let mut filter_columns = Vec::new();
+        let mut in_auto_filter = false;
+        let mut filter_column: Option<FilterColumnCriteria> = None;
         loop {
             match reader.read_event()? {
+                Event::Start(element) if element.local_name().as_ref() == b"autoFilter" => {
+                    filter_range = attribute_value(&reader, &element, b"ref")?
+                        .and_then(|reference| parse_area_reference(&reference));
+                    in_auto_filter = true;
+                }
+                Event::Empty(element) if element.local_name().as_ref() == b"autoFilter" => {
+                    filter_range = attribute_value(&reader, &element, b"ref")?
+                        .and_then(|reference| parse_area_reference(&reference));
+                }
+                Event::End(element) if element.local_name().as_ref() == b"autoFilter" => {
+                    in_auto_filter = false;
+                    filter_column = None;
+                }
+                Event::Start(element) | Event::Empty(element)
+                    if in_auto_filter && element.local_name().as_ref() == b"filterColumn" =>
+                {
+                    filter_column = attribute_value(&reader, &element, b"colId")?
+                        .and_then(|value| value.parse::<usize>().ok())
+                        .map(|col_id| FilterColumnCriteria {
+                            col_id,
+                            values: None,
+                            blank: false,
+                            customs: None,
+                        });
+                }
+                Event::End(element)
+                    if in_auto_filter && element.local_name().as_ref() == b"filterColumn" =>
+                {
+                    if let Some(column) = filter_column.take() {
+                        if column.values.is_some() || column.blank || column.customs.is_some() {
+                            filter_columns.push(column);
+                        }
+                    }
+                }
+                Event::Start(element) | Event::Empty(element)
+                    if in_auto_filter && element.local_name().as_ref() == b"filters" =>
+                {
+                    filter_active = true;
+                    if let Some(column) = filter_column.as_mut() {
+                        column.blank = attribute_value(&reader, &element, b"blank")?
+                            .is_some_and(|value| value == "1" || value == "true");
+                        column.values.get_or_insert_with(Vec::new);
+                    }
+                }
+                Event::Start(element) | Event::Empty(element)
+                    if in_auto_filter && element.local_name().as_ref() == b"filter" =>
+                {
+                    if let Some(values) = filter_column
+                        .as_mut()
+                        .and_then(|column| column.values.as_mut())
+                    {
+                        if let Some(value) = attribute_value(&reader, &element, b"val")? {
+                            values.push(value);
+                        }
+                    }
+                }
+                Event::Start(element) | Event::Empty(element)
+                    if in_auto_filter && element.local_name().as_ref() == b"customFilters" =>
+                {
+                    filter_active = true;
+                    if let Some(column) = filter_column.as_mut() {
+                        column.customs = Some(CustomFilterCriteria {
+                            and: attribute_value(&reader, &element, b"and")?
+                                .is_some_and(|value| value == "1" || value == "true"),
+                            filters: Vec::new(),
+                        });
+                    }
+                }
+                Event::Start(element) | Event::Empty(element)
+                    if in_auto_filter && element.local_name().as_ref() == b"customFilter" =>
+                {
+                    if let Some(customs) = filter_column
+                        .as_mut()
+                        .and_then(|column| column.customs.as_mut())
+                    {
+                        if let Some(val) = attribute_value(&reader, &element, b"val")? {
+                            customs.filters.push(CustomFilterItem {
+                                val,
+                                operator: attribute_value(&reader, &element, b"operator")?
+                                    .filter(|operator| operator != "equal"),
+                            });
+                        }
+                    }
+                }
                 // Criteria elements only occur under autoFilter/filterColumn;
                 // a bare <filterColumn hiddenButton=…/> is not a live filter.
                 Event::Start(element) | Event::Empty(element)
@@ -781,6 +869,8 @@ pub(crate) fn read_sheet_tables(
                 show_row_stripes,
                 show_column_stripes,
                 filter_active,
+                filter_range,
+                filter_columns,
                 name,
                 columns,
                 style_name,

@@ -1,5 +1,10 @@
 export const AI_FONT_SIZES = ['default', 'large', 'xlarge', 'custom'] as const
 export type AiPanelSide = 'left' | 'right'
+
+/** Saved sides use the LTR layout as their reference and mirror with the UI. */
+export function aiPanelPhysicalSide(side: AiPanelSide, direction: string): AiPanelSide {
+  return direction === 'rtl' ? (side === 'left' ? 'right' : 'left') : side
+}
 export type AiFontSize = (typeof AI_FONT_SIZES)[number]
 
 /** Body text size of `.ai-chat` in every app's stylesheet; the presets scale from it */
@@ -15,6 +20,7 @@ const PRESET_ZOOM: Record<Exclude<AiFontSize, 'custom'>, number> = {
 
 /** AI panel display preferences, persisted by the shell in app-settings.json */
 export interface AiPanelPrefs {
+  /** Position in the LTR layout; Arabic mirrors the same saved placement. */
   readonly side: AiPanelSide
   readonly fontSize: AiFontSize
   /** Body text size in px, used only when `fontSize` is `'custom'` */

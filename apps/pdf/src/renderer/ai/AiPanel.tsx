@@ -1,6 +1,7 @@
+import { useChatSkills, ChatSkillsMenu, ChatSkillChips } from '@nawa/ui'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { AiPanelResizer } from '@nawa/ui'
-import { ChatPanelHeader } from '@nawa/ui'
+import { ChatPanelHeader, ChatNewButton } from '@nawa/ui'
 import { useEditorConversations } from '@nawa/ui'
 import { registerDirectoryEditor, directoryModelSettings } from '@nawa/agent-core'
 import { ChatModelPicker } from '@nawa/ui'
@@ -47,6 +48,7 @@ interface ToolActivity {
 }
 
 interface ChatEntry {
+  skills?: readonly string[]
   role: 'user' | 'assistant'
   text: string
   streaming?: boolean
@@ -88,6 +90,16 @@ export function AiPanel({
   onClearSelection?: () => void
 }): ReactElement {
   const { lang, t } = useI18n()
+  const chatSkills = useChatSkills(filePath)
+  const sendPreparingRef = useRef(false)
+  const sendEpochRef = useRef(0)
+  useEffect(
+    () => () => {
+      sendEpochRef.current++
+      sendPreparingRef.current = false
+    },
+    [],
+  )
   const [chat, setChat] = useState<ChatEntry[]>([])
   const chatManagementRef = useRef<ReturnType<typeof useEditorConversations<ChatEntry>> | null>(
     null,
@@ -95,12 +107,12 @@ export function AiPanel({
   const [prompt, setPrompt] = useState('')
   const [busy, setBusy] = useState(false)
   /** messages queued while a reply runs; the pump re-runs them through send on settle */
-  const msgQueue = useChatRunQueue<void>({
+  const msgQueue = useChatRunQueue<readonly string[]>({
     busy,
-    submit: (text) => {
+    submit: (text, skills) => {
       const loop = loopRef.current
-      if (!loop || loop.busy) return false
-      send(text, null)
+      if (!loop || loop.busy || sendPreparingRef.current) return false
+      send(text, null, skills)
       return true
     },
   })
@@ -489,10 +501,18 @@ export function AiPanel({
   }
 
   /** retryScope: null = a retry that had no scope; undefined = capture the live selection */
-  const send = (text: string, retryScope?: AiScopeQuoteData | null): void => {
+  const send = (
+    text: string,
+    retryScope?: AiScopeQuoteData | null,
+    skillIds: readonly string[] = [],
+  ): void => {
     const instruction = text.trim()
     const loop = loopRef.current
     if (!instruction || !loop || loop.busy) return
+    if (sendPreparingRef.current) return
+    sendPreparingRef.current = true
+    const epoch = ++sendEpochRef.current
+    chatSkills.consume(skillIds)
     stickToBottomRef.current = true
     const scope = retryScope !== undefined ? (retryScope ?? undefined) : selectionScopeQuote()
     persistMessage('user', instruction, undefined, scope)
@@ -501,7 +521,12 @@ export function AiPanel({
     runToolsRef.current = []
     setChat((prev) => [
       ...prev,
-      { role: 'user', text: instruction, ...(scope ? { scope } : {}) },
+      {
+        role: 'user',
+        text: instruction,
+        ...(skillIds.length ? { skills: skillIds } : {}),
+        ...(scope ? { scope } : {}),
+      },
       { role: 'assistant', text: '', streaming: true },
     ])
     setPrompt('')
@@ -511,8 +536,16 @@ export function AiPanel({
     void (async () => {
       try {
         settingsRef.current = directoryModelSettings(await window.pdfApi.getAiSettings())
-        await loop.run(instruction)
+        const runOptions = await chatSkills.prepare(skillIds)
+        if (epoch !== sendEpochRef.current) return
+        sendPreparingRef.current = false
+        chatManagementRef.current?.bindSourceGuard(loop)
+        await (skillIds.length
+          ? loop.run(instruction, undefined, runOptions)
+          : loop.run(instruction))
       } catch (err) {
+        if (epoch !== sendEpochRef.current) return
+        sendPreparingRef.current = false
         patchLast({
           streaming: false,
           text: err instanceof Error ? err.message : String(err),
@@ -525,6 +558,12 @@ export function AiPanel({
 
   const stop = (): void => {
     msgQueue.setPaused(true)
+    sendEpochRef.current++
+    if (sendPreparingRef.current) {
+      sendPreparingRef.current = false
+      patchLast({ streaming: false, text: t('aiStopped'), isError: true })
+      setBusy(false)
+    }
     loopRef.current?.cancel()
   }
 
@@ -532,7 +571,9 @@ export function AiPanel({
   const enqueueDraft = () => {
     const text = prompt.trim()
     if (!text) return
-    msgQueue.enqueue(text, undefined)
+    const ids = chatSkills.capture()
+    msgQueue.enqueue(text, ids)
+    chatSkills.consume(ids)
     setPrompt('')
   }
 
@@ -584,6 +625,13 @@ export function AiPanel({
   })
 
   const chatManagement = useEditorConversations<ChatEntry>({
+    getSourceSnapshot: () =>
+      apiRef.current.sourceSnapshot?.() ?? {
+        edits: apiRef.current.pendingSummary(),
+        annotations: apiRef.current.annotationSummary(),
+        pages: apiRef.current.pageCount(),
+        outline: apiRef.current.outline(),
+      },
     messages: chat,
     draft: prompt,
     busy,
@@ -598,11 +646,14 @@ export function AiPanel({
     setDraft: setPrompt,
     loop: () => loopRef.current,
     beforeSwitch: () => {
+      chatSkills.reset()
+      sendEpochRef.current++
+      sendPreparingRef.current = false
       msgQueue.clear()
       msgQueue.setPaused(false)
     },
     send: (message, text) => {
-      send(text, message.scope ?? null)
+      send(text, message.scope ?? null, message.skills ?? [])
     },
   })
   chatManagementRef.current = chatManagement
@@ -618,20 +669,39 @@ export function AiPanel({
       <AiPanelResizer panel={panelWidth} lang={lang} />
       <ChatPanelHeader
         lang={lang}
-        brand={<NawaMark size={22} />}
-        onNewChat={() => {
-          if (!chatManagement.newChat()) return
-          msgQueue.setPaused(false)
-          loopRef.current?.reset()
-          msgQueue.clear()
-          setBusy(false)
-          setChat([])
-        }}
+        leadingControl={
+          <ChatNewButton
+            lang={lang}
+            disabled={busy}
+            onClick={() => {
+              if (!chatManagement.newChat()) return
+              msgQueue.setPaused(false)
+              chatSkills.reset()
+              sendEpochRef.current++
+              sendPreparingRef.current = false
+              loopRef.current?.reset()
+              msgQueue.clear()
+              setBusy(false)
+              setChat([])
+            }}
+          />
+        }
+        newChatControl={<></>}
         disabled={busy}
+        options={
+          <>
+            {chatManagement.options}
+            <AiPanelSideButton
+              menuItem
+              lang={lang}
+              onMove={(side) => window.pdfApi.setAiPanelPrefs({ side })}
+            />
+          </>
+        }
         onCollapse={onCollapse}
         collapseLabel={t('aiCollapsePanel')}
       >
-        <AiPanelSideButton lang={lang} onMove={(side) => window.pdfApi.setAiPanelPrefs({ side })} />
+        {chatManagement.headerActions}
       </ChatPanelHeader>
 
       {chatManagement.toolbar}
@@ -722,13 +792,22 @@ export function AiPanel({
       </div>
 
       <div className="ai-composer">
+        {chatManagement.sources}
+        {chatSkills.available && (
+          <div className="chat-skills-draft">
+            <ChatSkillChips ids={chatSkills.selected} lang={lang} onRemove={chatSkills.toggle} />
+            <ChatSkillsMenu draft={chatSkills} lang={lang} />
+          </div>
+        )}
         <AiComposer
+          layout="inline"
           footerStart={
             <ChatModelPicker
               loadSettings={loadChatModelSettings}
               onChange={setRendererChatModel}
               initialId={getRendererChatModel()}
               disabled={busy}
+              compact
             />
           }
           queueStrip={
@@ -803,7 +882,7 @@ export function AiPanel({
           iconOnly
 
           onChange={setPrompt}
-          onSend={() => send(prompt)}
+          onSend={() => send(prompt, undefined, chatSkills.capture())}
           onStop={stop}
         />
       </div>

@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { DirectoryActionsApi, DirectoryInspection } from '../src/shared/directory-actions-api'
 import { ApprovalController, DirectoryActionClient } from '../src/renderer/src/directory-actions/controller'
+import { directoryRoute, routedDirectorySkill } from '../src/renderer/src/directory-actions/routing'
 import { directoryInspectionSkill } from '../src/renderer/src/directory-actions/inspection-skill'
 
 function fixture() {
@@ -27,7 +28,7 @@ it('separates workbook bounds from record counts in both inspection discovery an
   const parsed = JSON.parse(inventory.output)
   expect(parsed.sourceHash).toBe('saved-hash')
   expect(parsed.context).toContain('A1:F1001')
-  expect(parsed.context).toContain('not employee, record, non-empty or distinct counts')
+  expect(parsed.context).toContain('Count rows, nonblank values or distinct values')
   expect(parsed.context).not.toContain('answer data-size questions directly')
   expect(parsed.tools.find((tool: { name: string }) => tool.name === 'get_workbook_context').description).not.toContain('Answer from the data extent')
   expect(parsed.tools.find((tool: { name: string }) => tool.name === 'aggregate_range')).toEqual(description.tools[2])
@@ -60,4 +61,26 @@ it('reports retrieved candidate files without asserting exact matches for semant
   const result = await skill.executeTool({ id: 'search', name: 'search_contents', input: { query: 'A name' } })
   expect(result.summary).toBe('MyAgent search: 2 candidate files')
   expect(JSON.parse(result.output).warnings).toEqual(['Not exhaustive.'])
+})
+
+it('uses a complete saved worksheet field or the explicitly requested single-column range for counts', async () => {
+  const { skill:inspection, api, description, path }=fixture()
+  description.sourceHash='a'.repeat(64)
+  const scope={opened:'C:\\data',files:[path],directories:[]}
+  const empty={id:'empty',tools:[],systemPrompt:''}
+  async function query(question:string, wholeField:boolean) {
+    const routed=routedDirectorySkill(directoryRoute(question,scope),{inspection,reader:empty,analytics:empty,knowledge:empty,mutation:empty})
+    await routed.executeTool({id:'open',name:'inspect_file',input:{path}})
+    const source={sheet:'Data',range:'B2:B11',singleColumn:true,wholeField,target:'Supplier',filters:[]}
+    const counts={cells:10,nonEmpty:7,distinct:4}
+    api.query.mockResolvedValueOnce({output:'Aggregate source: '+JSON.stringify(source)+'\nWorksheet counts: '+JSON.stringify(counts),summary:'Aggregated B2:B11',mutated:false})
+    await routed.executeTool({id:'calculate',name:'query_file',input:{inspectionId:'inspection',tool:'aggregate_range',arguments:{range:'B2:B11'}}})
+    return routed.recoverResponse('I will count the suppliers.','en')
+  }
+  const complete=await query('How many suppliers are in this workbook?',true)
+  expect(complete).toContain('| Data | B2:B11 | Supplier | 10 | 7 | 4 |')
+  expect(complete).toContain('include hidden rows')
+  expect(await query('Count unique suppliers in B2:B11',false)).toContain('B2:B11')
+  expect(await query('How many suppliers are in this workbook?',false)).toBeNull()
+  expect(await query('How many visible suppliers are in this workbook?',true)).toBeNull()
 })

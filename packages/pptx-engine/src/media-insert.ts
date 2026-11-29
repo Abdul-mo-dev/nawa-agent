@@ -96,7 +96,7 @@ export function solidPng(w: number, h: number, rgb: [number, number, number]): B
 
 // ── Shared part / rels surgery ─────────────────────────────────────────
 
-function ensureDefaultContentType(opened: OpenedPptx, ext: string, mime: string): void {
+export function ensureDefaultContentType(opened: OpenedPptx, ext: string, mime: string): void {
   const ctPath = '[Content_Types].xml'
   const ct = opened.archive.readText(ctPath)
   if (ct && !hasDefaultFor(ct, ext)) {

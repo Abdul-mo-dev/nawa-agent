@@ -19,6 +19,8 @@ export interface ChatModelPickerProps {
   disabled?: boolean
   translate?: (text: string) => string
   emptyHint?: string
+  /** Short display names for a compact composer; full details remain in the tooltip. */
+  compact?: boolean
 }
 const identity = (text: string) => text
 export function ChatModelPicker({
@@ -29,6 +31,7 @@ export function ChatModelPicker({
   disabled = false,
   translate = identity,
   emptyHint,
+  compact = false,
 }: ChatModelPickerProps) {
   const [models, setModels] = useState<ModelChoice[]>([])
   const [selected, setSelected] = useState(() => {
@@ -120,7 +123,7 @@ export function ChatModelPicker({
       : translate('Removed model — choose another')
     : defaultLabel
   return (
-    <div className="nawa-chat-model-control">
+    <div className={`nawa-chat-model-control${compact ? ' is-compact' : ''}`}>
       <label className="nawa-chat-model-label">
         <select
           aria-label={translate('Chat model')}
@@ -141,13 +144,17 @@ export function ChatModelPicker({
             }
           }}
         >
-          <option value="">{defaultLabel}</option>
+          <option value="">
+            {compact
+              ? models.find((model) => model.id === defaultId)?.name || translate('Default')
+              : defaultLabel}
+          </option>
           {selected && !models.some((m) => m.id === selected) && (
             <option value={selected}>{translate('Removed model — choose another')}</option>
           )}
           {models.map((model) => (
             <option key={model.id} value={model.id}>
-              {modelLabel(model)}
+              {compact ? model.name : modelLabel(model)}
             </option>
           ))}
         </select>
@@ -157,7 +164,7 @@ export function ChatModelPicker({
           {translate(error)}
         </span>
       )}
-      {!models.length && !error && (
+      {!compact && !models.length && !error && (
         <span className="nawa-chat-model-hint">
           {emptyHint ?? translate('Add model profiles in Settings → AI model.')}
         </span>

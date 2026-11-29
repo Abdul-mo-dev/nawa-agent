@@ -1,5 +1,6 @@
 import { opendir, lstat, rm } from 'node:fs/promises'
 import { dirname, join, extname } from 'node:path'
+import { getSourceCatalog } from '@nawa/project-store'
 import type {
   AnalyticsEnvelope,
   AnalyticsSettings,
@@ -40,6 +41,8 @@ import { executeSql } from './sql'
 import { confirmedMissing } from '../prepared-files/source'
 import { refreshedPolicy } from './refresh-policy'
 export interface AnalyticsJob {
+  sourceCatalogDirectory?: string
+  sourceIds?: Record<string, string>
   action: string
   folder?: string
   paths?: string[]
@@ -50,6 +53,7 @@ export interface AnalyticsJob {
   indexAuthorized?: boolean
   backgroundRefresh?: boolean
   reviewedDatasets?: { datasetId: string; generation: string }[]
+  relocation?: { oldPath: string; newPath: string; directory: boolean }
 }
 export const emptyProgress = (): AnalyticsProgress => ({
   running: false,
@@ -65,6 +69,15 @@ export const emptyProgress = (): AnalyticsProgress => ({
 })
 export class AnalyticsEngine {
   readonly store: AnalyticsStore
+  private sourceIds: Record<string, string> = {}
+  private sourceCatalogDirectory?: string
+  private async sourceId(path: string): Promise<string | undefined> {
+    if (this.sourceIds[path]) return this.sourceIds[path]
+    if (!this.sourceCatalogDirectory) return undefined
+    return (this.sourceIds[path] = (
+      await getSourceCatalog(this.sourceCatalogDirectory).observe(path, false)
+    ).sourceId)
+  }
   constructor(
     readonly databasePath: string,
     readonly roots: string[],
@@ -108,15 +121,28 @@ export class AnalyticsEngine {
       )
     this.check()
   }
-  async verify(sources: SourceRef[], paths: string[]): Promise<void> {
-    const hashes = new Map<string, string>()
+  async verify(
+    sources: SourceRef[],
+    paths: string[],
+    hashes = new Map<string, string>(),
+  ): Promise<void> {
     for (const source of sources) {
       this.check()
       if (!this.selected(paths, source.path))
         throw new Error('Analytical evidence is no longer in the selected-file scope.')
       const d = this.store.dataset(source.datasetId)
-      if (!d || d.data.generation !== source.generation || d.data.sourceHash !== source.hash)
+      if (
+        !d ||
+        !samePath(d.data.path, source.path) ||
+        d.data.generation !== source.generation ||
+        d.data.sourceHash !== source.hash
+      )
         throw new Error('Analytical source generation changed. Run the analysis again.')
+      const identity = await this.sourceId(source.path)
+      if (identity && d.data.profile.sourceId && identity !== d.data.profile.sourceId)
+        throw new Error(
+          'The source file was replaced. Prepare its tables as a new source before analysis.',
+        )
       const f = this.store.file(source.path)
       if (!f || !['needs-review', 'ready'].includes(f.state))
         throw new Error(
@@ -198,6 +224,10 @@ export class AnalyticsEngine {
           rows: datasets.reduce((n, d) => n + d.data.rows, 0),
           message: reason || 'Approved table policy; read-only analytics available.',
           sourceHash: f.hash,
+          sourceId:
+            typeof datasets[0]?.data.profile.sourceId === 'string'
+              ? datasets[0].data.profile.sourceId
+              : undefined,
         })
       } catch (e) {
         out.push({ path, state: 'unavailable', tables: 0, rows: 0, message: message(e) })
@@ -266,6 +296,7 @@ export class AnalyticsEngine {
                 state.message = `Imported ${rows.toLocaleString()} records; validating table structure`
                 send()
               },
+              await this.sourceId(path),
             )
             if (result === 'unchanged') state.unchanged++
             else state.imported++
@@ -306,6 +337,30 @@ export class AnalyticsEngine {
     return state
   }
   async execute(job: AnalyticsJob): Promise<unknown> {
+    this.sourceIds = job.sourceIds ?? {}
+    this.sourceCatalogDirectory = job.sourceCatalogDirectory
+    if (job.action === 'receipts')
+      return this.store.receipts(
+        list(object(job.payload).paths, 'receipt source paths', 256).map((path) =>
+          text(path, 'source path', 4096),
+        ),
+      )
+    if (job.action === 'forget-receipts') {
+      this.store.forgetReceipts(
+        list(object(job.payload).paths, 'receipt source paths', 256).map((path) =>
+          text(path, 'source path', 4096),
+        ),
+      )
+      return { deleted: true }
+    }
+    if (job.action === 'relocate' && job.relocation) {
+      const { oldPath, newPath, directory } = job.relocation
+      const { relative, resolve } = await import('node:path')
+      for (const path of this.store.knownPaths())
+        if (samePath(path, oldPath) || (directory && within(oldPath, path)))
+          this.store.relocate(path, resolve(newPath, relative(oldPath, path)))
+      return { relocated: true }
+    }
     this.check()
     if (job.action === 'export-sqlite') {
       if (!job.preparationAuthorized)
@@ -411,7 +466,17 @@ export class AnalyticsEngine {
         if (!requested.length) throw new Error('Select at least one file for preparation.')
         const targets = preparationTargets(paths, requested)
         const previous = job.backgroundRefresh
-          ? new Map(this.store.datasets(targets).map((record) => [record.data.id, record.data]))
+          ? new Map(
+              this.store
+                .previousDatasets(targets)
+                .filter(
+                  (record) =>
+                    !record.data.profile.sourceId ||
+                    !this.sourceIds[record.data.path] ||
+                    record.data.profile.sourceId === this.sourceIds[record.data.path],
+                )
+                .map((record) => [record.data.id, record.data]),
+            )
           : null
         // Check the complete requested scope before any import. Never enumerate its parent folder.
         for (const path of targets) {
@@ -473,6 +538,7 @@ export class AnalyticsEngine {
                   state.message = 'Preparing selected table data'
                   this.progress({ ...state })
                 },
+                await this.sourceId(path),
               )
               if (result === 'unchanged') state.unchanged++
               else state.imported++
@@ -501,7 +567,8 @@ export class AnalyticsEngine {
             const refreshed =
               previous &&
               [...previous.values()].some((prior) => samePath(prior.path, d.path)) &&
-              previous.get(d.id)?.sourceHash !== d.sourceHash
+              (previous.get(d.id)?.sourceHash !== d.sourceHash ||
+                previous.get(d.id)?.generation !== d.generation)
                 ? refreshedPolicy(previous.get(d.id), d)
                 : null
             const baseline = d.preparedPolicy
@@ -871,6 +938,21 @@ export class AnalyticsEngine {
         'source evidence',
         2048,
       ) as unknown as SourceRef[]
+      if (object(job.payload).independent === true) {
+        const valid: boolean[] = [],
+          hashes = new Map<string, string>()
+        for (const source of sources) {
+          this.check()
+          try {
+            await this.verify([source], paths, hashes)
+            valid.push(true)
+          } catch {
+            this.check()
+            valid.push(false)
+          }
+        }
+        return { value: { valid }, sources: [] } satisfies AnalyticsEnvelope
+      }
       await this.verify(sources, paths)
       return { value: { verified: true }, sources: [] } satisfies AnalyticsEnvelope
     }
@@ -1053,6 +1135,15 @@ export class AnalyticsEngine {
         result = this.store.result(text(r.resultId, 'result ID', 100))
       if (!result)
         throw new Error('Result receipt is unavailable or was removed by retention/clear.')
+      if (result.operation === 'sql') {
+        // The saved SQL/parameters also belong to the selection where the query was authorized.
+        const ids = list(object(result.request).datasetIds, 'dataset IDs', 16)
+        for (const id of ids) {
+          const dataset = this.store.dataset(text(id, 'dataset ID', 80))
+          if (!dataset || !this.selected(paths, dataset.data.path))
+            throw new Error('The saved SQL request is outside the selected-file scope.')
+        }
+      }
       await this.verify(result.sources, paths)
       const snapshot = result.summary?.sqliteSnapshot as { path: string; hash: string } | undefined
       if (snapshot) await this.verifySqlite(snapshot)

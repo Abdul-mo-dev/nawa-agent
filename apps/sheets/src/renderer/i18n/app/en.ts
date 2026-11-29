@@ -300,6 +300,14 @@ export const en = {
   appFullLoadFilterTitle: 'This action needs the full workbook',
   appFullLoadFilterBody:
     'This workbook is large and only partially streamed in. Sorting, filtering, and moving ranges need the complete data to be correct. Load the entire workbook now?',
+  appLargeFilterLoading: 'Reading the filter column from the file…',
+  appLargeFilterApplying: 'Applying the filter on the file…',
+  appLargeFilterIncomplete:
+    'Filter column indexing has not finished. Retry after the file finishes loading; no filter results were changed.',
+  appLargeFilterUnsupported:
+    'This filter condition cannot be evaluated for a large workbook. Use a value or text/number condition.',
+  appLargeFilterChanged:
+    'The filter changed while its data was loading. Retry with the current filter.',
   appFullLoadStart: 'Load all',
   appFullLoadRunning:
     'Loading the entire workbook — sorting and filtering unlock when it finishes…',
@@ -1490,4 +1498,29 @@ export const en = {
   appVisualFlipV: 'Flip Vertical',
   appVisualFlipH: 'Flip Horizontal',
   appCtxPasteVisual: 'Paste Picture or Shape',
+  appPivotBaseFieldMissing: 'The "show values as" mode of a value field needs a base field.',
+
+  appPivotBaseFieldNotAxis: 'Base field "{label}" must sit on the pivot rows or columns.',
+
+  appPivotBaseItemMissing: 'Base item "{item}" is not a member of field "{label}".',
+
+  appSelectDataUnsupported: 'Changing the data source of this chart type is not supported.',
+
+  appSeriesType: 'Series Type',
+  appSecondaryAxis: 'Secondary Axis',
+  appNotePicturesPaneTitle: 'Note pictures',
+  appNotePicturesClose: 'Close',
+  appNotePicturesNone: 'No note on this workbook is showing a picture.',
+  appNotePictureUnavailable: 'This picture cannot be shown.',
+  appNotePicturesToggle: 'Note pictures',
+  appNoteInsertPicture: 'Insert picture',
+  appNotePictureInserted: 'Picture added to the note in {cell}. Save to write it into the file.',
+  appNotePictureRemoved: 'Picture removed from the note in {cell}.',
+  appNotePictureRemove: 'Remove picture',
+  appVisualEmbedInCell: 'Embed Image in Cell',
+  appVisualEmbedFailed: "Couldn't embed this picture in the cell.",
+  appImgActualSize: 'Actual Size',
+  appImgFitWindow: 'Fit to Window',
+  appImgSaveAs: 'Save Picture As…',
+  appImgClose: 'Close (Esc)',
 }

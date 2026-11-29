@@ -34,21 +34,21 @@ When the data is a regular "header + homogeneous record rows" shape, prefer a Ta
 
 Notes:
 
-- After creating the table you can extend its structure directly with `add_table_row` / `add_table_column` etc., no save needed first. But tables that came with the file (existed at open time) cannot be modified with these ops — ask the user to save and reopen.
+- After creating the table you can extend its structure directly with `add_table_row` / `add_table_column` etc., no save needed first. But tables that came with the file (existed at open time) cannot be structurally modified with these ops. Saving/reopening does not enable that unsupported path; ordinary cell edits remain separate.
 - Don't merge_cells inside table data; don't stack set_filter on the header row (the table has its own filter).
 
 ## Structured references
 
-The engine evaluates Excel structured references for every table listed by get_sheet_features (file tables and tables added this session), on the same sheet or on another sheet:
+The engine evaluates Excel structured references for every table listed by read_sheet_features (file tables and tables added this session), on the same sheet or on another sheet:
 
 - `TableName[Column]`, `TableName[[ColA]:[ColB]]`, `TableName[#All]`, `TableName[#Headers]`, `TableName[#Data]`, `TableName[[#This Row],[Column]]` (only inside the table's own rows).
-- Table and column names are matched **case-sensitively** — copy them exactly as get_sheet_features lists them.
+- Table and column names are matched **case-sensitively** — copy them exactly as read_sheet_features lists them.
 
 Not supported (write a plain A1 range instead): the `[@Column]` / `TableName[@Column]` shorthand, sheet-qualified table names (`Sheet1!Table[Col]`), `[#Totals]` (a file table's totals row is outside the registered range), and tables that have no header row.
 
 ## Inserting/deleting rows and columns
 
-> **Precondition**: these four operations only work on **tables created this session via add_table**; tables that came with the file are unsupported (error: please save and reopen before modifying).
+> **Precondition**: these four operations only work on **tables created this session via add_table**; tables that came with the file are unsupported by these structural operations; do not propose saving/reopening as a fix.
 
 ### add_table_row — insert data rows
 

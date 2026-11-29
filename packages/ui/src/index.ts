@@ -1,9 +1,13 @@
 export { ChatModelPicker, type ChatModelPickerProps } from './ChatModelPicker'
 export { AiPanelSideButton } from './AiPanelSideButton'
 export { AiPanelResizer } from './AiPanelResizer'
+export { AnchoredMenu, AnchoredPopover } from './AnchoredMenu'
 export { agentStatusText } from './strings-agent-status'
 export { AiComposer } from './AiComposer'
-export { ChatPanelHeader, ChatNewButton, ChatConversationSelector } from './ChatPanelHeader'
+export { ChatPanelHeader, ChatNewButton } from './ChatPanelHeader'
+export { ChatOptionsMenu } from './ChatOptionsMenu'
+export { ChatComposerMenu } from './ChatComposerMenu'
+export { ChatBranchMenu } from './ChatBranchMenu'
 export { ChatMessageActions, CHAT_LABELS } from './ChatMessageActions'
 export { useEditorConversations } from './use-editor-conversations'
 export {
@@ -24,6 +28,7 @@ export {
   AI_FONT_SIZES,
   DEFAULT_AI_PANEL_PREFS,
   aiPanelFontPx,
+  aiPanelPhysicalSide,
   clampAiCustomFontSize,
   isAiFontSize,
   normalizeAiPanelPrefs,
@@ -77,7 +82,7 @@ export {
   type RibbonDensity,
 } from './ribbon-collapse'
 export { AiTypingIndicator } from './AiTypingIndicator'
-export { IconSend, IconStop, IconEnter, type IconProps } from './icons'
+export { IconSend, IconStop, IconEnter, IconArrowUp, type IconProps } from './icons'
 export { Markdown, type MarkdownNav } from './Markdown'
 export { FILE_NAV_SCHEME, createFileNav, fileNavHref, parseFileNavHref } from './file-nav'
 export { isSymbolFontFamily } from './symbol-fonts'
@@ -154,4 +159,19 @@ export {
 } from './ai-model-picker-options'
 export { ProviderLogo } from './provider-logos'
 export { useRedactLabelField } from './use-redact-label'
+export {
+  SourceStatusDetails,
+  SourceStatusMenu,
+  SOURCE_LABELS,
+  sourceStateLabel,
+} from './SourceStatusDetails'
 export type { RedactLabelField } from './use-redact-label'
+
+export { useChatSkills, ChatSkillsMenu, ChatSkillChips } from './chat-skills'
+export type { ChatSkillsDraft } from './chat-skills'
+
+export { prepareChatSkills, chatSkillModelRequired } from './chat-skills'
+
+export { MindMapCard } from './MindMapCard'
+export type { MindMapCardProps } from './MindMapCard'
+export { rasterizeMindMapSvg } from './mind-map-export'

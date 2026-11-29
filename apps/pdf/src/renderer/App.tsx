@@ -6199,6 +6199,7 @@ export default function App() {
   }
 
   const aiApi: PdfAppDeps = {
+    sourceSnapshot: () => ({ edits: snapshot(), document: docRef.current?.fingerprints }),
     doc: () => doc,
     fileName: () => fileName,
     pageCount: pageCountNow,

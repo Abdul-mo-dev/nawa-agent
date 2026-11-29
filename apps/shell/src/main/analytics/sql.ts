@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module'
 import { randomUUID } from 'node:crypto'
+import { ANALYSIS_ID_PREFIX } from '../../shared/analytics-api'
 import type { SQLInputValue } from 'node:sqlite'
 import type { AnalyticsResult } from '../../shared/analytics-api'
 import { QuerySession, datasetWarnings } from './query'
@@ -16,9 +17,14 @@ export function executeSql(session: QuerySession, raw: unknown): AnalyticsResult
   const datasets = ids.map(id => session.dataset(id))
   const allowed = new Set(datasets.map(record => record.typedTable!))
   if (typeof session.db.setAuthorizer !== 'function') throw new Error('Read-only SQL requires a current Nawa build with SQLite authorizer support.')
+  const referenced = new Set<string>()
   session.db.setAuthorizer((action, first, second, database) => {
     // SQLite reports no database name for its COUNT(*) fast path; the table still must be allowed.
-    if (action === constants.SQLITE_READ) return (database === 'main' || database === null) && allowed.has(first ?? '') ? constants.SQLITE_OK : constants.SQLITE_DENY
+    if (action === constants.SQLITE_READ) {
+      if ((database !== 'main' && database !== null) || !first || !allowed.has(first)) return constants.SQLITE_DENY
+      referenced.add(first)
+      return constants.SQLITE_OK
+    }
     if (action === constants.SQLITE_SELECT || action === constants.SQLITE_RECURSIVE) return constants.SQLITE_OK
     if (action === constants.SQLITE_FUNCTION && !['load_extension', 'readfile', 'writefile'].includes((second ?? '').toLowerCase())) return constants.SQLITE_OK
     return constants.SQLITE_DENY
@@ -42,13 +48,14 @@ export function executeSql(session: QuerySession, raw: unknown): AnalyticsResult
   const truncated = rows.length > limit
   const count = rows.length
   if (truncated) rows.pop()
-  const sources = datasets.map(({ data }) => ({ path: data.path, hash: data.sourceHash, datasetId: data.id, generation: data.generation }))
+  const used = datasets.filter(record => referenced.has(record.typedTable!))
+  const sources = used.map(({ data }) => ({ path: data.path, hash: data.sourceHash, datasetId: data.id, generation: data.generation }))
   return {
-    id: randomUUID(), createdAt: Date.now(), operation: 'sql', sources, sql: [executed], parameters: [jsonSafe([...parameters, limit + 1]) as unknown[]],
-    population: { datasets: datasets.map(({ data, typedTable }) => ({ datasetId: data.id, sqlTable: typedTable, path: data.path, rows: data.rows, excludedRows: data.excludedRows, grain: data.policy.grain })), queryPopulation: 'Defined by the recorded SQL, including filters and joins.' },
+    id: ANALYSIS_ID_PREFIX + randomUUID(), createdAt: Date.now(), operation: 'sql', sources, sql: [executed], parameters: [jsonSafe([...parameters, limit + 1]) as unknown[]],
+    population: { datasets: used.map(({ data, typedTable }) => ({ datasetId: data.id, sqlTable: typedTable, path: data.path, rows: data.rows, excludedRows: data.excludedRows, grain: data.policy.grain })), queryPopulation: 'Defined by the recorded SQL, including filters and joins.' },
     columns: statement.columns().map(column => ({ name: column.name, declaredType: column.type })), rows,
     totalResultRows: count, displayedRows: rows.length, outputTruncated: truncated, inputSampled: false,
     summary: { totalResultRowsExact: !truncated }, request,
-    warnings: [...new Set(datasets.flatMap(record => datasetWarnings(record.data))), 'SQL integers are serialized as strings. Decimal columns store exact scaled integers: use the declared scale. SQLite SUM may overflow and AVG/REAL math is approximate; use query_data/analyze_data for exact decimal arithmetic. Check join multiplicity and mixed units before interpreting totals.', ...(truncated ? ['Displayed result is capped; totalResultRows is a lower bound. Aggregates run over the SQL-defined input population.'] : [])],
+    warnings: [...new Set(used.flatMap(record => datasetWarnings(record.data))), 'SQL integers are serialized as strings. Decimal columns store exact scaled integers: use the declared scale. SQLite SUM may overflow and AVG/REAL math is approximate; use query_data/analyze_data for exact decimal arithmetic. Check join multiplicity and mixed units before interpreting totals.', ...(truncated ? ['Displayed result is capped; totalResultRows is a lower bound. Aggregates run over the SQL-defined input population.'] : [])],
   }
 }

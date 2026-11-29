@@ -1,6 +1,6 @@
 /* UI chrome inherits the document language direction, so flex/grid rows,
-   navigation, labels and controls mirror together. Document canvases and
-   explicitly positioned assistant docks keep their own direction rules. */
+   navigation, labels, controls and chat placement mirror together.
+   Document contents keep their own direction rules. */
 :root {
   --ui-text-direction: ltr;
 }

@@ -1,3 +1,8 @@
+import { WikiLink, WikiLinkResolve, WikiAliasDisplay, type WikiLinkOptions } from './wikilink'
+import { WikiSuggest, type WikiSuggestController } from './wikiSuggest'
+import { WikiEmbed } from './wikiEmbed'
+import { WikiPasteLive } from './wikiPaste'
+import { BlockLink, type BlockLinkOptions } from './blockId'
 import type { AnyExtension } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { Table, TableKit } from '@tiptap/extension-table'
@@ -41,6 +46,9 @@ import { t } from '../i18n/locale'
 export interface BuildExtensionsOptions {
   slashController: SlashController
   slashItems: () => SlashItem[]
+  wikiSuggestController?: WikiSuggestController
+  wikiLink?: Partial<WikiLinkOptions>
+  blockLink?: Partial<BlockLinkOptions>
 }
 
 export function buildExtensions(options: BuildExtensionsOptions): AnyExtension[] {
@@ -124,6 +132,16 @@ export function buildExtensions(options: BuildExtensionsOptions): AnyExtension[]
     LocalImage,
     // links open externally via main-process guard
     ImageAwareLink.configure({ openOnClick: false }),
+    WikiLink,
+    WikiEmbed,
+    WikiAliasDisplay,
+    WikiLinkResolve.configure(options.wikiLink ?? {}),
+    WikiPasteLive,
+    WikiSuggest.configure({
+      controller: options.wikiSuggestController,
+      getDocumentPath: options.wikiLink?.getDocumentPath,
+    }),
+    BlockLink.configure(options.blockLink ?? {}),
     BlockDragHandle,
     BlockKeymap,
     AiHighlight,

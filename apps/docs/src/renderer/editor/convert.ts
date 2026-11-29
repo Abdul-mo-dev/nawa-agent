@@ -744,6 +744,7 @@ function blockToPmNode(
           commentEnds: block.commentEnds ?? null,
           pPrChange: block.pPrChangeInfo ? JSON.stringify(block.pPrChangeInfo) : null,
           paraMarkDel: block.paraMarkDel ? JSON.stringify(block.paraMarkDel) : null,
+          paraMarkIns: block.paraMarkIns ? JSON.stringify(block.paraMarkIns) : null,
           blockRevision: block.blockRevision ?? null,
           ...formatAttrs(block.format, block.runs),
         },
@@ -765,6 +766,7 @@ function blockToPmNode(
           commentEnds: block.commentEnds ?? null,
           pPrChange: block.pPrChangeInfo ? JSON.stringify(block.pPrChangeInfo) : null,
           paraMarkDel: block.paraMarkDel ? JSON.stringify(block.paraMarkDel) : null,
+          paraMarkIns: block.paraMarkIns ? JSON.stringify(block.paraMarkIns) : null,
           blockRevision: block.blockRevision ?? null,
           ...formatAttrs(block.format, block.runs),
         },
@@ -785,6 +787,7 @@ function blockToPmNode(
           moveRevision: block.moveRevision ?? null,
           pPrChange: block.pPrChangeInfo ? JSON.stringify(block.pPrChangeInfo) : null,
           paraMarkDel: block.paraMarkDel ? JSON.stringify(block.paraMarkDel) : null,
+          paraMarkIns: block.paraMarkIns ? JSON.stringify(block.paraMarkIns) : null,
           blockRevision: block.blockRevision ?? null,
           ...formatAttrs(block.format, block.runs),
         },
@@ -2437,6 +2440,8 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
     if (
       original &&
       !usedIndexes.has(idx!) &&
+      !(original.paraMarkIns && !node.attrs?.paraMarkIns) &&
+      !(original.paraMarkDel && !node.attrs?.paraMarkDel) &&
       signatureOfBlock(original) === signatureOfGenerated(generated)
     ) {
       usedIndexes.add(idx!)
@@ -2452,7 +2457,10 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
       if (replacesOriginal) {
         usedIndexes.add(idx!)
         mapAnchor(idx!)
-        applyRawPPr(generated, original!)
+        applyRawPPr(generated, original!, [
+          ...(original!.paraMarkIns && !node.attrs?.paraMarkIns ? ['ins' as const] : []),
+          ...(original!.paraMarkDel && !node.attrs?.paraMarkDel ? ['del' as const] : []),
+        ])
       } else if (original) {
         // A split twin inherits the source node's attrs, but pPrChange and
         // bookmark/comment anchors belong only to the anchored original.
@@ -2983,7 +2991,11 @@ function formulaTokensPatch(node: PmNode, original: Block): string[] | null {
  * format-model children into it (everything else keeps its bytes). Structure
  * changes (type / style / list) fall back to a full rebuild.
  */
-function applyRawPPr(generated: GeneratedBlock, original: Block): void {
+function applyRawPPr(
+  generated: GeneratedBlock,
+  original: Block,
+  resolvedMarks: readonly ('ins' | 'del')[] = [],
+): void {
   const structureSame =
     original.type === generated.type &&
     (original.level ?? null) === (generated.level ?? null) &&
@@ -3018,6 +3030,19 @@ function applyRawPPr(generated: GeneratedBlock, original: Block): void {
     rawPPr = stripPPrChange(rawPPr)
   } else if (generated.pPrChange) {
     rawPPr = setPPrChange(rawPPr, generated.pPrChange)
+  }
+  // Resolving all of a paragraph's inserted/deleted runs also resolves its
+  // paragraph mark. Leaving this raw marker behind resurrects the revision
+  // after save, even though the editor has removed the run marks.
+  for (const kind of ['ins', 'del'] as const) {
+    if (
+      resolvedMarks.includes(kind) ||
+      (original.runs?.some((run) => run[kind]) && !generated.runs?.some((run) => run[kind]))
+    ) {
+      rawPPr = rawPPr.replace(/<w:rPr\b[^>]*>[\s\S]*?<\/w:rPr>/, (rPr) =>
+        rPr.replace(new RegExp(`<w:${kind}\\b[^>]*(?:/>|>[\\s\\S]*?</w:${kind}>)`, 'g'), ''),
+      )
+    }
   }
   generated.rawPPr = rawPPr
 }

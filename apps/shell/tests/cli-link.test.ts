@@ -1,7 +1,7 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { readFileSync, statSync } from 'node:fs'
 import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -11,7 +11,7 @@ import { isEphemeralInstall, launcherFilePath, writeLauncherFile } from '../src/
 
 describe('nawa launcher file', () => {
   it('lives in the nawa auth directory, overridable like auth.json', () => {
-    expect(launcherFilePath({})).toBe(join(process.env.HOME ?? '', '.nawa', 'launcher'))
+    expect(launcherFilePath({})).toBe(join(homedir(), '.nawa', 'launcher'))
     expect(launcherFilePath({ NAWA_AUTH_DIR: '/tmp/x' })).toBe(join('/tmp/x', 'launcher'))
   })
 

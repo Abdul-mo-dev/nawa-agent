@@ -6,6 +6,7 @@ import { LocaleProvider, useI18n } from '../../apps/shell/src/renderer/src/local
 import { WorkspaceControlPanel } from '../../apps/shell/src/renderer/src/explorer/WorkspaceControlPanel'
 import { WorkspaceChat } from '../../apps/shell/src/renderer/src/WorkspaceChat'
 import { FileList } from '../../apps/shell/src/renderer/src/explorer/FileList'
+import { ExplorerHome } from '../../apps/shell/src/renderer/src/explorer/ExplorerHome'
 import { SettingsModal } from '../../apps/shell/src/renderer/src/SettingsModal'
 import { PanelDialog } from '../../apps/shell/src/renderer/src/explorer/PanelDialog'
 import { RagToolbar } from '../../apps/shell/src/renderer/src/rag/RagToolbar'
@@ -20,8 +21,7 @@ import { redactAiSettings, restoreRedactedAiKeys } from '@nawa/ai-provider/brows
 import type { AiSettings } from '@nawa/ai-provider'
 import '@nawa/ui/tokens.css'
 import '@nawa/ui/dropdown.css'
-import '../../apps/shell/src/renderer/src/home.css'
-import '../../apps/shell/src/renderer/src/workspace.css'
+import '../../apps/shell/src/renderer/src/shell.css'
 import '../../apps/shell/src/renderer/src/explorer/explorer.css'
 import './fixture.css'
 
@@ -29,6 +29,13 @@ const clone = <T,>(value: T): T => structuredClone(value)
 const folder = 'C:\\Review workspace\\Quarterly reports'
 const employeeFile = folder + '\\employee-data.xlsx'
 const fileStatusMode = new URLSearchParams(location.search).has('file-status')
+const workspaceMode = new URLSearchParams(location.search).has('workspace')
+document.documentElement.dataset.theme =
+  new URLSearchParams(location.search).get('theme') || 'light'
+document.documentElement.dir =
+  new URLSearchParams(location.search).get('lang') === 'ar' ? 'rtl' : 'ltr'
+document.documentElement.lang =
+  new URLSearchParams(location.search).get('lang') === 'ar' ? 'ar' : 'en'
 const fileStatusItems = [
   'revenue.xlsx',
   'survey.xlsx',
@@ -49,6 +56,8 @@ const config = { apiKey: 'fixture-key', baseUrl: 'http://127.0.0.1:8000/v1', mod
 let settings = {
   provider: 'custom',
   providers: { custom: config },
+  customEndpoint: 'fixture-endpoint',
+  customEndpoints: [{ id: 'fixture-endpoint', name: 'Local server', ...config }],
   maxOutputTokens: 8192,
   chatModels: [
     { id: 'one', name: 'Local research model', provider: 'custom', config },
@@ -170,6 +179,7 @@ const state = {
   analyticsProgressCalls: 0,
   catalogUnavailable: false,
   holdCapture: false,
+  holdFirstModel: false,
   staleCitation: false,
   openedFiles: [] as string[],
   requests: [] as any[],
@@ -195,6 +205,10 @@ const stream = async (request: any) => {
   const turn = (turns.get(request.sessionId) ?? 0) + 1
   turns.set(request.sessionId, turn)
   await new Promise((resolve) => setTimeout(resolve, 50))
+  if (state.holdFirstModel && turn === 1)
+    await new Promise<void>((resolve) => {
+      releaseModel = resolve
+    })
   if (state.scenario === 'employee-count') {
     if (turn === 1)
       emit({
@@ -527,10 +541,37 @@ Object.assign(window, {
     revealPath: async (path: string) => {
       state.revealedPaths.push(path)
     },
-    listWorkspaceFolder: async () => ({
-      files: [{ name: 'revenue.xlsx', path: source.path, sizeBytes: 2048 }],
-      folders: [],
+    listWorkspaceFolder: async (dir = folder) => ({
+      dir,
+      files: workspaceMode
+        ? fileStatusItems
+        : [{ name: 'revenue.xlsx', path: source.path, sizeBytes: 2048 }],
+      folders:
+        workspaceMode && dir === folder
+          ? [{ path: folder + '\\Archive', name: 'Archive', mtimeMs: now, hasSubfolders: false }]
+          : [],
     }),
+    workspaceRoots: async () => [{ path: folder, name: 'Quarterly reports', usable: true }],
+    onWorkspaceRootsChanged: () => () => {},
+    onFolderChanged: () => () => {},
+    onOpenSettings: () => () => {},
+    recents: async () => ({
+      entries: fileStatusItems,
+      total: fileStatusItems.length,
+      totalAll: fileStatusItems.length,
+    }),
+    starred: async () => ({ entries: [fileStatusItems[0]], total: 1, totalAll: 1 }),
+    starredGroups: async () => [],
+    setAiPanelPrefs: async (patch: { side: string }) => ({
+      side: patch.side,
+      fontSize: 'default',
+      customFontSize: 14,
+      spellcheck: true,
+      openInNewDocs: true,
+    }),
+    openPath: async (path: string) => {
+      state.openedFiles.push(path)
+    },
     getAiProviders: () => [
       { id: 'custom', label: 'Custom provider', defaultModel: '', models: [], needsBaseUrl: true },
     ],
@@ -1222,6 +1263,13 @@ Object.assign(window, {
     },
   },
 })
+
+if (workspaceMode) {
+  Object.assign(window, {
+    aiOfficeTabs: { activate: async () => {} },
+    nawaExplorer: { setLayout: () => {} },
+  })
+}
 function Fixture() {
   const [selectedFiles, setSelectedFiles] = useState([source.path, surveySource.path])
   const [selectedDirectories, setSelectedDirectories] = useState([folder + '\\Archive'])
@@ -1240,6 +1288,7 @@ function Fixture() {
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
   }, [])
+  if (workspaceMode) return <ExplorerHome />
   return (
     <div
       className="explorer"
@@ -1356,7 +1405,7 @@ function Fixture() {
   )
 }
 createRoot(document.getElementById('root')!).render(
-  <LocaleProvider initial="en">
+  <LocaleProvider initial={new URLSearchParams(location.search).get('lang') === 'ar' ? 'ar' : 'en'}>
     <Fixture />
   </LocaleProvider>,
 )

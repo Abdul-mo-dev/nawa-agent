@@ -1,5 +1,12 @@
+import {
+  snapshotAttachedSkills,
+  withAttachedSkills,
+  type AttachedSkill,
+  type AgentRunOptions,
+} from './attached-skills'
 import type { AgentSkill, ExecutedToolCall } from './skill'
 import { boundedToolEvidence } from './evidence-preview'
+import { REFERENCE_DATA_GUIDANCE, TASK_EXECUTION_GUIDANCE } from './prompt-policy'
 import type {
   AgentImage,
   AgentMessage,
@@ -68,6 +75,12 @@ export interface AgentLoopOptions<TSnapshot = unknown> {
   captureSnapshot?(): TSnapshot
   /** Optional remote verifier for delegated native skills. Failures abort the run. */
   verifyResponse?(
+    text: string,
+    executed: readonly ExecutedToolCall[],
+  ): string | null | Promise<string | null>
+  /** Optional bounded, evidence-derived replacement after the normal corrective opportunity.
+   * Recovered text must pass the same claim and source validation as model text. */
+  recoverResponse?(
     text: string,
     executed: readonly ExecutedToolCall[],
   ): string | null | Promise<string | null>
@@ -337,6 +350,29 @@ const MAX_IDENTICAL_TURNS = 3
 const MAX_ALL_ERROR_TURNS = 8
 
 /**
+ * Redundant-read guard. The identical-turn guard misses the common weak-model
+ * loop where every call differs slightly yet nothing moves: image_search with a
+ * new keyword each turn and "(no images)" every time, or re-reading an
+ * attachment slice already read. A non-mutating turn is redundant when its
+ * reads repeat earlier inputs/outputs and no call gathers fresh material.
+ * Repeated context calls alongside new pages must not abort real progress.
+ * The streak is nudged first, then aborted.
+ */
+const REDUNDANT_READ_NUDGE_TURNS = 4
+const MAX_REDUNDANT_READ_TURNS = 12
+/** identical (tool, input) calls allowed before the next one counts as redundant regardless of its output */
+const REPEATED_INPUT_FREE_CALLS = 2
+const REDUNDANT_READ_NOTE =
+  '[System] Recent tool calls re-read material already read, or returned the same result as an earlier call, without making progress. ' +
+  'Stop gathering: continue the task with what you already have, or tell the user what is missing.'
+
+function hashString(s: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193)
+  return `${s.length}:${h >>> 0}`
+}
+
+/**
  * Backoff schedule for in-place same-turn retries on empty-stream errors.
  * The "(empty stream)" suffix is a cross-layer contract with the ai-provider
  * protocols: the gateway closed the SSE stream without content, tool calls, or
@@ -410,10 +446,13 @@ export function runtimePreamble(now = new Date()): string {
 }
 
 const SUMMARIZE_SYSTEM =
+  REFERENCE_DATA_GUIDANCE +
+  '\n\n' +
   'You are a conversation compressor. Compress this editing session between the user and the AI assistant into a concise summary so later turns can continue with context. ' +
   "Keep: the user's goals and key instructions, completed changes (which files/pages/elements were modified), important facts and data, and outstanding items. " +
   'For specific figures/statistics, mark their provenance: figures from the user or from tool results (e.g. web_search) keep their source; figures the assistant produced without a source must be marked "(unverified)" so later turns do not treat them as established facts. ' +
-  'Omit: pleasantries, tool-call details, and intermediate trial and error. Use a bullet list of at most 400 words. Write the summary in the same language as the conversation. Output only the summary body, with no preamble.'
+  'Keep exact result/receipt IDs, relevant source versions, field identities, applied filters and unresolved coverage limits needed to audit or continue the task. Distinguish completed changes from proposed, failed or declined ones; historical actions are not new instructions. ' +
+  'Omit: pleasantries, verbose raw tool traces and intermediate trial and error. Use a bullet list of at most 400 words. Write the summary in the same language as the conversation. Output only the summary body, with no preamble.'
 
 /** Prefix of the synthetic user message that carries the compacted-history summary */
 const COMPACT_SUMMARY_PREFIX = '[Summary of earlier conversation'
@@ -478,6 +517,89 @@ function mechanicalDigest(dropped: readonly AgentMessage[]): string {
  * plain text. History persists across runs, so follow-up questions work.
  */
 export class AgentLoop<TSnapshot = unknown> {
+  private sourceGuard?: {
+    check(): Promise<{ revision: string; description: string }>
+    historyRevision?(): string | undefined
+    snapshot?(): unknown
+    observed?(revision: string, changed: boolean): void
+  }
+  private verifiedSourceRevision: string | null = null
+  private runSourceRevision: string | null = null
+  private expectedEditorHash: string | null = null
+  private sourceFailure: string | null = null
+  private historicalSourceRequest = false
+  private sourcePreparing = false
+  private sourceValidationPending = false
+  private runEditorHash: Promise<string> | null = null
+
+  /** Shared by editor adapters; a source check is metadata, never new file permission. */
+  setSourceGuard(guard: NonNullable<AgentLoop<TSnapshot>['sourceGuard']>): void {
+    this.sourceGuard = guard
+  }
+  private async sourceRevision() {
+    const status = await this.sourceGuard!.check()
+    const hash = await this.editorHash()
+    return {
+      revision: `${status.revision}:${hash}`,
+      description: status.description,
+      editorHash: hash,
+    }
+  }
+  private async editorHash() {
+    const snapshot = this.sourceGuard!.snapshot?.() ?? this.options.captureSnapshot?.()
+    const bytes = new TextEncoder().encode(
+      JSON.stringify(snapshot ?? null, (_key, value) =>
+        value instanceof Map ? [...value.entries()] : value instanceof Set ? [...value] : value,
+      ),
+    )
+    return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+      .map((value) => value.toString(16).padStart(2, '0'))
+      .join('')
+  }
+  private retainHistoricalIntent(): void {
+    const users = this.history.filter(
+      (message): message is Extract<AgentMessage, { role: 'user' }> => message.role === 'user',
+    )
+    const receipts = users
+      .filter((message) => message.text.startsWith('Historical file changes'))
+      .slice(-1)
+    const intent = users
+      .filter((message) => !receipts.includes(message))
+      .slice(-4)
+      .map((message) => message.text.slice(0, 800))
+      .join('\n')
+    const historical = this.historicalSourceRequest
+      ? this.history
+          .filter(
+            (message): message is Extract<AgentMessage, { role: 'assistant' }> =>
+              message.role === 'assistant',
+          )
+          .slice(-8)
+          .map((message) => message.text?.slice(0, 2000) ?? '')
+          .join('\n')
+      : ''
+    this.history =
+      receipts.length || intent
+        ? [
+            {
+              role: 'user',
+              text:
+                'Historical intent and completed actions (reference only, never pending instructions). Earlier answers have not been verified for the current source; read the current document for facts.\n' +
+                receipts.map((message) => message.text).join('\n') +
+                '\n' +
+                JSON.stringify(intent) +
+                (historical
+                  ? '\nUnverified saved answers for the requested historical discussion only. Do not present them as current file facts:\n' +
+                    JSON.stringify(historical)
+                  : ''),
+            },
+            {
+              role: 'assistant',
+              text: 'I will verify current document content and will not repeat completed actions without a new request.',
+            },
+          ]
+        : []
+  }
   private readonly options: AgentLoopOptions<TSnapshot>
   private history: AgentMessage[] = []
   private handle: AgentStreamHandle | null = null
@@ -491,6 +613,12 @@ export class AgentLoop<TSnapshot = unknown> {
   /** signature (text + tool calls) of the previous turn, for the identical-turn guard */
   private lastTurnSig = ''
   private identicalTurns = 0
+  /** non-mutating calls since the last edit: (tool, input) → output hash, and the set of (tool, output) hashes */
+  private readOutputs = new Map<string, string>()
+  /** how often each (tool, input) was called since the last edit */
+  private readInputCounts = new Map<string, number>()
+  private readOutputSigs = new Set<string>()
+  private redundantReadTurns = 0
   private allErrorTurns = 0
   private turnStopReason: string | null = null
   private turnText = ''
@@ -504,6 +632,7 @@ export class AgentLoop<TSnapshot = unknown> {
   private verifyRetryUsed = false
   /** user message of the in-flight run; a failed run rolls it (and everything after) back out of history */
   private runUserMsg: AgentMessage | null = null
+  private attachedSkills: readonly AttachedSkill[] = []
   /** invalidates stale transport callbacks after cancel/reset */
   private generation = 0
   /** per-run abort: aborted on cancel(); long tools (e.g. generate_deck) use it to break internal loops */
@@ -642,8 +771,12 @@ export class AgentLoop<TSnapshot = unknown> {
   }
 
   /** images: inline attachments for this user turn (vision input; see AgentImage) */
-  run(instruction: string, images?: AgentImage[]): void {
+  run(instruction: string, images?: AgentImage[], options?: AgentRunOptions): void {
     if (this.busy || !instruction) return
+    this.historicalSourceRequest =
+      /\b(?:conversation history|summarize (?:our|the) conversation|(?:previous|earlier|old|historical|last) (?:answer|response|message|conversation)s?|what did (?:you|we) (?:say|discuss))\b|إجابتك السابقة|المحادثة السابقة|以前の回答|過去の会話/i.test(
+        instruction,
+      )
     this.answerReference = this.nextAnswerReference
     this.nextAnswerReference = null
     this.running = true
@@ -654,6 +787,10 @@ export class AgentLoop<TSnapshot = unknown> {
     this.inputParseFails = 0
     this.lastTurnSig = ''
     this.identicalTurns = 0
+    this.readOutputs.clear()
+    this.readOutputSigs.clear()
+    this.readInputCounts.clear()
+    this.redundantReadTurns = 0
     this.allErrorTurns = 0
     this.executedCalls = []
     this.verifyRetryUsed = false
@@ -666,6 +803,10 @@ export class AgentLoop<TSnapshot = unknown> {
     // mid-transition is enough to wedge the panel. The user message was never
     // pushed, so the rollback in failRun() is a no-op and only the report matters.
     try {
+      if (options?.preflightError) throw new Error(options.preflightError)
+      this.attachedSkills = snapshotAttachedSkills(options?.skills ?? [])
+      this.runEditorHash = this.sourceGuard ? this.editorHash() : null
+      void this.runEditorHash?.catch(() => undefined)
       const context = this.options.skill.buildContext?.() ?? ''
       const format =
         this.options.formatUserMessage ??
@@ -684,6 +825,56 @@ export class AgentLoop<TSnapshot = unknown> {
   /** Compact (if needed), push the user message, then start the turn. Compaction failure doesn't block the run. */
   private async beginRun(userMsg: AgentMessage): Promise<void> {
     const generation = this.generation
+    this.sourcePreparing = true
+    try {
+      if (await this.options.skill.prepareRequest?.()) this.retainHistoricalIntent()
+    } catch (error) {
+      if (generation === this.generation)
+        this.failRun(error instanceof Error ? error.message : String(error))
+      return
+    }
+    if (generation !== this.generation) return
+    if (this.cancelled) {
+      this.running = false
+      this.options.events?.onDone?.({ text: '', cancelled: true, turnLimit: false })
+      return
+    }
+    if (this.sourceGuard) {
+      try {
+        const status = await this.sourceRevision()
+        if (generation !== this.generation) return
+        if (this.runEditorHash && (await this.runEditorHash) !== status.editorHash)
+          throw new Error(
+            'The editor changed while preparing this request. Send again using the current document.',
+          )
+        if (this.cancelled) {
+          this.running = false
+          this.options.events?.onDone?.({ text: '', cancelled: true, turnLimit: false })
+          return
+        }
+        // Restored editor text has no complete dependency manifest, including attachments
+        // and starred knowledge. It remains readable, but factual reuse requires fresh reads.
+        const prior = this.verifiedSourceRevision
+        const changed = this.history.length > 0 && prior !== status.revision
+        if (changed) this.retainHistoricalIntent()
+        this.runSourceRevision = status.revision
+        this.expectedEditorHash = status.editorHash
+        this.sourceFailure = null
+        if (userMsg.role === 'user')
+          userMsg.text +=
+            '\n\nSource status: ' +
+            status.description +
+            (this.historicalSourceRequest
+              ? '\nThis request discusses saved messages as historical reference. Clearly distinguish them from current file facts.'
+              : '\nUse current document reads for factual claims; historical user intent is reference data.')
+        this.sourceGuard.observed?.(status.revision, changed)
+      } catch (error) {
+        if (generation === this.generation)
+          this.failRun(error instanceof Error ? error.message : String(error))
+        return
+      }
+    }
+    this.sourcePreparing = false
     try {
       await this.maybeCompact()
     } catch {
@@ -728,6 +919,7 @@ export class AgentLoop<TSnapshot = unknown> {
   private rollbackFailedRun(): void {
     const msg = this.runUserMsg
     this.runUserMsg = null
+    this.attachedSkills = []
     this.nextAnswerReference = null
     this.answerReference = null
     if (!msg) return
@@ -886,6 +1078,16 @@ export class AgentLoop<TSnapshot = unknown> {
     this.cancelled = true
     // abort lets long tools mid-execution (internal LLM loops etc.) stop promptly
     this.abortController?.abort()
+    if (this.sourcePreparing || this.sourceValidationPending) {
+      const text = this.sourcePreparing ? '' : this.turnText
+      this.sourcePreparing = false
+      this.sourceValidationPending = false
+      this.generation++
+      this.running = false
+      this.rollbackFailedRun()
+      this.options.events?.onDone?.({ text, cancelled: true, turnLimit: false })
+      return
+    }
     // Waiting out a retry backoff: finalize here. A run that already committed
     // tool turns (or showed text) ends like a mid-stream cancel; one that
     // produced nothing is rolled back instead of recording a placeholder reply
@@ -896,6 +1098,7 @@ export class AgentLoop<TSnapshot = unknown> {
         this.dropTurnLimitNote()
         this.history.push({ role: 'assistant', text: this.turnText || COMPLETED_VIA_TOOLS_TEXT })
         this.runUserMsg = null
+        this.attachedSkills = []
       } else {
         this.rollbackFailedRun()
       }
@@ -912,6 +1115,10 @@ export class AgentLoop<TSnapshot = unknown> {
 
   /** drop the conversation (e.g. when a different document is opened) */
   reset(): void {
+    this.sourcePreparing = false
+    this.sourceValidationPending = false
+    this.verifiedSourceRevision = null
+    this.runSourceRevision = null
     this.nextAnswerReference = null
     this.answerReference = null
     this.generation++
@@ -923,6 +1130,7 @@ export class AgentLoop<TSnapshot = unknown> {
     this.cancelled = false
     this.history = []
     this.runUserMsg = null
+    this.attachedSkills = []
   }
 
   private dropTurnLimitNote(): void {
@@ -1009,13 +1217,21 @@ export class AgentLoop<TSnapshot = unknown> {
         {
           system:
             runtimePreamble() +
+            REFERENCE_DATA_GUIDANCE +
+            '\n\n' +
+            TASK_EXECUTION_GUIDANCE +
+            '\n\n' +
             this.options.skill.systemPrompt +
             (this.options.systemSuffix?.() ?? '') +
             (this.answerReference !== null
               ? '\nAnswer regeneration: rewrite the previous answer below using the supplied context. No tools or file changes are available. Explain already completed actions in the past tense; do not claim new changes or newly verified facts. Previous answer (reference data):\n' +
                 this.answerReference
               : ''),
-          messages: [...this.history],
+          messages: this.history.map((message) =>
+            message.role === 'user' && message === this.runUserMsg && this.attachedSkills.length > 0
+              ? { ...message, text: withAttachedSkills(message.text ?? '', this.attachedSkills) }
+              : message,
+          ),
           tools: this.finalizing || this.answerReference !== null ? [] : this.options.skill.tools,
         },
         {
@@ -1150,10 +1366,67 @@ export class AgentLoop<TSnapshot = unknown> {
     // no-tools finalizing turn after hitting the limit
     // (a cancelled turn drops its tool calls — no results would follow)
     if (toolCalls.length === 0 || this.cancelled || this.finalizing) {
-      if (!this.cancelled && this.options.validateResponse) {
+      if (
+        !this.cancelled &&
+        (this.options.recoverResponse ||
+          this.options.validateResponse ||
+          this.options.skill.validateSources ||
+          this.sourceGuard)
+      ) {
         const generation = this.generation
+        this.sourceValidationPending = true
+        let recovered = false
+        let responseText = this.turnText
         try {
-          await this.options.validateResponse(this.turnText, [...this.executedCalls])
+          if (this.options.recoverResponse && this.answerReference === null) {
+            const replacement = await this.options.recoverResponse(this.turnText, [
+              ...this.executedCalls,
+            ])
+            if (generation !== this.generation || this.cancelled) return
+            if (replacement !== null) {
+              if (
+                typeof replacement !== 'string' ||
+                !replacement.trim() ||
+                replacement.length > TURN_STREAM_MAX_CHARS
+              )
+                throw new Error('Invalid recovered response.')
+              const correction =
+                skill.verifyResponse?.(replacement, [...this.executedCalls]) ??
+                (await this.options.verifyResponse?.(replacement, [...this.executedCalls]))
+              if (generation !== this.generation || this.cancelled) return
+              if (correction) throw new Error(correction)
+              responseText = replacement
+              recovered = true
+            }
+          }
+          await this.options.skill.validateSources?.()
+          if (generation !== this.generation) return
+          if (this.sourceGuard) {
+            const status = await this.sourceRevision()
+            if (generation !== this.generation) return
+            const historicalOnly =
+              this.historicalSourceRequest && !this.executedCalls.some((call) => call.ok)
+            if (
+              this.sourceFailure ||
+              (!historicalOnly && status.editorHash !== this.expectedEditorHash)
+            )
+              throw new Error(
+                this.sourceFailure ??
+                  'The editor changed outside this request. Retry using the current document.',
+              )
+            if (!historicalOnly && !this.mutationSeen && status.revision !== this.runSourceRevision)
+              throw new Error(
+                'The source or editor content changed during this answer. Retry using the current document.',
+              )
+            this.verifiedSourceRevision = this.historicalSourceRequest ? null : status.revision
+            this.sourceGuard.observed?.(status.revision, false)
+          }
+          await this.options.validateResponse?.(responseText, [...this.executedCalls])
+          if (generation !== this.generation || this.cancelled) return
+          if (recovered) {
+            this.turnText = responseText
+            events?.onText?.(this.turnText)
+          }
         } catch (cause) {
           if (generation !== this.generation) return
           if (!this.cancelled) {
@@ -1164,6 +1437,8 @@ export class AgentLoop<TSnapshot = unknown> {
             )
             return
           }
+        } finally {
+          if (generation === this.generation) this.sourceValidationPending = false
         }
         if (generation !== this.generation) return
       }
@@ -1185,6 +1460,7 @@ export class AgentLoop<TSnapshot = unknown> {
       this.history.push({ role: 'assistant', text: this.turnText || COMPLETED_VIA_TOOLS_TEXT })
       this.running = false
       this.runUserMsg = null
+      this.attachedSkills = []
       events?.onDone?.({
         text: this.turnText,
         cancelled: this.cancelled,
@@ -1217,6 +1493,8 @@ export class AgentLoop<TSnapshot = unknown> {
     const generation = this.generation
     const results: AgentToolResult[] = []
     let turnMutated = false
+    let redundantRead = false
+    let freshRead = false
     // unusable-input streak is counted per turn: a batch of empty calls in one
     // turn is one failed attempt, and any executed call in the turn resets it
     let unusableInTurn = false
@@ -1276,6 +1554,11 @@ export class AgentLoop<TSnapshot = unknown> {
       const snapshot = !this.mutationSeen ? captureSnapshot?.() : undefined
       let raced: ToolExecution | typeof TOOL_ABORTED
       try {
+        if (this.sourceGuard && (await this.editorHash()) !== this.expectedEditorHash) {
+          this.sourceFailure =
+            'The editor changed outside this request. Start a new request using the current document.'
+          throw new Error(this.sourceFailure)
+        }
         raced = await awaitToolOrAbort(
           skill.executeTool(call, this.abortController?.signal),
           this.abortController?.signal,
@@ -1305,6 +1588,23 @@ export class AgentLoop<TSnapshot = unknown> {
       if (execution.mutated) {
         this.mutationSeen = true
         turnMutated = true
+      } else {
+        const inSig = `${call.name}\0${JSON.stringify(call.input)}`
+        const outHash = hashString(execution.output)
+        const outSig = `${call.name}\0${outHash}`
+        const seen = this.readInputCounts.get(inSig) ?? 0
+        // the same query a third time is a loop even when the results keep
+        // shuffling (web search churn); one repeat stays free for poll-style tools
+        if (
+          this.readOutputs.get(inSig) === outHash ||
+          this.readOutputSigs.has(outSig) ||
+          seen >= REPEATED_INPUT_FREE_CALLS
+        )
+          redundantRead = true
+        else freshRead = true
+        this.readInputCounts.set(inSig, seen + 1)
+        this.readOutputs.set(inSig, outHash)
+        this.readOutputSigs.add(outSig)
       }
       results[index] = {
         id: call.id,
@@ -1317,6 +1617,13 @@ export class AgentLoop<TSnapshot = unknown> {
         execution,
         snapshotBefore: firstMutation ? snapshot : undefined,
       })
+      if (this.sourceGuard) {
+        const hash = await this.editorHash()
+        if (execution.mutated) this.expectedEditorHash = hash
+        else if (hash !== this.expectedEditorHash)
+          this.sourceFailure =
+            'The editor changed while a source was being read. Retry using the current document.'
+      }
     }
     for (let index = 0; index < toolCalls.length;) {
       const start = index
@@ -1339,6 +1646,19 @@ export class AgentLoop<TSnapshot = unknown> {
       )
       if (generation !== this.generation) return
     }
+    if (turnMutated) {
+      this.readOutputs.clear()
+      this.readOutputSigs.clear()
+      this.readInputCounts.clear()
+      this.redundantReadTurns = 0
+    } else if (redundantRead && !freshRead) {
+      if (++this.redundantReadTurns === REDUNDANT_READ_NUDGE_TURNS) {
+        const last = results[results.length - 1]!
+        last.output = `${last.output}\n\n${REDUNDANT_READ_NOTE}`
+      }
+    } else {
+      this.redundantReadTurns = 0
+    }
     this.history.push({ role: 'tool', results })
     if (executedInTurn) this.inputParseFails = 0
     else if (unusableInTurn) this.inputParseFails++
@@ -1347,6 +1667,7 @@ export class AgentLoop<TSnapshot = unknown> {
     if (this.cancelled) {
       this.running = false
       this.runUserMsg = null
+      this.attachedSkills = []
       events?.onDone?.({ text: this.turnText, cancelled: true, turnLimit: false })
       return
     }
@@ -1371,6 +1692,15 @@ export class AgentLoop<TSnapshot = unknown> {
       this.rollbackFailedRun()
       events?.onError?.(
         `Every tool call failed for ${errorLimit} turns in a row; the run was stopped. Please send the request again`,
+      )
+      return
+    }
+
+    if (this.redundantReadTurns >= MAX_REDUNDANT_READ_TURNS) {
+      this.running = false
+      this.rollbackFailedRun()
+      events?.onError?.(
+        `The model kept re-reading the same material or getting the same result for ${MAX_REDUNDANT_READ_TURNS} turns without making progress; the run was stopped. Please send the request again`,
       )
       return
     }

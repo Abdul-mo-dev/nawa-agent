@@ -1,3 +1,4 @@
+import { isLargeFilterSheet, setLargeFilterCriteria } from './large-filter'
 // Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Applies a planned batch of workbook operations to the live Univer workbook:
@@ -717,11 +718,26 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       throw new Error(t('appAutoFilterRemoveFailed'))
     }
   } else if (op.op === 'set_filter_criteria') {
-    applyFilterCriteria(
-      sheetById(op.sheetId),
-      op.column,
-      op.values === null ? null : { values: op.values },
-    )
+    const target = sheetById(op.sheetId)
+    if (isLargeFilterSheet(state, op.sheetId)) {
+      const filter = target.getFilter()
+      if (!filter) throw new Error('This sheet has no auto-filter — set_filter first.')
+      const column = columnIndex(op.column)
+      await setLargeFilterCriteria(
+        runtime,
+        state,
+        target,
+        column,
+        op.values === null
+          ? null
+          : {
+              colId: column - filter.getRange().getRange().startColumn,
+              filters: { filters: [...op.values] },
+            },
+      )
+    } else {
+      applyFilterCriteria(target, op.column, op.values === null ? null : { values: op.values })
+    }
   } else if (op.op === 'add_conditional_format') {
     applyAiConditionalFormat(sheetById(op.sheetId), op)
   } else if (op.op === 'clear_conditional_formats') {

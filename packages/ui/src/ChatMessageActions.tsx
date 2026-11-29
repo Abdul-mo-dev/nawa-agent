@@ -1,3 +1,4 @@
+import { ChatSkillChips } from './chat-skills'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Lang } from '@nawa/i18n'
@@ -29,6 +30,7 @@ export const CHAT_LABELS = {
     failed: 'Action failed. Try again.',
     newChat: 'New chat',
     history: 'Conversation history',
+    closeHistory: 'Close conversation history',
     archive: 'Archive',
     trash: 'Trash',
     restore: 'Restore',
@@ -70,6 +72,7 @@ export const CHAT_LABELS = {
     failed: '操作に失敗しました。再試行してください。',
     newChat: '新しいチャット',
     history: '会話履歴',
+    closeHistory: '会話履歴を閉じる',
     archive: 'アーカイブ',
     trash: 'ゴミ箱',
     restore: '復元',
@@ -110,6 +113,7 @@ export const CHAT_LABELS = {
     failed: 'تعذر تنفيذ الإجراء. حاول مجدداً.',
     newChat: 'محادثة جديدة',
     history: 'سجل المحادثات',
+    closeHistory: 'إغلاق سجل المحادثات',
     archive: 'أرشفة',
     trash: 'المحذوفات',
     restore: 'استعادة',
@@ -131,6 +135,7 @@ export const CHAT_LABELS = {
 
 export function ChatMessageActions({
   text,
+  skills = [],
   lang = 'en',
   disabled,
   deleteCount = 1,
@@ -142,6 +147,7 @@ export function ChatMessageActions({
   renderMessage,
 }: {
   text: string
+  skills?: readonly string[] | undefined
   lang?: Lang | undefined
   disabled?: boolean | undefined
   deleteCount?: number | undefined
@@ -336,9 +342,13 @@ export function ChatMessageActions({
   return renderMessage ? (
     <div className={`chat-question-row${editing ? ' chat-question-row-editing' : ''}`}>
       {renderMessage(editor || null)}
+      <ChatSkillChips ids={skills} lang={lang} />
       {controls}
     </div>
   ) : (
-    controls
+    <>
+      <ChatSkillChips ids={skills} lang={lang} />
+      {controls}
+    </>
   )
 }

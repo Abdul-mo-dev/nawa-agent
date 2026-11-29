@@ -32,7 +32,9 @@ nawa create --type xlsx --from data.csv --out data.xlsx [--header] [--decimal ,]
 nawa sheet read book.xlsx [--sheet Data] [--range A1:D20] [--formats] --json   # values, formulas, sheet features; --formats adds styles, widths, heights
 nawa sheet apply book.xlsx --cells cells.json    # [{cell:"B2", value|formula, style?, sheet?}]
 nawa sheet apply book.xlsx --ops ops.json [--dry-run]   # workbook DSL: cells, formats, charts, tables, filters, conditional formats, validation, links, notes, panes, page setup, sheets (`nawa guide sheets`)
-nawa sheet check book.xlsx --json                # formula errors, missing-sheet references, broken defined names, chart ranges off the data, ### columns (suggest: set_col_width), placeholder text, existing rules; exit 0
+nawa sheet check book.xlsx --json                # formula errors, missing-sheet references, broken defined names, chart ranges off the data, #Local OpenDocument imports include `.odt`/`.ott` → `.docx`, `.odp`/`.otp` → `.pptx`, and `.ods`/`.ots` → `.xlsx`. The source stays unchanged. Unsupported or simplified document/presentation content is reported in `detail.dropped`; compare converted output with the original. Older binary Office and RTF imports still use LibreOffice.
+
+## columns (suggest: set_col_width), placeholder text, existing rules; exit 0
 nawa create --type docx --from report.md --out report.docx      # or --from fragment.html (restricted HTML)
 nawa convert notes.md --to docx|html
 nawa convert report.docx --to html               # the Word editor's standalone-HTML export
@@ -44,6 +46,8 @@ nawa search "electron headless export" [--images] [--max 6] --json
 nawa image "isometric office, soft light" --aspect 16:9 --out hero.png
 nawa media photo.jpg --ask "What text is in this picture?" --json
 nawa docs read report.docx [--range 0-9] [--html] [--full] [--comments] [--revisions] [--header-footer] --json   # blocks (--full: whole text), comment threads, tracked changes, header/footer text
+nawa docs compare before.docx after.docx --out review.docx --date 2026-10-31T00:00:00Z [--granularity word|char] [--ignore case,whitespace] --json  # tracked redline
+nawa docs read report.docx --properties --json                      # core, app and custom metadata
 nawa docs apply report.docx --ops ops.json [--dry-run]           # apply_ops entries + insert_content / replace_blocks / insert_image / insert_chart / edit_chart / set_header_footer / reply_comment / resolve_comment
 nawa docs check report.docx --json                               # fields without results, broken bookmark references, stale TOC, missing images, empty charts/headings, heading level skips, placeholder text, pending revisions, open comments; exit 0
 nawa merge invoice-template.docx --data values.json --out invoice.docx [--force] [--strict]   # fill {{key}} placeholders in a docx/pptx/xlsx template; reports used, unused and unresolved keys (or --data '{"name":"Ada"}')

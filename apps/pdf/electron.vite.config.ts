@@ -32,7 +32,14 @@ export default defineConfig({
     // i18n and electron-utils ship as TS source — must be bundled, not left external
     plugins: [
       externalizeDepsPlugin({
-        exclude: ['@nawa/branding', '@nawa/file-formats', '@nawa/i18n', '@nawa/electron-utils'],
+        exclude: [
+          '@nawa/agent-core',
+          '@nawa/agent-core/chat-skills-api',
+          '@nawa/branding',
+          '@nawa/file-formats',
+          '@nawa/i18n',
+          '@nawa/electron-utils',
+        ],
       }),
     ],
   },

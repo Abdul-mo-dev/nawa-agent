@@ -92,7 +92,8 @@ describe('Ribbon source mode', () => {
     // markdown-only source-view toggle (absent for a .txt/.json, which has no
     // use for it), plus the image-host button, which is not a formatting
     // control and so renders in either mode.
-    expect(markdown.iconButtons).toBe(17)
+    // Four linked-note controls are available only for Markdown.
+    expect(markdown.iconButtons).toBe(21)
     // source mode keeps exactly one: the spellcheck toggle (the withhold
     // toggle gates the block editor's marks, which source mode does not carry)
     expect(source.iconButtons).toBe(1)
@@ -146,8 +147,8 @@ describe('Ribbon source mode', () => {
   it('shows the formatting controls again for a markdown file', () => {
     const { styleDropdown, iconButtons } = counts(renderRibbon(false))
     expect(styleDropdown).toBe(1)
-    // 17 here too: the source-view toggle is present here and absent above,
+    // 21 here too, including the four linked-note controls: the source-view toggle is present here and absent above,
     // the withhold toggle and the image-host button are present in both
-    expect(iconButtons).toBe(17)
+    expect(iconButtons).toBe(21)
   })
 })

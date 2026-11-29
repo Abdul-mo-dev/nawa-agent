@@ -61,12 +61,19 @@ export type AgentMessage =
     }
   | { role: 'tool'; results: AgentToolResult[] }
 
+export interface MindMapTreeNode {
+  label: string
+  block?: number
+  children?: MindMapTreeNode[]
+}
+
 /**
  * Side-channel display data: UI-only, never merged into messages sent to the LLM.
- * kind='images' → image grid; kind='links' → link list; kind='text' → extra text.
+ * kind='mindmap' → interactive tree; kind='images' → image grid; kind='links' → link list; kind='text' → extra text.
  */
 export interface ToolDisplay {
-  kind: 'images' | 'links' | 'text'
+  kind: 'images' | 'links' | 'text' | 'mindmap'
+  tree?: MindMapTreeNode
   /** entry list for images / links modes */
   items?: Array<{ url: string; title?: string; thumb?: string }>
   /** extra text for text mode */

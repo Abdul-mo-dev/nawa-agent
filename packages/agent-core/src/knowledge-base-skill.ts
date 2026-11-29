@@ -43,6 +43,7 @@ export interface KbSearchHit {
 }
 
 export interface KbReadPage {
+  sourceHash?: string
   text: string
   /** total parsed characters — page on with offset when more remains */
   totalChars: number
@@ -50,6 +51,7 @@ export interface KbReadPage {
 }
 
 export interface KnowledgeBaseDeps {
+  verify?(sources: { path: string; sourceHash: string }[]): Promise<void>
   /** the corpus as of this turn (a synchronous snapshot; the panel refreshes it on the starred-list IPC) */
   listFiles(): KbFileInfo[]
   search(query: string, limit: number): Promise<KbSearchHit[]>
@@ -75,15 +77,16 @@ lists them (index | folder | file | type | size, with the absolute path).
   answering. Never answer corpus questions from file names alone.
 - A full-text search matches literal words only: if it returns nothing, retry
   with synonyms or the other language before
-  concluding the corpus does not cover the topic.
+  reporting that no relevant evidence was found in the searched material. A failed or bounded search does not prove the corpus lacks the topic.
 - Long files are paged: the result reports totalChars and the next offset; keep
   reading with offset while it matters.
 - Cite what you used: right after a statement drawn from a file, write
   [file name](filenav:///absolute/path) — copy the path exactly from the list
   or a search result. Cite ONLY paths that appear there; never invent one.
-- Say so plainly when the knowledge base does not contain the answer.`
+- Say plainly when the checked evidence does not answer the question, including any retrieval or extraction limits; do not turn missing hits into a whole-corpus absence claim.`
 
 export function createKnowledgeBaseSkill(deps: KnowledgeBaseDeps): AgentSkill {
+  const evidence = new Map<string, string>()
   const readTool: AgentToolDef = {
     name: 'read_knowledge_file',
     description:
@@ -169,6 +172,13 @@ export function createKnowledgeBaseSkill(deps: KnowledgeBaseDeps): AgentSkill {
         }
         const offsetRaw = Number(call.input.offset)
         const page = await deps.read(file.path, Number.isFinite(offsetRaw) ? offsetRaw : 0)
+        if (deps.verify) {
+          if (!page.sourceHash) throw new Error('Knowledge source has no verified revision.')
+          const previous = evidence.get(file.path)
+          if (previous && previous !== page.sourceHash)
+            throw new Error('Knowledge source changed between pages. Start a new request.')
+          evidence.set(file.path, page.sourceHash)
+        }
         const more = page.offset + page.text.length < page.totalChars
         return {
           output:
@@ -179,6 +189,20 @@ export function createKnowledgeBaseSkill(deps: KnowledgeBaseDeps): AgentSkill {
         }
       }
       return { output: `unknown tool: ${call.name}`, isError: true, summary: call.name }
+    },
+    prepareRequest: async () => {
+      let changed = false
+      if (evidence.size)
+        try {
+          await deps.verify?.([...evidence].map(([path, sourceHash]) => ({ path, sourceHash })))
+        } catch {
+          changed = true
+        }
+      evidence.clear()
+      return changed
+    },
+    validateSources: async () => {
+      await deps.verify?.([...evidence].map(([path, sourceHash]) => ({ path, sourceHash })))
     },
     verifyResponse: (response) => {
       const cited = [...response.matchAll(/\]\((filenav:\/\/[^)\s]+)\)/g)].map((m) => m[1]!)

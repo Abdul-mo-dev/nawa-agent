@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { applyStructuralOps, type StructuralOp } from '../src/gateway/xlsx-structure'
+import {
+  applyStructuralOps,
+  shiftCrossSheetFormulas,
+  type StructuralOp,
+} from '../src/gateway/xlsx-structure'
 
 const SHEET = 'Data'
 
@@ -54,5 +58,50 @@ describe('ranged feature replay with adjacent self-closing and paired elements',
     const xml = replay(PAIRED_CF, INSERT_COLUMN)
     expect(xml).toContain('<conditionalFormatting sqref="B1"/>')
     expect(xml).toContain('<conditionalFormatting sqref="C1:C2">')
+  })
+})
+
+const x14Validation = (range: string, formula = 'Data!$B$2') =>
+  '<extLst><ext uri="{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}" ' +
+  'xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">' +
+  '<x14:dataValidations xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main" count="1">' +
+  '<x14:dataValidation type="list"><x14:formula1><xm:f>' +
+  formula +
+  '</xm:f></x14:formula1><xm:sqref>' +
+  range +
+  '</xm:sqref></x14:dataValidation>' +
+  '</x14:dataValidations></ext></extLst>'
+
+describe('extended validation structural edits', () => {
+  it('shifts target ranges and same-sheet formula references', () => {
+    const xml = replay(x14Validation('A1:A5 C2'), INSERT_COLUMN)
+    expect(xml).toContain('<xm:sqref>B1:B5 D2</xm:sqref>')
+    expect(xml).toContain('<xm:f>Data!$C$2</xm:f>')
+    expect(xml).toContain('count="1"')
+  })
+
+  it('updates qualified references from other worksheets without moving their targets', () => {
+    const xml = shiftCrossSheetFormulas(worksheet(x14Validation('A1:A5')), SHEET, INSERT_COLUMN)
+    expect(xml).toContain('<xm:sqref>A1:A5</xm:sqref>')
+    expect(xml).toContain('<xm:f>Data!$C$2</xm:f>')
+  })
+
+  it('drops a deleted target and retains remaining disjoint ranges', () => {
+    const xml = replay(x14Validation('A1:A5 C2'), REMOVE_COLUMN)
+    expect(xml).toContain('<xm:sqref>B2</xm:sqref>')
+    expect(xml).toContain('count="1"')
+  })
+
+  it('removes an emptied validation extension while retaining unrelated extensions', () => {
+    const unrelated = '<ext uri="other"><preserved/></ext>'
+    const xml = replay(
+      x14Validation('A1:A5').replace('</extLst>', unrelated + '</extLst>'),
+      REMOVE_COLUMN,
+    )
+    expect(xml).not.toContain('x14:dataValidations')
+    expect(xml).not.toContain('CCE6A557')
+    expect(xml).toContain(unrelated)
+    expect(xml).toContain('<extLst>')
+    expect(replay(x14Validation('A1:A5'), REMOVE_COLUMN)).not.toContain('<extLst>')
   })
 })

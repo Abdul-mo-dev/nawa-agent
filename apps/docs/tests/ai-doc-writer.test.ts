@@ -285,3 +285,13 @@ describe('write_document tool', () => {
     expect(texts(editor)).toEqual([''])
   })
 })
+
+it('marks omitted writer inputs instead of implying the entire plan/source was supplied', () => {
+  const { user } = buildDocWriterRequest(
+    { plan: 'p'.repeat(6001), context: 'c'.repeat(8001), instruction: 'i'.repeat(2001) },
+    '',
+  )
+  expect(user).toContain('[Plan truncated;')
+  expect(user).toContain('[Reference material truncated;')
+  expect(user).toContain('[User request truncated;')
+})

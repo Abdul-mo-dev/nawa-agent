@@ -1,6 +1,7 @@
+import { useChatSkills, ChatSkillsMenu, ChatSkillChips } from '@nawa/ui'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { AiPanelResizer } from '@nawa/ui'
-import { ChatPanelHeader, IconEnter, IconStop } from '@nawa/ui'
+import { ChatPanelHeader, ChatNewButton, IconArrowUp, IconStop } from '@nawa/ui'
 import { useEditorConversations } from '@nawa/ui'
 import {
   registerDirectoryEditor,
@@ -21,6 +22,7 @@ import {
   AgentLoop,
   composeSkills,
   IPC_STREAM_SILENCE_TIMEOUT_MS,
+  REFERENCE_DATA_GUIDANCE,
   type AgentImage,
   type ToolDisplay,
 } from '@nawa/agent-core'
@@ -229,6 +231,7 @@ function safeJsonInput(input: unknown): string | undefined {
 }
 
 interface ChatEntry {
+  skills?: readonly string[]
   instruction?: string
   role: 'user' | 'assistant'
   text: string
@@ -376,6 +379,7 @@ export function AiPanel({
   onQueueConsume,
 }: AiPanelProps) {
   const { t, lang } = useI18n()
+  const chatSkills = useChatSkills(currentFilePath)
   // Panel chrome follows the UI language; message text follows its own content (dir=auto below)
   const isRtl = lang === 'ar'
   const [input, setInput] = useState('')
@@ -387,6 +391,7 @@ export function AiPanel({
   const msgQueue = useChatRunQueue<{
     attachments: AttachmentMeta[]
     scope: AiScopeQuoteData | undefined
+    skills: readonly string[]
   }>({
     busy,
     submit: (text, meta) => {
@@ -394,7 +399,7 @@ export function AiPanel({
       if (qcRunningRef.current || runStartingRef.current) return false
       const loop = loopRef.current
       if (!loop || loop.busy) return false
-      runWith(text, text, { attachments: meta.attachments, scope: meta.scope })
+      runWith(text, text, { attachments: meta.attachments, scope: meta.scope, skills: meta.skills })
       return true
     },
   })
@@ -866,7 +871,7 @@ export function AiPanel({
           .aiStream({
             requestId,
             settings,
-            system,
+            system: REFERENCE_DATA_GUIDANCE + '\n\n' + system,
             messages: [{ role: 'user', text: user }],
             ...(maxTokens ? { maxTokens } : {}),
           })
@@ -1506,7 +1511,7 @@ export function AiPanel({
     // `open` dep: re-measure after expand restores a draft
   }, [input, open])
 
-  const run = () => runWith(input.trim())
+  const run = () => runWith(input.trim(), undefined, { skills: chatSkills.capture() })
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
   const enqueueDraft = () => {
@@ -1529,7 +1534,9 @@ export function AiPanel({
             label: `${t('aiScopeSlide', { n: current + 1 })} · ${t('aiScopeSelection', { count: selectedRef.current.length })}`,
           }
         : undefined
-    msgQueue.enqueue(text, { attachments, scope })
+    const skills = chatSkills.capture()
+    msgQueue.enqueue(text, { attachments, scope, skills })
+    chatSkills.consume(skills)
     setInput('')
   }
 
@@ -1588,6 +1595,7 @@ export function AiPanel({
     displayText?: string,
     opts?: {
       slideShot?: boolean
+      skills?: readonly string[]
       attachments?: AttachmentMeta[]
       scope?: AiScopeQuoteData
       /** resend of the last message: quote what it quoted */
@@ -1602,6 +1610,8 @@ export function AiPanel({
     if (!instruction || !loop || loop.busy || runStartingRef.current || qcRunningRef.current) return
     runStartingRef.current = true
     const runEpoch = ++runEpochRef.current
+    const skillIds = opts?.skills ?? []
+    chatSkills.consume(skillIds)
     setInput('')
     // The message consumes the composer attachments: they ride along (echoed on the
     // bubble, images multimodal, files via the files skill) and the composer clears.
@@ -1645,6 +1655,7 @@ export function AiPanel({
         role: 'user',
         text: shown,
         instruction,
+        ...(skillIds.length ? { skills: skillIds } : {}),
         ...(sentAtts.length > 0 ? { attachments: sentAtts } : {}),
         ...(scope ? { scope } : {}),
       },
@@ -1656,7 +1667,14 @@ export function AiPanel({
     persistMessage('user', shown, undefined, sentAtts, scope)
     void collectImageAttachments(sentAtts)
       .then(async (images) => {
+        const runOptions = await chatSkills.prepare(skillIds)
         if (runEpoch !== runEpochRef.current) return
+        if (runOptions.preflightError) {
+          runStartingRef.current = false
+          chatManagementRef.current?.bindSourceGuard(loop)
+          loop.run(instruction, images, runOptions)
+          return
+        }
         // AI Beautify sends the current slide's rendering along, so the model sees what it edits;
         // the note rides on the model instruction only — the chat bubble stays the localized preset text
         let modelInstruction = instruction
@@ -1677,7 +1695,9 @@ export function AiPanel({
         if (await window.slidesApi.beginHistoryBatch()) historyBatchActiveRef.current = true
         if (runEpoch !== runEpochRef.current) return
         runStartingRef.current = false
-        loop.run(modelInstruction, images)
+        chatManagementRef.current?.bindSourceGuard(loop)
+        if (skillIds.length) loop.run(modelInstruction, images, runOptions)
+        else loop.run(modelInstruction, images)
       })
       .catch(() => {
         if (runEpoch !== runEpochRef.current) return
@@ -1723,6 +1743,7 @@ export function AiPanel({
           }
           if (ok) historyBatchActiveRef.current = true
           runStartingRef.current = false
+          chatManagementRef.current?.bindSourceGuard(loop)
           loop.run(instruction)
         })
         .catch(() => {
@@ -1949,6 +1970,7 @@ export function AiPanel({
     msgQueue.clear()
     dismissClarify()
     qcAbortRef.current?.abort()
+    chatSkills.reset()
     loopRef.current?.reset()
     setBusy(false)
     setChat([])
@@ -2013,6 +2035,7 @@ export function AiPanel({
     setAttachments((prev) => prev.filter((a) => a.path !== path))
 
   const chatManagement = useEditorConversations<ChatEntry>({
+    getSourceSnapshot: () => slidesRef.current,
     messages: [...historicChat, ...chat],
     draft: input,
     busy,
@@ -2035,6 +2058,7 @@ export function AiPanel({
     setDraft: setInput,
     loop: () => loopRef.current,
     beforeSwitch: () => {
+      chatSkills.reset()
       msgQueue.clear()
       msgQueue.setPaused(false)
       dismissClarify()
@@ -2047,6 +2071,7 @@ export function AiPanel({
         attachments: message.attachments ?? [],
         scope: message.scope,
         retry: false,
+        skills: message.skills ?? [],
       })
     },
   })
@@ -2088,16 +2113,23 @@ export function AiPanel({
       <AiPanelResizer panel={panelWidth} lang={lang} />
       <ChatPanelHeader
         lang={lang}
-        brand={<NawaMark size={22} />}
-        onNewChat={newChat}
+        leadingControl={<ChatNewButton lang={lang} onClick={newChat} disabled={busy} />}
+        newChatControl={<></>}
         disabled={busy}
+        options={
+          <>
+            {chatManagement.options}
+            <AiPanelSideButton
+              menuItem
+              lang={lang}
+              onMove={(side) => window.slidesApi.setAiPanelPrefs({ side })}
+            />
+          </>
+        }
         onCollapse={onCollapse}
         collapseLabel={t('aiCollapsePanel')}
       >
-        <AiPanelSideButton
-          lang={lang}
-          onMove={(side) => window.slidesApi.setAiPanelPrefs({ side })}
-        />
+        {chatManagement.headerActions}
       </ChatPanelHeader>
 
       {chatManagement.toolbar}
@@ -2250,6 +2282,7 @@ export function AiPanel({
       {activeClarify ? (
         /* Docked in the composer slot with the composer's own outer spacing */
         <div className="ai-composer">
+          {chatManagement.sources}
           <ClarifyCard
             questions={activeClarify}
             onSubmit={(answers, qa) => {
@@ -2280,76 +2313,87 @@ export function AiPanel({
             />
           )}
           {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
-          <div className="ai-input-box">
-            <AiQueueStrip
-              items={msgQueue.queued}
-              labels={AI_QUEUE_LABELS[lang]}
-              onUpdate={msgQueue.update}
-              onRemove={msgQueue.remove}
-              onClear={msgQueue.clear}
-              paused={msgQueue.paused}
-              onTogglePause={msgQueue.togglePaused}
-              onMove={msgQueue.move}
-            />
-            {attachments.length > 0 && (
-              <div className="ai-attachments" onScroll={onAttachmentsScroll}>
-                {attachments.map((a) =>
-                  ATTACHMENT_IMAGE_EXTS.has(a.ext) ? (
-                    <span key={a.path} className="ai-attachment-thumb" data-tip={a.path}>
-                      {attachmentPreviews[a.path] ? (
-                        <img src={attachmentPreviews[a.path]} alt={a.name} />
-                      ) : (
-                        <span className="ai-attachment-thumb-pending" aria-hidden>
-                          <img src={fileImageIcon} alt="" />
-                        </span>
-                      )}
-                      <button
-                        className="ai-attachment-thumb-remove"
-                        onClick={() => removeAttachment(a.path)}
-                        data-tip={t('aiRemoveAttachment')}
-                        aria-label={t('aiRemoveAttachment')}
-                      >
-                        <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
-                          <path
-                            d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
-                            fill="currentColor"
-                            stroke="currentColor"
-                            strokeWidth="0.25"
-                          />
-                        </svg>
-                      </button>
-                    </span>
-                  ) : (
-                    <span key={a.path} className="ai-attachment-card" data-tip={a.path}>
-                      <span className="ai-attachment-card-icon">
-                        <AttachmentCardIcon ext={a.ext} />
+          {chatManagement.sources}
+          {chatSkills.available && (
+            <div className="chat-skills-draft">
+              <ChatSkillChips ids={chatSkills.selected} lang={lang} onRemove={chatSkills.toggle} />
+              <ChatSkillsMenu draft={chatSkills} lang={lang} />
+            </div>
+          )}
+          <div className="ai-input-box ai-input-inline">
+            <div className="ai-composer-context">
+              <AiQueueStrip
+                items={msgQueue.queued}
+                labels={AI_QUEUE_LABELS[lang]}
+                onUpdate={msgQueue.update}
+                onRemove={msgQueue.remove}
+                onClear={msgQueue.clear}
+                paused={msgQueue.paused}
+                onTogglePause={msgQueue.togglePaused}
+                onMove={msgQueue.move}
+              />
+              {attachments.length > 0 && (
+                <div className="ai-attachments" onScroll={onAttachmentsScroll}>
+                  {attachments.map((a) =>
+                    ATTACHMENT_IMAGE_EXTS.has(a.ext) ? (
+                      <span key={a.path} className="ai-attachment-thumb" data-tip={a.path}>
+                        {attachmentPreviews[a.path] ? (
+                          <img src={attachmentPreviews[a.path]} alt={a.name} />
+                        ) : (
+                          <span className="ai-attachment-thumb-pending" aria-hidden>
+                            <img src={fileImageIcon} alt="" />
+                          </span>
+                        )}
+                        <button
+                          className="ai-attachment-thumb-remove"
+                          onClick={() => removeAttachment(a.path)}
+                          data-tip={t('aiRemoveAttachment')}
+                          aria-label={t('aiRemoveAttachment')}
+                        >
+                          <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
+                            <path
+                              d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
+                              fill="currentColor"
+                              stroke="currentColor"
+                              strokeWidth="0.25"
+                            />
+                          </svg>
+                        </button>
                       </span>
-                      <span className="ai-attachment-card-meta">
-                        <span className="ai-attachment-card-name">{truncateCardName(a.name)}</span>
-                        <span className="ai-attachment-card-size">
-                          {formatAttachmentSize(a.sizeBytes)}
+                    ) : (
+                      <span key={a.path} className="ai-attachment-card" data-tip={a.path}>
+                        <span className="ai-attachment-card-icon">
+                          <AttachmentCardIcon ext={a.ext} />
                         </span>
+                        <span className="ai-attachment-card-meta">
+                          <span className="ai-attachment-card-name">
+                            {truncateCardName(a.name)}
+                          </span>
+                          <span className="ai-attachment-card-size">
+                            {formatAttachmentSize(a.sizeBytes)}
+                          </span>
+                        </span>
+                        <button
+                          className="ai-attachment-thumb-remove"
+                          onClick={() => removeAttachment(a.path)}
+                          data-tip={t('aiRemoveAttachment')}
+                          aria-label={t('aiRemoveAttachment')}
+                        >
+                          <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
+                            <path
+                              d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
+                              fill="currentColor"
+                              stroke="currentColor"
+                              strokeWidth="0.25"
+                            />
+                          </svg>
+                        </button>
                       </span>
-                      <button
-                        className="ai-attachment-thumb-remove"
-                        onClick={() => removeAttachment(a.path)}
-                        data-tip={t('aiRemoveAttachment')}
-                        aria-label={t('aiRemoveAttachment')}
-                      >
-                        <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
-                          <path
-                            d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
-                            fill="currentColor"
-                            stroke="currentColor"
-                            strokeWidth="0.25"
-                          />
-                        </svg>
-                      </button>
-                    </span>
-                  ),
-                )}
-              </div>
-            )}
+                    ),
+                  )}
+                </div>
+              )}
+            </div>
             <textarea
               ref={inputRef}
               value={input}
@@ -2390,6 +2434,7 @@ export function AiPanel({
                 onChange={setRendererChatModel}
                 initialId={getRendererChatModel()}
                 disabled={busy}
+                compact
               />
               <button
                 className="ai-attach-btn"
@@ -2416,7 +2461,7 @@ export function AiPanel({
                   data-tip={t('aiSend')}
                   aria-label={t('aiSend')}
                 >
-                  <IconEnter />
+                  <IconArrowUp size={20} />
                 </button>
               )}
             </div>

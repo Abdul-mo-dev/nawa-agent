@@ -48,6 +48,7 @@ export default defineConfig({
     plugins: [
       externalizeDepsPlugin({
         exclude: [
+          '@nawa/odf2ooxml',
           '@nawa/branding',
           '@nawa/agent-core',
           '@nawa/file-formats',
@@ -67,7 +68,13 @@ export default defineConfig({
     // electron-utils ships raw TS source — must be bundled, not left external
     plugins: [
       externalizeDepsPlugin({
-        exclude: ['@nawa/branding', '@nawa/file-formats', '@nawa/electron-utils'],
+        exclude: [
+          '@nawa/agent-core',
+          '@nawa/agent-core/chat-skills-api',
+          '@nawa/branding',
+          '@nawa/file-formats',
+          '@nawa/electron-utils',
+        ],
       }),
     ],
   },

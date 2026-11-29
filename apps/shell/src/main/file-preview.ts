@@ -12,6 +12,7 @@ import {
 import { readMessage } from '@nawa/file-parse'
 import { FILE_PREVIEW_CHANNEL, type FilePreview } from '../shared/file-preview'
 import { ocrImage } from './rag/ocr'
+import { fingerprintSource } from '@nawa/project-store'
 
 export const PREVIEW_RE = extensionPattern(PREVIEW_FILE_EXTENSIONS)
 export async function loadFilePreview(path: string): Promise<FilePreview> {
@@ -46,6 +47,12 @@ export function registerFilePreviewIpc(
         throw new Error('Preview is only available in the workspace.')
       if (typeof path !== 'string' || !isOpen(path))
         throw new Error('Open this file before previewing it.')
+      if (action === 'verify') {
+        if (typeof sourceHash !== 'string' || (await fingerprintSource(path)) !== sourceHash)
+          throw new Error('The saved file changed. Refresh the preview before answering.')
+        if (!isOpen(path)) throw new Error('Preview was closed.')
+        return
+      }
       if (action !== 'read' && action !== 'ocr') throw new Error('Unknown preview action.')
       const result = await loadFilePreview(path)
       if (!isOpen(path)) throw new Error('Preview was closed.')

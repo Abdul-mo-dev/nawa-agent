@@ -1,6 +1,5 @@
 /* Real components with synthetic desktop bridges; no provider calls. */
-import { createServer } from 'vite'
-import react from '@vitejs/plugin-react'
+import { createReviewServer } from './server.mjs'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -9,17 +8,10 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const output = path.join(root, '.task/file-status-review')
 await fs.mkdir(output, { recursive: true })
-const server = await createServer({
-  root,
-  configFile: false,
-  plugins: [react()],
-  optimizeDeps: { noDiscovery: true, include: ['react', 'react-dom/client', 'react/jsx-runtime'] },
-  server: { host: '127.0.0.1', port: 5191 },
-  logLevel: 'error',
-})
-await server.listen()
+const server = await createReviewServer()
 const browser = await chromium.launch({ headless: true })
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+page.setDefaultTimeout(30000)
 const errors = []
 page.on('pageerror', (error) => errors.push(error.message))
 const check = (label, condition) => {
@@ -78,20 +70,25 @@ try {
   )
   await page.getByRole('textbox', { name: 'Message Nawa' }).focus()
   await page.getByRole('button', { name: 'More chat options', exact: true }).click()
-  await page.getByRole('dialog', { name: 'Chat options', exact: true }).waitFor()
+  await page.getByRole('menu', { name: 'More chat options', exact: true }).waitFor()
+  check(
+    'Export remains available in the options menu',
+    await page.getByRole('menuitem', { name: 'Prepare & export', exact: true }).isVisible(),
+  )
+  await page.getByRole('menuitem', { name: 'Conversation details', exact: true }).click()
   check(
     'Export and file checks remain available on demand',
-    (await page.getByRole('button', { name: 'Prepare & export', exact: true }).isVisible()) &&
-      (await page.getByRole('button', { name: 'Check again', exact: true }).isVisible()),
+    await page.getByRole('button', { name: 'Check again', exact: true }).isVisible(),
   )
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Knowledge settings', exact: true }).click()
-  await page.locator('.set-dialog').getByRole('button', { name: 'AI Model', exact: true }).click()
-  await page.locator('input[id$="-set-ai-model"]').waitFor()
-  check(
-    'Model settings remain reachable',
-    await page.locator('input[id$="-set-ai-model"]').isVisible(),
-  )
+  await page.getByRole('button', { name: 'More chat options', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Knowledge settings', exact: true }).click()
+  await page
+    .locator('.set-dialog')
+    .getByRole('button', { name: 'AI & Models', exact: true })
+    .click()
+  await page.locator('.set-nav-item.active').filter({ hasText: 'AI & Models' }).waitFor()
+  check('Model settings remain reachable', await page.locator('.set-dialog .set-pane').isVisible())
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: '300px', exact: true }).click()
   check(

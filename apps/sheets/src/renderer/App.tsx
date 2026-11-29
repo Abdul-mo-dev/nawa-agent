@@ -1,3 +1,20 @@
+import { prepareChatSkills, chatSkillModelRequired } from '@nawa/ui'
+import '@nawa/ui/image-viewer.css'
+import { ImageViewer } from '@nawa/ui'
+import { workbookMediaDataUrl } from './workbook-media'
+import { installCellImagePreview, projectFileCellImages } from './cell-image-preview'
+import { cellImageAddAt } from './edit-journal'
+import { NotePicturesPane } from './NotePicturesPane'
+import { type PendingNotePicture } from './note-pictures'
+import { handleRemoveNotePicture } from './note-picture-actions'
+import {
+  extendLargeFilterRange,
+  installLargeFilterValues,
+  isLargeFilterSheet,
+  largeFilterAction,
+} from './large-filter'
+import { resetLargeFilter } from './large-filter-state'
+import { isSheetFilterReady } from './filter-readiness'
 // Modified for Nawa: product branding and upgrade compatibility.
 import {
   registerDirectoryEditor,
@@ -70,6 +87,8 @@ import { consumePendingUndoCarry, undoStackDepth } from './undo-carry'
 import { createSaveGate, shouldRunSaveTick } from './save-scheduler'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useAutoSavePref, type AiScopeQuoteData } from '@nawa/ui'
+import { WorkbookPasswordDialog } from './WorkbookPasswordDialog'
+import type { WorkbookPasswordPrompt } from '../shared/desktop-api'
 
 import {
   CellValueType,
@@ -171,7 +190,7 @@ import {
 } from './outline-actions'
 import { moveOutlineEntries, shiftOutlineEntries } from './outline-model'
 import type { ApplyOutcome, ChangePlan } from '@nawa/xlsx-gateway/domain/workbook.types'
-import { createElectronTransport } from './ai/transport'
+import { createElectronTransport, shouldUseWorkbookAgent } from './ai/transport'
 import {
   MAX_READ_RANGE_CELLS,
   type ActiveSheetInfo,
@@ -579,6 +598,8 @@ export function App({
   const [preview, setPreview] = useState<ChangePlan | null>(null)
   const [_revision, setRevision] = useState(0)
   const [workbookFile, setWorkbookFile] = useState<WorkbookFile | null>(null)
+  const [viewImage, setViewImage] = useState<string | null>(null)
+  useEffect(() => setViewImage(null), [workbookFile?.sessionId])
   const [pendingEdits, setPendingEdits] = useState(0)
   /// Whether any cell in the workbook has content — the ribbon's one-click AI
   /// action buttons are greyed out on a fully empty sheet.
@@ -684,6 +705,10 @@ export function App({
     const id = window.setInterval(tick, 30_000)
     return () => window.clearInterval(id)
   }, [])
+  const [workbookPasswordPrompt, setWorkbookPasswordPrompt] =
+    useState<WorkbookPasswordPrompt | null>(null)
+  const [manageWorkbookPassword, setManageWorkbookPassword] = useState<string | null>(null)
+  useEffect(() => window.desktopApi?.onWorkbookPasswordPrompt?.(setWorkbookPasswordPrompt), [])
   const [recoveryPrompt, setRecoveryPrompt] = useState<RecoveryPromptPayload | null>(null)
   useEffect(
     () => window.desktopApi?.onRecoveryPrompt?.((prompt) => setRecoveryPrompt(prompt)) ?? undefined,
@@ -849,6 +874,17 @@ export function App({
   /** App-scope state bundle for the extracted plan builders (plan-operations.ts). */
   function planContext(): PlanContext {
     return { adapterRef, univerRef, lazyWorkbookRef, lazyPreviewRef, setPreview, autoApplySafePlan }
+  }
+
+  function pendingNotePictures(): PendingNotePicture[] {
+    const journal = lazyWorkbookRef.current?.editJournal
+    if (!journal) return []
+    return journal.notePictures.map((entry) => ({
+      sheetId: entry.sheetId,
+      row: entry.row,
+      column: entry.column,
+      dataUrl: entry.picture?.dataUrl ?? null,
+    }))
   }
 
   /** App-scope refs/state bundle for the extracted pivot actions (pivot-actions.ts). */
@@ -1017,6 +1053,16 @@ export function App({
       setPendingEdits,
       openDialog: (kind, visualId) => setVisualDialog({ kind, visualId }),
       resyncChart: (state, editKey) => queueChartRefResync(visualSyncContext(), state, editKey),
+      refreshCellImages: () => {
+        const runtime = univerRef.current
+        if (runtime)
+          queueSparklineInstall(
+            runtime,
+            lazyWorkbookRef,
+            sparklineDisposablesRef,
+            sparklineTimerRef,
+          )
+      },
     }
   }
   visualCommandRef.current = (command, visualId) =>
@@ -1526,16 +1572,7 @@ export function App({
   }
 
   function isAgentConfigured(): boolean {
-    const settings = aiSettingsRef.current
-    if (!settings) return false
-    const config = settings.providers[settings.provider]
-    if (!config?.model) return false
-
-    // guiding sign-in — not intercepted here.
-    return (
-      settings.provider === 'codex' ||
-      (settings.provider === 'custom' ? !!config.baseUrl : !!config.apiKey)
-    )
+    return shouldUseWorkbookAgent(aiSettingsRef.current)
   }
 
   /** Image attachments read as base64 and sent multimodal with this user message
@@ -1567,6 +1604,7 @@ export function App({
     instruction: string,
     sentAttachments: readonly AttachmentMeta[],
     scopeOverride?: FrozenSelection | null,
+    skillIds: readonly string[] = [],
   ): void {
     const loop = agentLoopRef.current
     if (!instruction.trim() || !loop || loop.busy || runStartingRef.current) return
@@ -1583,15 +1621,21 @@ export function App({
     setMessage(t('appAiThinking'))
     appendChat({ role: 'assistant', text: '', tools: [], streaming: true })
     void collectImageAttachments(sentAttachments)
-      .then((images) => {
+      .catch(() => [] as AgentImage[])
+      .then(async (images) => {
+        const runOptions = await prepareChatSkills(skillIds)
         if (runEpoch !== runEpochRef.current) return
         runStartingRef.current = false
-        loop.run(instruction, images)
+        chatManagementRef.current?.bindSourceGuard(loop)
+        if (skillIds.length) loop.run(instruction, images, runOptions)
+        else loop.run(instruction, images)
       })
-      .catch(() => {
+      .catch((error) => {
         if (runEpoch !== runEpochRef.current) return
         runStartingRef.current = false
-        loop.run(instruction)
+        loop.run(instruction, undefined, {
+          preflightError: error instanceof Error ? error.message : String(error),
+        })
       })
   }
 
@@ -1684,7 +1728,8 @@ export function App({
   function sheetsSkillDeps(): SheetsSkillDeps {
     return {
       getActiveSheetInfo,
-      aggregateRange: (sheetId, bounds) => aggregateWorkbookRange(readContext(), sheetId, bounds),
+      aggregateRange: (sheetId, bounds, options) =>
+        aggregateWorkbookRange(readContext(), sheetId, bounds, options),
       ensureRangeLoaded: async (range, sheetId) => {
         const state = lazyWorkbookRef.current
         if (!state) return true
@@ -2505,6 +2550,18 @@ export function App({
         }
         if (FILTER_MUTATIONS.has(event.id)) {
           recordFilterChange(state.editJournal, params.subUnitId)
+          if (
+            event.id === 'sheet.mutation.set-filter-range' &&
+            isLargeFilterSheet(state, params.subUnitId)
+          ) {
+            const worksheet = runtime.univerAPI
+              .getActiveWorkbook()
+              ?.getSheetBySheetId(params.subUnitId)
+            if (worksheet) extendLargeFilterRange(runtime, state, worksheet)
+          }
+          if (event.id === 'sheet.mutation.remove-filter') {
+            resetLargeFilter(state, params.subUnitId)
+          }
           setPendingEdits(journalSize(state.editJournal))
           return
         }
@@ -2772,7 +2829,10 @@ export function App({
           // Sparkline values read live from the grid — re-render them too.
           if (
             state.editJournal.sparklineAdds.length > 0 ||
-            state.file.sheets.some((sheet) => sheet.sparklines.length > 0)
+            state.file.sheets.some(
+              (sheet) => sheet.sparklines.length > 0 || (sheet.cellImages?.length ?? 0) > 0,
+            ) ||
+            state.editJournal.cellImageAdds.length > 0
           ) {
             queueSparklineInstall(
               runtime,
@@ -2928,7 +2988,28 @@ export function App({
           // by-value counts from whatever happens to be loaded and reports
           // them as the column's content (24 rows of a value
           // whose real count was 125, 2 008 phantom blanks).
-          if (isFilter && !isAddedSheet && !state.flags.preloadComplete) {
+          if (isFilter && subUnitId !== undefined && isLargeFilterSheet(state, subUnitId)) {
+            installLargeFilterValues(runtime, lazyWorkbookRef, isLargeFilterSheet, (loading) =>
+              setMessage(t(loading ? 'appLargeFilterLoading' : 'appReadyInitial')),
+            )
+            const worksheet = runtime.univerAPI.getActiveWorkbook()?.getSheetBySheetId(subUnitId)
+            const action = worksheet ? largeFilterAction(event.id, event.params, worksheet) : null
+            if (action) {
+              event.cancel = true
+              setMessage(t('appLargeFilterApplying'))
+              void action(runtime, state)
+                .then(() => {
+                  if (lazyWorkbookRef.current !== state) return
+                  setPendingEdits(journalSize(state.editJournal))
+                  setMessage(t('appReadyInitial'))
+                })
+                .catch((error: unknown) => {
+                  if (lazyWorkbookRef.current === state) setMessage(String(error))
+                })
+            }
+            return
+          }
+          if (isFilter && subUnitId !== undefined && !isSheetFilterReady(state, subUnitId)) {
             event.cancel = true
             // A silent footer note read as "filtering is broken" — raise an
             // explicit offer to fully load instead.
@@ -2984,14 +3065,6 @@ export function App({
             event.cancel = true
             setMessage(t('appPivotSheetNoMove'))
             return
-          }
-          if (
-            FILTER_COMMAND_PATTERN.test(event.id) &&
-            subUnitId !== undefined &&
-            state.filterOrigins.get(subUnitId)?.origin === 'table'
-          ) {
-            event.cancel = true
-            setMessage(t('appTableFilterNoEdit'))
           }
           return
         }
@@ -3094,6 +3167,40 @@ export function App({
           isCellEditing: () => editingCellRef.current,
           cellAtPoint: (x, y) => cellAtClientPoint(runtime, x, y),
           insert: (file, anchor) => handleInsertPictureFile(visualContext(), file, anchor),
+        })
+      : () => undefined
+    // Double-click on a cell picture opens the viewer instead of the editor.
+    const openCellImagePreview = (row: number, column: number): boolean => {
+      const state = lazyWorkbookRef.current
+      const worksheet = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
+      if (!state || !worksheet) return false
+      const sheetId = worksheet.getSheetId()
+      const session = cellImageAddAt(state.editJournal, sheetId, row, column)
+      if (session) {
+        setViewImage(session.dataUrl)
+        return true
+      }
+      const fileImages = state.file.sheets.find((sheet) => sheet.id === sheetId)?.cellImages ?? []
+      const fileImage = projectFileCellImages(fileImages, state.editJournal, sheetId).find(
+        (image) => image.row === row && image.column === column,
+      )
+      if (!fileImage) return false
+      void window.desktopApi
+        .readWorkbookMedia({ sessionId: state.file.sessionId, visualId: fileImage.id })
+        .then(async (media) => {
+          const next = await workbookMediaDataUrl(media)
+          if (next && lazyWorkbookRef.current === state) setViewImage(next)
+        })
+        .catch((reason: unknown) => {
+          console.warn(`cell picture preview unavailable (${fileImage.id})`, reason)
+        })
+      return true
+    }
+    const disposeCellImagePreview = gridHost
+      ? installCellImagePreview(gridHost, {
+          isCellEditing: () => editingCellRef.current,
+          cellAtPoint: (x, y) => cellAtClientPoint(runtime, x, y),
+          openPreview: openCellImagePreview,
         })
       : () => undefined
     const disposeWheelZoom = gridHost
@@ -3314,6 +3421,7 @@ export function App({
       if (contentTimer) clearTimeout(contentTimer)
       contentDisposable.dispose()
       disposePictureTransfer()
+      disposeCellImagePreview()
       disposeWheelZoom()
       gridHost?.removeEventListener('pointerdown', onSelectionPointerDown, true)
       window.removeEventListener('pointermove', onSelectionPointerMove, true)
@@ -3346,9 +3454,15 @@ export function App({
     overrideAttachments?: readonly AttachmentMeta[],
     retryIndex?: number,
     scopeOverride?: { quote?: AiScopeQuoteData | undefined; selection: FrozenSelection | null },
-  ): void {
+    skillIdsOverride: readonly string[] = [],
+  ): boolean {
     const instruction = (overrideInstruction ?? prompt).trim()
-    if (!instruction || aiBusy) return
+    if (!instruction || aiBusy) return false
+    const skillIds = retryIndex !== undefined ? (chat[retryIndex]?.skills ?? []) : skillIdsOverride
+    if (skillIds.length && !isAgentConfigured()) {
+      setMessage(chatSkillModelRequired(getLang()))
+      return false
+    }
     runToolsRef.current = []
     // The message consumes the composer attachments: they ride along (echoed on the
     // bubble, images multimodal, files via the files skill) and the composer clears.
@@ -3387,6 +3501,7 @@ export function App({
       tools: [],
       persisted,
       selectionScope: frozenScope,
+      ...(skillIds.length ? { skills: skillIds } : {}),
       ...(sentAtts.length > 0 ? { attachments: sentAtts } : {}),
       ...(scope ? { scope } : {}),
     })
@@ -3404,13 +3519,14 @@ export function App({
     // otherwise fall back to the local, deterministic regex planner
     // (kept for offline use and for the fixed micro-DSL it still supports).
     if (agentConfigured) {
-      runAgent(instruction, sentAtts, frozenScope)
-      return
+      runAgent(instruction, sentAtts, frozenScope, skillIds)
+      return true
     }
     const outcome = runDeterministicPlan(instruction)
     setMessage(outcome.text)
     appendChat({ role: 'assistant', text: outcome.text, tools: [], isError: outcome.isError })
     persistChatMessage('assistant', outcome.text)
+    return true
   }
 
   /// AI edits on imported workbooks preview against the live sheet, then
@@ -4258,7 +4374,10 @@ export function App({
         selected.sheets.filter((sheet) => sheet.showFormulas).map((sheet) => sheet.id),
       ),
       formulaMode: opensInFormulaMode(cellCounts),
-      editJournal: createEditJournal(),
+      editJournal: {
+        ...createEditJournal(),
+        encryptionPending: selected.passwordChangePending === true,
+      },
       flags: { preloadComplete: false, preloadRunning: false },
       closure: { status: 'idle', pinned: new Map() },
       formulaText: new Map(),
@@ -4276,6 +4395,7 @@ export function App({
         engineOverBudget: recalcOverBudgetAtOpen(selected.fileBytes, cellCounts.gridCells),
         formulaCells: new Map(),
         overlay: new Map(),
+        incompleteRuns: new Set(),
         follow: new Map(),
         running: false,
         lastRunAt: 0,
@@ -4357,7 +4477,7 @@ export function App({
     setRevision(0)
     setPreview(null)
     lazyPreviewRef.current = null
-    setPendingEdits(0)
+    setPendingEdits(journalSize(state.editJournal))
     // Slicers/timelines belong to the previous workbook's session only;
     // switching files invalidates them.
     setSlicers([])
@@ -4923,6 +5043,7 @@ export function App({
 
   const aiScopeChip = resolveScopeChip(aiRunScope, aiScope, aiScopeDismissed)
   const chatManagement = useEditorConversations<AiChatMessage>({
+    getSourceSnapshot: () => adapterRef.current.getSnapshot(),
     messages: [...historicChat, ...chat],
     draft: prompt,
     busy: aiBusy,
@@ -4954,10 +5075,16 @@ export function App({
     send: (message, text) => {
       if (agentLoopRef.current?.answerRegenerationPending && !isAgentConfigured())
         throw new Error('Choose a chat model to regenerate an answer.')
-      handleSend(text, message.attachments ?? [], undefined, {
-        quote: message.scope,
-        selection: message.selectionScope ?? null,
-      })
+      handleSend(
+        text,
+        message.attachments ?? [],
+        undefined,
+        {
+          quote: message.scope,
+          selection: message.selectionScope ?? null,
+        },
+        message.skills ?? [],
+      )
     },
   })
   chatManagementRef.current = chatManagement
@@ -4965,6 +5092,48 @@ export function App({
   return (
     <>
       <ToastHost />
+      {workbookPasswordPrompt && (
+        <WorkbookPasswordDialog
+          key={workbookPasswordPrompt.id}
+          mode="open"
+          fileName={workbookPasswordPrompt.fileName}
+          wrongPassword={workbookPasswordPrompt.wrongPassword}
+          onSubmit={async (password) => {
+            window.desktopApi?.replyWorkbookPassword?.(workbookPasswordPrompt.id, password)
+            // Close this prompt before main can issue a new retry event.
+            setWorkbookPasswordPrompt(null)
+            return null
+          }}
+          onClose={() => {
+            window.desktopApi?.replyWorkbookPassword?.(workbookPasswordPrompt.id, null)
+            setWorkbookPasswordPrompt(null)
+          }}
+        />
+      )}
+      {manageWorkbookPassword && (
+        <WorkbookPasswordDialog
+          mode="manage"
+          onSubmit={async (password) =>
+            saveGateRef.current.run(async () => {
+              const state = lazyWorkbookRef.current
+              if (!state || state.file.sessionId !== manageWorkbookPassword)
+                return t('appNoWorkbookOpen')
+              const result = await window.desktopApi?.setWorkbookPassword?.(
+                state.file.sessionId,
+                password,
+              )
+              if (!result || lazyWorkbookRef.current !== state) return t('appNoWorkbookOpen')
+              state.editJournal.encryptionPending = result.pending
+              setPendingEdits(journalSize(state.editJournal))
+              setMessage(
+                t(result.pending ? 'dlgWorkbookPasswordPending' : 'dlgWorkbookPasswordCanceled'),
+              )
+              return null
+            })
+          }
+          onClose={() => setManageWorkbookPassword(null)}
+        />
+      )}
       {recoveryPrompt && (
         <RecoveryDialog
           prompt={recoveryPrompt}
@@ -5110,6 +5279,9 @@ export function App({
         chat={chat}
         historicChat={historicChat}
         chatToolbar={chatManagement.toolbar}
+        chatHeaderActions={chatManagement.headerActions}
+        chatOptions={chatManagement.options}
+        chatSources={chatManagement.sources}
         chatActions={chatManagement.actions}
         conversationReset={conversationReset}
         attachments={attachments}
@@ -5119,7 +5291,9 @@ export function App({
         onAddPastedImage={(data, ext) => void handleAddPastedImage(data, ext)}
         onRemoveAttachment={handleRemoveAttachment}
         onPromptChange={setPrompt}
-        onSend={handleSend}
+        onSend={(instruction, attachments, retryIndex, skills) =>
+          handleSend(instruction, attachments, retryIndex, undefined, skills)
+        }
         onStop={handleStopAgent}
         onNewChat={handleNewChat}
         onUndo={handleUndo}
@@ -5144,6 +5318,11 @@ export function App({
         onSave={() => void handleSave('save')}
         canSaveAs={workbookFile !== null}
         onSaveAs={() => void handleSave('save-as')}
+        onWorkbookPassword={
+          workbookFile && !workbookFile.csvPath && window.desktopApi?.setWorkbookPassword
+            ? () => setManageWorkbookPassword(workbookFile.sessionId)
+            : undefined
+        }
         onRedo={handleRedo}
         autoSave={autoSave}
         onAutoSaveChange={setAutoSave}
@@ -5204,7 +5383,30 @@ export function App({
           {t('appOpeningWorkbook')}
         </div>
       )}
+      {viewImage && (
+        <ImageViewer
+          src={viewImage}
+          lang={getLang()}
+          labels={{
+            zoomIn: t('appZoomIn'),
+            zoomOut: t('appZoomOut'),
+            actualSize: t('appImgActualSize'),
+            fitToWindow: t('appImgFitWindow'),
+            save: t('appImgSaveAs'),
+            close: t('appImgClose'),
+          }}
+          onClose={() => setViewImage(null)}
+        />
+      )}
       <ThreadedCommentsPane getRuntime={getRuntime} />
+      <NotePicturesPane
+        file={workbookFile}
+        pending={pendingNotePictures()}
+        onRemove={(sheetId, row, column) =>
+          handleRemoveNotePicture(ribbonContext(), sheetId, row, column)
+        }
+        getRuntime={getRuntime}
+      />
       <ThreadHoverCard hover={threadHover} />
       {findReplaceService && (
         <FindReplacePanel

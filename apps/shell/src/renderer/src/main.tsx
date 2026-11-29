@@ -9,7 +9,7 @@ import '@nawa/ui/screentip.css'
 import '@nawa/ui/dropdown.css'
 import '@nawa/ui/ai-panel-prefs.css'
 import '@nawa/ui/ui-direction.css'
-import './home.css'
+import './shell.css'
 import './tabbar.css'
 import { applyAiPanelPrefs, DEFAULT_AI_PANEL_PREFS, installScreenTips } from '@nawa/ui'
 

@@ -659,4 +659,16 @@ export const en = {
   dlgSizeMoveOnly: "Move but don't size with cells",
   dlgSizeFixed: "Don't move or size with cells",
   dlgSizeInvalid: 'Enter a valid size and rotation.',
+  dlgPivotBaseField: 'Base field',
+
+  dlgPivotBaseItem: 'Base item',
+  dlgWorkbookUnlock: 'Open encrypted workbook',
+  dlgWorkbookPasswordLabel: 'Password',
+  dlgWorkbookPassword: 'Workbook password…',
+  dlgWorkbookUnlockNote: 'Enter the password to open this workbook.',
+  dlgWorkbookPasswordNote:
+    'Set or change the password needed to open this workbook. Leave both fields empty to remove it. The change takes effect when you save. A forgotten password cannot be recovered.',
+  dlgWorkbookWrongPassword: 'Incorrect password. Try again.',
+  dlgWorkbookPasswordPending: 'Workbook password updated. Save to apply this change.',
+  dlgWorkbookPasswordCanceled: 'Workbook password change canceled.',
 }

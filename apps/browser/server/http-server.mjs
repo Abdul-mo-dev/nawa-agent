@@ -9,12 +9,21 @@ import { encodeWire, decodeWire } from './wire.mjs'
 
 export const EDITOR_KINDS = {
   '.docx': 'docs',
+  '.odt': 'docs',
+  '.ott': 'docs',
   '.xlsx': 'sheets',
   '.xlsm': 'sheets',
+  '.xltx': 'sheets',
+  '.xltm': 'sheets',
+  '.ods': 'sheets',
+  '.ots': 'sheets',
+  '.xlsb': 'sheets',
   '.xls': 'sheets',
   '.csv': 'sheets',
   '.tsv': 'sheets',
   '.pptx': 'slides',
+  '.odp': 'slides',
+  '.otp': 'slides',
   '.pdf': 'pdf',
   '.md': 'markdown',
   '.markdown': 'markdown',
@@ -332,6 +341,9 @@ export async function createBrowserServer({
           maxBytes: workspace.maxBytes,
           nativeFolderPicker: !!engine,
           editors: engine?.kinds ?? [],
+          editorKinds: Object.fromEntries(
+            Object.entries(EDITOR_KINDS).map(([extension, kind]) => [extension.slice(1), kind]),
+          ),
           version: 1,
         })
         return
@@ -410,9 +422,11 @@ export async function createBrowserServer({
             'The native editor service is not built. Run setup-windows.cmd.',
           )
           requireValue(
-            ext !== '.xlsm' && ext !== '.xls',
+            { docs: ['.docx'], sheets: ['.xlsx'], slides: ['.pptx'], pdf: ['.pdf'] }[kind].includes(
+              ext,
+            ),
             400,
-            'Create new workbooks in .xlsx format.',
+            'Create a modern .docx, .xlsx, .pptx or .pdf file; imported formats require an existing source.',
           )
           bytes = await engine.blank(kind)
         } else {
@@ -451,6 +465,19 @@ export async function createBrowserServer({
         )
         const absolute = await workspace.resolve(data.mount, data.path)
         const snapshot = await workspace.read(data.mount, data.path)
+        if (
+          kind === 'sheets' &&
+          /\.(?:xlsx|xlsm|xltx|xltm)$/i.test(data.path) &&
+          snapshot.bytes
+            .subarray(0, 8)
+            .equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))
+        ) {
+          throw new HttpError(
+            415,
+            'Password-protected Excel files can be opened in the Nawa desktop editor.',
+            'WORKBOOK_PASSWORD_DESKTOP_ONLY',
+          )
+        }
         const tab = {
           id: randomUUID(),
           owner: session.id,

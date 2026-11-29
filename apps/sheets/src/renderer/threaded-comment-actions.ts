@@ -1,3 +1,4 @@
+import { notePicturesPane } from './note-pictures'
 /**
  * Review ▸ Comments / Notes ribbon commands and their context-menu twins.
  * Threads come from the thread store; Previous / Next walk threads and
@@ -91,6 +92,9 @@ export function handleThreadedCommentCommand(
       }
       return
     }
+    case 'note-pictures-pane-toggle':
+      notePicturesPane.toggle()
+      return
     case 'note-show-all': {
       // Toggle: pin every hidden note; when all are pinned, unpin them all.
       const hidden = notes.filter((note) => !note.show)

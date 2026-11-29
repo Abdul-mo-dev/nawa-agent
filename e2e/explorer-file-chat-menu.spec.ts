@@ -96,7 +96,7 @@ test('file context actions prepare exact tables, index only selected files and r
     await page.getByRole('menuitemcheckbox', { name: 'Compact spacing', exact: true }).click()
     const panel = page.locator('.nawa-workspace-control-panel')
     const composer = panel.locator('.ai-input-box')
-    const history = composer.getByRole('combobox', { name: 'Directory conversation history' })
+    const history = panel.getByRole('combobox', { name: 'Directory conversation history' })
     await expect(history).toBeEnabled()
     const model = composer.getByRole('combobox', { name: 'Chat model', exact: true })
     await expect(model).toBeVisible()
@@ -125,28 +125,33 @@ test('file context actions prepare exact tables, index only selected files and r
       'title',
       `${longModelName} · local-analysis-model-with-a-long-server-name (custom)`,
     )
-    await expect(history).toHaveAttribute(
-      'title',
-      await history.evaluate((select) => (select as HTMLSelectElement).selectedOptions[0].text),
-    )
+    expect(
+      (await history.getAttribute('title'))!.startsWith(
+        await history.evaluate((select) => (select as HTMLSelectElement).selectedOptions[0].text),
+      ),
+    ).toBe(true)
     await expect(model).toHaveCSS('text-overflow', 'ellipsis')
     await expect(history).toHaveCSS('text-overflow', 'ellipsis')
     await expect(panel.locator('.ws-chat-head')).toHaveCount(0)
-    const header = panel.locator('.nawa-workspace-tabs-header')
+    const header = panel.locator('.nawa-workspace-chat-header')
     const newChat = header.getByRole('button', { name: 'New chat', exact: true })
     const index = header.getByRole('button', { name: 'Index selected files', exact: true })
     expect((await newChat.boundingBox())!.x).toBeLessThan((await index.boundingBox())!.x)
     const draft = composer.getByRole('textbox', { name: 'Message Nawa' })
-    expect((await history.boundingBox())!.y).toBeGreaterThan((await draft.boundingBox())!.y)
-    expect((await model.boundingBox())!.y).toBeGreaterThan((await draft.boundingBox())!.y)
+    expect((await history.boundingBox())!.y).toBeLessThan((await draft.boundingBox())!.y)
+    const modelBounds = (await model.boundingBox())!,
+      draftBounds = (await draft.boundingBox())!
+    expect(
+      Math.abs(modelBounds.y + modelBounds.height / 2 - draftBounds.y - draftBounds.height / 2),
+    ).toBeLessThan(12)
     await draft.fill('Draft retained while expanding and switching chats')
-    await panel.locator('.nawa-workspace-close').click()
+    await header.locator('.ai-panel-collapse').click()
     await expect(panel).toBeHidden()
     const assistantToggle = page
       .locator('.ex-file-controls')
       .getByRole('button', { name: 'Nawa assistant', exact: true })
     await expect(page.locator('.ex-address-row .ex-assistant-toggle')).toHaveCount(0)
-    await expect(page.locator('.ex-new-button + .ex-assistant-toggle')).toBeVisible()
+    await expect(page.locator('.ex-file-controls .ex-assistant-toggle')).toBeVisible()
     await expect(assistantToggle).toHaveAttribute('aria-pressed', 'false')
     await assistantToggle.click()
     await expect(draft).toHaveValue('Draft retained while expanding and switching chats')
@@ -157,7 +162,8 @@ test('file context actions prepare exact tables, index only selected files and r
     await expect(page.locator('.ex-navigation')).toHaveCount(0)
     await navigationToggle.click()
     await expect(page.locator('.ex-navigation')).toBeVisible()
-    await header.getByRole('button', { name: 'Expand panel', exact: true }).click()
+    await header.getByRole('button', { name: 'More chat options', exact: true }).click()
+    await page.getByRole('button', { name: 'Expand panel', exact: true }).click()
     await expect(panel).toHaveClass(/is-expanded/)
     const tabBar = (await page.locator('.tab-bar').boundingBox())!
     expect((await panel.boundingBox())!.y).toBeGreaterThan(tabBar.y + tabBar.height)
@@ -170,7 +176,8 @@ test('file context actions prepare exact tables, index only selected files and r
       path: screenshotPath('directory-chat-expanded-composer'),
       fullPage: true,
     })
-    await header.getByRole('button', { name: 'Dock panel', exact: true }).click()
+    await header.getByRole('button', { name: 'More chat options', exact: true }).click()
+    await page.getByRole('button', { name: 'Dock panel', exact: true }).click()
     await expect(panel).not.toHaveClass(/is-expanded/)
     const conversation = await history.inputValue()
     await newChat.click()

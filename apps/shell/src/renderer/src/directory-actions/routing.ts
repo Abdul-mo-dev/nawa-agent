@@ -1,12 +1,19 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { composeSkills, type AgentSkill, type AgentToolDef } from '@nawa/agent-core'
 import type { DirectorySelection } from '../ai/directory-selection'
+import { worksheetCounts } from './worksheet-counts'
+import { fileReferences, closeSpelling } from './file-references'
+import { pathKey as sourceKey } from '../explorer/model'
+import { analyticsResultStrings } from '../i18n/strings-analytics-result'
+import { format, type Lang } from '@nawa/i18n'
+import { analyticalResultSummary } from '../analytics/result-summary'
 
 export type DirectoryIntent =
   | 'metadata'
   | 'tools'
   | 'lookup'
   | 'overview'
+  | 'explanation'
   | 'table'
   | 'analysis'
   | 'reviewed'
@@ -16,6 +23,11 @@ export interface DirectoryRoute {
   intent: DirectoryIntent
   prepareKnowledge: boolean
   maxTurns: number
+  targets: string[]
+  unresolved: string[]
+  separate: boolean
+  worksheetCount: boolean
+  ranges: string[]
   target?: string
   evidence: {
     direct: boolean
@@ -28,15 +40,30 @@ export interface DirectoryRoute {
 export interface RoutedDirectorySkill extends AgentSkill {
   /** Final gate after the agent loop's single corrective turn. */
   verifyEvidence(finalText: string): string | null
+  /** Mechanical recovery is available only for complete, matching current-run analytical receipts. */
+  recoverResponse(finalText: string, lang: Lang, completeOnly?: boolean): string | null
 }
 const sheet = /\.(?:xlsx?|xltx|xlsm|xltm|xlsb|csv|tsv|ods)$/i
 const tableFile = /\.(?:xlsx?|xltx|xlsm|xltm|xlsb|csv|tsv|ods|json|jsonl|ndjson)$/i
 const name = (path: string) => path.replace(/\\/g, '/').split('/').pop()!.toLowerCase()
 const numericRequest =
-  /كم(?: عدد)?|متوسط|مجموع|إجمالي|اجمالي|نسبة|平均|合計|何人|件数|何件|何個|割合|总计|总数|平均|多少|数量|百分比/
+  /أدنى|أقصى|الحد الأدنى|الحد الأقصى|أكبر|أصغر|最小|最大|比率|كم(?: عدد)?|متوسط|مجموع|إجمالي|اجمالي|نسبة|平均|合計|何人|件数|何件|何個|割合|总计|总数|平均|多少|数量|百分比/
 const countWords = /كم عدد|何人|件数|何件|何個|多少|数量/
-const englishCountRequest =
-  /\b(?:how\s+(?:many|manny|mnay)|number of|count)\b|\bhow\s+may\s+(?!(?:i|we|you|he|she|it|they|one)\b)[\p{L}_-]+(?:\s+[\p{L}_-]+){0,3}\s+(?:in|from|are there|does)\b/u
+const numericWords =
+  /\b(?:how much|calculate|compute|sum|total|average|mean|median|percentage|percent|ratio|compare|group by|min(?:imum)?|max(?:imum)?)\b/
+function englishCountRequest(task: string): boolean {
+  if (/\b(?:number of|counts?)\b/.test(task)) return true
+  const word = /\bhow\s+([a-z]+)\b/.exec(task)?.[1]
+  if (!word) return false
+  if (word === 'may')
+    return /\bhow\s+may\s+(?!(?:i|we|you|he|she|it|they|one)\b)[\p{L}_-]+(?:\s+[\p{L}_-]+){0,3}\s+(?:in|from|are there|does)\b/u.test(
+      task,
+    )
+  return (
+    word === 'many' ||
+    (word.startsWith('m') && word.endsWith('y') && closeSpelling(word, 'many', 1))
+  )
+}
 const analysisWords =
   /تحليل|إحصا|احصا|انحراف|وسيط|اتجاه|分析|統計|中央値|標準偏差|傾向|统计|中位数|标准差|趋势/
 const editWords =
@@ -91,72 +118,64 @@ function isWorkbookOverview(text: string, target: string): boolean {
     `^(?:list|show)(?: me)? (?:the )?(?:sheets|columns|fields|sheet and column names) (?:in|of) ${subject}$`,
   ].some((pattern) => new RegExp(pattern).test(normalized))
 }
-function oneEdit(a: string, b: string): boolean {
-  if (Math.abs(a.length - b.length) > 1) return false
-  let i = 0,
-    j = 0,
-    edits = 0
-  while (i < a.length && j < b.length) {
-    if (a[i] === b[j]) {
-      i++
-      j++
-      continue
-    }
-    if (++edits > 1) return false
-    if (a.length >= b.length) i++
-    if (b.length >= a.length) j++
-  }
-  return edits + (a.length - i) + (b.length - j) <= 1
-}
 export function directoryRoute(task: string, scope: DirectorySelection): DirectoryRoute {
   const text = task.toLowerCase().trim()
-  const matches = scope.files.filter((path) => text.includes(name(path)))
-  let target = matches.length === 1 ? matches[0] : undefined
-  if (!target && !matches.length) {
-    const tokens = text.match(/[\w()-]+\.(?:xlsx?|xltx|xlsm|xltm|xlsb|csv|tsv|ods)\b/g) ?? []
-    const close = scope.files.filter((path) => tokens.some((token) => oneEdit(token, name(path))))
-    if (close.length === 1) target = close[0]
-  }
-  if (!target && scope.files.length === 1) target = scope.files[0]
-  const analyticalRequest = target
-    ? text.replaceAll(target.toLowerCase(), '@file@').replaceAll(name(target), '@file@')
-    : text
+  const { matched, unresolved, task: analyticalRequest } = fileReferences(text, scope.files)
+  const target = matched.length === 1 && !unresolved.length ? matched[0] : undefined
+  const countRequest = countWords.test(analyticalRequest) || englishCountRequest(analyticalRequest)
+  const numerical =
+    numericRequest.test(analyticalRequest) || countRequest || numericWords.test(analyticalRequest)
   let intent: DirectoryIntent = 'general'
   if (
     /\b(?:list|show|name|what are)\b.*\b(?:knowledge tools|tool names|available tools|all tools)\b/.test(
-      text,
+      analyticalRequest,
     )
   )
     intent = 'tools'
-  else if (isMetadataListing(text)) intent = 'metadata'
-  else if (target && isWorkbookOverview(text, target)) intent = 'overview'
+  else if (
+    isMetadataListing(text) ||
+    /\b(?:index(?:ing)? status|source status|preparation status|ready for (?:chat|analysis|search)|automatic updates|(?:is|are)\b.{0,60}\b(?:indexed|prepared|up.to.date|available|missing|deleted|renamed))\b/i.test(
+      analyticalRequest,
+    )
+  )
+    intent = 'metadata'
+  else if (target && isWorkbookOverview(analyticalRequest, target)) intent = 'overview'
+  else if (
+    scope.files.some((path) => tableFile.test(path)) &&
+    /^(?:how (?:did|do) you know|how did you (?:get|calculate|find|count)|(?:what|which) (?:was |is |were )?(?:the )?(?:the )?(?:query|sql|filters?|calculation|method)\b)|\b(?:query|sql|filters?)\b.*\b(?:did you use|you used|was used)\b|كيف (?:عرفت|حسبت)|ما (?:هو )?الاستعلام|どうやって(?:分かった|わかった|計算)|使った(?:クエリ|条件)/i.test(
+      analyticalRequest,
+    )
+  )
+    intent = 'explanation'
   else if (
     /\b(?:prepare|preparation)\b.*\b(?:analysis|analytics|tables?|datasets?|data|workbooks?|spreadsheets?)\b|\b(?:analysis|analytics|data|tables?|datasets?|workbooks?|spreadsheets?)\b.*\bpreparation\b/.test(
-      text,
+      analyticalRequest,
     )
   )
     intent = 'reviewed'
   else if (
     editWords.test(analyticalRequest) ||
-    /\b(?:delete|remove|rename|move|copy|duplicate|convert|format|merge)\b/.test(text)
+    /\b(?:delete|remove|rename|move|copy|duplicate|convert|format|merge)\b/.test(analyticalRequest)
   )
     intent = 'edit'
   else if (
     scope.files.length &&
-    (/\b(?:propose|make|apply|perform|do)\b.*\b(?:another\s+|an?\s+|the\s+)?edit\b/.test(text) ||
-      /\b(?:edit|update|change|revise|modify)\s+(?:it|them|this|that)\b/.test(text))
+    (/\b(?:propose|make|apply|perform|do)\b.*\b(?:another\s+|an?\s+|the\s+)?edit\b/.test(
+      analyticalRequest,
+    ) ||
+      /\b(?:edit|update|change|revise|modify)\s+(?:it|them|this|that)\b/.test(analyticalRequest))
   )
     intent = 'edit'
   else if (
-    /\b(?:edit|update|create|write|save)\b/.test(text) &&
-    /\b(?:file|folder|directory|dir|document|workbook|spreadsheet|sheet|slide|table|dataset|pdf|docx|xlsx|pptx|md|html|txt|csv|json)\b|\.[\w]{2,4}\b/.test(
-      text,
+    /\b(?:edit|update|create|write|save)\b/.test(analyticalRequest) &&
+    /@file@|\b(?:file|folder|directory|dir|document|workbook|spreadsheet|sheet|slide|table|dataset|pdf|docx|xlsx|pptx|md|html|txt|csv|json)\b|\.[\w]{2,4}\b/.test(
+      analyticalRequest,
     )
   )
     intent = 'edit'
   else if (
     /\b(?:reviewed|approved|exact decimal|accounting|correlation|variance|quantile|statistical)\b/.test(
-      text,
+      analyticalRequest,
     )
   )
     intent = 'reviewed'
@@ -177,14 +196,12 @@ export function directoryRoute(task: string, scope: DirectorySelection): Directo
     intent = 'analysis'
   else if (
     scope.files.some((path) => tableFile.test(path)) &&
-    (numericRequest.test(analyticalRequest) ||
-      englishCountRequest.test(analyticalRequest) ||
-      /\b(?:how much|sum|total|average|join|group by|compare|percentage)\b/.test(analyticalRequest))
+    (numerical || /\bjoin\b/.test(analyticalRequest))
   )
     intent = 'table'
   else if (
     /\b(?:find|search|which file|contains?|exists|mention)\b|ابحث|どのファイル|検索|查找|搜索/.test(
-      text,
+      analyticalRequest,
     )
   )
     intent = 'lookup'
@@ -208,14 +225,7 @@ export function directoryRoute(task: string, scope: DirectorySelection): Directo
         /\b(?:calculate|compute|statistical|correlation|variance|quantile|exact decimal)\b/.test(
           analyticalRequest,
         )) ||
-      (intent === 'table' &&
-        (numericRequest.test(analyticalRequest) ||
-          englishCountRequest.test(analyticalRequest) ||
-          /\b(?:how much|calculate|compute|sum|total|average|mean|median|percentage|percent|ratio|compare|group by|minimum|maximum)\b/.test(
-            analyticalRequest,
-          ))))
-  const countRequest =
-    countWords.test(analyticalRequest) || englishCountRequest.test(analyticalRequest)
+      (intent === 'table' && numerical))
   const entityCount =
     calculation &&
     countRequest &&
@@ -226,9 +236,29 @@ export function directoryRoute(task: string, scope: DirectorySelection): Directo
     calculation &&
     (/\b(?:each|every|all)\b|لكل|كل منتج|各|ごと|すべて|每个|所有/.test(analyticalRequest) ||
       /\b(?:by|per)\s+(?:each\s+)?[\p{L}\p{N}_-]+/u.test(analyticalRequest))
+  const separate =
+    /\b(?:compar(?:e|ison)|each (?:selected )?file|separately|per file)\b|مقارنة|لكل ملف|比較|ファイルごと|分别|比较/.test(
+      analyticalRequest,
+    )
+  const targets = matched.length
+    ? matched
+    : calculation &&
+        (separate || /\b(?:selected files|both files|all files)\b/.test(analyticalRequest))
+      ? scope.files.filter((path) => tableFile.test(path))
+      : []
   return {
     intent,
     target,
+    targets,
+    unresolved,
+    separate,
+    worksheetCount:
+      intent === 'table' &&
+      countRequest &&
+      !/\b(?:visible|hidden|approved|reviewed)\b|表示行|可視|非表示|مخف|ظاهر/.test(
+        analyticalRequest,
+      ),
+    ranges: analyticalRequest.match(/\b[a-z]{1,3}[1-9]\d*:[a-z]{1,3}[1-9]\d*\b/g) ?? [],
     evidence: {
       direct,
       calculation,
@@ -265,7 +295,7 @@ export function routedDirectorySkill(
   if (route.intent === 'tools') active.add('knowledge')
   if (['lookup', 'general'].includes(route.intent)) active.add('reading')
   if (route.intent === 'overview') active.add('knowledge')
-  if (['table', 'analysis', 'reviewed'].includes(route.intent)) {
+  if (['table', 'analysis', 'reviewed', 'explanation'].includes(route.intent)) {
     active.add('reading')
     active.add('analysis')
   }
@@ -321,7 +351,7 @@ export function routedDirectorySkill(
   const composed = () =>
     composeSkills(
       'directory',
-      'Use the smallest sufficient tool path. Tools can be activated with discover_file_tools if a capability is missing. RAG finds candidate locations and context. For exact wording, values or formulas, read the saved source directly with query_file or read_file before answering; an inspect_file inventory alone is insufficient. OCR text is recognized text and must be labeled as such unless visually checked. For data insights, large-file aggregates or statistics, use native analysis (discover_datasets/describe_dataset/query_data/analyze_data/query_sql) over the complete relevant table population; bounded reads and retrieval hits cannot establish whole-file statistics. Show each analytical result ID in the visible answer and cite its registered source link. When a table has only the structural grain "One source data record", report a mechanical row/nonblank/distinct count first; describe it as a count of business entities only conditionally (for example, "if one included row represents one employee"). Reuse prepared SQLite tables for follow-up questions. If no suitable native Ready table is available and an indexed MyAgent workbook may answer an exploratory question, activate knowledge tools on demand. For questions asking why a measured value changed, calculate the change with analytical tools and search selected narrative files for an explanation; cite both sources. If the selected evidence does not explain the change, say its cause is unknown. Prepare & export starts agent review and SQLite export in this chat; ordinary queries can reuse the prepared data without repeating preparation. Do not repeat identical reads when their evidence already answers the question. Cite returned RAG citation IDs as Markdown links; their registered source opens in the evidence viewer.',
+      'Use the smallest sufficient tool path; discover_file_tools activates missing capabilities without expanding file access. RAG locates candidates. Exact wording, values or formulas require a direct saved-source read with query_file/read_file; inspection inventory alone is insufficient. Label OCR as recognized text unless visually verified. Numerical conclusions require native analysis over the complete relevant population. Show actual analytical receipt IDs visibly and link registered sources. Structural source-record grain supports mechanical row/nonblank/distinct counts; business-entity interpretation requires an explicit record-to-entity assumption. Reuse Ready SQLite tables for follow-ups. When native Ready data is unavailable, indexed MyAgent can support exploratory questions under its own stated policies. For causes of measured changes, calculate the change and seek explanations in selected narrative sources; cite both, and say the cause is unknown when evidence cannot establish it. Reuse sufficient reads. Link returned RAG citation IDs to their registered evidence.',
       selectedParts(),
     )
   const repetitions = new Map<string, number>()
@@ -338,10 +368,31 @@ export function routedDirectorySkill(
       structural: boolean
       totalRows: number
       displayedRows: number
+      exact: boolean
+      scalar: string | null
+      nativeSummary: boolean
       truncated: boolean
+      summaries: Record<Lang, string | null>
     }
   >()
-  const sourceKey = (path: string) => path.replace(/\\/g, '/').toLowerCase()
+  const targets = new Set(route.targets.map(sourceKey))
+  const relevantReceipts = () =>
+    [...calculationReceipts.entries()].filter(
+      ([, value]) =>
+        value.paths.length && (!targets.size || value.paths.every((path) => targets.has(path))),
+    )
+  const uncovered = () =>
+    route.targets.filter((path) => {
+      // Analytical explanations can cite a directly read narrative alongside a measured change.
+      if (route.intent === 'analysis' && !tableFile.test(path) && directReads.has(sourceKey(path)))
+        return false
+      return !relevantReceipts().some(
+        ([, value]) =>
+          value.paths.includes(sourceKey(path)) &&
+          (!route.separate || route.targets.length === 1 || value.paths.length === 1),
+      )
+    })
+  let renderedAnswer: string | null = null
   const parseObject = (output: string): Record<string, unknown> | null => {
     try {
       const value: unknown = JSON.parse(output)
@@ -359,15 +410,14 @@ export function routedDirectorySkill(
     if (snippets.length < 20) snippets.push(content.slice(0, 64000))
     directText.set(key, snippets)
   }
-  const normalized = (value: string) =>
-    value.replace(/\\n/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase()
+  const normalized = (value: string) => value.replace(/\s+/g, ' ').trim()
   const hasResult = (text: string) => {
     const limitation =
       /\b(?:cannot|can't|could not|couldn't|unable|not able|unavailable|insufficient|not verified|not confirmed)\b|لا يمكن|لم أتمكن|غير متاح|تعذر|できません|できない|未確認|无法|不能|尚未确认/i.test(
         text,
       )
     if (!limitation) return true
-    if (route.evidence.direct && /[“”"「」『』].{3,}[“”"「」『』]/.test(text)) return true
+    if (route.evidence.direct && /[“”"「」『』].+?[“”"「」『』]|^>\s+\S/m.test(text)) return true
     if (calculationReceipts.size && [...calculationReceipts.keys()].some((id) => text.includes(id)))
       return true
     if (
@@ -391,8 +441,23 @@ export function routedDirectorySkill(
         text,
       )
     )
-      return 'Do not ask the user to identify a column before checking the native table schema. Use the supplied selected-table metadata, or discover_datasets and describe_dataset for the named selected file. For a basic record/entity count, query_data can count included rows without a column (metrics:[{op:"count",as:"included_records"}]); use a suitable returned identifier/name column for nonblank or distinct counts when appropriate. Report the mechanical count and state the employee-per-record assumption. Ask only about a genuine ambiguity remaining after inspecting the actual schema, or report a specific tool/readiness failure.'
-    if (!hasResult(text)) return null
+      return 'Do not ask the user to identify a column before checking the native table schema. Use the supplied selected-table metadata, or discover_datasets and describe_dataset for the named selected file. For a basic record/entity count, query_data can count included rows without a column (metrics:[{op:"count",as:"included_records"}]); use a suitable returned identifier/name column for nonblank or distinct counts when appropriate. Report the mechanical count and state the record-to-entity assumption. Ask only about a genuine ambiguity remaining after inspecting the actual schema, or report a specific tool/readiness failure.'
+    if (text === renderedAnswer) return null
+    if (route.unresolved.length && (route.evidence.calculation || route.evidence.direct))
+      return 'Resolve the requested file first: ' + route.unresolved.join(', ')
+    const receipts = relevantReceipts()
+    if (!hasResult(text) && !receipts.length) return null
+    const missing = uncovered()
+    if (
+      route.evidence.calculation &&
+      missing.length &&
+      (route.targets.length > 1 || receipts.length)
+    )
+      return (
+        'A native analytical result is missing for: ' +
+        missing.join(', ') +
+        '. Calculate each requested population or report only the covered files and identify the missing ones.'
+      )
     if (
       route.evidence.direct &&
       !directReads.has(sourceKey(route.target ?? '')) &&
@@ -400,15 +465,14 @@ export function routedDirectorySkill(
     )
       return 'The request asks for exact saved-file content. Search results only locate candidates. Open the selected source with inspect_file, then query_file using a content read tool (such as read_blocks, read_cells, read_range or read_slide), or use read_file when native inspection is unsupported. Cite the direct result and its saved-file location. If the source is only OCR text, label it as recognized text and say the wording has not been visually verified. If no direct reader can verify it, explain that limitation without presenting an exact quote or value.'
     if (route.evidence.quote) {
+      const passage = text.replace(/\]\(RAG:[\w:-]+\)/g, ']')
       const quotes = [
-        ...[...text.matchAll(/[“"「『]([^“”"「」『』\n]{4,500})[”"」』]/g)].map(
-          (match) => match[1]!,
-        ),
-        ...text
+        ...[...passage.matchAll(/[“"「『]([^“”"「」『』\n]+)[”"」』]/g)].map((match) => match[1]!),
+        ...passage
           .split('\n')
           .filter((line) => /^>\s+\S/.test(line))
           .map((line) => line.replace(/^>\s+/, '')),
-      ].filter((value) => !/[/\\]|\.[a-z\d]{2,5}$/i.test(value))
+      ]
       if (quotes.length) {
         const sources = route.target
           ? (directText.get(sourceKey(route.target)) ?? [])
@@ -421,16 +485,16 @@ export function routedDirectorySkill(
           return 'The quoted passage does not match the direct saved-file read. Read the relevant source range again and copy the wording exactly, or describe it as an unverified OCR/extraction candidate without presenting it as a verbatim quote.'
       }
     }
-    if (
-      route.evidence.calculation &&
-      !calculatedPaths.has(sourceKey(route.target ?? '')) &&
-      !(route.target === undefined && calculatedPaths.size > 0)
-    )
-      return 'The requested numerical conclusion needs a native analytical result. Use query_data, query_sql or analyze_data over the relevant Ready table and cite its result receipt and source coverage. Search hits, previews and worksheet dimensions do not establish totals or statistics. If a table is unavailable or needs review, state the specific blocker without presenting a calculated result.'
-    if (route.evidence.calculation || calculationReceipts.size > 0) {
-      const relevant = [...calculationReceipts.entries()].filter(([, value]) =>
-        route.target ? value.paths.includes(sourceKey(route.target)) : true,
+    if (route.evidence.calculation && !receipts.length)
+      return (
+        'The requested numerical conclusion needs a native analytical result. Use query_data, query_sql or analyze_data over the relevant Ready table and cite its result receipt and source coverage. Search hits, previews and worksheet dimensions do not establish totals or statistics. ' +
+        (route.worksheetCount
+          ? 'For a worksheet count you may also inspect the saved sheet and run aggregate_range on the whole named field below its header or the single-column range explicitly requested, using the requested filters. '
+          : '') +
+        'If no qualifying calculation is available, state the specific blocker.'
       )
+    if (route.evidence.calculation || calculationReceipts.size > 0) {
+      const relevant = receipts
       const primary = [...relevant].sort(
         (left, right) =>
           right[1].totalRows - left[1].totalRows || right[1].displayedRows - left[1].displayedRows,
@@ -441,6 +505,17 @@ export function routedDirectorySkill(
         corrections.push(
           `Show the primary analytical receipt ID in the visible answer so the result can be audited: ${primary[0]}. Keep the registered source citation link too; an ID hidden only in a link target or a generic "Analysis receipt" label is insufficient.`,
         )
+      // A receipt identifier often contains digits. Only the answer body can state a metric.
+      if (primary?.[1].scalar !== null && primary?.[1].scalar !== undefined) {
+        const body = visibleText
+          .replaceAll(primary[0], '')
+          .replace(/[\d],[\d]{3}(?!\d)/g, (match) => match.replace(',', ''))
+        const values: string[] = body.match(/[-+]?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi) ?? []
+        if (!values.includes(primary[1].scalar))
+          corrections.push(
+            'Report the actual scalar value from the native receipt with its metric and population.',
+          )
+      }
       if (
         route.evidence.entityCount &&
         relevant.some(([, value]) => value.structural) &&
@@ -449,15 +524,19 @@ export function routedDirectorySkill(
         )
       )
         corrections.push(
-          'The table policy establishes only a structural source-record grain, not that every row is a unique business entity. State the mechanical result first (included rows, nonblank values, or distinct values), then make the requested entity count conditional, such as "If each included row represents one employee, that corresponds to 500 employees." Do not state the entity count categorically.',
+          'The table policy establishes only a structural source-record grain, not that every row is a unique business entity. State the mechanical result first (included rows, nonblank values, or distinct values), then make the requested entity count conditional, using the verified count and an explicit record-to-entity assumption. Do not state the entity count categorically.',
         )
       const limited = relevant
         .map(([, value]) => value)
         .filter((value) => value.truncated && value.totalRows > value.displayedRows)
         .sort((left, right) => right.totalRows - left.totalRows)[0]
+      if (limited && !limited.exact)
+        corrections.push(
+          'SQL returned a bounded preview. Report the displayed rows and the recorded lower bound; an exact total or omitted count is unknown.',
+        )
       if (
         route.evidence.exhaustiveGroups &&
-        limited &&
+        limited?.exact &&
         (!/\b(?:showing|displaying)\s+\d+\s+(?:of|out of)\s+\d+\b|\b(?:groups?|rows?|items?|products?)\s+(?:were |are )?(?:omitted|not shown)\b|\b(?:partial (?:list|result)|display (?:cap|limit)|concise preview)\b|من أصل|من اصل|غير معروض|عرض جزئي|件中|未表示|一部のみ|部分|显示.*\d.*\d|未显示/i.test(
           visibleText,
         ) ||
@@ -488,6 +567,46 @@ export function routedDirectorySkill(
     },
     buildContext: () => composed().buildContext?.() ?? '',
     verifyEvidence: evidenceCorrection,
+    recoverResponse(text, lang, completeOnly = false) {
+      if (!route.evidence.calculation || route.evidence.direct || route.unresolved.length)
+        return null
+      const receipts = relevantReceipts().map(([, receipt]) => receipt)
+      if (!receipts.length) return null
+      const missing = uncovered()
+      const hasExplanationSource =
+        route.intent === 'analysis' &&
+        [...directReads].some(
+          (path) => !tableFile.test(path) && (!targets.size || targets.has(path)),
+        )
+      if (hasExplanationSource && !missing.length && !evidenceCorrection(text)) return null
+      const mandatory =
+        route.worksheetCount ||
+        receipts.some((value) => value.scalar !== null || value.nativeSummary || !value.exact) ||
+        route.targets.length > 1
+      // A partial comparison still needs its chance to query the missing file.
+      if (completeOnly && (!mandatory || missing.length || hasExplanationSource)) return null
+      if (!mandatory && !evidenceCorrection(text)) return null
+      const summaries = receipts.map((value) => value.summaries[lang])
+      if (summaries.some((summary) => summary === null)) {
+        if (mandatory && !completeOnly)
+          throw new Error(
+            'The native result cannot be rendered completely within the answer limit. Narrow the request or inspect the saved receipt.',
+          )
+        return null
+      }
+      if (missing.length)
+        summaries.push(format(analyticsResultStrings[lang].missing, { files: missing.join(', ') }))
+      const recovered = summaries.join('\n\n')
+      if (recovered.length > 24000) {
+        if (mandatory && !completeOnly)
+          throw new Error(
+            'The analytical results exceed the answer limit. Request fewer files or metrics.',
+          )
+        return null
+      }
+      renderedAnswer = recovered
+      return recovered
+    },
     verifyResponse: (text, calls) =>
       evidenceCorrection(text) ??
       parts.analytics.verifyResponse?.(text, calls) ??
@@ -544,11 +663,12 @@ export function routedDirectorySkill(
             isError: true,
           }
       }
+      renderedAnswer = null
       const result = await composed().executeTool(call, signal)
       if (['discover_datasets', 'describe_dataset'].includes(call.name) && result.isError)
         analyticalSchemaFailed = true
       if (!result.isError) {
-        const receipt = parseObject(result.output)
+        let receipt = parseObject(result.output)
         if (call.name === 'describe_dataset' && typeof receipt?.path === 'string')
           analyticalSchemaPaths.add(sourceKey(receipt.path))
         if (
@@ -572,10 +692,19 @@ export function routedDirectorySkill(
           /^(?:read_|get_(?:cell|range|slide))/.test(String(call.input?.tool ?? ''))
         ) {
           const path = inspected.get(call.input.inspectionId)
-          if (path) rememberDirectText(path, result.output)
+          if (path)
+            rememberDirectText(path, result.output.replace(/\nSource citation: [^\n]+$/, ''))
+        }
+        const isWorksheetCount =
+          route.worksheetCount &&
+          call.name === 'query_file' &&
+          call.input?.tool === 'aggregate_range'
+        if (isWorksheetCount) {
+          const path = inspected.get(String(call.input?.inspectionId))
+          receipt = path ? worksheetCounts(result.output, path, route.ranges) : null
         }
         if (
-          ['query_data', 'query_sql', 'analyze_data'].includes(call.name) &&
+          (isWorksheetCount || ['query_data', 'query_sql', 'analyze_data'].includes(call.name)) &&
           typeof receipt?.id === 'string' &&
           Array.isArray(receipt.sources)
         ) {
@@ -595,12 +724,43 @@ export function routedDirectorySkill(
             receipt.population && typeof receipt.population === 'object'
               ? JSON.stringify(receipt.population)
               : ''
+          const column =
+            Array.isArray(receipt.columns) && receipt.columns.length === 1
+              ? receipt.columns[0]
+              : null
+          const singleMetric =
+            receipt.totalResultRows === 1 &&
+            Array.isArray(receipt.rows) &&
+            receipt.rows.length === 1 &&
+            !!column &&
+            (!!column.operation || receipt.operation === 'sql')
+          const raw =
+            singleMetric && Array.isArray(receipt.rows) ? receipt.rows[0]?.[column.name] : null
+          const single = raw && typeof raw === 'object' ? raw.value : raw
+          const scalar =
+            (typeof single === 'number' || typeof single === 'string') &&
+            /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(String(single))
+              ? String(single)
+              : null
           calculationReceipts.set(receipt.id, {
+            scalar,
+            nativeSummary: singleMetric || isWorksheetCount || receipt.operation === 'statistics',
+            exact: !(
+              receipt.summary &&
+              typeof receipt.summary === 'object' &&
+              'totalResultRowsExact' in receipt.summary &&
+              receipt.summary.totalResultRowsExact === false
+            ),
             paths,
             structural: /one source data record|structural/i.test(population),
             totalRows: typeof receipt.totalResultRows === 'number' ? receipt.totalResultRows : 0,
             displayedRows: typeof receipt.displayedRows === 'number' ? receipt.displayedRows : 0,
             truncated: receipt.outputTruncated === true,
+            summaries: {
+              en: analyticalResultSummary(receipt, 'en'),
+              ja: analyticalResultSummary(receipt, 'ja'),
+              ar: analyticalResultSummary(receipt, 'ar'),
+            },
           })
         }
       }

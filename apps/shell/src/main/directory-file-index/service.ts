@@ -16,7 +16,8 @@ const idle = (): FileSearchProgress => ({
 })
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 interface Job {
-  action: 'index' | 'selected' | 'search' | 'clear'
+  action: 'index' | 'selected' | 'search' | 'clear' | 'relocate'
+  relocation?: { oldPath: string; newPath: string; directory: boolean }
   folder?: string
   paths?: string[]
   query?: string
@@ -197,6 +198,9 @@ export class DirectorySearchService {
     const result = (await this.request(owner, { action: 'index', folder })) as FileSearchProgress
     this.states.set(owner, result)
     return result
+  }
+  async relocate(oldPath: string, newPath: string, directory: boolean): Promise<void> {
+    await this.request(0, { action: 'relocate', relocation: { oldPath, newPath, directory } })
   }
   async selected(
     owner: number,

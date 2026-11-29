@@ -40,6 +40,10 @@ export interface AgentSkill {
    * so a detector false-positive costs one extra turn and cannot loop.
    */
   verifyResponse?(finalText: string, executed: readonly ExecutedToolCall[]): string | null
+  /** Mandatory source integrity; failures reject finalization. */
+  validateSources?(): Promise<void>
+  /** Returns true when previous factual context can no longer be verified. */
+  prepareRequest?(): Promise<boolean>
 }
 
 /**
@@ -80,6 +84,14 @@ export function composeSkills(id: string, intro: string, skills: AgentSkill[]): 
       return skill.executeTool(call, signal)
     },
     canExecuteParallel: (call) => ownerOf(call.name)?.canExecuteParallel?.(call) === true,
+    validateSources: async () => {
+      for (const skill of skills) await skill.validateSources?.()
+    },
+    prepareRequest: async () => {
+      let changed = false
+      for (const skill of skills) if (await skill.prepareRequest?.()) changed = true
+      return changed
+    },
     verifyResponse: (finalText, executed) => {
       for (const skill of skills) {
         const correction = skill.verifyResponse?.(finalText, executed)

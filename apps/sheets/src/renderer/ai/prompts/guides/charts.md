@@ -28,7 +28,7 @@
 - `grouping`: "clustered" | "stacked" | "percentStacked" — applies only to column/bar/line/area charts
 - `axisTitles`: {category?, value?} — axis titles, null clears; pie/doughnut charts have no axes, not applicable
 - `seriesData`: [{index, name?, valuesRange?:"B2:B13", categoriesRange?:"A2:A13", sheetId?}] — rename a series or **repoint its data ranges** (single row or single column; sheetId defaults to the chart's sheet). On apply, the current worksheet values are synced into the chart cache, and reference formulas are written into the file as well.
-- Change series colors as a whole set (keep one palette) — recoloring a single series breaks visual consistency; follow a high-contrast, low-saturation palette.
+- Preserve the existing palette for localized edits. Change only the series the user named; update the whole palette only when a palette-wide change was requested, keeping sufficient contrast.
 
 ## Inserting a shape/text box
 
@@ -62,10 +62,10 @@ Selection principle: one chart answers one question; for multiple comparison dim
 
 ## Chart conventions
 
-- The title **must be meaningful and include units** (e.g. "Sales by department (USD thousands)") — never "Chart Title"/"Chart 1".
+- The title **must be meaningful; include units only when the source establishes them** (e.g. "Sales by department (USD thousands)") — never "Chart Title"/"Chart 1".
 - When there is a clear numeric comparison, **recommend adding a chart** — don't hand over bare data.
 - When category-axis labels are long, prefer bar (horizontal) to avoid slanted labels.
-- Multiple series share one palette (high contrast, low saturation); change seriesColors as a whole set.
+- Multiple series should form a coherent palette, but a request to change one series does not authorize recoloring the others.
 
 ## Deleting a chart/shape/image (delete_visual)
 

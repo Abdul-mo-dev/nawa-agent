@@ -35,7 +35,7 @@ const CONTENT_TYPES_PATH = '[Content_Types].xml'
 const TABLE_NAME_RULE = /^[\p{L}_\\][\p{L}\p{N}_.\\]*$/u
 const CELL_LIKE = /^(\$?[A-Za-z]{1,3}\$?[0-9]+|[rR]\d*[cC]\d*)$/
 
-interface LocatedTable {
+export interface LocatedTable {
   readonly path: string
   readonly relId: string
   readonly xml: string
@@ -59,7 +59,7 @@ export async function applyTableEdits(
   }
 }
 
-async function sheetTableParts(
+export async function sheetTableParts(
   pkg: MutablePackage,
   worksheetPath: string,
 ): Promise<LocatedTable[]> {

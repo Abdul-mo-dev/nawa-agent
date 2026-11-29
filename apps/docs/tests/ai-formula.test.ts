@@ -1,3 +1,4 @@
+import { t } from '../src/renderer/i18n/locale'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
@@ -56,7 +57,7 @@ describe('AI formula generation: <formula> tag', () => {
     const formula = json.content!.find((n) => n.type === 'docProtected')
     expect(formula).toBeDefined()
     // freshly inserted formula blocks are labeled via t('editorEquation'); tests run under the zh default locale
-    expect(formula!.attrs!.label).toBe('公式')
+    expect(formula!.attrs!.label).toBe(t('editorEquation'))
     expect(formula!.attrs!.previewText).toBe('c = \\sqrt{a^2 + b^2}')
     expect(String(formula!.attrs!.genXml)).toContain('<m:oMathPara>')
 

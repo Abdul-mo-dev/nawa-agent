@@ -184,6 +184,21 @@ export function collectRevisions(doc: PmNode): RevisionRange[] {
   // First pass: collect paragraph revisions at any depth, including table cells.
   doc.descendants((node, pos) => {
     if (!PARAGRAPH_NODE_TYPES.has(node.type.name)) return
+    if (node.content.size === 0 && (node.attrs.paraMarkIns || node.attrs.paraMarkDel)) {
+      const kind = node.attrs.paraMarkIns ? 'blockIns' : 'blockDel'
+      try {
+        const mark = JSON.parse(node.attrs.paraMarkIns || node.attrs.paraMarkDel)
+        out.push({
+          from: pos,
+          to: pos + node.nodeSize,
+          kind,
+          author: mark.author ?? '',
+          ...(mark.date ? { date: mark.date } : {}),
+        })
+      } catch {
+        /* malformed metadata is left untouched */
+      }
+    }
     const pPrChange = node.attrs?.pPrChange as string | null
     const moveRevision = node.attrs?.moveRevision as string | null
     if (pPrChange) {
@@ -286,8 +301,17 @@ export function applyRevisions(
       if (!node) continue
       if (removeNode) {
         if (tr.doc.childCount > 1) tr.delete(nodePos, nodePos + node.nodeSize)
+        else {
+          const empty = state.schema.nodes.docParagraph.createAndFill()
+          if (empty) tr.replaceWith(nodePos, nodePos + node.nodeSize, empty)
+        }
       } else {
-        tr.setNodeMarkup(nodePos, undefined, { ...node.attrs, blockRevision: null })
+        tr.setNodeMarkup(nodePos, undefined, {
+          ...node.attrs,
+          blockRevision: null,
+          paraMarkIns: null,
+          paraMarkDel: null,
+        })
       }
       continue
     }
@@ -484,10 +508,21 @@ export function applyRevisions(
       } else {
         tr.delete(r.from, r.to)
       }
-    } else if (mode === 'accept') {
-      tr.removeMark(r.from, r.to, state.schema.marks.ins)
     } else {
-      tr.removeMark(r.from, r.to, state.schema.marks.del)
+      tr.removeMark(r.from, r.to, state.schema.marks[mode === 'accept' ? 'ins' : 'del'])
+      const $from = state.doc.resolve(r.from),
+        $to = state.doc.resolve(r.to)
+      if (
+        $from.parent.isTextblock &&
+        $from.sameParent($to) &&
+        r.from === $from.start() &&
+        r.to === $to.end()
+      ) {
+        const pos = tr.mapping.map($from.before())
+        const node = tr.doc.nodeAt(pos)
+        if (node)
+          tr.setNodeMarkup(pos, undefined, { ...node.attrs, paraMarkIns: null, paraMarkDel: null })
+      }
     }
   }
   editor.view.dispatch(tr)

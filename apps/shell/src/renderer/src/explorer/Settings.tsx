@@ -1,11 +1,13 @@
 // Modified for Nawa: settings no longer depend on a hosted account.
-import { SettingsModal, type SettingsSection } from '../SettingsModal'
+import { SettingsModal, type SettingsTarget } from '../SettingsModal'
 export function ExplorerSettings({
   onClose,
-  initialSection,
+  target,
+  visible,
 }: {
   onClose: () => void
-  initialSection?: SettingsSection
+  target: SettingsTarget
+  visible: boolean
 }) {
-  return <SettingsModal initialSection={initialSection} onClose={onClose} />
+  return <SettingsModal presentation="panel" visible={visible} target={target} onClose={onClose} />
 }

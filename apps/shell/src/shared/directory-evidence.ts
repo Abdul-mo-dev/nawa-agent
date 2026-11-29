@@ -4,6 +4,7 @@ import type { DirectoryCommit } from './directory-actions-api'
 
 /** Versioned evidence, never permission to expand an individual-file selection. */
 export interface DirectoryEvidence {
+  sourceId?: string
   path: string
   hash: string
   myAgent?: MyAgentSource

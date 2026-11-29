@@ -1,8 +1,9 @@
-// Modified for Nawa: product branding and upgrade compatibility.
+// Modified for Nawa: file capability restoration from GenOffice.
 import JSZip from 'jszip'
 import { assertZipInflatesWithinLimits, assertZipWithinLimits } from '@nawa/docx-engine'
 import { resolveTarget } from './opc'
 import { XMLParser } from 'fast-xml-parser'
+import { xlsxXmlNodes } from './xlsx-xml-stream'
 import {
   builtinDateFormat,
   classifyFormatCode,
@@ -120,17 +121,19 @@ type DateStyles = Map<number, DateFormatParts>
  */
 async function loadDateStyles(zip: JSZip): Promise<DateStyles> {
   const styles: DateStyles = new Map()
-  const xml = await zipText(zip, 'xl/styles.xml')
-  if (!xml) return styles
-  const sheet = (parser.parse(xml) as Record<string, any>).styleSheet
   const custom = new Map<number, DateFormatParts | null>()
-  for (const fmt of asArray(sheet?.numFmts?.numFmt) as Array<Record<string, unknown>>) {
-    const id = Number(fmt['@_numFmtId'])
-    if (Number.isInteger(id)) custom.set(id, classifyFormatCode(String(fmt['@_formatCode'] ?? '')))
+  const formatIds: number[] = []
+  for await (const { name, value } of xlsxXmlNodes(zip, 'xl/styles.xml', {
+    numFmt: 'numFmts',
+    xf: 'cellXfs',
+  })) {
+    if (name === 'numFmt') {
+      const id = Number(value['@_numFmtId'])
+      if (Number.isInteger(id))
+        custom.set(id, classifyFormatCode(String(value['@_formatCode'] ?? '')))
+    } else formatIds.push(Number(value['@_numFmtId'] ?? 0))
   }
-  const xfs = asArray(sheet?.cellXfs?.xf) as Array<Record<string, unknown>>
-  xfs.forEach((xf, index) => {
-    const id = Number(xf['@_numFmtId'] ?? 0)
+  formatIds.forEach((id, index) => {
     const parts = custom.has(id) ? custom.get(id) : builtinDateFormat(id)
     if (parts) styles.set(index, parts)
   })
@@ -212,8 +215,41 @@ function joinRowCells(cells: readonly string[]): string {
   return out.join(' | ')
 }
 
+export interface XlsxTextOptions {
+  /// Sheet XML past this many extracted characters is not even parsed: the DOM
+  /// of a 100k-row sheet costs ~1 GB of heap for text nobody keeps (genoffice#2011).
+  maxChars?: number
+}
+
+const XML_BYTES_PER_TEXT_CHAR = 8
+const XML_CLIP_SLACK = 256 * 1024
+const EMPTY_SHEET_XML = '<worksheet><sheetData/></worksheet>'
+
+export function sheetXmlByteLimit(budgetChars: number): number {
+  return budgetChars * XML_BYTES_PER_TEXT_CHAR + XML_CLIP_SLACK
+}
+
+const ROW_END_RE = /<\/([\w.-]+:)?row>/g
+const SHEET_DATA_RE = /<([\w.-]+:)?sheetData[\s>]/
+
+/** Drop whole rows past the budget, keeping the document well-formed; a
+ *  truncated prefix is always cut back to its last complete row. */
+export function clipSheetXml(xml: string, budgetChars: number, truncated = false): string {
+  const limit = sheetXmlByteLimit(budgetChars)
+  if (!truncated && xml.length <= limit) return xml
+  const head = xml.slice(0, limit)
+  let last: RegExpExecArray | null = null
+  for (const m of head.matchAll(ROW_END_RE)) last = m
+  const dataAt = SHEET_DATA_RE.exec(head)?.index ?? -1
+  if (!last || dataAt < 0 || last.index < dataAt) return truncated ? EMPTY_SHEET_XML : xml
+  const ns = last[1] ?? ''
+  return `${head.slice(0, last.index + last[0].length)}</${ns}sheetData></${ns}worksheet>`
+}
+
 /** extract sheet text from an xlsx: one "# SheetName" section per sheet, cells joined with " | " */
-export async function xlsxToText(bytes: Uint8Array): Promise<string> {
+export async function xlsxToText(bytes: Uint8Array, opts: XlsxTextOptions = {}): Promise<string> {
+  const maxChars = opts.maxChars ?? Infinity
+  let used = 0
   // The declared-size pass below is advisory; this metered gate is the one that
   // holds when a part lies about its size (GH #759).
   await assertZipInflatesWithinLimits(bytes)
@@ -241,27 +277,33 @@ export async function xlsxToText(bytes: Uint8Array): Promise<string> {
   }
 
   const shared: string[] = []
-  const sharedXml = await zipText(zip, 'xl/sharedStrings.xml')
-  if (sharedXml) {
-    const sst = parser.parse(sharedXml) as Record<string, any>
-    for (const si of asArray(sst.sst?.si) as Array<Record<string, unknown>>) {
-      shared.push(sharedStringText(si))
-    }
+  for await (const { value } of xlsxXmlNodes(zip, 'xl/sharedStrings.xml', { si: 'sst' })) {
+    shared.push(sharedStringText(value))
   }
 
   const sections: string[] = []
   let sheetsWithData = 0
   let imageOnlySheets = 0
   for (const sheet of sheets) {
+    if (used >= maxChars) break
     const path = relTargets.get(relationshipId(sheet))
-    const sheetXml = path ? await zipText(zip, path) : undefined
-    if (!sheetXml) continue
-    const worksheet = parser.parse(sheetXml) as Record<string, any>
+    const budget = maxChars - used
+    if (!path || !zip.file(path)) continue
     const lines: string[] = [`# ${String(sheet['@_name'] ?? '')}`]
-    const rows = asArray(worksheet.worksheet?.sheetData?.row) as Array<Record<string, unknown>>
+    let sheetChars = lines[0].length
+    let drawing: Record<string, unknown> | undefined
     let hasData = false
     const sharedFormulas: SharedFormulas = new Map()
-    for (const row of rows) {
+    for await (const { name, value: row } of xlsxXmlNodes(
+      zip,
+      path,
+      { row: 'sheetData', drawing: 'worksheet' },
+      sheetXmlByteLimit(budget),
+    )) {
+      if (name === 'drawing') {
+        drawing = row
+        continue
+      }
       // Sparse by column; a slot holds several values only when refs collide.
       const slots: string[][] = []
       for (const cell of asArray(row.c as Cell | Cell[])) {
@@ -288,12 +330,16 @@ export async function xlsxToText(bytes: Uint8Array): Promise<string> {
         if (!slot) cells.push('')
         else for (let j = slot.length - 1; j >= 0; j--) cells.push(slot[j])
       }
-      lines.push(joinRowCells(cells))
+      const line = joinRowCells(cells)
+      lines.push(line)
+      sheetChars += line.length + 1
+      if (used + sheetChars >= maxChars) break
     }
+    used += sheetChars
     if (hasData) sheetsWithData += 1
-    else if (path && worksheet.worksheet?.drawing) {
+    else if (drawing) {
       imageOnlySheets += 1
-      const pictures = await countDrawingPictures(zip, path, worksheet.worksheet.drawing)
+      const pictures = await countDrawingPictures(zip, path, drawing)
       lines.push(
         pictures > 0
           ? `[image-only sheet: ${pictures} image${pictures === 1 ? '' : 's'}, no cell data]`
@@ -317,15 +363,6 @@ export async function xlsxToText(bytes: Uint8Array): Promise<string> {
   return `[No extractable text: none of the ${n} sheet${n === 1 ? '' : 's'} holds cell data; the content is in embedded images, which this extraction does not read.]\n\n${body}`
 }
 
-function countElements(value: unknown, name: string): number {
-  if (Array.isArray(value)) return value.reduce((n, item) => n + countElements(item, name), 0)
-  if (value === null || typeof value !== 'object') return 0
-  return Object.entries(value).reduce((n, [key, child]) => {
-    const matches = key === name ? (Array.isArray(child) ? child.length : 1) : 0
-    return n + matches + countElements(child, name)
-  }, 0)
-}
-
 /** follow the sheet's <drawing r:id> to its drawing part and count the pictures anchored there */
 async function countDrawingPictures(
   zip: JSZip,
@@ -339,8 +376,14 @@ async function countDrawingPictures(
   const wanted = relationshipId(drawing)
   for (const rel of asArray(rels.Relationships?.Relationship) as Array<Record<string, unknown>>) {
     if (String(rel['@_Id'] ?? '') !== wanted) continue
-    const drawingXml = await zipText(zip, resolveTarget(sheetPath, String(rel['@_Target'] ?? '')))
-    return drawingXml ? countElements(parser.parse(drawingXml), 'pic') : 0
+    let pictures = 0
+    for await (const _node of xlsxXmlNodes(
+      zip,
+      resolveTarget(sheetPath, String(rel['@_Target'] ?? '')),
+      { pic: '*' },
+    ))
+      pictures += 1
+    return pictures
   }
   return 0
 }

@@ -12,8 +12,8 @@ export interface CsvDigestSession {
  *  again — a wrong answer beats two different files comparing equal. */
 function fileIdentity(path: string): string | undefined {
   try {
-    const st = statSync(path)
-    if (st.ino === 0) return path
+    const st = statSync(path, { bigint: true })
+    if (st.ino === 0n) return path
     return `${st.dev}:${st.ino}`
   } catch {
     return undefined

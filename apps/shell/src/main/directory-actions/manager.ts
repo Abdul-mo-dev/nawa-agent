@@ -77,6 +77,7 @@ export interface NativeStage {
   close(): Promise<void>
 }
 export interface ActionDependencies {
+  sourceIdentity?(path: string): string | undefined
   myAgentTools?(
     paths: string[],
     sessionId: string,
@@ -105,13 +106,14 @@ export interface ActionDependencies {
   stateDirectory: string
   blank(ext: string): Promise<Uint8Array | string>
   open(path: string): Promise<NativeStage>
-  importOffice?(path: string): Promise<Uint8Array>
+  importOffice?(path: string): Promise<Uint8Array | { bytes: Uint8Array; warnings: string[] }>
   importWorkbook?(path: string): Promise<DirectoryImportedCopy>
   assertClosed(path: string): Promise<void>
   trash(path: string): Promise<void>
   extract(path: string): Promise<string>
   readText?(path: string, maxChars: number, offset: number): Promise<WorkspaceFileText>
   changed(path: string): void
+  committed?(receipt: DirectoryCommit, directory: boolean): void
   review?(before: string | null, after: string): Promise<DirectoryReview>
   convert?(
     source: string,
@@ -823,6 +825,18 @@ export class DirectoryActionManager {
         }
         // Once the filesystem commit completes, cancellation cannot undo it.
         item.phase = 'done'
+        try {
+          this.deps.committed?.(
+            filesystemResult ?? {
+              path: item.path,
+              operation: item.operation,
+              destination: item.destination,
+            },
+            item.filesystem?.entries[0]?.directory ?? item.operation === 'delete-folder',
+          )
+        } catch (error) {
+          console.warn('Nawa: source operation reconciliation is pending.', error)
+        }
         const run = this.runs.get(item.run)
         // Folder actions invalidate receipts for descendants without granting access to them.
         const affected = (path: string) =>
@@ -988,7 +1002,11 @@ export class DirectoryActionManager {
       const previous = [...values.values()].find((value) => samePath(value.path, path))
       if (previous && previous.hash !== hash)
         throw new Error('Evidence revisions differ. Read the changed file in a new request.')
-      const value = previous ?? { path, hash }
+      const value: DirectoryEvidence = previous ?? {
+        path,
+        hash,
+        sourceId: this.deps.sourceIdentity?.(path),
+      }
       values.set(value.path, value)
       return value
     }
@@ -1091,20 +1109,35 @@ export class DirectoryActionManager {
       }
     }
     const analytical = eligible.filter((source) => source.analytics?.length)
-    if (analytical.length)
+    if (analytical.length) {
+      // One worker invocation and hash cache, with independent outcomes for stale generations.
+      const refs = analytical.flatMap((source) => source.analytics!)
+      let valid: unknown = null
       try {
         signal.throwIfAborted()
-        if (!this.deps.analytics) throw new Error('Analytics unavailable')
-        await this.deps.analytics(
+        const response = await this.deps.analytics?.(
           owner,
           [...run.scope.files],
           'verify',
-          { sources: analytical.flatMap((source) => source.analytics!) },
+          { sources: refs, independent: true },
           signal,
         )
+        valid = (response?.value as { valid?: unknown } | undefined)?.valid
       } catch {
-        for (const source of analytical) checked.set(JSON.stringify(source), false)
+        // Unavailable historical evidence is omitted. Current-run validation stays mandatory.
       }
+      let offset = 0
+      for (const source of analytical) {
+        const end = offset + source.analytics!.length
+        if (
+          !Array.isArray(valid) ||
+          valid.length !== refs.length ||
+          !valid.slice(offset, end).every((result) => result === true)
+        )
+          checked.set(JSON.stringify(source), false)
+        offset = end
+      }
+    }
     this.run(owner, id)
     for (const request of requests) {
       if (!request.evidence.every((source) => checked.get(JSON.stringify(source)))) continue

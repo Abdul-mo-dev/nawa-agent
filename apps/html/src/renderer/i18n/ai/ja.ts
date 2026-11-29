@@ -145,7 +145,7 @@ export const ja = {
   aiAskCancel: 'キャンセル',
   aiRestyleBtn: 'UI を整える',
   aiRestylePrompt:
-    'ページ全体を整えてください。まず全ての <style> を読み、余白・揃え・文字サイズの階層・配色・レスポンシブのブレークポイントを apply_ops 一回で統一します。文字内容は変えず、要素の追加・削除もしないこと。構造を変える必要があれば先に plan_page で提案してください。',
+    'ページ全体を整えてください。既存のスタイルを読み、plan_page の restyle モードで統一したスタイル案を確認してください。確認後、案の変数と関連 CSS を更新し、余白・揃え・文字サイズの階層・配色・レスポンシブのブレークポイントを統一してください。文字内容、要素、セクションの順序は変えないでください。',
   aiThemeBtn: 'スタイル変更',
   aiThemePrompt:
     'ページ全体を「{direction}」スタイルにしてください。まず plan_page で新しい style を提案し（既存セクションは維持）、確認後は --brief-* 変数と関連 CSS ルールだけを更新し、内容とセクション順は変えないこと。',
@@ -178,4 +178,11 @@ export const ja = {
   aiStarterAnnouncementPrompt: '製品のお知らせを起草してください。製品と要点：',
   aiStarterGuide: '手順ガイドを書く',
   aiStarterGuidePrompt: '手順ガイドを書いてください。説明する手順：',
+  aiToolImageSearch: '画像検索',
+
+  aiToolImageSearchDone: '「{query}」の画像を検索({count} 枚)',
+
+  aiToolGenImage: '画像を生成',
+
+  aiToolGenImageDone: 'AI 生成画像を挿入',
 } satisfies Record<keyof typeof en, string>

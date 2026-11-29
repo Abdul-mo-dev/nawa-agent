@@ -23,6 +23,7 @@ export interface IndexedFile {
   mtimeMs: number
   sizeBytes: number
   status: IndexStatus
+  sourceHash?: string
 }
 
 export interface SearchHit {
@@ -113,6 +114,9 @@ export class FileIndexStore {
     this.db = new DatabaseSync(dbPath)
     this.db.exec('PRAGMA journal_mode = WAL')
     this.db.exec(SCHEMA)
+    const columns = this.db.prepare('PRAGMA table_info(files)').all() as { name: string }[]
+    if (!columns.some((column) => column.name === 'source_hash'))
+      this.db.exec("ALTER TABLE files ADD COLUMN source_hash TEXT NOT NULL DEFAULT ''")
     if (this.meta('tokenizer') !== String(TOKENIZER_VERSION)) {
       this.db.exec('DROP TABLE IF EXISTS file_fts; DELETE FROM files;')
       this.setMeta('tokenizer', String(TOKENIZER_VERSION))
@@ -136,8 +140,14 @@ export class FileIndexStore {
 
   listAll(): Map<string, IndexedFile> {
     const rows = this.db
-      .prepare('SELECT path, mtime_ms, size_bytes, status FROM files')
-      .all() as Array<{ path: string; mtime_ms: number; size_bytes: number; status: IndexStatus }>
+      .prepare('SELECT path, mtime_ms, size_bytes, status, source_hash FROM files')
+      .all() as Array<{
+      path: string
+      mtime_ms: number
+      size_bytes: number
+      status: IndexStatus
+      source_hash: string
+    }>
     const out = new Map<string, IndexedFile>()
     for (const r of rows)
       out.set(r.path, {
@@ -145,6 +155,7 @@ export class FileIndexStore {
         mtimeMs: r.mtime_ms,
         sizeBytes: r.size_bytes,
         status: r.status,
+        sourceHash: r.source_hash,
       })
     return out
   }
@@ -152,10 +163,18 @@ export class FileIndexStore {
   count(): number {
     return (this.db.prepare('SELECT count(*) AS n FROM files').get() as { n: number }).n
   }
+  relocate(oldPath: string, newPath: string): void {
+    const row = this.db.prepare('SELECT body FROM files WHERE path=?').get(oldPath) as
+      { body: string | null } | undefined
+    const meta = this.listAll().get(oldPath)
+    if (!row || !meta || oldPath === newPath) return
+    this.upsert({ ...meta, path: newPath }, row.body, meta.status)
+    this.remove([oldPath])
+  }
 
   /** insert or replace one file; `text` null indexes the name and folder only */
   upsert(
-    meta: { path: string; mtimeMs: number; sizeBytes: number },
+    meta: { path: string; mtimeMs: number; sizeBytes: number; sourceHash?: string },
     text: string | null,
     status: IndexStatus,
   ): void {
@@ -175,9 +194,18 @@ export class FileIndexStore {
       }
       const inserted = this.db
         .prepare(
-          'INSERT INTO files(path, name, ext, mtime_ms, size_bytes, status, body) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO files(path, name, ext, mtime_ms, size_bytes, status, body, source_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         )
-        .run(meta.path, name, ext, meta.mtimeMs, meta.sizeBytes, status, body)
+        .run(
+          meta.path,
+          name,
+          ext,
+          meta.mtimeMs,
+          meta.sizeBytes,
+          status,
+          body,
+          meta.sourceHash ?? '',
+        )
       this.db
         .prepare(
           'INSERT INTO file_fts(rowid, name, path, body, name_u, path_u, body_u) VALUES (?, ?, ?, ?, ?, ?, ?)',

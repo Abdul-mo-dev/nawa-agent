@@ -4073,10 +4073,94 @@ fn serializes_sparklines_in_expected_shape() {
     );
 }
 
-/// The autoFilter's filterColumn criteria round-trip through the range
-/// result: checked values (with XML escapes and the blank flag), comparison
-/// criteria, and colId offsets. Color-filter columns and customSheetViews
-/// copies of the autoFilter are ignored.
+/// Table criteria use the same range protocol as worksheet filters, with
+/// worksheet filters taking precedence when both are present.
+#[test]
+fn reads_table_filter_criteria_and_prefers_worksheet_filter() {
+    for worksheet_filter in [
+        "",
+        r#"<autoFilter ref="F1:F3"><filterColumn colId="0"><filters><filter val="worksheet"/></filters></filterColumn></autoFilter>"#,
+    ] {
+        let worksheet = format!(
+            r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetData><row r="2"><c r="C2" t="inlineStr"><is><t>Username</t></is></c></row></sheetData>{worksheet_filter}<tableParts count="1"><tablePart r:id="table1"/></tableParts></worksheet>"#
+        );
+        let (_dir, path) = open_fixture(&[
+            (
+                "xl/workbook.xml",
+                r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Users" sheetId="1" r:id="rId1"/></sheets></workbook>"#,
+            ),
+            (
+                "xl/_rels/workbook.xml.rels",
+                r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#,
+            ),
+            ("xl/worksheets/sheet1.xml", &worksheet),
+            (
+                "xl/worksheets/_rels/sheet1.xml.rels",
+                r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="table1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table1.xml"/></Relationships>"#,
+            ),
+            (
+                "xl/tables/table1.xml",
+                r#"<x:table xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="Users" displayName="Users" ref="C2:E6" headerRowCount="1" totalsRowCount="1"><x:autoFilter ref="C2:E5"><x:filterColumn colId="0"><x:filters blank="1"><x:filter val="Tello &amp; Co"/><x:filter val="Café"/></x:filters></x:filterColumn><x:filterColumn colId="1"><x:customFilters and="1"><x:customFilter operator="greaterThanOrEqual" val="46000"/><x:customFilter operator="lessThanOrEqual" val="46002"/></x:customFilters></x:filterColumn><x:filterColumn colId="2"><x:colorFilter dxfId="0"/></x:filterColumn></x:autoFilter><x:tableColumns count="3"><x:tableColumn id="1" name="Username"/><x:tableColumn id="2" name="Date"/><x:tableColumn id="3" name="Other"/></x:tableColumns></x:table>"#,
+            ),
+        ]);
+        let mut sessions = WorkbookSessions::new();
+        let metadata = sessions.open(&path).unwrap();
+        let range = CellRange {
+            start_row: 1,
+            end_row: 1,
+            start_column: 2,
+            end_column: 2,
+        };
+        let result = loop {
+            let result = sessions
+                .read_range(&metadata.session_id, &metadata.sheets[0].id, &range)
+                .unwrap();
+            if result.indexing_complete {
+                break result;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        let area = result.auto_filter.expect("saved filter range");
+        if worksheet_filter.is_empty() {
+            assert_eq!(
+                (
+                    area.start_row,
+                    area.start_column,
+                    area.end_row,
+                    area.end_column
+                ),
+                (1, 2, 4, 4)
+            );
+            assert_eq!(result.auto_filter_columns.len(), 2);
+            let username = &result.auto_filter_columns[0];
+            assert_eq!(username.col_id, 0);
+            assert!(username.blank);
+            assert_eq!(
+                username.values.as_deref(),
+                Some(&["Tello & Co".to_owned(), "Café".to_owned()][..])
+            );
+            let dates = &result.auto_filter_columns[1];
+            assert_eq!(dates.col_id, 1);
+            let customs = dates.customs.as_ref().unwrap();
+            assert!(customs.and);
+            assert_eq!(customs.filters.len(), 2);
+            assert_eq!(customs.filters[0].val, "46000");
+            assert_eq!(
+                customs.filters[0].operator.as_deref(),
+                Some("greaterThanOrEqual")
+            );
+        } else {
+            assert_eq!(area.start_column, 5);
+            assert_eq!(result.auto_filter_columns.len(), 1);
+            assert_eq!(
+                result.auto_filter_columns[0].values.as_deref(),
+                Some(&["worksheet".to_owned()][..])
+            );
+        }
+        sessions.close(&metadata.session_id).unwrap();
+    }
+}
+
 #[test]
 fn reads_auto_filter_column_criteria() {
     let (_dir, path) = open_fixture(&[
@@ -4829,4 +4913,170 @@ fn reads_xml_entry_that_matches_its_declaration() {
     let mut archive = zip::ZipArchive::new(File::open(&path).unwrap()).unwrap();
     let value = crate::xml_util::read_zip_string(&mut archive, "xl/worksheets/sheet1.xml").unwrap();
     assert!(value.contains("sheetData"));
+}
+
+#[test]
+fn reads_x14_validations_only_from_the_data_validation_extension() {
+    let rules = r#"<x14:dataValidations xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main" count="1">
+<x14:dataValidation type="list"><x14:formula1><xm:f>Lookup!$A$1</xm:f></x14:formula1><xm:sqref>C1:C9</xm:sqref></x14:dataValidation>
+</x14:dataValidations>"#;
+    let in_dv_ext = data_validations_of(&format!(
+        r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<dimension ref="A1:J100"/>
+<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>
+<extLst><ext uri="{{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">{rules}</ext></extLst>
+</worksheet>"#
+    ));
+    assert_eq!(in_dv_ext.len(), 1);
+    assert_eq!(in_dv_ext[0].rule_type, "list");
+    assert_eq!(in_dv_ext[0].formulas, vec!["Lookup!$A$1".to_owned()]);
+
+    let in_cf_ext = data_validations_of(&format!(
+        r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<dimension ref="A1:J100"/>
+<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>
+<extLst><ext uri="{{78C0D931-6437-407d-A8EE-F0AAD7539E65}}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">{rules}</ext></extLst>
+</worksheet>"#
+    ));
+    assert!(in_cf_ext.is_empty());
+}
+
+fn data_validations_of(sheet_xml: &str) -> Vec<DataValidationRule> {
+    let (_dir, path) = open_fixture(&[
+        (
+            "xl/workbook.xml",
+            r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#,
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#,
+        ),
+        ("xl/worksheets/sheet1.xml", sheet_xml),
+    ]);
+    let mut sessions = WorkbookSessions::new();
+    let metadata = sessions.open(&path).unwrap();
+    let range = CellRange {
+        start_row: 0,
+        end_row: 99,
+        start_column: 0,
+        end_column: 9,
+    };
+    let result = sessions
+        .read_range(&metadata.session_id, "sheet-1", &range)
+        .unwrap();
+    result.data_validations
+}
+
+/// A picture inside a note comes back as an id the client fetches with
+/// `read_media`, and the bytes that come back are the picture itself. Excel
+/// paints it as a frame fill on the note shape; the `imagedata` spelling
+/// some older producers write still resolves.
+#[test]
+fn reads_the_picture_a_note_is_showing() {
+    let (_dir, path) = open_fixture(&[
+        (
+            "xl/workbook.xml",
+            r##"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"##,
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            r##"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"##,
+        ),
+        (
+            "xl/worksheets/sheet1.xml",
+            r##"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>1</v></c></row></sheetData><legacyDrawing r:id="rId2"/></worksheet>"##,
+        ),
+        (
+            "xl/worksheets/_rels/sheet1.xml.rels",
+            r##"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="../comments1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing" Target="../drawings/vmlDrawing1.vml"/></Relationships>"##,
+        ),
+        (
+            "xl/comments1.xml",
+            r##"<comments xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><authors><author>Ada</author></authors><commentList><comment ref="A1" authorId="0"><text><t>the older spelling</t></text></comment><comment ref="$B$1" authorId="0"><text><t>the old photograph</t></text></comment></commentList></comments>"##,
+        ),
+        (
+            "xl/drawings/vmlDrawing1.vml",
+            r##"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:shape id="_x0000_s1025" type="#_x0000_t202" style="position:absolute;visibility:hidden" o:insetmode="auto"><v:imagedata r:id="rId1" o:relid="rId1"/><x:ClientData ObjectType="Note"><x:Row>0</x:Row><x:Column>0</x:Column></x:ClientData></v:shape><v:shape id="_x0000_s1026" type="#_x0000_t202" style="position:absolute;visibility:hidden" o:insetmode="auto"><v:fill o:relid="rId2" o:title="photo.png" recolor="t" rotate="t" type="frame"/><x:ClientData ObjectType="Note"><x:Row>0</x:Row><x:Column>1</x:Column></x:ClientData></v:shape></xml>"##,
+        ),
+        (
+            "xl/drawings/_rels/vmlDrawing1.vml.rels",
+            r##"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image2.png"/></Relationships>"##,
+        ),
+        ("xl/media/image1.png", "the older picture bytes"),
+        ("xl/media/image2.png", "the picture bytes"),
+    ]);
+    let mut sessions = WorkbookSessions::new();
+    let metadata = sessions.open(&path).unwrap();
+    let comments = &metadata.sheets[0].comments;
+    assert_eq!(comments.len(), 2);
+    let older = comments
+        .iter()
+        .find(|comment| comment.row == 0 && comment.column == 0)
+        .expect("the A1 comment");
+    let older_image = older
+        .image
+        .as_ref()
+        .expect("the imagedata spelling resolves");
+    assert_eq!(older_image.media_path, "xl/media/image1.png");
+    let filled = comments
+        .iter()
+        .find(|comment| comment.row == 0 && comment.column == 1)
+        .expect("the B1 comment");
+    assert_eq!(filled.text, "the old photograph");
+    let image = filled.image.as_ref().expect("the note has a picture");
+    assert_eq!(image.media_path, "xl/media/image2.png");
+
+    // The id the comment carries resolves through read_media like any other.
+    let media = sessions
+        .read_media(&metadata.session_id, &image.id)
+        .unwrap();
+    assert_eq!(media.media_type, "image/png");
+    assert_eq!(
+        base64::Engine::decode(&base64::engine::general_purpose::STANDARD, &media.base64,).unwrap(),
+        b"the picture bytes"
+    );
+}
+
+/// A note with no picture — the ordinary case — must not grow one, and neither
+/// must a note whose shape points at a relationship the package does not have,
+/// or one carrying the relationship-less `imagedata` placeholder WPS writes on
+/// every note.
+#[test]
+fn a_note_without_a_working_picture_reports_none() {
+    let (_dir, path) = open_fixture(&[
+        (
+            "xl/workbook.xml",
+            r##"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"##,
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            r##"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"##,
+        ),
+        (
+            "xl/worksheets/sheet1.xml",
+            r##"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><legacyDrawing r:id="rId2"/></worksheet>"##,
+        ),
+        (
+            "xl/worksheets/_rels/sheet1.xml.rels",
+            r##"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="../comments1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing" Target="../drawings/vmlDrawing1.vml"/></Relationships>"##,
+        ),
+        (
+            "xl/comments1.xml",
+            r##"<comments xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><authors><author>Ada</author></authors><commentList><comment ref="A1" authorId="0"><text><t>just words</t></text></comment><comment ref="A3" authorId="0"><text><t>placeholder only</t></text></comment><comment ref="A5" authorId="0"><text><t>pointing nowhere</t></text></comment></commentList></comments>"##,
+        ),
+        (
+            "xl/drawings/vmlDrawing1.vml",
+            r##"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:shape id="_x0000_s1025" type="#_x0000_t202" style="position:absolute;visibility:hidden"><x:ClientData ObjectType="Note"><x:Row>0</x:Row><x:Column>0</x:Column></x:ClientData></v:shape><v:shape id="_x0000_s1026" type="#_x0000_t202" style="position:absolute;visibility:hidden"><v:imagedata o:title=""/><x:ClientData ObjectType="Note"><x:Row>2</x:Row><x:Column>0</x:Column></x:ClientData></v:shape><v:shape id="_x0000_s1027" type="#_x0000_t202" style="position:absolute;visibility:hidden"><v:imagedata r:id="rIdGone"/><x:ClientData ObjectType="Note"><x:Row>4</x:Row><x:Column>0</x:Column></x:ClientData></v:shape></xml>"##,
+        ),
+    ]);
+    let mut sessions = WorkbookSessions::new();
+    let metadata = sessions.open(&path).unwrap();
+    let comments = &metadata.sheets[0].comments;
+    assert_eq!(comments.len(), 3);
+    for comment in comments {
+        assert!(comment.image.is_none(), "{:?}", comment.image);
+    }
+    assert_eq!(comments[0].text, "just words");
+    assert_eq!(comments[1].text, "placeholder only");
+    assert_eq!(comments[2].text, "pointing nowhere");
 }

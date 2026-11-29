@@ -51,3 +51,14 @@ describe('workbookSaveRequestSchema', () => {
     expect(() => workbookSaveRequestSchema.parse(request)).not.toThrow()
   })
 })
+
+describe('password-only save requests', () => {
+  it('accepts a nonsecret pending-encryption marker but rejects malformed markers', () => {
+    expect(() =>
+      workbookSaveRequestSchema.parse({ ...emptyRequest('save'), encryptionChanged: true }),
+    ).not.toThrow()
+    expect(() =>
+      workbookSaveRequestSchema.parse({ ...emptyRequest('save'), encryptionChanged: 'password' }),
+    ).toThrow()
+  })
+})

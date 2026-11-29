@@ -324,6 +324,14 @@ export const ja = {
   appFullLoadFilterTitle: 'この操作には完全読み込みが必要です',
   appFullLoadFilterBody:
     'このブックは大きいため、現在は一部のみストリーミング読み込みされています。並べ替え、フィルター、範囲の移動を正しく行うには完全なデータが必要です。今すぐブック全体を読み込みますか？',
+  appLargeFilterLoading: 'ファイルからフィルター列を読み込んでいます…',
+  appLargeFilterApplying: 'ファイルにフィルターを適用しています…',
+  appLargeFilterIncomplete:
+    'フィルター列の読み込みが完了していません。ファイルの読み込み完了後に再試行してください。フィルター結果は変更されていません。',
+  appLargeFilterUnsupported:
+    'この条件は大きなブックでは評価できません。値または文字列・数値の条件を使用してください。',
+  appLargeFilterChanged:
+    'データの読み込み中にフィルターが変更されました。現在のフィルターで再試行してください。',
   appFullLoadStart: 'すべて読み込む',
   appFullLoadRunning: 'ブック全体を読み込んでいます。完了すると並べ替えとフィルターが使用できます…',
   appFullLoadTooLarge:
@@ -1562,4 +1570,32 @@ export const ja = {
   appVisualFlipV: '上下反転',
   appVisualFlipH: '左右反転',
   appCtxPasteVisual: '図または図形を貼り付け',
+  appPivotBaseFieldMissing: '値フィールドの「値の表示方法」には基準フィールドが必要です。',
+
+  appPivotBaseFieldNotAxis:
+    '基準フィールド「{label}」はピボットテーブルの行または列に配置してください。',
+
+  appPivotBaseItemMissing:
+    '基準アイテム「{item}」はフィールド「{label}」のメンバーではありません。',
+
+  appSelectDataUnsupported: 'このグラフの種類はデータソースの変更に未対応です。',
+
+  appSeriesType: '系列の種類',
+  appSecondaryAxis: '第2軸',
+  appNotePicturesPaneTitle: 'メモの画像',
+  appNotePicturesClose: '閉じる',
+  appNotePicturesNone: 'このブックに画像を表示しているメモはありません。',
+  appNotePictureUnavailable: 'この画像は表示できません。',
+  appNotePicturesToggle: 'メモの画像',
+  appNoteInsertPicture: '画像を挿入',
+  appNotePictureInserted:
+    '{cell} のコメントに画像を追加しました。保存するとファイルに書き込まれます。',
+  appNotePictureRemoved: '{cell} のコメントから画像を取り除きました。',
+  appNotePictureRemove: '画像を削除',
+  appVisualEmbedInCell: 'セルに画像を埋め込む',
+  appVisualEmbedFailed: 'この画像をセルに埋め込めませんでした。',
+  appImgActualSize: '実際のサイズ',
+  appImgFitWindow: 'ウィンドウに合わせる',
+  appImgSaveAs: '画像を名前を付けて保存…',
+  appImgClose: '閉じる (Esc)',
 } satisfies Record<keyof typeof en, string>

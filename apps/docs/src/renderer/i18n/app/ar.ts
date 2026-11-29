@@ -491,4 +491,10 @@ export const ar = {
   appUpdateStyleTip: 'تحديث هذا النمط بتنسيق التحديد الحالي (يُكتب مرة أخرى في styles.xml)',
   appNewStyleFromSelection: 'نمط جديد من التحديد الحالي',
   appStyleNamePlaceholder: 'اسم النمط',
+  appMergeSourceLoaded: 'تم تحميل {name} ({n} سجلًا)',
+  appMergeWritten: 'تمت كتابة {n} مستندًا',
+  appMergeNothingToWrite: 'لا يوجد ما يكتب',
+  appMergeDocumentChanged: 'تغيّر المستند المفتوح أثناء إعداد الدمج. ابدأ الدمج من جديد.',
+  appMergeOutputTooLarge:
+    'تتجاوز المستندات المدمجة حد الدفعة البالغ 128 ميغابايت. استخدم قائمة مستلمين أصغر.',
 } satisfies Record<keyof typeof en, string>

@@ -80,6 +80,9 @@ export const IPC_CHANNELS = {
   /** Main found a newer recovery copy while opening; renderer shows the styled prompt */
   recoveryPrompt: 'workbook:recovery-prompt',
   recoveryPromptReply: 'workbook:recovery-prompt-reply',
+  workbookPasswordPrompt: 'workbook:password-prompt',
+  workbookPasswordReply: 'workbook:password-reply',
+  setWorkbookPassword: 'workbook:set-password',
   autoRenameWorkbook: 'workbook:auto-rename',
   workbookRenamed: 'workbook:renamed',
   pendingEditsChanged: 'workbook:pending-edits',

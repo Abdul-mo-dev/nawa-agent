@@ -2,6 +2,12 @@
 import type { en } from './en'
 
 export const ja = {
+  aiSumMindMap: 'マインドマップを生成',
+  aiStarterMindMap: 'マインドマップを作成',
+  aiMindMapPrompt:
+    'この文書の見出しと重要な考えを使って、対話型のマインドマップを作成してください。',
+  aiMindMapAskPrompt: 'この文書の「{label}」について教えてください',
+
   aiEmptyDraftTitle: 'AI にドキュメントの下書きを任せる',
   aiEmptyDraftBody1: 'テーマや要点を伝えるか、参考資料を貼り付けると',
   aiEmptyDraftBody2: 'AI がそのまま初稿を書き上げます。',

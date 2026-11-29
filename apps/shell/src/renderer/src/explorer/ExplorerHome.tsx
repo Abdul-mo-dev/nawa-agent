@@ -1,8 +1,10 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { useSidebarText } from './sidebar-i18n'
-import { useAiPanelPrefs } from '@nawa/ui'
+import { aiPanelPhysicalSide, useAiPanelPrefs } from '@nawa/ui'
 import type { PanelActivity } from './panel-state'
 import { WorkspaceControlPanel } from './WorkspaceControlPanel'
+import { WorkspaceSearch } from './WorkspaceSearch'
+import { StarredGroupFilter, StarredGroupPicker } from './StarredGroups'
 import { PanelDialog } from './PanelDialog'
 import { RagToolbar } from '../rag/RagToolbar'
 import { AnalyticsToolbar } from '../analytics/AnalyticsToolbar'
@@ -16,11 +18,9 @@ import type { FolderRoot, HomeApi, RecentPage } from '../../../shared/home-api'
 import type { TabSummary } from '../../../shared/tabs-api'
 import type { ExplorerLayout } from '../../../shared/explorer-layout'
 import { useI18n } from '../locale'
-import type { HomeTarget } from '../Home'
-import type { SettingsSection } from '../SettingsModal'
+import type { SettingsSection, SettingsTarget } from '../SettingsModal'
 import { WorkspaceChat } from '../WorkspaceChat'
 import { FilePreview } from '../FilePreview'
-import '../workspace.css'
 import { DirectoryTree } from './Tree'
 import { FileList } from './FileList'
 import { FolderGlyph, Icon, NawaIcon } from './Icons'
@@ -57,7 +57,6 @@ declare global {
 }
 interface Props {
   editorTab?: TabSummary
-  onOpenLegacy: (target?: HomeTarget) => void
 }
 type DialogState =
   | { kind: 'newFolder'; parent: string }
@@ -68,7 +67,7 @@ type DialogState =
 const PAGE_SIZE = 200
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
+export function ExplorerHome({ editorTab }: Props) {
   const { lang, dateLocale, t: homeText } = useI18n()
   const { s, dir } = useSidebarText()
   const { side: aiPanelSide } = useAiPanelPrefs()
@@ -76,8 +75,7 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
   const t = explorerText(lang)
   const [prefs, setPrefs] = useState<Preferences>(() => {
     try {
-      const saved = parsePreferences(localStorage.getItem(PREFERENCES_KEY))
-      return { ...saved, pane: saved.pane === 'none' ? 'none' : 'ai' }
+      return parsePreferences(localStorage.getItem(PREFERENCES_KEY))
     } catch {
       return { ...DEFAULT_PREFERENCES }
     }
@@ -88,8 +86,17 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
   const [history, setHistory] = useState<Navigation>({ entries: [{ kind: 'home' }], index: 0 })
   const [revision, setRevision] = useState(0)
   const [selected, setSelected] = useState(new Set<string>())
+  const [starredGroup, setStarredGroup] = useState<string | null>(null)
+  const [groupPaths, setGroupPaths] = useState<string[] | null>(null)
   const anchor = useRef<string | null>(null)
   const [search, setSearch] = useState('')
+  const [searchExpanded, setSearchExpanded] = useState(false)
+  const [workspaceSearchOpen, setWorkspaceSearchOpen] = useState(false)
+  const workspaceSearchButton = useRef<HTMLButtonElement>(null)
+  const closeWorkspaceSearch = useCallback(() => {
+    setWorkspaceSearchOpen(false)
+    requestAnimationFrame(() => workspaceSearchButton.current?.focus())
+  }, [])
   const searchInput = useRef<HTMLInputElement>(null)
   const addressInput = useRef<HTMLInputElement>(null)
   const [editingAddress, setEditingAddress] = useState(false)
@@ -111,19 +118,38 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
   const [dialogError, setDialogError] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [fileTools, setFileTools] = useState<'search' | 'tables' | null>(null)
-  const [settingsSection, setSettingsSection] = useState<SettingsSection>('general')
-  const openSettings = (section: typeof settingsSection = 'general') => {
-    setSettingsSection(section)
+  const [settingsTarget, setSettingsTarget] = useState<SettingsTarget | null>(null)
+  const settingsReturnFocus = useRef<HTMLElement | null>(null)
+  const openSettings = useCallback((section: SettingsSection | SettingsTarget = 'general') => {
+    const focused = document.activeElement
+    if (focused instanceof HTMLElement && !focused.closest('.set-panel-host'))
+      settingsReturnFocus.current = focused
+    setSettingsTarget(typeof section === 'string' ? { section } : section)
     setSettingsOpen(true)
-  }
+  }, [])
   useEffect(
     () =>
       window.aiOffice.onOpenSettings?.((target) => {
-        setSettingsSection(target.section as SettingsSection)
-        setSettingsOpen(true)
+        openSettings(target.section as SettingsSection)
       }),
-    [],
+    [openSettings],
   )
+  useEffect(
+    () =>
+      window.aiOfficeTabs?.onChanged?.((tabs) => {
+        if (tabs.find((tab) => tab.active)?.id !== (editorTab?.id ?? 'home')) setSettingsOpen(false)
+      }),
+    [editorTab?.id],
+  )
+  useEffect(() => {
+    if (!settingsOpen) return
+    const selectTab = (event: PointerEvent) => {
+      if (event.target instanceof Element && event.target.closest('.tab-item'))
+        setSettingsOpen(false)
+    }
+    document.addEventListener('pointerdown', selectTab, true)
+    return () => document.removeEventListener('pointerdown', selectTab, true)
+  }, [settingsOpen])
   const [cutItems, setCutItems] = useState<Item[]>([])
   const [clipboardMode, setClipboardMode] = useState<'copy' | 'cut'>('cut')
   const [page, setPage] = useState<RecentPage>({ entries: [], total: 0, totalAll: 0 })
@@ -144,8 +170,9 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
   const currentRoot =
     roots.find((root) => samePath(root.path, currentRootPath || activeRoot || '')) ?? roots[0]
   const state = folder ? directory(folder) : undefined
-  const inspectorVisible = !editorActive && prefs.pane !== 'none'
   const drawer = windowWidth < 1100
+  const inspectorVisible =
+    !settingsOpen && !editorActive && prefs.pane !== 'none' && !(workspaceSearchOpen && drawer)
   const navigationVisible = prefs.navigationVisible && windowWidth >= 540
   const effectiveNavWidth = Math.min(prefs.navigationWidth, Math.max(180, windowWidth - 400))
   const maxInspectorWidth = Math.max(
@@ -154,7 +181,8 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
   )
   const effectiveInspectorWidth = Math.min(prefs.inspectorWidth, maxInspectorWidth)
   const title = folder ? basename(folder) : t(location.kind as 'home' | 'recent' | 'starred')
-  const suspended = !!menu || !!dialog || settingsOpen || !!fileTools || !!fileDetails
+  const suspended =
+    !!menu || !!dialog || !!groupPaths || settingsOpen || !!fileTools || !!fileDetails
   const statusFiles = (fileDetails ?? menu?.items ?? [])
     .filter(
       (item) =>
@@ -282,7 +310,11 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
     setPageLoading(true)
     setPageError(null)
     const get = location.kind === 'starred' ? window.aiOffice.starred : window.aiOffice.recents
-    void get({ offset: 0, limit: location.kind === 'home' ? 12 : PAGE_SIZE })
+    void get({
+      offset: 0,
+      limit: location.kind === 'home' ? 12 : PAGE_SIZE,
+      group: location.kind === 'starred' ? (starredGroup ?? undefined) : undefined,
+    })
       .then((result) => {
         if (sequence === pageSequence.current) setPage(result)
       })
@@ -295,7 +327,7 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
     return () => {
       pageSequence.current++
     }
-  }, [location.kind, revision])
+  }, [location.kind, revision, starredGroup])
   useEffect(() => {
     if (!editorActive || !editorTab?.filePath) return
     const root = rootFor(editorTab.filePath, roots)
@@ -310,6 +342,8 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
 
   const navigate = useCallback(
     (next: Location) => {
+      setSettingsOpen(false)
+      setWorkspaceSearchOpen(false)
       setHistory((old) => visit(old, next))
       setSelected(new Set())
       anchor.current = null
@@ -321,8 +355,17 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
     [failure],
   )
   const moveHistory = (delta: number) => {
+    if (settingsOpen && delta < 0) {
+      setSettingsOpen(false)
+      return
+    }
+    if (workspaceSearchOpen && !editorActive && delta < 0) {
+      closeWorkspaceSearch()
+      return
+    }
     const next = history.index + delta
     if (next < 0 || next >= history.entries.length) return
+    setWorkspaceSearchOpen(false)
     setHistory((old) => ({ ...old, index: next }))
     setSelected(new Set())
     anchor.current = null
@@ -342,6 +385,37 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
     },
     [failure],
   )
+  useEffect(() => {
+    const located = (event: Event) => {
+      const source = (event as CustomEvent<{ path: string; kind: 'file' | 'directory' }>).detail
+      if (!source || typeof source.path !== 'string') return
+      void loadRoots().then(() => {
+        if (source.kind === 'file') openFile(source.path)
+        else navigate({ kind: 'folder', path: source.path })
+      })
+    }
+    window.addEventListener('nawa:source-located', located)
+    const prepare = (event: Event) => {
+      const source = (event as CustomEvent<{ path: string; mode: 'all' | 'analysis' }>).detail
+      if (source && typeof source.path === 'string')
+        void fileActionsRef.current
+          ?.prepare(parentPath(source.path), [source.path], source.mode)
+          .catch(failure)
+    }
+    const review = (event: Event) => {
+      const source = (event as CustomEvent<{ path: string }>).detail
+      if (!source || typeof source.path !== 'string') return
+      navigate({ kind: 'folder', path: parentPath(source.path) })
+      setFileTools('tables')
+    }
+    window.addEventListener('nawa:prepare-source', prepare)
+    window.addEventListener('nawa:review-source', review)
+    return () => {
+      window.removeEventListener('nawa:source-located', located)
+      window.removeEventListener('nawa:prepare-source', prepare)
+      window.removeEventListener('nawa:review-source', review)
+    }
+  }, [loadRoots, navigate, openFile, failure])
   const openItem = (item: Item) => {
     if (item.kind === 'folder') navigate({ kind: 'folder', path: item.path })
     else openFile(item.path)
@@ -430,9 +504,9 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
       anchor.current = path
     }
   }
-  const selectAll = () =>
+  const selectAll = (toggle = false) =>
     setSelected((old) =>
-      items.length > 0 && items.every((item) => old.has(item.path))
+      toggle && items.length > 0 && items.every((item) => old.has(item.path))
         ? new Set()
         : new Set(items.map((item) => item.path)),
     )
@@ -648,19 +722,46 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
         },
       },
       {
-        label: t('starred'),
+        label: location.kind === 'starred' ? homeText('unstar') : t('starred'),
         icon: 'star',
         checked: !!one?.starred,
-        disabled: !one || one.kind !== 'file',
+        disabled:
+          location.kind === 'starred'
+            ? !list.length || list.some((item) => item.kind !== 'file')
+            : !one || one.kind !== 'file',
         divider: true,
         action: () => {
-          if (one)
-            void act(async () => {
-              await window.aiOffice.toggleStar(one.path)
-              refresh()
-            })
+          void act(async () => {
+            if (location.kind === 'starred')
+              await window.aiOffice.unstarPaths(list.map((item) => item.path))
+            else if (one) await window.aiOffice.toggleStar(one.path)
+            refresh()
+          })
         },
       },
+      ...(location.kind === 'starred'
+        ? [
+            {
+              label: homeText('moveToGroup'),
+              icon: 'folder' as const,
+              disabled: !list.length || list.some((item) => item.kind !== 'file'),
+              action: () => setGroupPaths(list.map((item) => item.path)),
+            },
+          ]
+        : []),
+      ...(!folder && location.kind !== 'starred' && list.every((item) => item.kind === 'file')
+        ? [
+            {
+              label: homeText('removeFromList'),
+              action: () => {
+                void act(async () => {
+                  await window.aiOffice.removeRecent(list.map((item) => item.path))
+                  refresh()
+                })
+              },
+            },
+          ]
+        : []),
       {
         label: t('reveal'),
         icon: 'open',
@@ -720,16 +821,10 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
       (kind) => ({ label: t(kind), action: () => createFile(kind) }),
     ),
   ]
-  const fileOptionsActions = (): MenuAction[] => [
-    {
-      label: t('compact'),
-      checked: prefs.compact,
-      action: () => changePrefs({ compact: !prefs.compact }),
-    },
-    ...(['name', 'modified', 'type', 'size'] as const).map((key, index) => ({
+  const sortActions = (): MenuAction[] => [
+    ...(['name', 'modified', 'type', 'size'] as const).map((key) => ({
       label: `${t('sort')}: ${t(key)}`,
       checked: prefs.sort === key,
-      divider: index === 0,
       action: () => changePrefs({ sort: key }),
     })),
     {
@@ -743,6 +838,17 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
       checked: prefs.descending,
       action: () => changePrefs({ descending: true }),
     },
+  ]
+  const fileOptionsActions = (): MenuAction[] => [
+    {
+      label: t('compact'),
+      checked: prefs.compact,
+      action: () => changePrefs({ compact: !prefs.compact }),
+    },
+    ...sortActions().map((action, index) => ({
+      ...action,
+      divider: index === 0 || action.divider,
+    })),
     {
       label: t('openFile'),
       icon: 'open',
@@ -774,7 +880,6 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
       action: () => openSettings('aiModel'),
     },
     { label: t('resetLayout'), divider: true, action: () => setPrefs({ ...DEFAULT_PREFERENCES }) },
-    { label: 'Original home', icon: 'home', divider: true, action: onOpenLegacy },
   ]
   const commitDialog = async () => {
     if (!dialog || busy) return
@@ -826,7 +931,11 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
     setPageLoading(true)
     try {
       const get = location.kind === 'starred' ? window.aiOffice.starred : window.aiOffice.recents
-      const next = await get({ offset: page.entries.length, limit: PAGE_SIZE })
+      const next = await get({
+        offset: page.entries.length,
+        limit: PAGE_SIZE,
+        group: location.kind === 'starred' ? (starredGroup ?? undefined) : undefined,
+      })
       if (sequence === pageSequence.current)
         setPage((old) => ({
           ...next,
@@ -848,6 +957,21 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
       addressInput.current?.select()
     })
   }
+  const focusSearch = useCallback(() => {
+    setWorkspaceSearchOpen(false)
+    setSearchExpanded(true)
+    requestAnimationFrame(() => {
+      searchInput.current?.focus()
+      searchInput.current?.select()
+    })
+  }, [])
+  const upPath = editorActive
+    ? editorTab?.filePath
+      ? parentPath(editorTab.filePath)
+      : null
+    : folder && currentRootPath && !samePath(folder, currentRootPath)
+      ? parentPath(folder)
+      : null
   const submitAddress = () => {
     const value = address.trim().replace(/^"|"$/g, '')
     const root = rootFor(value, roots)
@@ -872,6 +996,12 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
     beginCut,
     beginCopy,
     copyPaths,
+    up: () => {
+      if (upPath && rootFor(upPath, roots)) navigate({ kind: 'folder', path: upPath })
+    },
+    newFolder: () => {
+      if (folder && !busy) beginDialog({ kind: 'newFolder', parent: folder })
+    },
   })
   keyboardRef.current = {
     startAddress,
@@ -882,19 +1012,30 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
     beginCut,
     beginCopy,
     copyPaths,
+    up: () => {
+      if (upPath && rootFor(upPath, roots)) navigate({ kind: 'folder', path: upPath })
+    },
+    newFolder: () => {
+      if (folder && !busy) beginDialog({ kind: 'newFolder', parent: folder })
+    },
   }
   useEffect(() => {
     const keyboard = (e: globalThis.KeyboardEvent) => {
       if (
+        workspaceSearchOpen ||
         e.defaultPrevented ||
         e.isComposing ||
-        document.querySelector('.ex-dialog-backdrop, .settings-overlay')
+        document.querySelector(
+          '.ex-dialog-backdrop, .set-overlay, dialog[open], .nawa-panel-backdrop',
+        )
       )
         return
       // File commands must not hijack text copying, typing, history controls or approvals.
       if (
         e.target instanceof Element &&
-        e.target.closest('.ex-inspector, .workspace-chat-main, .ex-menu, .nawa-panel-dialog')
+        e.target.closest(
+          '.ex-inspector, .workspace-chat-main, .ex-menu, .nawa-panel-dialog, .set-panel-host',
+        )
       )
         return
       const input =
@@ -902,13 +1043,18 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
         (e.target.matches('input,textarea,select') || e.target.isContentEditable)
       const ctrl = e.ctrlKey || e.metaKey,
         commands = keyboardRef.current
-      if (ctrl && (e.key.toLowerCase() === 'l' || e.key.toLowerCase() === 'd')) {
+      if (
+        (ctrl && ['l', 'd'].includes(e.key.toLowerCase())) ||
+        (e.altKey && e.key.toLowerCase() === 'd')
+      ) {
         e.preventDefault()
         commands.startAddress()
-      } else if (ctrl && e.key.toLowerCase() === 'f' && !editorActive) {
+      } else if (
+        !editorActive &&
+        ((ctrl && ['f', 'e'].includes(e.key.toLowerCase())) || e.key === 'F3')
+      ) {
         e.preventDefault()
-        searchInput.current?.focus()
-        searchInput.current?.select()
+        focusSearch()
       } else if (e.key === 'F5' && !editorActive) {
         e.preventDefault()
         commands.refresh()
@@ -918,6 +1064,15 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
       } else if (e.altKey && e.key === 'ArrowRight') {
         e.preventDefault()
         commands.moveHistory(1)
+      } else if (e.altKey && e.key === 'ArrowUp') {
+        e.preventDefault()
+        commands.up()
+      } else if (!input && !editorActive && e.key === 'Backspace') {
+        e.preventDefault()
+        commands.moveHistory(-1)
+      } else if (!editorActive && ctrl && e.shiftKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault()
+        commands.newFolder()
       } else if (
         !input &&
         !editorActive &&
@@ -942,16 +1097,11 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
     }
     window.addEventListener('keydown', keyboard)
     return () => window.removeEventListener('keydown', keyboard)
-  }, [editorActive, closeMenu])
+  }, [editorActive, closeMenu, focusSearch, workspaceSearchOpen])
 
   const crumbPath = editorActive && editorTab?.filePath ? parentPath(editorTab.filePath) : folder
   const crumbRoot = crumbPath ? rootFor(crumbPath, roots) : undefined
   const crumbs = crumbPath && crumbRoot ? breadcrumbs(crumbPath, crumbRoot) : []
-  const upPath = editorActive
-    ? crumbPath
-    : folder && currentRootPath && !samePath(folder, currentRootPath)
-      ? parentPath(folder)
-      : null
   const itemCount = allItems.length
   const loading = folder
     ? !!state?.loading || (!state && !!(currentFolderRoot?.readable ?? currentFolderRoot?.usable))
@@ -973,6 +1123,46 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
       size={28}
     />
   )
+  const quickNavigation = (
+    <nav
+      className={`ex-quick-nav${navigationVisible ? '' : ' is-collapsed'}`}
+      aria-label="Quick access"
+    >
+      {(['home', 'recent', 'starred'] as const).map((kind) => (
+        <button
+          type="button"
+          className={`ex-nav-item${location.kind === kind && !editorActive && !workspaceSearchOpen && !settingsOpen ? ' is-current' : ''}`}
+          key={kind}
+          aria-label={t(kind)}
+          title={t(kind)}
+          aria-current={
+            location.kind === kind && !editorActive && !workspaceSearchOpen && !settingsOpen
+              ? 'page'
+              : undefined
+          }
+          onClick={() => navigate({ kind })}
+        >
+          <Icon name={kind === 'starred' ? 'star' : kind} size={18} />
+        </button>
+      ))}
+      <button
+        ref={workspaceSearchButton}
+        type="button"
+        className={`ex-nav-item${workspaceSearchOpen && !editorActive && !settingsOpen ? ' is-current' : ''}`}
+        aria-current={workspaceSearchOpen && !editorActive && !settingsOpen ? 'page' : undefined}
+        aria-label={homeText('searchFilesPlaceholder')}
+        title={homeText('searchFilesPlaceholder')}
+        onClick={() => {
+          setSettingsOpen(false)
+          setEditingAddress(false)
+          setWorkspaceSearchOpen(true)
+          void window.aiOfficeTabs.activate('home').catch(failure)
+        }}
+      >
+        <Icon name="search" size={18} />
+      </button>
+    </nav>
+  )
 
   return (
     <div
@@ -991,7 +1181,9 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
           <ToolButton
             icon="left"
             label={`${t('back')} (Alt+←)`}
-            disabled={history.index === 0}
+            disabled={
+              !settingsOpen && history.index === 0 && (!workspaceSearchOpen || editorActive)
+            }
             onClick={() => moveHistory(-1)}
           />
           <ToolButton
@@ -1088,55 +1280,66 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
             onClick={() => changePrefs({ navigationVisible: !prefs.navigationVisible })}
           />
         </div>
-        <label className="ex-search">
+        <button
+          type="button"
+          className="ex-tool ex-search-toggle"
+          aria-label={folder ? t('search') : t('searchFiles')}
+          title={`${folder ? t('search') : t('searchFiles')} (Ctrl+F)`}
+          aria-expanded={!workspaceSearchOpen && (searchExpanded || !!search)}
+          aria-controls={workspaceSearchOpen ? undefined : 'ex-file-search'}
+          disabled={editorActive}
+          onClick={focusSearch}
+        >
           <Icon name="search" size={17} />
-          <input
-            ref={searchInput}
-            type="search"
-            aria-label={folder ? t('search') : t('searchFiles')}
-            placeholder={folder ? `${t('search')}…` : `${t('searchFiles')}…`}
-            value={search}
-            disabled={editorActive}
-            onChange={(e) => {
-              setSearch(e.target.value)
-              setSelected(new Set())
-            }}
-          />
-          <kbd>Ctrl F</kbd>
-        </label>
+        </button>
+        {!workspaceSearchOpen && (
+          <label
+            id="ex-file-search"
+            className={`ex-search${searchExpanded || search ? ' is-expanded' : ''}`}
+          >
+            <Icon name="search" size={17} />
+            <input
+              ref={searchInput}
+              type="search"
+              aria-label={folder ? t('search') : t('searchFiles')}
+              placeholder={folder ? `${t('search')}…` : `${t('searchFiles')}…`}
+              value={search}
+              disabled={editorActive}
+              onChange={(e) => {
+                setSearch(e.target.value)
+                setSelected(new Set())
+              }}
+              onBlur={() => {
+                if (!search) setSearchExpanded(false)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  setSearch('')
+                  setSearchExpanded(false)
+                  explorer.current?.querySelector<HTMLElement>('.ex-file-list')?.focus()
+                }
+              }}
+            />
+            <kbd>Ctrl F</kbd>
+          </label>
+        )}
       </header>
+      {!navigationVisible && quickNavigation}
       <div className="ex-body">
         {navigationVisible && (
           <>
             <aside className="ex-navigation" aria-label={t('navigation')} dir={dir}>
+              {quickNavigation}
               <div className="ex-brand">
                 <span className="ex-brand-mark">
-                  <NawaIcon size={32} />
+                  <NawaIcon size={22} />
                 </span>
                 <span>
                   Nawa<span className="ex-brand-caption">Workspace</span>
                 </span>
               </div>
-              <nav className="ex-quick-nav" aria-label="Quick access">
-                {(['home', 'recent', 'starred'] as const).map((kind) => (
-                  <button
-                    className={`ex-nav-item${location.kind === kind && !editorActive ? ' is-current' : ''}`}
-                    key={kind}
-                    aria-current={location.kind === kind && !editorActive ? 'page' : undefined}
-                    onClick={() => navigate({ kind })}
-                  >
-                    <Icon name={kind === 'starred' ? 'star' : kind} size={18} />
-                    <span>{t(kind)}</span>
-                  </button>
-                ))}
-                <button
-                  className="ex-nav-item"
-                  onClick={() => onOpenLegacy({ mode: 'search', query: search })}
-                >
-                  <Icon name="search" size={18} />
-                  <span>{homeText('searchFilesPlaceholder')}</span>
-                </button>
-              </nav>
               <div className="ex-nav-section">
                 <h2>{t('folders')}</h2>
                 <ToolButton
@@ -1208,23 +1411,31 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
                 )}
               </div>
               <div className="ex-nav-footer">
+                <div className="ex-local-badge" title={t('local')}>
+                  <span aria-hidden="true" />
+                  <span className="ex-local-label">{t('local')}</span>
+                </div>
                 <button
-                  className="ex-nav-item"
+                  type="button"
+                  className="ex-tool"
+                  aria-label={homeText('navUserGuide')}
+                  title={homeText('navUserGuide')}
                   onClick={() => {
                     void act(() => window.aiOffice.openHelp())
                   }}
                 >
                   <Icon name="info" />
-                  <span>{homeText('navUserGuide')}</span>
                 </button>
-                <button className="ex-nav-item" onClick={() => openSettings()}>
+                <button
+                  type="button"
+                  className="ex-tool"
+                  aria-label={t('settings')}
+                  title={t('settings')}
+                  aria-pressed={settingsOpen}
+                  onClick={() => openSettings()}
+                >
                   <Icon name="settings" />
-                  <span>{t('settings')}</span>
                 </button>
-                <div className="ex-local-badge">
-                  <span />
-                  {t('local')}
-                </div>
               </div>
             </aside>
             <Splitter
@@ -1240,11 +1451,20 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
         )}
         <main
           ref={center}
-          className="ex-center"
+          className={`ex-center${settingsOpen ? ' is-settings' : ''}`}
           dir={dir}
-          aria-label={editorActive ? t('editor') : t('files')}
+          aria-label={
+            settingsOpen
+              ? t('settings')
+              : editorActive
+                ? t('editor')
+                : workspaceSearchOpen
+                  ? t('searchFiles')
+                  : t('files')
+          }
           onContextMenu={(event) => {
-            if (editorActive || event.defaultPrevented) return
+            if (settingsOpen || editorActive || workspaceSearchOpen || event.defaultPrevented)
+              return
             event.preventDefault()
             setMenu({
               x: event.clientX,
@@ -1272,7 +1492,17 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
             })
           }}
         >
-          {editorTab?.kind === 'preview' && editorTab.filePath ? (
+          {workspaceSearchOpen && (
+            <WorkspaceSearch
+              active={!editorActive && !settingsOpen}
+              initialQuery={search}
+              onClose={closeWorkspaceSearch}
+              onOpenFile={openFile}
+              onOpenSettings={openSettings}
+            />
+          )}
+          {workspaceSearchOpen && !editorActive ? null : editorTab?.kind === 'preview' &&
+            editorTab.filePath ? (
             <FilePreview key={editorTab.id} path={editorTab.filePath} tabId={editorTab.id} />
           ) : editorActive ? (
             <div className="ex-editor-placeholder" aria-hidden="true">
@@ -1298,6 +1528,8 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
                   <button
                     type="button"
                     className="ex-tool with-label ex-new-button"
+                    aria-label={t('new')}
+                    title={t('new')}
                     disabled={busy}
                     aria-haspopup="menu"
                     onClick={(event) => toolbarMenu(event, newActions())}
@@ -1305,6 +1537,16 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
                     <Icon name="plus" />
                     <span>{t('new')}</span>
                     <Icon name="down" size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    className="ex-tool"
+                    aria-label={t('sort')}
+                    title={t('sort')}
+                    aria-haspopup="menu"
+                    onClick={(event) => toolbarMenu(event, sortActions())}
+                  >
+                    <Icon name="sort" />
                   </button>
                   <button
                     type="button"
@@ -1337,6 +1579,17 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
                   </button>
                 </div>
               </div>
+              {location.kind === 'starred' && (
+                <StarredGroupFilter
+                  revision={revision}
+                  group={starredGroup}
+                  onChange={(group) => {
+                    setStarredGroup(group)
+                    setSelected(new Set())
+                    anchor.current = null
+                  }}
+                />
+              )}
               {notice && (
                 <div
                   className={`ex-notice${notice.error ? ' is-error' : ''}`}
@@ -1442,6 +1695,19 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
               )}
             </>
           )}
+          {settingsTarget && (
+            <ExplorerSettings
+              target={settingsTarget}
+              visible={settingsOpen}
+              onClose={() => {
+                setSettingsOpen(false)
+                setSettingsTarget(null)
+                requestAnimationFrame(() => {
+                  if (settingsReturnFocus.current?.isConnected) settingsReturnFocus.current.focus()
+                })
+              }}
+            />
+          )}
         </main>
         {inspectorVisible && !drawer && (
           <Splitter
@@ -1450,7 +1716,7 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
             value={effectiveInspectorWidth}
             min={300}
             max={maxInspectorWidth}
-            reverse={aiPanelSide === 'right'}
+            reverse={aiPanelPhysicalSide(aiPanelSide, dir) === 'right'}
             onChange={(inspectorWidth) => changePrefs({ inspectorWidth })}
           />
         )}
@@ -1474,6 +1740,26 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
                 folder={folder}
                 folderName={folder ? basename(folder) : 'Selected items'}
                 registeredRoots={roots.map((root) => root.path)}
+                onSelectFiles={() => {
+                  setWorkspaceSearchOpen(false)
+                  if (drawer) changePrefs({ pane: 'none' })
+                  setTimeout(
+                    () => explorer.current?.querySelector<HTMLElement>('.ex-file-list')?.focus(),
+                    0,
+                  )
+                }}
+                onNavigateToFolder={(path) => {
+                  if (path === null) {
+                    navigate({ kind: 'home' })
+                    return true
+                  }
+                  if (!rootFor(path, roots)) {
+                    notify(s('This folder is not in a registered workspace.'), true)
+                    return false
+                  }
+                  navigate({ kind: 'folder', path })
+                  return true
+                }}
                 onAddFolder={() => {
                   void addRoot()
                 }}
@@ -1513,11 +1799,13 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
       </div>
       <footer className="ex-status">
         <span>
-          {editorActive
-            ? editorTab?.title
-            : `${items.length.toLocaleString(dateLocale)} ${t('items')}`}
+          {settingsOpen
+            ? t('settings')
+            : editorActive
+              ? editorTab?.title
+              : `${items.length.toLocaleString(dateLocale)} ${t('items')}`}
         </span>
-        {!editorActive && selectedItems.length > 0 && (
+        {!settingsOpen && !editorActive && selectedItems.length > 0 && (
           <>
             <span className="ex-status-divider" />
             <span>
@@ -1555,6 +1843,13 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
           {...menu}
           actions={menu.items ? fileActions(menu.items, menu.isRoot) : menu.actions}
           onClose={closeMenu}
+        />
+      )}
+      {groupPaths && (
+        <StarredGroupPicker
+          paths={groupPaths}
+          onClose={() => setGroupPaths(null)}
+          onSaved={refresh}
         />
       )}
       {dialog && (
@@ -1728,9 +2023,6 @@ export function ExplorerHome({ editorTab, onOpenLegacy }: Props) {
         )}
         {fileTools === 'tables' && <AnalyticsToolbar folder={folder} inSidebar />}
       </PanelDialog>
-      {settingsOpen && (
-        <ExplorerSettings initialSection={settingsSection} onClose={() => setSettingsOpen(false)} />
-      )}
     </div>
   )
 }

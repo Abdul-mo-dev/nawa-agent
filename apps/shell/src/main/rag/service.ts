@@ -652,6 +652,21 @@ export class RagService {
     this.changed()
   }
   /** Background work reuses consent only for the same embedding connection/profile. */
+  async relocate(oldPath: string, newPath: string, directory: boolean): Promise<void> {
+    if (this.indexing) await this.indexing.done.catch(() => undefined)
+    const { settings } = await this.load()
+    if (settings.backend === 'myagent')
+      await this.myAgent().relocate(settings, oldPath, newPath, directory)
+    else
+      await this.request(this.reader, {
+        action: 'relocate',
+        relocation: { oldPath, newPath, directory },
+        roots: [],
+        settings,
+        apiKey: '',
+      })
+    this.changed()
+  }
   async refreshPrepared(
     folder: string,
     path: string,

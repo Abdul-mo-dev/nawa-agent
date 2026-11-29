@@ -347,6 +347,7 @@ it('uses a small metadata tool set and activates editing only through explicit d
     skill = routedDirectorySkill(route, parts)
   expect(route.prepareKnowledge).toBe(false)
   expect(skill.tools.map((t) => t.name)).toEqual([
+    'get_source_status',
     'list_directory',
     'list_files',
     'discover_file_tools',
@@ -516,4 +517,20 @@ it('restores citation links only for accepted history with a matching evidence v
     },
   ])
   expect(client.citationSnapshot()).toEqual([citation])
+})
+
+it('restores current analytical history independently but requires every source within each answer', async () => {
+  const good = { path: file, hash: await hashFile(file), datasetId: 'first', generation: 'current' }
+  const old = { ...good, generation: 'obsolete' }
+  const current = { path: file, hash: good.hash, analytics: [good] },
+    stale = { ...current, analytics: [old] }
+  deps.analytics = vi.fn().mockResolvedValue({ value: { valid: [true, false] }, sources: [] })
+  expect(
+    await manager.restoreEvidence(1, run, [
+      { id: 'current', evidence: [current] },
+      { id: 'old', evidence: [stale] },
+      { id: 'mixed', evidence: [current, stale] },
+    ]),
+  ).toEqual(['current'])
+  expect(deps.analytics).toHaveBeenCalledOnce()
 })

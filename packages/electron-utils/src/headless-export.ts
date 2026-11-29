@@ -73,9 +73,9 @@ export type HeadlessExportOutcome =
   | { ok: false; code: Exclude<HeadlessExitCode, 0>; message: string }
 
 const MODULE_BY_EXTENSION: ReadonlyArray<readonly [RegExp, HeadlessExportModule]> = [
-  [/\.docx$/i, 'docs'],
-  [/\.(xlsx|xlsm|xls|csv|tsv)$/i, 'sheets'],
-  [/\.pptx$/i, 'slides'],
+  [/\.(docx|docm|dotx|dotm|doc|dot|rtf|odt|ott)$/i, 'docs'],
+  [/\.(xlsx|xlsm|xltx|xltm|xls|xlsb|ods|ots|csv|tsv)$/i, 'sheets'],
+  [/\.(pptx|pptm|ppsx|potx|ppsm|potm|ppt|pps|pot|odp|otp)$/i, 'slides'],
   [/\.(md|markdown)$/i, 'markdown'],
   [/\.(html|htm)$/i, 'html'],
 ]
@@ -88,7 +88,7 @@ export function headlessModuleFor(inputPath: string): HeadlessExportModule | nul
 
 /** Extensions the headless entry accepts, for error messages. */
 export const HEADLESS_SUPPORTED_EXTENSIONS =
-  '.docx, .xlsx, .xlsm, .xls, .csv, .pptx, .md, .markdown, .html, .htm'
+  '.docx, .docm, .dotx, .dotm, .doc, .dot, .rtf, .odt, .ott, .xlsx, .xlsm, .xltx, .xltm, .xls, .xlsb, .ods, .ots, .csv, .tsv, .pptx, .pptm, .ppsx, .potx, .ppsm, .potm, .ppt, .pps, .pot, .odp, .otp, .md, .markdown, .html, .htm'
 
 /** `--flag value` and `--flag=value` both read the same. */
 function readOption(argv: readonly string[], index: number, flag: string): string | null {

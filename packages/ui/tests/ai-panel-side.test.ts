@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { aiPanelPhysicalSide } from '../src/ai-panel-prefs'
 import {
   aiPanelInitiallyOpen,
   rememberAiPanelOpen,
@@ -8,11 +9,20 @@ import {
 } from '../src/ai-panel-prefs-store'
 
 afterEach(() => {
+  document.documentElement.dir = 'ltr'
   applyAiPanelPrefs({})
   vi.unstubAllGlobals()
 })
 
 describe('AI panel side in the renderer', () => {
+  it.each([
+    ['left', 'ltr', 'left'],
+    ['right', 'ltr', 'right'],
+    ['left', 'rtl', 'right'],
+    ['right', 'rtl', 'left'],
+  ] as const)('mirrors saved %s placement in %s to the physical %s', (side, dir, physical) => {
+    expect(aiPanelPhysicalSide(side, dir)).toBe(physical)
+  })
   it('applies the default side on first paint even when preferences have not changed', () => {
     applyAiPanelPrefs({})
     delete document.documentElement.dataset.aiPanelSide
@@ -34,6 +44,16 @@ describe('AI panel side in the renderer', () => {
     applyAiPanelPrefs({ side: 'right' })
     expect(aiPanelWidthAtPointer(850)).toBe(350)
     expect(aiPanelWidthAtPointer(750)).toBe(450)
+  })
+
+  it('uses the mirrored edge immediately after a language switch without changing saved placement', () => {
+    vi.stubGlobal('innerWidth', 1200)
+    applyAiPanelPrefs({ side: 'right' })
+    document.documentElement.dir = 'rtl'
+    expect(aiPanelWidthAtPointer(350)).toBe(350)
+    expect(document.documentElement.dataset.aiPanelSide).toBe('right')
+    document.documentElement.dir = 'ltr'
+    expect(aiPanelWidthAtPointer(850)).toBe(350)
   })
 })
 

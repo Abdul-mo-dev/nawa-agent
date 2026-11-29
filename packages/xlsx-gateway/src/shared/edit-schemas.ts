@@ -228,6 +228,8 @@ export const workbookChartEditSchema = z
             categories: z.array(z.string().max(CHART_CATEGORY_WIRE_MAX)).max(1_000).optional(),
             categoriesRef: z.string().max(512).optional(),
             color: hexColorSchema.optional(),
+            secondaryAxis: z.boolean().optional(),
+            plot: z.enum(['barChart', 'lineChart']).optional(),
           })
           .strict(),
       )

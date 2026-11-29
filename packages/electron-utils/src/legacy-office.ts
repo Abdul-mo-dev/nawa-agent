@@ -1,8 +1,19 @@
+import { convertOdtToDocx, convertOdpToPptx } from '@nawa/odf2ooxml'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
-import { access, copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  access,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, extname, isAbsolute, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -148,6 +159,7 @@ export interface LegacyOfficeImport {
   extension: OfficeImportExtension
   suggestSaveAs: string
   sourceHash?: string
+  dropped?: Array<{ what: string; count: number }>
 }
 
 /** Convert a private source copy and return bytes; no temporary editor paths escape. */
@@ -165,6 +177,8 @@ export async function importLegacyOffice(
   const sourceStat = await stat(sourcePath)
   if (!sourceStat.isFile()) throw new LegacyOfficeImportError('failed')
   if (sourceStat.size > MAX_LEGACY_IMPORT_BYTES) throw new LegacyOfficeImportError('tooLarge')
+  if (openDocumentMimeForPath(sourcePath))
+    return importOpenDocument(sourcePath, target, options.signal)
   const executable = await findLibreOffice(options.executablePath)
   if (!executable) throw new LegacyOfficeImportError('missing')
   if (options.signal?.aborted)
@@ -220,17 +234,6 @@ export async function importLegacyOffice(
     // fast pre-check can detect them here; they surface as 'failed' when the
     // converter cannot produce output. Do NOT block on heuristics.
     if (zip) await assertZipInflatesWithinLimits(input)
-    const odfMime = openDocumentMimeForPath(sourcePath)
-    if (odfMime) {
-      if (!zip) throw new LegacyOfficeImportError('failed')
-      const archive = await JSZip.loadAsync(input)
-      const mime = await archive.file('mimetype')?.async('string')
-      if (mime?.trim() !== odfMime || !archive.file('content.xml'))
-        throw new LegacyOfficeImportError('failed')
-      const manifest = await archive.file('META-INF/manifest.xml')?.async('string')
-      if (!manifest) throw new LegacyOfficeImportError('failed')
-      if (openDocumentManifestEncrypted(manifest)) throw new LegacyOfficeImportError('encrypted')
-    }
     await runConverter(
       executable,
       [
@@ -268,5 +271,69 @@ export async function importLegacyOffice(
   } finally {
     // workDir is exclusively created by mkdtemp inside the caller's temp root.
     await rm(workDir, { recursive: true, force: true }).catch(() => {})
+  }
+}
+
+/** Built-in ODF import: snapshot once, validate, rebuild a modern copy, and never invoke a program. */
+async function importOpenDocument(
+  sourcePath: string,
+  target: 'docx' | 'pptx',
+  signal?: AbortSignal,
+): Promise<LegacyOfficeImport> {
+  let file: Awaited<ReturnType<typeof open>> | undefined
+  const check = () => {
+    if (signal?.aborted)
+      throw new LegacyOfficeImportError('failed', { cause: new Error('aborted') })
+  }
+  try {
+    check()
+    file = await open(sourcePath, 'r')
+    const before = await file.stat()
+    if (!before.isFile()) throw new LegacyOfficeImportError('failed')
+    if (before.size > MAX_LEGACY_IMPORT_BYTES) throw new LegacyOfficeImportError('tooLarge')
+    const buffer = Buffer.alloc(before.size + 1)
+    let offset = 0
+    while (offset < buffer.length) {
+      check()
+      const { bytesRead } = await file.read(buffer, offset, buffer.length - offset, offset)
+      if (!bytesRead) break
+      offset += bytesRead
+    }
+    const after = await file.stat()
+    if (offset !== before.size || before.size !== after.size || before.mtimeMs !== after.mtimeMs)
+      throw new LegacyOfficeImportError('failed')
+    const input = buffer.subarray(0, offset)
+    await assertZipInflatesWithinLimits(input, {
+      maxParts: 10_000,
+      maxPartBytes: 64 * 1024 * 1024,
+      maxTotalBytes: 128 * 1024 * 1024,
+    })
+    const archive = await JSZip.loadAsync(input)
+    if (
+      (await archive.file('mimetype')?.async('string'))?.trim() !==
+      openDocumentMimeForPath(sourcePath)
+    )
+      throw new LegacyOfficeImportError('failed')
+    const manifest = await archive.file('META-INF/manifest.xml')?.async('string')
+    if (!manifest || manifest.length > 16 * 1024 * 1024) throw new LegacyOfficeImportError('failed')
+    if (openDocumentManifestEncrypted(manifest)) throw new LegacyOfficeImportError('encrypted')
+    check()
+    const converted =
+      target === 'docx' ? await convertOdtToDocx(input) : await convertOdpToPptx(input)
+    const bytes = Buffer.from('docx' in converted ? converted.docx : converted.pptx)
+    if (bytes.length > MAX_LEGACY_IMPORT_BYTES) throw new LegacyOfficeImportError('tooLarge')
+    check()
+    return {
+      bytes,
+      dropped: converted.dropped,
+      extension: extname(sourcePath).slice(1).toLowerCase() as OfficeImportExtension,
+      suggestSaveAs: modernOfficePath(sourcePath),
+      sourceHash: createHash('sha256').update(input).digest('hex'),
+    }
+  } catch (error) {
+    if (error instanceof LegacyOfficeImportError) throw error
+    throw new LegacyOfficeImportError('failed', { cause: error })
+  } finally {
+    await file?.close()
   }
 }

@@ -85,7 +85,7 @@ it('reports different extraction, native and analytical coverage precisely', () 
     expect(fileCapabilities('file' + extension).analysis).toBe(true)
 })
 
-it('restores only structured action outcomes for the same selection, even after interruption', () => {
+it('preserves structured committed actions across selection changes and interruptions', () => {
   const make = (
     scope: string,
     outcome: 'failed' | 'cancelled' | 'completed',
@@ -100,7 +100,7 @@ it('restores only structured action outcomes for the same selection, even after 
       id: 'request',
       phase: 'receipt',
       outcome,
-      ...(action ? { action: { operation: 'update', path: '/selected/report.docx' } } : {}),
+      ...(action ? { action: { operation: 'update', path: `/${scope}/report.docx` } } : {}),
     },
   })
   const messages = [
@@ -112,6 +112,7 @@ it('restores only structured action outcomes for the same selection, even after 
   expect(actionCheckpoints(messages, 'selected')).toEqual([
     { at: 1, operation: 'update', path: '/selected/report.docx' },
     { at: 1, operation: 'update', path: '/selected/report.docx' },
+    { at: 1, operation: 'update', path: '/other/report.docx' },
   ])
 })
 

@@ -104,6 +104,14 @@ export class FileIndexStore {
       }
     ).n
   }
+  relocate(oldPath: string, newPath: string): void {
+    const row = this.db.prepare('SELECT body FROM files WHERE path=?').get(oldPath) as
+      { body: string | null } | undefined
+    const meta = this.listAll().get(oldPath)
+    if (!row || !meta || oldPath === newPath) return
+    this.upsert({ ...meta, path: newPath }, row.body, meta.status)
+    this.remove([oldPath])
+  }
   upsert(
     meta: {
       path: string

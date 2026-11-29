@@ -12,6 +12,9 @@ import {
 } from '@nawa/file-formats'
 import { importLegacyOffice, LegacyOfficeImportError } from '@nawa/electron-utils/legacy-office'
 import { normalizeDocxFormat } from '@nawa/docx-engine/zip-splice'
+import { readMergeDataSource, MERGE_DATA_SOURCE_EXTENSIONS } from './merge-data-source'
+import { writeMergeOutputs } from './merge-output'
+import type { MergeOutputRequest } from '../shared/ipc'
 import {
   assertDirectoryStagePicker,
   assertDirectoryStageWrite,
@@ -224,6 +227,8 @@ const isDev = !!process.env.ELECTRON_RENDERER_URL
 
 const tMain = createI18n({
   en: {
+    dlgMergeDataSource: 'Select Recipient List',
+    filterMergeDataSource: 'Excel or CSV',
     dlgOpenDoc: 'Open Document',
     filterWord: 'Word Documents',
     dlgSaveAs: 'Save As',
@@ -354,6 +359,8 @@ const tMain = createI18n({
     menuShortcuts: 'Keyboard Shortcuts',
   },
   ja: {
+    dlgMergeDataSource: '宛先リストを選択',
+    filterMergeDataSource: 'Excel または CSV',
     dlgOpenDoc: '文書を開く',
     filterWord: 'Word 文書',
     dlgSaveAs: '名前を付けて保存',
@@ -484,6 +491,8 @@ const tMain = createI18n({
     menuShortcuts: 'キーボードショートカット',
   },
   ar: {
+    dlgMergeDataSource: 'اختيار قائمة المستلمين',
+    filterMergeDataSource: 'Excel أو CSV',
     dlgOpenDoc: 'فتح مستند',
     filterWord: 'مستندات Word',
     dlgSaveAs: 'حفظ باسم',
@@ -1264,7 +1273,7 @@ async function loadDocx(
     dataUrl: handOffBytes(bytes),
     hash,
     encrypted,
-    ...(imported ? { importedFrom: imported.extension } : {}),
+    ...(imported ? { importedFrom: imported.extension, importDropped: imported.dropped } : {}),
     recovered: recovered || undefined,
   }
 }
@@ -1877,10 +1886,11 @@ export function projectFilePaths(): string[] {
   }
 }
 
-export function projectFileRenamed(oldPath: string, newPath: string): void {
+export function projectFileRenamed(oldPath: string, newPath: string, operationId?: string): void {
   try {
-    getProjectStore().fileRenamed(oldPath, newPath)
+    getProjectStore().fileRenamed(oldPath, newPath, operationId)
   } catch (err) {
+    if (operationId) throw err
     console.warn('[project-store] fileRenamed failed:', err)
   }
 }
@@ -1892,6 +1902,10 @@ export function projectFileRenamed(oldPath: string, newPath: string): void {
 export function registerProjectIpc(): void {
   if (projectIpcRegistered) return
   projectIpcRegistered = true
+  ipcMain.handle('project:sourceStatus', (event, args: { projectId: string; chatId: string }) => {
+    assertDirectoryStagePicker(event.sender)
+    return getProjectStore().sourceStatus(args.projectId, args.chatId)
+  })
 
   /** Resolve projectId + chatId from a file path (sheets without a path resolves via sessionId) */
   ipcMain.handle(
@@ -2700,6 +2714,51 @@ export function registerDocsIpc(): void {
       base64: readFileSync(filePath).toString('base64'),
       mime,
       name: basename(filePath),
+    }
+  })
+
+  ipcMain.handle('docs:merge-data-source', async (event) => {
+    const result = await openDialog(event, {
+      title: tm('dlgMergeDataSource'),
+      filters: [
+        { name: tm('filterMergeDataSource'), extensions: [...MERGE_DATA_SOURCE_EXTENSIONS] },
+      ],
+      properties: ['openFile'],
+    })
+    if (result.canceled || result.filePaths.length === 0) return null
+    try {
+      return { ok: true, source: await readMergeDataSource(result.filePaths[0]!) }
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    }
+  })
+
+  ipcMain.handle('docs:merge-output', async (event, request: MergeOutputRequest) => {
+    assertDirectoryStagePicker(event.sender)
+    try {
+      return await writeMergeOutputs(request, {
+        pickFile: async (name) => {
+          const result = await saveDialog(event, {
+            title: tm('dlgSaveAs'),
+            defaultPath: name,
+            filters: [{ name: tm('filterWord'), extensions: ['docx'] }],
+          })
+          return result.canceled ? null : (result.filePath ?? null)
+        },
+        pickDirectory: async () => {
+          const result = await openDialog(event, {
+            title: tm('dlgPickExportDir'),
+            properties: ['openDirectory', 'createDirectory'],
+          })
+          return result.canceled ? null : (result.filePaths[0] ?? null)
+        },
+        prepare: async (data) => {
+          const { bytes } = await materializeLazyDocx(Buffer.from(data))
+          return Buffer.from(await normalizeDocxFormat(bytes, 'merged.docx'))
+        },
+      })
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) }
     }
   })
 

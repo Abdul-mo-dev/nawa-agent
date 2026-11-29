@@ -202,6 +202,12 @@ function fakeSheet(rows: string[][], options: FakeSheetOptions = {}): CsvWorkshe
     getSheetId: () => id,
     getSheetName: () => name,
     getRange: (row, column, numRows, numColumns) => ({
+      getRawValues: () =>
+        rows
+          .slice(row, row + numRows)
+          .map((sourceRow) =>
+            Array.from({ length: numColumns }, (_, offset) => sourceRow[column + offset] ?? ''),
+          ),
       getDisplayValues: () =>
         rows.slice(row, row + numRows).map((sourceRow) => {
           const out: string[] = []

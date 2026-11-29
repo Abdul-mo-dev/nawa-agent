@@ -47,20 +47,8 @@ let csrf = '',
   active = null,
   modalResolve = null
 let folderLoadVersion = 0
-const kinds = {
-  docx: 'docs',
-  xlsx: 'sheets',
-  xlsm: 'sheets',
-  xls: 'sheets',
-  csv: 'sheets',
-  tsv: 'sheets',
-  pptx: 'slides',
-  pdf: 'pdf',
-  md: 'markdown',
-  markdown: 'markdown',
-  html: 'html',
-  htm: 'html',
-}
+let kinds = {}
+
 const extension = (name) => (name.includes('.') ? name.split('.').pop().toLowerCase() : '')
 const base = (name) => name.split('/').pop()
 const parentPath = (name) => (name.includes('/') ? name.slice(0, name.lastIndexOf('/')) : '')
@@ -190,6 +178,7 @@ async function connect() {
     }
   }
   status = await api('/api/status')
+  kinds = status.editorKinds ?? {}
   if (status.mode !== 'source-only') connectEvents()
   $('connection-status').textContent = 'Connected to this computer'
   $('connection-dot').classList.add('ready')
@@ -736,6 +725,14 @@ async function pickFile(tab, request) {
   )
 }
 window.nawaWorkspace = {
+  async openLinkedNote(tabId, result) {
+    const source = tabs.find((tab) => tab.id === tabId)
+    if (!source || source.mount !== result.mount)
+      throw new Error('The source note is no longer open.')
+    await openFile(result.path, false, source.mount)
+    const target = tabs.find((tab) => tab.mount === source.mount && tab.path === result.path)
+    target?.frame?.contentWindow?.focus()
+  },
   subscribe(tabId, callback) {
     editorSubscribers.set(tabId, callback)
     for (const packet of editorEvents.get(tabId) ?? []) callback(packet)

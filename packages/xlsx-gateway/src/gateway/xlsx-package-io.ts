@@ -39,6 +39,7 @@ import type {
   SheetTableEdit,
   SheetVisualAddition,
   SheetFormulaValues,
+  SheetCellImageAddition,
 } from './xlsx-gateway'
 import { planCellEditsToXlsx, syncFileBestEffort } from './xlsx-gateway'
 import { normalizeOoxmlPartPrefix } from './xlsx-namespace'
@@ -104,6 +105,7 @@ export interface StreamingSaveRequest {
   readonly dvStates?: readonly SheetDvState[] | undefined
   readonly sheetProtections?: readonly SheetProtectionState[] | undefined
   readonly definedNamesState?: DefinedNamesState | null | undefined
+  readonly cellImageAdditions?: readonly SheetCellImageAddition[] | undefined
   readonly visualAdditions?: readonly SheetVisualAddition[] | undefined
   readonly pageSetupStates?: readonly SheetPageSetupState[] | undefined
   readonly noteStates?: readonly SheetNoteState[] | undefined
@@ -186,6 +188,7 @@ export async function saveWorkbookViaSidecar(
       request.bulkConstantFills ?? [],
       request.tabColorStates ?? [],
       request.tableEdits ?? [],
+      request.cellImageAdditions ?? [],
     )
 
     // Normalize the actual main part and remove the complete VBA metadata graph.

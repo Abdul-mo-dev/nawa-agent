@@ -1,3 +1,4 @@
+import { readDocumentProperties, type DocumentProperties } from './doc-properties'
 // Modified for Nawa: product branding and upgrade compatibility.
 import JSZip from 'jszip'
 import type { JSZipObject } from 'jszip'
@@ -152,6 +153,7 @@ import {
   IMAGE_RUN_CHILDREN,
   JC_ALIGN,
   SIMPLE_INLINE_FIELD_RE,
+  MERGEFIELD_INSTR_RE,
   ZOTERO_INLINE_FIELD_RE,
   activeCharIndents,
   autoSpaceOf,
@@ -334,7 +336,7 @@ export interface ParseOptions {
 export async function parseDocx(
   bytes: Uint8Array,
   options: ParseOptions = {},
-): Promise<ParsedDoc & { extras: ParseExtras }> {
+): Promise<ParsedDoc & { extras: ParseExtras; properties: DocumentProperties }> {
   const zip = await loadDocxZip(bytes)
   assertZipWithinLimits(zip)
   const docPath = await resolveMainDocumentPath(zip)
@@ -525,6 +527,7 @@ export async function parseDocx(
   const titlePg = xmlFlagOn(documentXml, 'w:titlePg')
   const evenAndOddHeaders = await parseSettingsFlag(zip, 'w:evenAndOddHeaders')
   const mirrorMargins = await parseSettingsFlag(zip, 'w:mirrorMargins')
+  const trackRevisions = await parseSettingsFlag(zip, 'w:trackRevisions')
   const layoutSettings = await parseLayoutSettings(zip)
   const hfParts = await parseAllHfParts(
     zip,
@@ -578,6 +581,7 @@ export async function parseDocx(
     protection,
     writeProtection,
     removePersonalInfo,
+    properties: await readDocumentProperties(zip),
     footnotes,
     endnotes,
     ...(footnoteProps ? { footnoteProps } : {}),
@@ -602,6 +606,7 @@ export async function parseDocx(
     titlePg,
     evenAndOddHeaders,
     ...(mirrorMargins ? { mirrorMargins } : {}),
+    ...(trackRevisions ? { trackRevisions } : {}),
     ...(gutterAtTop ? { gutterAtTop } : {}),
     compatibilityMode,
     ...layoutSettings,
@@ -2097,6 +2102,19 @@ function buildTextParagraph(
     }
   }
 
+  // --- inserted paragraph mark (w:pPr/w:rPr/w:del) ---
+  let paraMarkIns: Block['paraMarkIns']
+  {
+    const pRPr = pPr ? findChild(pPr, 'w:rPr') : undefined
+    const insEl = pRPr ? findChild(pRPr, 'w:ins') : undefined
+    if (insEl) {
+      const a = attrsOf(insEl)
+      paraMarkIns = { author: a['w:author'] ?? '' }
+      if (a['w:date']) paraMarkIns.date = a['w:date']
+      if (a['w:id']) paraMarkIns.id = a['w:id']
+    }
+  }
+
   // list item?
   const listRef = listRefOf(ctx, pPr, styleId)
   format = withCharIndents(format, ctx, pNode, pPr, styleId, runs, { list: !!listRef, docOffset })
@@ -2107,6 +2125,7 @@ function buildTextParagraph(
     ...(moveRevision ? { moveRevision } : {}),
     ...(pPrChangeInfo ? { pPrChangeInfo } : {}),
     ...(paraMarkDel ? { paraMarkDel } : {}),
+    ...(paraMarkIns ? { paraMarkIns } : {}),
   }
   if (listRef) {
     const kind = listKindOf(ctx, listRef.numId, listRef.ilvl)
@@ -3950,6 +3969,7 @@ function extractRuns(
         if (fieldDepth === 0) {
           const xe = XE_INSTR_RE.exec(fieldInstr)
           const ref = REF_INSTR_RE.exec(fieldInstr)
+          const merge = MERGEFIELD_INSTR_RE.exec(fieldInstr)
           const hyper = convertibleHyperlink(fieldInstr)
           if (xe) pushRun({ text: '', xeTerm: xe[1] ?? xe[2] }, rev)
           else if (ref) {
@@ -4006,6 +4026,21 @@ function extractRuns(
           } else if (ZOTERO_INLINE_FIELD_RE.test(fieldInstr)) {
             if (zoteroField) pushZoteroCachedRuns(zoteroField.part, rev)
             else pushZoteroCachedRuns('single', rev)
+          } else if (merge) {
+            // Mail merge: Word fills the result in from a data source, so an
+            // unmerged main document caches nothing. Show the guillemet
+            // placeholder Word uses instead of an empty run; the value is not
+            // dirtied because only the merge itself can supply it.
+            pushRun(
+              {
+                ...resultFormat(),
+                text: fieldCached || `«${merge[1] ?? merge[2]}»`,
+                instrField: fieldInstr.trim(),
+                ...(fieldDirty ? { fldDirty: true } : {}),
+                ...(link ? { link } : {}),
+              },
+              rev,
+            )
           } else if (SIMPLE_INLINE_FIELD_RE.test(fieldInstr)) {
             // an unformatted result run would drop to the paragraph default size
             pushRun(
@@ -4137,7 +4172,8 @@ function extractRuns(
     const instr = decodeNumericCharRefs(String(attrsOf(node)['w:instr'] ?? ''))
     const xe = XE_INSTR_RE.exec(instr)
     const ref = REF_INSTR_RE.exec(instr)
-    if (!xe && !ref && !SIMPLE_INLINE_FIELD_RE.test(instr)) {
+    const merge = MERGEFIELD_INSTR_RE.exec(instr)
+    if (!xe && !ref && !merge && !SIMPLE_INLINE_FIELD_RE.test(instr)) {
       walk(childrenOf(node), link, rev)
       return
     }
@@ -4158,6 +4194,17 @@ function extractRuns(
           text: text || name,
           refField: name,
           refInstr: ` ${instr.trim()} `,
+          ...(dirty ? { fldDirty: true } : {}),
+          ...(link ? { link } : {}),
+        },
+        rev,
+      )
+    } else if (merge) {
+      pushRun(
+        {
+          ...format,
+          text: text || `«${merge[1] ?? merge[2]}»`,
+          instrField: instr.trim(),
           ...(dirty ? { fldDirty: true } : {}),
           ...(link ? { link } : {}),
         },

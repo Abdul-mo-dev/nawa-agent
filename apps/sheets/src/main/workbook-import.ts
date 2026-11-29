@@ -7,7 +7,7 @@ import { cleanupImportTempDirectory } from './temp-files'
 import type { WorkbookImportInfo } from '../shared/desktop-api'
 import { csvToXlsxBufferForOpen, decodeCsvBuffer } from '@nawa/xlsx-gateway/gateway/csv-import'
 
-export const CONVERTED_WORKBOOK_EXTENSIONS = new Set(['xls', 'ods', 'xlsb'])
+export const CONVERTED_WORKBOOK_EXTENSIONS = new Set(['xls', 'ods', 'ots', 'xlsb'])
 export const MAX_CONVERTED_IMPORT_BYTES = 64 * 1024 * 1024
 export const MAX_DELIMITED_IMPORT_BYTES = 32 * 1024 * 1024
 
@@ -79,7 +79,7 @@ export async function prepareConvertedWorkbookForOpen(
         formulasAsValues: result.formulasAsValues,
         formulaReadFailures: result.formulaReadFailures,
       },
-      ...(format === 'ods' || format === 'xlsb' || format === 'xls'
+      ...(format === 'ods' || format === 'ots' || format === 'xlsb' || format === 'xls'
         ? {
             importInfo: {
               format,

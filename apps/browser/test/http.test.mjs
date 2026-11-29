@@ -294,3 +294,66 @@ test('one workspace SSE stream multiplexes tab events and replays by sequence', 
   again.abort()
   await replayReader.cancel().catch(() => {})
 })
+
+test('browser capabilities advertise one format catalog and refuse mislabeled creation', async (t) => {
+  const engine = fakeEngine()
+  engine.kinds = ['docs', 'sheets', 'slides']
+  engine.blank = async () => Buffer.from('modern package')
+  const f = await fixture(t, engine)
+  const status = await (await f.raw('/api/status')).json()
+  for (const [ext, kind] of [
+    ['odt', 'docs'],
+    ['ott', 'docs'],
+    ['odp', 'slides'],
+    ['otp', 'slides'],
+    ['ods', 'sheets'],
+    ['ots', 'sheets'],
+    ['xlsb', 'sheets'],
+    ['xltx', 'sheets'],
+    ['xltm', 'sheets'],
+  ]) {
+    assert.equal(status.editorKinds[ext], kind)
+    await fs.writeFile(path.join(f.directory, `source.${ext}`), 'fixture')
+    const response = await f.raw('/api/tabs', {
+      method: 'POST',
+      data: { mount: f.mount.id, path: `source.${ext}` },
+    })
+    assert.equal(response.status, 201)
+    const tab = await response.json()
+    assert.equal(tab.kind, kind)
+    assert.equal((await f.raw(`/api/tabs/${tab.id}`, { method: 'DELETE' })).status, 200)
+    assert.equal(
+      (
+        await f.raw('/api/files', {
+          method: 'POST',
+          data: { mount: f.mount.id, path: `new.${ext}` },
+        })
+      ).status,
+      400,
+    )
+    await assert.rejects(fs.stat(path.join(f.directory, `new.${ext}`)), { code: 'ENOENT' })
+  }
+})
+
+test('encrypted Excel inputs return a public desktop-only refusal before creating a native tab', async (t) => {
+  const engine = fakeEngine()
+  engine.kinds = ['sheets']
+  const f = await fixture(t, engine)
+  const bytes = Buffer.concat([
+    Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]),
+    Buffer.from('EncryptedPackage', 'utf16le'),
+  ])
+  for (const ext of ['xlsx', 'xlsm', 'xltx', 'xltm']) {
+    await fs.writeFile(path.join(f.directory, `secret.${ext}`), bytes)
+    const response = await f.raw('/api/tabs', {
+      method: 'POST',
+      data: { mount: f.mount.id, path: `secret.${ext}` },
+    })
+    assert.equal(response.status, 415)
+    const error = await response.json()
+    assert.equal(error.code, 'WORKBOOK_PASSWORD_DESKTOP_ONLY')
+    assert.match(error.error, /desktop editor/)
+    assert.equal(f.service.tabs.size, 0)
+    assert.deepEqual(await fs.readFile(path.join(f.directory, `secret.${ext}`)), bytes)
+  }
+})

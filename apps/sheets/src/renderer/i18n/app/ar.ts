@@ -301,6 +301,14 @@ export const ar = {
   appFullLoadFilterTitle: 'يتطلب هذا الإجراء المصنف الكامل',
   appFullLoadFilterBody:
     'هذا المصنف كبير وتم تحميله جزئيًا فقط. يحتاج الفرز والتصفية ونقل النطاقات إلى البيانات الكاملة لتكون النتائج صحيحة. هل تريد تحميل المصنف بالكامل الآن؟',
+  appLargeFilterLoading: 'جارٍ قراءة عمود التصفية من الملف…',
+  appLargeFilterApplying: 'جارٍ تطبيق التصفية على الملف…',
+  appLargeFilterIncomplete:
+    'لم تكتمل فهرسة عمود التصفية. أعد المحاولة بعد اكتمال تحميل الملف؛ لم تتغير نتائج التصفية.',
+  appLargeFilterUnsupported:
+    'لا يمكن تقييم شرط التصفية هذا في مصنف كبير. استخدم شرط قيمة أو نص أو رقم.',
+  appLargeFilterChanged:
+    'تغير عامل التصفية أثناء تحميل البيانات. أعد المحاولة باستخدام عامل التصفية الحالي.',
   appFullLoadStart: 'تحميل الكل',
   appFullLoadRunning: 'جارٍ تحميل المصنف بالكامل — سيتوفر الفرز والتصفية عند الانتهاء…',
   appFullLoadTooLarge:
@@ -1475,4 +1483,29 @@ export const ar = {
   appVisualFlipV: 'قلب رأسي',
   appVisualFlipH: 'قلب أفقي',
   appCtxPasteVisual: 'لصق صورة أو شكل',
+  appPivotBaseFieldMissing: 'يحتاج وضع "إظهار القيم باسم" لحقل قيم إلى حقل أساسي.',
+
+  appPivotBaseFieldNotAxis: 'يجب أن يكون الحقل الأساسي "{label}" في صفوف الجدول المحوري أو أعمدته.',
+
+  appPivotBaseItemMissing: 'العنصر الأساسي "{item}" ليس عضوًا في الحقل "{label}".',
+
+  appSelectDataUnsupported: 'تغيير مصدر البيانات لهذا النوع من المخططات غير مدعوم.',
+
+  appSeriesType: 'نوع السلسلة',
+  appSecondaryAxis: 'المحور الثانوي',
+  appNotePicturesPaneTitle: 'صور الملاحظات',
+  appNotePicturesClose: 'إغلاق',
+  appNotePicturesNone: 'لا توجد ملاحظة في هذا المصنف تعرض صورة.',
+  appNotePictureUnavailable: 'تعذر عرض هذه الصورة.',
+  appNotePicturesToggle: 'صور الملاحظات',
+  appNoteInsertPicture: 'إدراج صورة',
+  appNotePictureInserted: 'أُضيفت الصورة إلى التعليق في {cell}. احفظ لكتابتها في الملف.',
+  appNotePictureRemoved: 'أُزيلت الصورة من التعليق في {cell}.',
+  appNotePictureRemove: 'إزالة الصورة',
+  appVisualEmbedInCell: 'تضمين الصورة في الخلية',
+  appVisualEmbedFailed: 'تعذّر تضمين هذه الصورة في الخلية.',
+  appImgActualSize: 'الحجم الفعلي',
+  appImgFitWindow: 'ملاءمة للنافذة',
+  appImgSaveAs: 'حفظ الصورة باسم…',
+  appImgClose: 'إغلاق (Esc)',
 } satisfies Record<keyof typeof en, string>

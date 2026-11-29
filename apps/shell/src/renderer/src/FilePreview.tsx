@@ -12,6 +12,30 @@ export function FilePreview({ path, tabId }: { path: string; tabId: string }) {
   const [preview, setPreview] = useState<Preview | null>(null)
   const [revision, setRevision] = useState(0)
   const [aiOpen, setAiOpen] = useState(true)
+  const [sourceNotice, setSourceNotice] = useState('')
+  useEffect(() => {
+    if (!preview?.sourceHash) return
+    let live = true
+    const check = () => {
+      void window.nawaFilePreview
+        .verify(path, preview.sourceHash!)
+        .then(() => {
+          if (live) setSourceNotice('')
+        })
+        .catch(() => {
+          if (live) setSourceNotice(t.sourceChanged)
+        })
+    }
+    const off = window.aiOffice.onFolderChanged(check)
+    window.addEventListener('focus', check)
+    const timer = setInterval(check, 30000)
+    return () => {
+      live = false
+      off()
+      window.removeEventListener('focus', check)
+      clearInterval(timer)
+    }
+  }, [path, preview?.sourceHash, t.sourceChanged])
   useEffect(() => {
     let live = true
     setPreview(null)
@@ -45,6 +69,14 @@ export function FilePreview({ path, tabId }: { path: string; tabId: string }) {
           {t.close}
         </button>
       </header>
+      {sourceNotice && (
+        <p className="file-preview-warning" role="status">
+          {sourceNotice}{' '}
+          <button type="button" onClick={() => setRevision((value) => value + 1)}>
+            {t.refresh}
+          </button>
+        </p>
+      )}
       <div className="file-preview-workspace">
         <div className="file-preview-content">
           {!preview ? (

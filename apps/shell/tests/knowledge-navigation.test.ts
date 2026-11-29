@@ -1,14 +1,25 @@
 /** @vitest-environment jsdom */
-import { act, createElement, useState } from 'react'
+import { act, createElement, useContext, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { SettingsModal } from '../src/renderer/src/SettingsModal'
 import { WorkspaceControlPanel } from '../src/renderer/src/explorer/WorkspaceControlPanel'
+import { ChatHeaderTarget } from '../src/renderer/src/explorer/chat-header'
 import { DEFAULT_RAG_SETTINGS } from '../src/shared/rag-api'
 import { DEFAULT_ANALYTICS_SETTINGS } from '../src/shared/analytics-api'
 
-function fixture() {
+// Exercise the panel's supplied chat-menu actions without starting a model or history store.
+function AssistantMenu() {
+  const header = useContext(ChatHeaderTarget)
+  return createElement(
+    'div',
+    {},
+    header?.panelActions(() => {}),
+  )
+}
+
+function fixture(presentation: 'modal' | 'panel' = 'modal') {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
   const saved = { ...DEFAULT_RAG_SETTINGS, model: 'embed-old', enabled: true }
   const statuses = vi.fn(),
@@ -63,12 +74,13 @@ function fixture() {
       createElement(WorkspaceControlPanel, {
         folder: 'C:\\Docs',
         closeLabel: 'Hide chat',
-        assistant: createElement('p', {}, 'Ask about your files'),
+        assistant: createElement(AssistantMenu),
         onClose: vi.fn(),
         onOpenSettings: () => setOpen(true),
       }),
       open &&
         createElement(SettingsModal, {
+          presentation,
           initialSection: 'knowledge',
           status: null,
           loggingOut: false,
@@ -106,7 +118,10 @@ function fixture() {
       root.render(createElement(LocaleProvider, { initial: 'en' }, createElement(App))),
     )
   const open = () =>
-    act(async () => host.querySelector<HTMLButtonElement>('.nawa-workspace-settings')!.click())
+    act(async () => {
+      host.querySelector<HTMLButtonElement>('.nawa-workspace-settings')!.click()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
   const close = () => {
     act(() => root.unmount())
     host.remove()
@@ -148,6 +163,31 @@ it('opens the main Settings Knowledge tab from chat without duplicated setup or 
     expect(f.inspect).not.toHaveBeenCalled()
     expect(f.statuses).not.toHaveBeenCalled()
     expect(f.models).not.toHaveBeenCalled()
+  } finally {
+    f.close()
+  }
+})
+
+it('keeps the workspace interactive and scopes Escape to the embedded Settings panel', async () => {
+  const f = fixture('panel')
+  try {
+    await f.render()
+    await f.open()
+    const panel = f.host.querySelector<HTMLElement>('.set-panel')!
+    expect(panel.getAttribute('role')).toBe('region')
+    expect(panel.hasAttribute('aria-modal')).toBe(false)
+    expect(f.host.querySelector('.set-overlay')).toBeNull()
+    expect(f.host.querySelector<HTMLElement>('.nawa-workspace-control-panel')!.inert).not.toBe(true)
+    await act(async () => {
+      f.host.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(f.onClose).not.toHaveBeenCalled()
+    await act(async () => {
+      panel
+        .querySelector('.set-nav-item.active')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(f.onClose).toHaveBeenCalledOnce()
   } finally {
     f.close()
   }

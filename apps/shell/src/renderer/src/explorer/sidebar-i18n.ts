@@ -4,6 +4,9 @@ import { fileStatusStrings } from '../i18n/strings-file-status'
 
 /** English is the fallback for untranslated copy, as in the Explorer catalog. */
 export const sidebarArabic: Record<string, string> = {
+  'Chat context': 'سياق المحادثة',
+  'Conversation details': 'تفاصيل المحادثة',
+  'Choose files in workspace': 'اختيار ملفات من مساحة العمل',
   'Knowledge settings': 'إعدادات المعرفة',
   'Embedding settings': 'إعدادات التضمين',
   'Server address': 'عنوان الخادم',
@@ -821,6 +824,13 @@ export const sidebarArabic: Record<string, string> = {
 const tabs: Record<string, [string, string, string]> = {
   ja: ['チャット', 'ナレッジ', 'モデル'],
 }
+const workspaceChatStrings: Record<string, Record<string, string>> = {
+  ja: {
+    'Conversation details': '会話の詳細',
+    'Chat context': 'チャットの対象',
+    'Choose files in workspace': 'ワークスペースでファイルを選択',
+  },
+}
 export function sidebarText(
   lang: string,
   text: string,
@@ -828,6 +838,7 @@ export function sidebarText(
 ): string {
   const tabIndex = ['Chat', 'Knowledge', 'Models'].indexOf(text)
   const translated =
+    workspaceChatStrings[lang]?.[text] ??
     fileStatusStrings[lang]?.[text] ??
     modelPolicyStrings[lang]?.[text] ??
     (lang === 'ar' ? sidebarArabic[text] : tabIndex >= 0 ? tabs[lang]?.[tabIndex] : undefined)

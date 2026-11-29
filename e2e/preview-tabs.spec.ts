@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { closeAndSaveVideo, launchShell, screenshotPath, waitForPageWithUrl } from './helpers'
 
-test('Japanese, Arabic and English previews retain pane placement in a narrow dark window', async () => {
+test('Japanese, Arabic and English previews mirror chat placement and fit a narrow dark window', async () => {
   const launched = await launchShell({
     onboardingSeen: true,
     lang: 'ja',
+    settings: { aiPanelSide: 'right' },
     videoDir: 'preview-languages',
   })
   const { page } = launched
@@ -20,9 +21,9 @@ test('Japanese, Arabic and English previews retain pane placement in a narrow da
     const pane = page.getByRole('region', { name: 'ファイルのプレビュー', exact: true })
     await expect(pane.getByRole('button', { name: 'ファイルを閉じる', exact: true })).toBeVisible()
     const bounds = (await page.locator('.file-preview-pane').boundingBox())!
-    for (const [settings, general, language, option, close] of [
-      ['設定', '一般', '言語', 'العربية', 'إغلاق الملف'],
-      ['الإعدادات', 'عام', 'اللغة', 'English', 'Close file'],
+    for (const [settings, general, language, option, close, direction] of [
+      ['設定', '一般', '言語', 'العربية', 'إغلاق الملف', 'rtl'],
+      ['الإعدادات', 'عام', 'اللغة', 'English', 'Close file', 'ltr'],
     ] as const) {
       await page.getByRole('button', { name: settings, exact: true }).click()
       await page.locator('.set-nav-item').filter({ hasText: general }).click()
@@ -32,10 +33,15 @@ test('Japanese, Arabic and English previews retain pane placement in a narrow da
       await expect(
         page.locator('.file-preview-toolbar').getByRole('button', { name: close, exact: true }),
       ).toBeVisible()
-      await expect(page.locator('.file-preview-toolbar')).toHaveCSS('direction', 'ltr')
+      await expect(page.locator('.file-preview-toolbar')).toHaveCSS('direction', direction)
       const next = (await page.locator('.file-preview-pane').boundingBox())!
-      expect(next.x).toBe(bounds.x)
       expect(next.width).toBe(bounds.width)
+      const sidebar = (await page.locator('.ex-navigation').boundingBox())!,
+        chat = (await page.locator('.file-preview-ai').boundingBox())!,
+        content = (await page.locator('.file-preview-content').boundingBox())!
+      expect(direction === 'rtl' ? sidebar.x >= next.x + next.width : sidebar.x < next.x).toBe(true)
+      expect(direction === 'rtl' ? chat.x < content.x : chat.x > content.x).toBe(true)
+      await page.screenshot({ path: screenshotPath(`preview-language-${direction}`) })
     }
     await page.evaluate(() => window.aiOffice.setTheme('dark'))
     await launched.app.evaluate(({ BrowserWindow }) =>
@@ -164,6 +170,20 @@ test('preview tabs bind email and image chat to the displayed file and retain se
     await open(first)
     const source = page.locator('.file-preview-message'),
       pane = page.locator('.file-preview-pane')
+    const assistant = page.locator('.preview-assistant')
+    await expect(assistant.locator('.nawa-chat-header .nawa-chat-new')).toBeVisible()
+    await expect(assistant.locator('.nawa-chat-header .nawa-chat-history')).toBeVisible()
+    await expect(assistant.locator('.nawa-chat-header .nawa-chat-conversation')).toHaveCount(0)
+    await expect(assistant.locator('.nawa-chat-header .nawa-chat-brand')).toHaveCount(0)
+    await expect(assistant.locator('.ai-input-inline')).toBeVisible()
+    const contextButton = assistant.locator('.nawa-composer-add')
+    await contextButton.click()
+    const contextMenu = assistant.getByRole('menu', { name: 'Open file', exact: true })
+    await expect(contextMenu).toBeVisible()
+    await expect(contextMenu).toContainText(first)
+    await page.keyboard.press('Escape')
+    await expect(contextMenu).toHaveCount(0)
+    await expect(contextButton).toBeFocused()
     const width = (await source.boundingBox())!.width
     await source.evaluate((element) => {
       element.scrollTop = element.scrollHeight

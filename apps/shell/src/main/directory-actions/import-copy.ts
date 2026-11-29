@@ -41,8 +41,12 @@ export async function importDirectoryCopy(
     return deps.importWorkbook(path)
   }
   if (!target || !deps.importOffice) throw new Error('Legacy Office import service is unavailable.')
+  const imported = await deps.importOffice(path)
   return {
-    bytes: await deps.importOffice(path),
-    warnings: [legacyOfficeMessage(getUiLang(), 'chatCopy', { from: sourceExtension, to: target })],
+    bytes: imported instanceof Uint8Array ? imported : imported.bytes,
+    warnings: [
+      legacyOfficeMessage(getUiLang(), 'chatCopy', { from: sourceExtension, to: target }),
+      ...(imported instanceof Uint8Array ? [] : imported.warnings),
+    ],
   }
 }

@@ -69,3 +69,17 @@ it('moves the managed library with an unsaved chat when its file is first saved'
   expect(store.loadManagedConversation('default', 'saved-file')!.state).toEqual(state())
   expect(store.loadManagedConversation('default', 'unsaved-test')).toBeNull()
 })
+
+it('replays a later rename without changing a stable chat ID from an earlier path', () => {
+  const first = join(directory, 'first.md'),
+    second = join(directory, 'second.md'),
+    third = join(directory, 'third.md')
+  const ids = store.resolveChatForFile(first)
+  store.saveManagedConversation(ids.projectId, ids.chatId, 0, state())
+  store.fileRenamed(first, second, 'operation-one')
+  store.fileRenamed(second, third, 'operation-two')
+  const restarted = new ProjectStore(directory)
+  restarted.fileRenamed(second, third, 'operation-two')
+  expect(restarted.resolveChatForFile(third)).toEqual(ids)
+  expect(restarted.loadManagedConversation(ids.projectId, ids.chatId)?.state).toEqual(state())
+})

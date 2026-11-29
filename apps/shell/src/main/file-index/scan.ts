@@ -1,4 +1,5 @@
-import { readdirSync, statSync } from 'node:fs'
+import { closeSync, openSync, readSync, readdirSync, statSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { isHiddenEntry, isSupportedTreeFile } from '../folder-tree'
 
@@ -6,6 +7,7 @@ export interface ScannedFile {
   path: string
   mtimeMs: number
   sizeBytes: number
+  sourceHash?: string
 }
 
 export interface ScanResult {
@@ -39,6 +41,7 @@ export function scanFiles(
     try {
       dirents = readdirSync(dir, { withFileTypes: true })
     } catch {
+      truncated = true
       return
     }
     for (const ent of dirents) {
@@ -55,12 +58,44 @@ export function scanFiles(
         !isHiddenEntry(dir, ent.name, false)
       ) {
         const st = statOrNull(path)
-        if (st) out.push(st)
+        if (st) {
+          try {
+            st.sourceHash = fingerprintSync(path)
+            out.push(st)
+          } catch {
+            truncated = true
+          }
+        } else truncated = true
       }
     }
   }
   walk(root, 0)
   return { files: out, truncated }
+}
+
+/** Runs in the extraction worker, with bounded memory even for large documents. */
+export function fingerprintSync(path: string): string {
+  const before = statSync(path, { bigint: true })
+  const hash = createHash('sha256'),
+    buffer = Buffer.allocUnsafe(256 * 1024)
+  const fd = openSync(path, 'r')
+  try {
+    let count: number
+    while ((count = readSync(fd, buffer, 0, buffer.length, null)) > 0)
+      hash.update(buffer.subarray(0, count))
+  } finally {
+    closeSync(fd)
+  }
+  const after = statSync(path, { bigint: true })
+  if (
+    before.ino !== after.ino ||
+    before.dev !== after.dev ||
+    before.size !== after.size ||
+    before.mtimeNs !== after.mtimeNs ||
+    before.ctimeNs !== after.ctimeNs
+  )
+    throw new Error('Source changed during verification.')
+  return hash.digest('hex')
 }
 
 export function statOrNull(path: string): ScannedFile | null {

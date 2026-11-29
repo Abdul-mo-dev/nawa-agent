@@ -1,3 +1,4 @@
+import { MIND_MAP_TOOL, executeMindMapTool } from '@nawa/agent-core'
 // Modified for Nawa: product branding and upgrade compatibility.
 import type { Editor } from '@tiptap/core'
 import type { Mark, Node as ProseMirrorNode } from '@tiptap/pm/model'
@@ -86,6 +87,7 @@ import {
 const READ_MAX_CHARS = 24_000
 
 export const AGENT_TOOLS: AgentToolDef[] = [
+  MIND_MAP_TOOL,
   {
     name: 'get_document_context',
     description:
@@ -693,6 +695,7 @@ export interface FrozenSelection {
 }
 
 export interface ToolExecution {
+  display?: import('@nawa/agent-core').ToolDisplay
   /** result text fed back to the model */
   output: string
   isError?: boolean
@@ -1332,6 +1335,9 @@ function executeSyncTool(
   notes?: AiNotesAccess,
 ): ToolExecution {
   switch (call.name) {
+    case 'generate_mindmap':
+      if (editedExternally(editor)) return fail(t('aiSumMindMap'), STALE_DOC_ERROR)
+      return executeMindMapTool(call.input, editor.state.doc.childCount, t('aiSumMindMap'))
     case 'get_document_context':
       return {
         // the still-valid frozen scope keeps the reported selection consistent

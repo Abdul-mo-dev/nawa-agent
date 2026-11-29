@@ -1,3 +1,4 @@
+import { t } from '../src/renderer/i18n/locale'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
@@ -234,7 +235,7 @@ describe('insertToc command', () => {
       NUM_IDS,
     )
     expect(exec.isError).toBeFalsy()
-    expect(exec.output).toContain('目录')
+    expect(exec.output).toContain(t('aiCmdToc', { count: 3 }).split(' (')[0])
 
     const plan = pmDocToSavePlan(editor.getJSON() as PmNode, parsed.blocks)
     const saved = await saveDocx(parsed, plan.saveBlocks)

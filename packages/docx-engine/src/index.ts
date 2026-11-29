@@ -1,3 +1,11 @@
+export {
+  readDocumentProperties,
+  emptyDocumentProperties,
+  applyPropertyChanges,
+  parsePropertyChanges,
+  type DocumentProperties,
+  type PropertyChanges,
+} from './doc-properties'
 export * from './types'
 export {
   deobfuscateOdttf,
@@ -22,6 +30,7 @@ export { tocLevelOf } from './parse-fields'
 export { mergeStyleBorders } from './parse-props'
 export {
   saveDocx,
+  missingHeadingLevels,
   findChartWorkbookPath,
   readDocxPartBase64,
   type SaveBlock,
@@ -138,6 +147,7 @@ export {
   mergeStyleXml,
   mergeDefaultFontsXml,
   type DefaultFonts,
+  builtInHeadingStyleUpsert,
   pendingHeadingLevel,
   type StyleHeadingInfo,
   type StyleParaProps,
@@ -184,3 +194,37 @@ export {
 } from './list-markers'
 
 export { previewFontSettings } from './font-settings'
+
+export {
+  compareOperands,
+  conditionHolds,
+  controlEffect,
+  ifBranch,
+  mergeBlockTree,
+  mergeDataFromRows,
+  mergeFieldInstruction,
+  mergeFieldName,
+  mergeFieldSwitches,
+  mergeFieldText,
+  mergeOutputFileName,
+  mergeRecords,
+  placeholderText,
+  splitInstruction,
+  valueOf,
+  type ControlEffect,
+  type MergeCursorState,
+  type MergeData,
+  type MergeFieldSwitches,
+  type MergeRecord,
+} from './mail-merge'
+
+export {
+  compareBlocks,
+  compareDocuments,
+  DEFAULT_COMPARE_AUTHOR,
+  type CompareGranularity,
+  type CompareIgnore,
+  type CompareOptions,
+  type CompareResult,
+  type CompareSummary,
+} from './compare'

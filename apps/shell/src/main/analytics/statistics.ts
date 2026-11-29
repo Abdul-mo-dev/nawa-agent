@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { ANALYSIS_ID_PREFIX } from '../../shared/analytics-api'
 import type { AnalyticsResult, DataQuery, DataFilter } from '../../shared/analytics-api'
 import { QuerySession, type Relation, type Field } from './query'
 import { object, text } from './validation'
@@ -12,7 +13,7 @@ function coefficient(value:unknown,scale:number):bigint {
   const d=decimal(String(value));if(d.scale>scale)throw new Error('Inconsistent statistic scale.');return d.coefficient*pow10(scale-d.scale)
 }
 function receipt(session:QuerySession,raw:unknown,relation:Relation,summary:Record<string,unknown>,rows:Record<string,unknown>[]=[],population:Record<string,unknown>={}):AnalyticsResult{
-  return {id:'analysis_'+randomUUID(),createdAt:Date.now(),operation:'statistics',sources:relation.sources,sql:[...session.sql],parameters:[...session.parameters],population,columns:[],rows:jsonSafe(rows) as Record<string,unknown>[],totalResultRows:rows.length,displayedRows:rows.length,outputTruncated:false,inputSampled:false,warnings:relation.warnings,summary:jsonSafe(summary) as Record<string,unknown>,request:raw}
+  return {id:ANALYSIS_ID_PREFIX+randomUUID(),createdAt:Date.now(),operation:'statistics',sources:relation.sources,sql:[...session.sql],parameters:[...session.parameters],population,columns:[],rows:jsonSafe(rows) as Record<string,unknown>[],totalResultRows:rows.length,displayedRows:rows.length,outputTruncated:false,inputSampled:false,warnings:relation.warnings,summary:jsonSafe(summary) as Record<string,unknown>,request:raw}
 }
 /** Defined numerical methods over complete filtered rows; no arbitrary code execution or row sampling. */
 export function analyze(session:QuerySession,input:unknown):AnalyticsResult {

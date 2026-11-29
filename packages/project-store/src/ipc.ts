@@ -65,6 +65,10 @@ export interface RebindChatArgs {
 
 /** Project storage API the main process exposes to the renderer */
 export interface ProjectApi {
+  sourceStatus?(args: {
+    projectId: string
+    chatId: string
+  }): Promise<import('./source-types.js').SourceStatus | null>
   loadManagedConversation?(args: {
     projectId: string
     chatId: string

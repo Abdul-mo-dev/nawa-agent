@@ -2,6 +2,11 @@
 import type { en } from './en'
 
 export const ar = {
+  aiSumMindMap: 'إنشاء خريطة ذهنية',
+  aiStarterMindMap: 'أنشئ خريطة ذهنية',
+  aiMindMapPrompt: 'أنشئ خريطة ذهنية تفاعلية لهذا المستند باستخدام عناوينه وأفكاره الرئيسية.',
+  aiMindMapAskPrompt: 'أخبرني عن «{label}» في هذا المستند',
+
   aiEmptyDraftTitle: 'دع الذكاء الاصطناعي يكتب مسودة هذا المستند لك',
   aiEmptyDraftBody1: 'صف الموضوع والنقاط الرئيسية أو الصق مادة مرجعية؛',
   aiEmptyDraftBody2: 'يكتب الذكاء الاصطناعي المسودة الأولى مباشرة على الصفحة.',

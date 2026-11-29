@@ -22,10 +22,11 @@ export const SPREADSHEET_ATTACHMENT_EXTS = new Set([
 ])
 
 const MERGE_SYSTEM_PROMPT = `## Merging attached spreadsheets
-When the user attaches spreadsheet files (xlsx/xltx/xlsm/xltm/xls/csv/tsv) and asks to merge, combine, consolidate, or process them together:
+When the user attaches spreadsheet files (xlsx/xltx/xlsm/xltm/xls/csv/tsv) and explicitly asks to import, merge, combine or consolidate them into this workbook:
 - Call merge_attached_workbooks FIRST. It imports every sheet of the chosen attachments into the current workbook engine-side (fast, exact) and reports the new sheet names. Never reconstruct spreadsheet contents from read_attachment text for merging — that path is lossy and slow.
 - Afterwards the data IS in the current workbook: use get_workbook_context / read_range / aggregate_range on the reported sheets, and create_document to emit new files if the user wants separate outputs.
-- Formulas in the sources arrive as their computed values.`
+- Formulas in the sources arrive as their computed values; report unavailable caches or import warnings rather than claiming recalculation.
+- Read-only questions about attachments do not authorize importing sheets into this workbook. Use available read tools and report any coverage limit; do not merge merely to answer a question.`
 
 /** attachment indexes that are spreadsheets (the tool's default selection) */
 export function spreadsheetAttachmentIndexes(list: readonly AttachmentMeta[]): number[] {
@@ -51,7 +52,7 @@ export function createMergeSkill(deps: MergeSkillDeps): AgentSkill {
         name: 'merge_attached_workbooks',
         description:
           'Import every sheet of the attached spreadsheet files (xlsx/xltx/xlsm/xltm/xls/csv/tsv) into the current workbook, engine-side. ' +
-          'Returns the created sheet names. Use this before analyzing or restructuring attached spreadsheet data; ' +
+          'Returns the created sheet names. Changes the current workbook: use only for a requested import/merge, before restructuring the imported data; ' +
           'never rebuild attachment contents cell-by-cell from text.',
         inputSchema: {
           type: 'object',

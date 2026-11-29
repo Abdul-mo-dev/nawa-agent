@@ -29,6 +29,10 @@ import {
   IconSearch,
   IconEyeOff,
   IconSourceCode,
+  IconBacklinks,
+  IconBlockLink,
+  IconTag,
+  IconGraph,
   IconSpellcheck,
   IconTable,
   IconTaskList,
@@ -56,6 +60,12 @@ interface Props {
   outlineOpen: boolean
   onToggleOutline: () => void
   hasOutline: boolean
+  backlinksOpen?: boolean
+  tagsOpen?: boolean
+  onToggleTags?: () => void
+  onToggleBacklinks?: () => void
+  onOpenGraph?: () => void
+  onCopyBlockLink?: () => void
   spellcheck: boolean
   onToggleSpellcheck: () => void
   aiOpen: boolean
@@ -108,7 +118,7 @@ const toggleList = (editor: Editor | null, list: ListKind) =>
   editor && uiOp(editor, { op: 'toggleList', target: 'selection', list })
 
 /** doc + sparkle / pen + sparkle / lines + sparkle, same glyphs as the docs ribbon */
-function AiFeatureIcon({ kind }: { kind: 'summarize' | 'polish' | 'tidy' }) {
+function AiFeatureIcon({ kind }: { kind: 'summarize' | 'polish' | 'tidy' | 'mindmap' }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -142,7 +152,15 @@ function AiFeatureIcon({ kind }: { kind: 'summarize' | 'polish' | 'tidy' }) {
           <path d="M4 17H10" />
         </>
       )}
-      {kind !== 'polish' && (
+      {kind === 'mindmap' && (
+        <>
+          <rect x="9" y="2" width="6" height="5" rx="1" />
+          <rect x="1" y="16" width="6" height="5" rx="1" />
+          <rect x="17" y="16" width="6" height="5" rx="1" />
+          <path d="M12 7v5H4v4m8-4h8v4" />
+        </>
+      )}
+      {kind !== 'polish' && kind !== 'mindmap' && (
         <path d="M17 14L17.2579 14.697C17.5961 15.611 17.7652 16.068 18.0986 16.4014C18.432 16.7348 18.889 16.9039 19.803 17.2421L20.5 17.5L19.803 17.7579C18.889 18.0961 18.432 18.2652 18.0986 18.5986C17.7652 18.932 17.5961 19.389 17.2579 20.303L17 21L16.7421 20.303C16.4039 19.389 16.2348 18.932 15.9014 18.5986C15.568 18.2652 15.111 18.0961 14.197 17.7579L13.5 17.5L14.197 17.2421C15.111 16.9039 15.568 16.7348 15.9014 16.4014C16.2348 16.068 16.4039 15.611 16.7421 14.697L17 14Z" />
       )}
     </svg>
@@ -196,6 +214,12 @@ export function Ribbon({
   outlineOpen,
   onToggleOutline,
   hasOutline,
+  backlinksOpen = false,
+  tagsOpen = false,
+  onToggleTags = () => {},
+  onToggleBacklinks = () => {},
+  onOpenGraph = () => {},
+  onCopyBlockLink = () => {},
   spellcheck,
   onToggleSpellcheck,
   aiOpen,
@@ -281,6 +305,15 @@ export function Ribbon({
     sourceMode ? (sourceHasSelection?.() ?? false) : !(editor?.state.selection.empty ?? true)
   const aiPresets = [
     { kind: 'summarize', btn: 'aiSummarizeBtn', prompt: () => t('aiSummarizePrompt') },
+    ...(!sourceMode
+      ? [
+          {
+            kind: 'mindmap' as const,
+            btn: 'aiStarterMindMap' as const,
+            prompt: () => t('aiMindMapPrompt'),
+          },
+        ]
+      : []),
     {
       kind: 'polish',
       btn: 'aiPolishBtn',
@@ -490,6 +523,9 @@ export function Ribbon({
                   </span>
                 )}
               </span>
+              <IconBtn title={t('blockLink')} disabled={off} onClick={onCopyBlockLink}>
+                <IconBlockLink size={ICON} />
+              </IconBtn>
             </div>
           </div>
         )}
@@ -594,6 +630,31 @@ export function Ribbon({
                 onClick={onToggleOutline}
               >
                 <IconOutlineView size={ICON} />
+              </IconBtn>
+            )}
+            {!sourceMode && (
+              <IconBtn
+                title={t('backlinks')}
+                active={backlinksOpen}
+                disabled={disabled}
+                onClick={onToggleBacklinks}
+              >
+                <IconBacklinks size={ICON} />
+              </IconBtn>
+            )}
+            {!sourceMode && (
+              <IconBtn
+                title={t('tags')}
+                active={tagsOpen}
+                disabled={disabled}
+                onClick={onToggleTags}
+              >
+                <IconTag size={ICON} />
+              </IconBtn>
+            )}
+            {!sourceMode && (
+              <IconBtn title={t('graph')} disabled={disabled} onClick={onOpenGraph}>
+                <IconGraph size={ICON} />
               </IconBtn>
             )}
             <IconBtn

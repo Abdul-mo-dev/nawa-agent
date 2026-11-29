@@ -34,10 +34,20 @@ interface Description {
 
 async function describe(path: string, ext: string, password?: string): Promise<Description> {
   switch (ext) {
+    case 'docm':
+    case 'dotx':
+    case 'dotm':
     case 'docx':
       return describeDocx(path)
+    case 'pptm':
+    case 'ppsm':
+    case 'potm':
+    case 'ppsx':
+    case 'potx':
     case 'pptx':
       return describePptx(path)
+    case 'xltx':
+    case 'xltm':
     case 'xlsx':
     case 'xlsm':
     case 'xls':
@@ -46,6 +56,7 @@ async function describe(path: string, ext: string, password?: string): Promise<D
       return describeWorkbook(path)
     case 'pdf':
       return describePdf(path, password)
+    case 'tsv':
     case 'csv':
       return describeCsv(path)
     case 'md':
@@ -82,6 +93,7 @@ async function describeDocx(path: string): Promise<Description> {
       footnotes: parsed.footnotes.length,
       endnotes: parsed.endnotes.length,
       protected: parsed.protection !== null,
+      properties: parsed.properties,
     },
   }
 }

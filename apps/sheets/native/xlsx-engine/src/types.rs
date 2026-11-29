@@ -273,6 +273,11 @@ pub struct TableInfo {
     /// stripes by visible order instead of physical row parity.
     #[serde(skip_serializing_if = "is_false")]
     pub filter_active: bool,
+    /// Internal table filter state, exposed through read_range after indexing.
+    #[serde(skip)]
+    pub filter_range: Option<MergedRange>,
+    #[serde(skip)]
+    pub filter_columns: Vec<FilterColumnCriteria>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -358,6 +363,20 @@ pub struct CommentInfo {
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thread: Option<ThreadInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<CommentImageInfo>,
+}
+
+/// A note's picture, fetched through the `read_media` command rather than
+/// carried inline: the bytes of a photograph do not belong in the metadata a
+/// workbook hands back for every sheet it has.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommentImageInfo {
+    /// Media lookup key for the read_media command.
+    pub id: String,
+    #[serde(skip_serializing)]
+    pub media_path: String,
 }
 
 #[derive(Clone, Debug, Serialize)]

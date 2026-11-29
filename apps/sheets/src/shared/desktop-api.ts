@@ -209,6 +209,7 @@ const worksheetMetadataSchema = z
           author: z.string(),
           text: z.string(),
           thread: sheetThreadSchema.extend({ text: z.string() }).optional(),
+          image: z.object({ id: z.string() }).strict().optional(),
         })
         .strict(),
     ),
@@ -784,7 +785,7 @@ const visualObjectSchema = z
 
 export const workbookImportInfoSchema = z
   .object({
-    format: z.enum(['ods', 'xlsb', 'xls']),
+    format: z.enum(['ods', 'ots', 'xlsb', 'xls']),
     formulasAsValues: z.number().int().nonnegative(),
     formulaReadFailures: z.number().int().nonnegative(),
   })
@@ -801,6 +802,8 @@ export const workbookFileSchema = z
     sha256: z.string().length(64),
     /// Byte size of the opened snapshot; gates the IronCalc recalc fallback.
     fileBytes: z.number().int().nonnegative().optional(),
+    passwordProtected: z.boolean().optional(),
+    passwordChangePending: z.boolean().optional(),
     entryCount: z.number().int().nonnegative(),
     sheets: z.array(worksheetMetadataSchema).min(1),
     /// workbookView/@activeTab — sheet index Excel had active on save.
@@ -1717,6 +1720,19 @@ export const workbookVisualAddSchema = z
 
 /// Declarative note snapshot: the sheet's full comment set after the edit
 /// (empty list removes all comments).
+/// A picture embedded in a cell ("Place in Cell"): the save writes Excel's
+/// rich-value parts and marks the host cell with `vm=`.
+export const workbookCellImageAddSchema = z
+  .object({
+    sheetId: z.string().min(1),
+    row: z.number().int().nonnegative().max(1_048_575),
+    column: z.number().int().nonnegative().max(16_383),
+    mediaType: z.enum(['image/png', 'image/jpeg', 'image/gif']),
+    /// ~20MB decoded
+    base64: z.string().min(1).max(28_000_000),
+  })
+  .strict()
+
 export const workbookNoteStateSchema = z
   .object({
     sheetId: z.string().min(1),
@@ -1729,6 +1745,21 @@ export const workbookNoteStateSchema = z
             author: z.string().max(255),
             text: z.string().max(32_767),
             thread: sheetThreadSchema.nullable().optional(),
+            picture: z
+              .object({
+                mediaType: z.enum(['image/png', 'image/jpeg', 'image/gif']),
+                /// ~20MB decoded
+                base64: z.string().min(1).max(28_000_000),
+                /// The picture's pixel size: the note's shape is given it, so a
+                /// photograph is shown at its own proportions.
+                widthPx: z.number().int().positive().max(200_000),
+                heightPx: z.number().int().positive().max(200_000),
+                /// The file name, carried into the picture's title.
+                name: z.string().max(255).optional(),
+              })
+              .strict()
+              .nullable()
+              .optional(),
           })
           .strict(),
       )
@@ -1935,6 +1966,8 @@ export const workbookPivotAddSchema = z
             numFmt: z.string().min(1).max(255).optional(),
             /// "Show values as" mode; absent = plain aggregate value.
             showDataAs: z.enum(PIVOT_SHOW_DATA_AS).optional(),
+            baseFieldIndex: z.number().int().nonnegative().max(199).optional(),
+            baseItemIndex: z.number().int().nonnegative().max(9_999).optional(),
             /// Custom data-field caption; absent = "Sum of <field>".
             name: z.string().min(1).max(255).optional(),
             /// Calculated field: formula (referencing source field names) plus the new
@@ -2003,6 +2036,8 @@ export const workbookSaveRequestSchema = z
     /// change is the workbook bytes themselves, so the request is valid with
     /// an otherwise empty payload (like an explicit Save As).
     restoreWriteBack: z.boolean().optional(),
+    /// Nonsecret request marker; main verifies an actual pending password intent.
+    encryptionChanged: z.boolean().optional(),
     /// Background save (AutoSave, AI-run autosave): an unsaved new workbook
     /// then writes its backing file in place instead of asking where to save.
     quiet: z.boolean().optional(),
@@ -2020,6 +2055,7 @@ export const workbookSaveRequestSchema = z
     chartEdits: z.array(workbookChartEditSchema).max(100),
     visualEdits: z.array(workbookVisualEditSchema).max(100),
     visualAdditions: z.array(workbookVisualAddSchema).max(50),
+    cellImageAdditions: z.array(workbookCellImageAddSchema).max(50).optional(),
     tableAdditions: z.array(workbookTableAddSchema).max(50),
     tableEdits: z.array(workbookTableEditSchema).max(100).optional(),
     pivotAdditions: z.array(workbookPivotAddSchema).max(20),
@@ -2192,6 +2228,7 @@ export const workbookSaveRequestSchema = z
       // with nothing to apply: they write the unchanged workbook to a path.
       request.mode === 'save-as' ||
       request.restoreWriteBack === true ||
+      request.encryptionChanged === true ||
       request.editsTransferId !== undefined ||
       request.edits.length > 0 ||
       (request.bulkConstantFills?.length ?? 0) > 0 ||
@@ -2213,6 +2250,7 @@ export const workbookSaveRequestSchema = z
       request.workbookProtectionState !== null ||
       request.protectedRangeStates.length > 0 ||
       request.visualAdditions.length > 0 ||
+      (request.cellImageAdditions?.length ?? 0) > 0 ||
       request.tableAdditions.length > 0 ||
       (request.tableEdits?.length ?? 0) > 0 ||
       request.pivotAdditions.length > 0 ||
@@ -2386,6 +2424,8 @@ export const workbookPivotDefinitionSchema = z
             subtotal: z.string().max(32),
             /// "Show values as" mode; the parser only carries it over when supported.
             showDataAs: z.enum(PIVOT_SHOW_DATA_AS).optional(),
+            baseField: z.number().int().nonnegative().max(1_000).optional(),
+            baseItem: z.number().int().nonnegative().max(100_000).optional(),
             /// Calculated-field formula (carried when fld points at a cacheField with a
             /// formula).
             formula: z.string().max(2_048).optional(),
@@ -2897,6 +2937,12 @@ export interface AutoSaveDefault {
 }
 
 /** Autosave-recovery prompt raised by main during workbook open (strings pre-localized). */
+export interface WorkbookPasswordPrompt {
+  readonly id: string
+  readonly fileName: string
+  readonly wrongPassword: boolean
+}
+
 export interface RecoveryPromptPayload {
   title: string
   body: string
@@ -3020,6 +3066,9 @@ export interface DesktopApi {
   /// Strings arrive pre-localized from the main process.
   onRecoveryPrompt(callback: (prompt: RecoveryPromptPayload) => void): () => void
   replyRecoveryPrompt(restore: boolean): void
+  onWorkbookPasswordPrompt?(callback: (prompt: WorkbookPasswordPrompt) => void): () => void
+  replyWorkbookPassword?(id: string, password: string | null): void
+  setWorkbookPassword?(sessionId: string, password: string | null): Promise<{ pending: boolean }>
   /// Returns true once when this tab was opened via "New Spreadsheet" from the
   /// shell home.
   consumeNewBlankWorkbook(): Promise<boolean>
@@ -3102,3 +3151,5 @@ export interface GenerateImageResult {
   url?: string
   error?: string
 }
+
+export type WorkbookCellImageAdd = z.infer<typeof workbookCellImageAddSchema>

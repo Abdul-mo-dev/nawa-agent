@@ -12,6 +12,7 @@ export interface OpenFileResult {
   recovered?: boolean
   /** Converted legacy source; only modern Office copies may be saved. */
   importedFrom?: import('@nawa/file-formats').OfficeImportExtension
+  importDropped?: Array<{ what: string; count: number }>
 }
 
 /** Password-protected (ECMA-376 encrypted) docx: the renderer prompts for the
@@ -34,6 +35,51 @@ export interface PickImageResult {
   base64: string
   mime: 'image/png' | 'image/jpeg' | 'image/gif'
   name: string
+}
+
+/** a recipient list read from a local .xlsx or .csv */
+export interface MergeDataSource {
+  /** absolute path of the file the records came from */
+  path: string
+  /** the file's name, for the UI */
+  name: string
+  /** the column names, in file order */
+  fields: string[]
+  /** one entry per record */
+  records: Record<string, string>[]
+}
+
+/** the answer to a data-source pick: null when the user canceled the dialog */
+export type MergeDataSourceResponse =
+  { ok: true; source: MergeDataSource } | { ok: false; error: string } | null
+
+/** one merged document, ready to be written */
+export interface MergeOutputFile {
+  /** the file name, without a folder */
+  name: string
+  /** the .docx bytes */
+  data: ArrayBuffer
+}
+
+/** where the merged documents go: one file for all records, or one per record */
+export type MergeOutputMode = 'single' | 'perRecord'
+
+export interface MergeOutputRequest {
+  mode: MergeOutputMode
+  files: MergeOutputFile[]
+}
+
+export interface MergeOutputResponse {
+  ok: boolean
+  /** the file that was written (single mode) */
+  path?: string
+  /** the folder the files went into (per-record mode) */
+  folder?: string
+  /** how many documents were written */
+  count?: number
+  /** the user closed the dialog without choosing */
+  canceled?: boolean
+  error?: string
 }
 
 // ---- AI provider settings/config/streaming: canonical types live in @nawa/ai-provider ----
@@ -293,6 +339,8 @@ export interface SpellLanguages {
 }
 
 export interface DesktopApi {
+  pickMergeDataSource(): Promise<MergeDataSourceResponse>
+  writeMergeOutput(request: MergeOutputRequest): Promise<MergeOutputResponse>
   /** current UI language (persisted by the shell in app-settings.json) */
   getLanguage(): Promise<'en' | 'ja' | 'ar'>
   /** OS regional-settings locale (BCP 47); Word derives the new-document paper size from it */
@@ -557,7 +605,8 @@ export interface DesktopApi {
   kbRead(
     path: string,
     offset: number,
-  ): Promise<{ text: string; totalChars: number; offset: number }>
+  ): Promise<{ text: string; totalChars: number; offset: number; sourceHash?: string }>
+  kbVerify(sources: { path: string; sourceHash: string }[]): Promise<void>
 
   /** absolute path of a File dropped onto the window (Electron webUtils) */
   getPathForFile(file: File): string

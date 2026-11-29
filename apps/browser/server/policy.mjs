@@ -14,6 +14,7 @@ const SCOPES = {
   html: ['html'],
 }
 const COMMON = new Set([
+  'chat-skills:available',
   'app:get-language',
   'app:get-theme',
   'app:get-document-theme',
@@ -42,9 +43,11 @@ const FILE_AT_ZERO =
 const NAME_AT_ZERO =
   /^(?:docs:save-as|docs:save-new|slides:save-as|slides:export-|markdown:save-image-as|html:save-image-as)/
 const PATH_KEYS =
-  /^(?:path|filePath|sourcePath|targetPath|outPath|outputPath|directory|dir|defaultPath|csvPath|inputPath)$/i
+  /^(?:path|filePath|sourcePath|fromPath|targetPath|outPath|outputPath|directory|dir|defaultPath|csvPath|inputPath)$/i
 const NAME_KEYS = /^(?:defaultName|suggestedName|fileName|outputName)$/i
 export const isDiskWrite = (channel) =>
+  channel === 'docs:merge-output' ||
+  channel === 'markdown:create-wiki-note' ||
   /^(?:markdown|html):pick-image$/.test(channel) ||
   /(?:^|:)(?:save(?:$|-)|write(?:$|-)|export(?:$|-)|auto-rename|rename|insert-pdf|insert-blank-page|extract-pages|split-pdf|merge-pdf|merge-pages|replace-pages|set-page-size|split-pages|crop-pages|add-signature|remove-signature)/.test(
     channel,
@@ -75,6 +78,7 @@ export async function validateRpc(workspace, tab, channel, args) {
     'DESKTOP_ONLY',
   )
   requireValue(Array.isArray(args) && args.length <= 20, 400, 'Invalid editor arguments.')
+  if (/^markdown:(?:.*wiki.*)$/.test(channel)) await workspace.resolve(tab.mount)
   if (isDiskWrite(channel))
     requireValue(!workspace.get(tab.mount).readOnly, 403, 'This folder is mounted read-only.')
   const checkPath = async (value) => {
@@ -83,6 +87,13 @@ export async function validateRpc(workspace, tab, channel, args) {
       await workspace.fromAbsolute(tab.mount, value, { missingLeaf: true })
     else requireValue(false, 400, 'Filesystem paths must be absolute and belong to this mount.')
   }
+  if (
+    /^markdown:(?:remember-wiki-fragment|take-wiki-fragment|wiki-backlinks|open-wiki-note)$/.test(
+      channel,
+    ) &&
+    args[0]
+  )
+    await checkPath(args[0])
   if (FILE_AT_ZERO.test(channel)) {
     requireValue(
       typeof args[0] === 'string' && args[0].length > 0,

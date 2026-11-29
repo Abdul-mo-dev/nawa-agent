@@ -201,22 +201,9 @@ async function main(): Promise<void> {
 
       await dismissStarPrompt(page)
 
-      // The folder view is the figure: it carries everything the landing view
-      // has (the quick-start cards) plus the folders, the file table and the
-      // search box, and it needs no recents — which a fresh profile has none
-      // of, since a file has to be opened for one to be recorded.
-      //
-      // `.tree-item` is the sidebar, `.recent-row` the table: both render a
-      // "more actions" trigger, so an unscoped match opens the folder's menu
-      // instead of a file's.
-      // click the name, not the row: the <li> also carries the expand chevron
-      // and the row actions, and its centre can land on either
-      const treeFolder = page
-        .locator('.tree-item')
-        .filter({ hasText: 'help-samples' })
-        .locator('.tree-name')
-      await treeFolder.first().click()
-      const rows = page.locator('.recent-row')
+      // A sample workspace folder gives a fresh profile a populated file list.
+      await page.getByRole('treeitem', { name: 'help-samples', exact: true }).click()
+      const rows = page.locator('.ex-file-row')
       try {
         await rows.first().waitFor({ state: 'visible', timeout: 15_000 })
       } catch {
@@ -230,18 +217,14 @@ async function main(): Promise<void> {
         throw new Error(`folder view did not list files; rows on screen: ${seen}`)
       }
 
-      // 1. the Home screen, signed out, listing the sample files
+      // 1. the workspace listing the sample files
       await shoot(page, cdp, 'home-screen', lang)
 
       // 2. the same list with a file's own menu open — the surface the
       //    file-operations topic is about
-      // the row's own trigger, by class: its aria-label is localized, and the
-      // sidebar tree carries a trigger with the same wording
-      // a file row specifically: the first row is the sub-folder, and its menu
-      // is a folder menu (rename/move/delete *folder*)
       const fileRow = rows.filter({ hasText: 'doc.docx' }).first()
-      await fileRow.locator('.recent-actions .more-btn').click()
-      const rowMenu = page.locator('.ctx-menu, .row-menu, [role="menu"]').first()
+      await fileRow.click({ button: 'right' })
+      const rowMenu = page.locator('.ex-menu')
       await rowMenu.waitFor({ timeout: 10_000 })
       // The menu fades in. Waiting only for it to exist catches it mid-fade, so
       // the figure shows the rows behind it through a translucent panel and
@@ -259,15 +242,9 @@ async function main(): Promise<void> {
       await page.keyboard.press('Escape')
       await page.waitForTimeout(300)
 
-      // 3. Settings. There is no gear in the top-right: the modal opens from the
-      //    account row at the bottom-left (Home.tsx's AccountEntry says so), and
-      //    its aria-label is localized, so match the class rather than the text.
-      //    Two panes, each saved under the name of the pane it actually shows:
-      //    General is where the manual's own subjects live — language and theme,
-      //    plus the analytics and AutoSave switches — and Account is where the
-      //    e-mail used to leak from. Integrations is the pane the MCP topic is
-      //    about, so it gets its own figure rather than a stand-in.
-      await page.locator('.account-btn').click()
+      // 3. Settings opens from the workspace navigation footer. Match the icon
+      //    so the capture works in every supported language.
+      await page.locator('.ex-nav-footer button').last().click()
       const nav = page.locator('.set-nav-item')
       const openPane = async (name: RegExp, shot: string) => {
         const item = nav.filter({ hasText: name })
@@ -301,8 +278,8 @@ async function main(): Promise<void> {
       //    the suite carries (`packages/ui/src/ribbon-collapse.tsx` documents
       //    it), so one selector crops all six editors rather than a per-app
       //    class that only exists in one of them.
-      await page.locator('.account-btn').waitFor({ state: 'visible', timeout: 15_000 })
-      const deckRow = page.locator('.recent-row').filter({ hasText: 'deck.pptx' }).first()
+      await page.locator('.ex-nav-footer').waitFor({ state: 'visible', timeout: 15_000 })
+      const deckRow = rows.filter({ hasText: 'deck.pptx' }).first()
       const slidesWindow = app.waitForEvent('window')
       await deckRow.dblclick()
       const slides = await slidesWindow

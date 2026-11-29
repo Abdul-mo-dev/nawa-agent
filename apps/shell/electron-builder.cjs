@@ -39,13 +39,26 @@ const previewExtensions = require(
 const additionalOfficeAssociations = [
   ['rtf', 'Rich Text Document', 'docx', 'application/rtf'],
   ['odt', 'OpenDocument Text', 'docx', 'application/vnd.oasis.opendocument.text'],
+  ['ott', 'OpenDocument Text Template', 'docx', 'application/vnd.oasis.opendocument.text-template'],
   ['odp', 'OpenDocument Presentation', 'pptx', 'application/vnd.oasis.opendocument.presentation'],
+  [
+    'otp',
+    'OpenDocument Presentation Template',
+    'pptx',
+    'application/vnd.oasis.opendocument.presentation-template',
+  ],
   ['doc', 'Word 97-2003 Document', 'docx', 'application/msword'],
   ['dot', 'Word 97-2003 Template', 'docx', 'application/msword'],
   ['ppt', 'PowerPoint 97-2003 Presentation', 'pptx', 'application/vnd.ms-powerpoint'],
   ['pps', 'PowerPoint 97-2003 Show', 'pptx', 'application/vnd.ms-powerpoint'],
   ['pot', 'PowerPoint 97-2003 Template', 'pptx', 'application/vnd.ms-powerpoint'],
   ['ods', 'OpenDocument Spreadsheet', 'xlsx', 'application/vnd.oasis.opendocument.spreadsheet'],
+  [
+    'ots',
+    'OpenDocument Spreadsheet Template',
+    'xlsx',
+    'application/vnd.oasis.opendocument.spreadsheet-template',
+  ],
   [
     'xlsb',
     'Excel Binary Workbook',

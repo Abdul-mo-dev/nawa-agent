@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect } from 'react'
-import type { WorkspaceTab } from './workspace-tabs-model'
+export type PanelActivityArea = 'ai' | 'ragAnalytics' | 'provider'
 
 export interface PanelActivity {
   kind: 'busy' | 'attention' | 'error' | 'unsaved'
@@ -8,18 +8,19 @@ export interface PanelActivity {
 }
 export const PanelVisibility = createContext(true)
 export const PanelActivityContext = createContext<
-  (tab: WorkspaceTab, source: string, activity: PanelActivity | null) => void
+  (area: PanelActivityArea, source: string, activity: PanelActivity | null) => void
 >(() => {})
 
 /** Tab changes and presentation changes do not own the lifetime of a running task. */
 export function usePanelActivity(
-  tab: WorkspaceTab,
+  tab: PanelActivityArea,
   source: string,
   activity: PanelActivity | null,
 ) {
   const publish = useContext(PanelActivityContext)
   const kind = activity?.kind,
-    text = activity?.text, dirty = activity?.dirty
+    text = activity?.text,
+    dirty = activity?.dirty
   useEffect(() => {
     publish(tab, source, kind && text ? { kind, text, dirty } : null)
     return () => publish(tab, source, null)

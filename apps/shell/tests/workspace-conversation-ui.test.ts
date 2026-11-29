@@ -118,23 +118,33 @@ it('branches from a rendered answer and links back to the original conversation'
   await flush()
   expect(store.list({}).total).toBe(2)
   expect(host.querySelectorAll('.ws-chat-user')).toHaveLength(1)
-  const selector = host.querySelector<HTMLSelectElement>(
-    '.chat-session-toolbar .nawa-chat-conversation',
-  )!
-  const branchId = selector.value
-  expect(selector.options).toHaveLength(2)
-  expect(host.querySelector('.ai-input-footer .nawa-chat-conversation')).toBeNull()
+  const history = host.querySelector<HTMLButtonElement>('.nawa-chat-header .nawa-chat-history')!
+  expect(host.querySelector('.nawa-chat-header .nawa-chat-conversation')).toBeNull()
+  act(() => history.click())
+  await flush()
+  const conversations = store.list({}).conversations
+  expect(conversations).toHaveLength(2)
   const source = host.querySelector<HTMLButtonElement>('.chat-session-source')!
   act(() => source.click())
   await flush()
   expect(host.querySelectorAll('.ws-chat-user')).toHaveLength(2)
-  act(() => {
-    const current = host.querySelector<HTMLSelectElement>(
-      '.chat-session-toolbar .nawa-chat-conversation',
-    )!
-    current.value = branchId
-    current.dispatchEvent(new Event('change', { bubbles: true }))
-  })
+  const currentHistory = host.querySelector<HTMLButtonElement>(
+    '.nawa-chat-header .nawa-chat-history',
+  )!
+  if (currentHistory.getAttribute('aria-expanded') !== 'true') act(() => currentHistory.click())
+  await flush()
+  const branchRecord = conversations.find((row: { id: string }) => row.id !== originalId)!
+  for (
+    let attempt = 0;
+    attempt < 10 && !document.querySelector(`[data-conversation-id="${branchRecord.id}"]`);
+    attempt++
+  )
+    await flush()
+  expect(document.querySelector(`[data-conversation-id="${branchRecord.id}"]`)).not.toBeNull()
+  const branchButton = document.querySelector<HTMLButtonElement>(
+    `[data-conversation-id="${branchRecord.id}"]`,
+  )!
+  act(() => branchButton.click())
   await flush()
   expect(host.querySelectorAll('.ws-chat-user')).toHaveLength(1)
 })
@@ -168,12 +178,16 @@ it('saves an edited version without the old continuation and retains the origina
     record.messages.filter((message: { role: string }) => message.role === 'user'),
   ).toHaveLength(1)
   expect(record.messages.some((message: { id: string }) => message.id === 'u2')).toBe(false)
-  const original = store.switchVersion({
-    id: record.id,
-    revision: record.revision,
-    versionId: 'main',
-  })
-  expect(original.messages).toHaveLength(4)
+  expect(host.querySelector('.chat-session-toolbar select')).toBeNull()
+  const versions = host.querySelector('.chat-composer-sources .chat-composer-versions')!
+  act(() => versions.querySelector<HTMLButtonElement>('.chat-composer-menu-button')!.click())
+  const choices = versions.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')
+  expect(choices).toHaveLength(2)
+  expect(choices[1].getAttribute('aria-checked')).toBe('true')
+  act(() => choices[0].click())
+  await flush()
+  expect(store.get(originalId).messages).toHaveLength(4)
+  expect(host.querySelectorAll('.ws-chat-user')).toHaveLength(2)
 })
 
 it('places answer actions only after the final reply segment in each exchange', async () => {

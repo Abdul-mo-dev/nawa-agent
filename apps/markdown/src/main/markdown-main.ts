@@ -1,3 +1,5 @@
+import { registerWikiIpc, type WikiContext } from './wiki-ipc'
+import { insideWikiRoot, safeWikiPath, wikiRootFor } from './wiki-paths'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { loadRendererUrl } from '@nawa/electron-utils/renderer-protocol'
 import { EDITOR_EXTENSIONS } from '@nawa/file-formats'
@@ -17,6 +19,7 @@ import { pathToFileURL } from 'node:url'
 import {
   BrowserWindow,
   WebContentsView,
+  webContents,
   app,
   dialog,
   ipcMain,
@@ -184,6 +187,36 @@ function openExportedPdf(path: string): void {
 
 /** Open path per view, queued at tab creation; the renderer consumes it after mount.
  * Kept until the view is destroyed so a reload (View > Reload) consumes it again. */
+const wikiScopes = new Map<number, { root: string; writable: boolean; locked?: boolean }>()
+const pendingWikiScopes = new Map<string, { context: WikiContext; expires: number }>()
+const wikiImagesByWc = new Map<number, Set<string>>()
+
+/** Browser mounts supply their authoritative root and write policy. */
+export function setMarkdownWikiScope(contents: WebContents, root: string, writable: boolean): void {
+  wikiScopes.set(contents.id, { root: resolve(root), writable, locked: true })
+}
+
+function wikiContext(contents: { id: number; isDestroyed(): boolean }) {
+  if (contents.isDestroyed()) throw new Error('Wiki editor is closed.')
+  if (directoryStageFor(contents))
+    throw new Error('Linked-note discovery is unavailable in a directory workflow.')
+  const fromPath = savePathByWc.get(contents.id) ?? openPathByWc.get(contents.id) ?? ''
+  if (fromPath && isSourceMode(textModeForPath(fromPath)))
+    throw new Error('Linked notes require a Markdown document.')
+  let override = wikiScopes.get(contents.id)
+  // Native Save As may leave the inherited notes folder. Browser mounts stay
+  // locked to their authoritative scope and reject such a move instead.
+  if (override && !override.locked && fromPath && !insideWikiRoot(override.root, fromPath)) {
+    wikiScopes.delete(contents.id)
+    override = undefined
+  }
+  return {
+    fromPath,
+    root: wikiRootFor(fromPath, configuredDefaultSaveDir(app), override?.root),
+    writable: override?.writable ?? true,
+  }
+}
+
 const openPathByWc = new Map<number, string>()
 /** File paths granted to each view — readFile/save only allow these */
 const allowedByWc = new Map<number, Set<string>>()
@@ -529,6 +562,18 @@ function registerImageProtocol(): void {
         break
       }
     }
+    if (!inDocDir) {
+      for (const [id, images] of wikiImagesByWc) {
+        if (!images.has(target)) continue
+        const doc = savePathByWc.get(id) ?? openPathByWc.get(id) ?? ''
+        const override = wikiScopes.get(id)
+        const root = wikiRootFor(doc, configuredDefaultSaveDir(app), override?.root)
+        if (await safeWikiPath(target, root)) {
+          inDocDir = true
+          break
+        }
+      }
+    }
     if (!inDocDir) return new Response(null, { status: 403 })
     return net.fetch(pathToFileURL(target).toString())
   })
@@ -543,6 +588,50 @@ function registerMarkdownIpc(): void {
   ipcRegistered = true
 
   registerImageProtocol()
+  registerWikiIpc({
+    handle: (channel, listener) => ipcMain.handle(channel, listener),
+    context: wikiContext,
+    openNote: (_sender, path, context) => {
+      while (pendingWikiScopes.size >= 32)
+        pendingWikiScopes.delete(pendingWikiScopes.keys().next().value!)
+      pendingWikiScopes.set(resolve(path), { context, expires: Date.now() + 60_000 })
+      const existing: WebContents[] = []
+      for (const contents of webContents.getAllWebContents()) {
+        if ((savePathByWc.get(contents.id) ?? openPathByWc.get(contents.id)) === path) {
+          existing.push(contents)
+          wikiScopes.set(contents.id, { root: context.root, writable: context.writable })
+          pendingWikiScopes.delete(resolve(path))
+        }
+      }
+      if (runtime.openGeneratedPath?.(path)) {
+        for (const contents of existing) contents.send(MARKDOWN_CHANNELS.wikiNavigation, path)
+        return
+      }
+      if (existing.length) {
+        BrowserWindow.fromWebContents(existing[0])?.focus()
+        existing[0].send(MARKDOWN_CHANNELS.wikiNavigation, path)
+        return
+      }
+      const win = new BrowserWindow({
+        width: 1200,
+        height: 850,
+        webPreferences: {
+          preload: runtime.preloadPath,
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: true,
+        },
+      })
+      grantAndTrack(win.webContents, path)
+      void loadRendererUrl(win, rendererUrl(runtime.rendererUrl, 'markdown'))
+    },
+    grantImage: (contents, path) => {
+      const images = wikiImagesByWc.get(contents.id) ?? new Set<string>()
+      if (images.size >= 1024) images.clear()
+      images.add(resolve(path))
+      wikiImagesByWc.set(contents.id, images)
+    },
+  })
 
   ipcMain.handle(MARKDOWN_CHANNELS.consumePending, (e) => openPathByWc.get(e.sender.id) ?? null)
 
@@ -1004,6 +1093,10 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     openPathByWc.set(wcId, openPath)
     savePathByWc.set(wcId, openPath)
     allowedByWc.set(wcId, new Set([openPath]))
+    const inherited = pendingWikiScopes.get(resolve(openPath))
+    pendingWikiScopes.delete(resolve(openPath))
+    if (inherited && inherited.expires > Date.now())
+      wikiScopes.set(wcId, { root: inherited.context.root, writable: inherited.context.writable })
   }
   wc.setWindowOpenHandler(({ url }) => {
     const target = safeExternalUrl(url, { allowedProtocols: ['http:', 'https:', 'mailto:'] })
@@ -1017,6 +1110,8 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
       .catch((err) => console.warn('[markdown] image export cleanup:', err))
     openPathByWc.delete(wcId)
     allowedByWc.delete(wcId)
+    wikiScopes.delete(wcId)
+    wikiImagesByWc.delete(wcId)
     savePathByWc.delete(wcId)
     dirtyByWc.delete(wcId)
     closeSaveWaiters.get(wcId)?.(false)

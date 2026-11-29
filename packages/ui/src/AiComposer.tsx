@@ -1,6 +1,6 @@
 // Modified for Nawa: remove hosted-service integrations.
 import React, { useEffect, useRef } from 'react'
-import { IconEnter, IconSend, IconStop } from './icons'
+import { IconArrowUp, IconSend, IconStop } from './icons'
 import { useAiPanelPrefs } from './ai-panel-prefs-store'
 
 // Keep in sync with the CSS `max-height` on `.ai-input-box textarea` (7 lines à 24px)
@@ -26,6 +26,8 @@ export function AiComposer({
   header,
   queueStrip,
   footerStart,
+  layout = 'stacked',
+  leadingControl,
   iconOnly = false,
   sendDisabled = false,
   sendIconEnabled,
@@ -55,11 +57,13 @@ export function AiComposer({
   readonly queueStrip?: React.ReactNode
   /** extra controls at the left of the footer (attach button, toggles, …) */
   readonly footerStart?: React.ReactNode
+  readonly layout?: 'stacked' | 'inline'
+  readonly leadingControl?: React.ReactNode
 
   readonly iconOnly?: boolean | undefined
   /** Keep the draft editable when the host has a recoverable send prerequisite. */
   readonly sendDisabled?: boolean | undefined
-  /** custom art for the icon-only send button (e.g. brand-supplied PNGs); falls back to IconEnter */
+  /** Custom art for the icon-only send button; defaults to the shared upward arrow. */
   readonly sendIconEnabled?: React.ReactNode
   readonly sendIconDisabled?: React.ReactNode
   /** custom art for the icon-only stop button while busy; falls back to IconStop */
@@ -88,18 +92,36 @@ export function AiComposer({
   useEffect(() => {
     const ta = ref.current
     if (!ta) return
-    if (value === '') {
-      ta.style.height = ''
-      return
+    const grow = () => {
+      if (value === '') {
+        ta.style.height = ''
+        return
+      }
+      if (!ta.clientWidth) return
+      ta.style.height = 'auto'
+      ta.style.height = `${Math.min(ta.scrollHeight, MAX_TEXTAREA_HEIGHT)}px`
     }
-    ta.style.height = 'auto'
-    ta.style.height = `${Math.min(ta.scrollHeight, MAX_TEXTAREA_HEIGHT)}px`
+    grow()
+    if (typeof ResizeObserver === 'undefined') return
+    let width = ta.clientWidth
+    const observer = new ResizeObserver(() => {
+      if (ta.clientWidth === width) return
+      width = ta.clientWidth
+      grow()
+    })
+    observer.observe(ta)
+    return () => observer.disconnect()
   }, [value, ref])
 
   return (
-    <div className="ai-input-box">
-      {queueStrip}
-      {header}
+    <div className={`ai-input-box${layout === 'inline' ? ' ai-input-inline' : ''}`}>
+      {(queueStrip || header) && (
+        <div className="ai-composer-context">
+          {queueStrip}
+          {header}
+        </div>
+      )}
+      {leadingControl}
       <textarea
         ref={ref}
         value={value}
@@ -140,6 +162,7 @@ export function AiComposer({
         )}
         {busy ? (
           <button
+            type="button"
             className="ai-send-btn ai-stop-btn"
             onClick={onStop}
             title={stopLabel}
@@ -150,6 +173,7 @@ export function AiComposer({
           </button>
         ) : (
           <button
+            type="button"
             className="ai-send-btn"
             onClick={onSend}
             disabled={!canSend}
@@ -158,7 +182,7 @@ export function AiComposer({
           >
             {iconOnly ? (
               ((canSend ? sendIconEnabled : (sendIconDisabled ?? sendIconEnabled)) ?? (
-                <IconEnter size={16} />
+                <IconArrowUp size={20} />
               ))
             ) : (
               <IconSend size={16} />

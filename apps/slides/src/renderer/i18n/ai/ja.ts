@@ -22,7 +22,7 @@ export const ja = {
   aiOpenAssistant: 'AI アシスタントを開く',
   aiFactCheckBtn: 'AI ファクトチェック',
   aiFactCheckPrompt:
-    'このスライドの内容をファクトチェックしてください:数値・日付・名称・主張を確認し、誤りを指摘して修正してください',
+    'このプレゼンテーション全体をファクトチェックしてください:数値・日付・名称・主張を確認し、誤りを指摘して修正してください',
   aiImageBtn: 'AI 画像',
   aiImagePrompt: 'このスライドの内容に合った画像を生成し、スライドの適切な位置に挿入してください',
   aiBeautifyBtn: 'AI デザイン',

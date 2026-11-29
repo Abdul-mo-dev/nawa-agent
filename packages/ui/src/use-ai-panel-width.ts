@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, RefObject, HTMLAttributes } from 'react'
 import { useAiPanelPrefs } from './ai-panel-prefs-store'
+import { aiPanelPhysicalSide } from './ai-panel-prefs'
 
-const DEFAULT_WIDTH = 360
+const DEFAULT_WIDTH = 440
 const MIN_WIDTH = 280
 const MIN_CONTENT_WIDTH = 240
 
@@ -95,7 +96,8 @@ export function useAiPanelWidth(
     document.body.style.userSelect = 'none'
 
     const onMove = (pointer: PointerEvent): void => {
-      const delta = (pointer.clientX - startX) * (side === 'right' ? -1 : 1)
+      const physicalSide = aiPanelPhysicalSide(side, document.documentElement.dir)
+      const delta = (pointer.clientX - startX) * (physicalSide === 'right' ? -1 : 1)
       const width = clampAiPanelWidth(startWidth + delta, availableWidth())
       preferredWidthRef.current = width
       setPanelWidth(width)
@@ -138,7 +140,9 @@ export function useAiPanelWidth(
           ? MIN_WIDTH
           : event.key === 'End'
             ? availableWidth()
-            : panelWidth + (event.key === 'ArrowRight' ? 10 : -10) * (side === 'right' ? -1 : 1)
+            : panelWidth +
+              (event.key === 'ArrowRight' ? 10 : -10) *
+                (aiPanelPhysicalSide(side, document.documentElement.dir) === 'right' ? -1 : 1)
       const clamped = clampAiPanelWidth(width, availableWidth())
       preferredWidthRef.current = clamped
       setPanelWidth(clamped)

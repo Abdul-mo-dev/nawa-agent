@@ -1,6 +1,15 @@
 // Modified for Nawa: remove hosted-service integrations.
 export const strings = {
   en: {
+    aiSumMindMap: 'Generate mind map',
+    aiStarterMindMap: 'Create a mind map',
+    aiMindMapPrompt:
+      'Create an interactive mind map of this document using its headings and key ideas.',
+    aiMindMapAskPrompt: 'Tell me about "{label}" in this document',
+
+    wikiLoadFailed: 'Could not read linked notes. Refresh to try again.',
+    graphNotes: 'Notes in graph',
+    graphFilter: 'Filter notes…',
     renameNeedsSave: 'Save or discard your changes before changing the extension',
     redactMenuLabel: 'Hide the selection from AI',
     redactDialogDesc:
@@ -244,8 +253,44 @@ export const strings = {
     zoom: 'Zoom',
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',
+    wikiLinkUnresolved: 'No file matches {target}',
+
+    suggestCreateNote: 'Create new note',
+
+    backlinks: 'Backlinks',
+
+    backlinksEmpty: 'No notes link here yet.',
+
+    backlinksRefresh: 'Refresh backlinks',
+
+    tags: 'Tags',
+
+    tagsEmpty: 'No #tags in the vault yet',
+
+    blockLink: 'Copy link to block',
+
+    blockLinkCopied: 'Copied {link}',
+
+    blockLinkNone: 'Nothing here to link to',
+
+    graph: 'Graph view',
+
+    graphClose: 'Close the graph',
+
+    graphEmpty: 'The vault has no notes yet.',
+
+    graphTruncated: 'Too many notes: the graph shows the first {shown} of {total}.',
   },
   ja: {
+    aiSumMindMap: 'マインドマップを生成',
+    aiStarterMindMap: 'マインドマップを作成',
+    aiMindMapPrompt:
+      'この文書の見出しと重要な考えを使って、対話型のマインドマップを作成してください。',
+    aiMindMapAskPrompt: 'この文書の「{label}」について教えてください',
+
+    wikiLoadFailed: 'リンクされたノートを読み込めませんでした。更新して再試行してください。',
+    graphNotes: 'グラフ内のノート',
+    graphFilter: 'ノートを絞り込み…',
     renameNeedsSave: '拡張子を変更する前に変更を保存または破棄してください',
     redactMenuLabel: '選択範囲をAIから隠す',
     redactDialogDesc:
@@ -487,8 +532,43 @@ export const strings = {
     zoom: 'ズーム',
     zoomIn: '拡大',
     zoomOut: '縮小',
+    wikiLinkUnresolved: '{target} に一致するファイルが見つかりません',
+
+    suggestCreateNote: '新規ノートを作成',
+
+    backlinks: 'バックリンク',
+
+    backlinksEmpty: 'まだどのノートもリンクしていません。',
+
+    backlinksRefresh: 'バックリンクを更新',
+
+    tags: 'タグ',
+
+    tagsEmpty: 'ボールトに #タグはまだありません',
+
+    blockLink: 'ブロックへのリンクをコピー',
+
+    blockLinkCopied: '{link} をコピーしました',
+
+    blockLinkNone: 'ここにリンクできるブロックはありません',
+
+    graph: 'グラフビュー',
+
+    graphClose: 'グラフを閉じる',
+
+    graphEmpty: 'ボールトにノートがまだありません。',
+
+    graphTruncated: 'ノートが多すぎます。グラフには先頭 {shown} / {total} 件のみ表示しています。',
   },
   ar: {
+    aiSumMindMap: 'إنشاء خريطة ذهنية',
+    aiStarterMindMap: 'أنشئ خريطة ذهنية',
+    aiMindMapPrompt: 'أنشئ خريطة ذهنية تفاعلية لهذا المستند باستخدام عناوينه وأفكاره الرئيسية.',
+    aiMindMapAskPrompt: 'أخبرني عن «{label}» في هذا المستند',
+
+    wikiLoadFailed: 'تعذّرت قراءة الملاحظات المرتبطة. حدّث للمحاولة مجددًا.',
+    graphNotes: 'ملاحظات الرسم البياني',
+    graphFilter: 'تصفية الملاحظات…',
     renameNeedsSave: 'احفظ تغييراتك أو تجاهلها قبل تغيير الامتداد',
     redactMenuLabel: 'إخفاء التحديد عن الذكاء الاصطناعي',
     redactDialogDesc:
@@ -728,5 +808,32 @@ export const strings = {
     zoom: 'التكبير',
     zoomIn: 'تكبير',
     zoomOut: 'تصغير',
+    wikiLinkUnresolved: 'لا يوجد ملف يطابق {target}',
+
+    suggestCreateNote: 'إنشاء ملاحظة جديدة',
+
+    backlinks: 'روابط خلفية',
+
+    backlinksEmpty: 'لا توجد ملاحظات تربط هنا بعد.',
+
+    backlinksRefresh: 'تحديث الروابط الخلفية',
+
+    tags: 'الوسوم',
+
+    tagsEmpty: 'لا توجد #وسوم في الخزانة بعد',
+
+    blockLink: 'نسخ رابط الكتلة',
+
+    blockLinkCopied: 'تم نسخ {link}',
+
+    blockLinkNone: 'لا توجد كتلة للربط هنا',
+
+    graph: 'عرض المخطط',
+
+    graphClose: 'إغلاق المخطط',
+
+    graphEmpty: 'لا توجد ملاحظات في المكتبة بعد.',
+
+    graphTruncated: 'ملاحظات كثيرة جدًا: يعرض الرسم أول {shown} من {total}.',
   },
 } as const

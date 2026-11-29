@@ -1,4 +1,9 @@
-export { parseFileToText, type ParsedFile, type ParsedFileKind } from './parse'
+export {
+  parseFileToText,
+  type ParsedFile,
+  type ParsedFileKind,
+  type ParseTextOptions,
+} from './parse'
 export { decodeSource } from './source-text'
 export { readMessage, messageDocument } from './message'
 export { docToText } from './doc'

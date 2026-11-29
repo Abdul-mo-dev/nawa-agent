@@ -10,6 +10,7 @@ import { DEFAULT_AI_PANEL_PREFS } from '../src/ai-panel-prefs'
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
+  document.documentElement.dir = 'ltr'
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   applyAiPanelPrefs({})
   host = document.createElement('div')
@@ -49,4 +50,19 @@ it('keeps the existing side when saving the preference fails', async () => {
   expect(button.getAttribute('aria-label')).toBe(AI_PANEL_SIDE_LABELS.en.right)
   expect(button.disabled).toBe(false)
   expect(document.documentElement.dataset.aiPanelSide).not.toBe('right')
+})
+
+it('names the physical destination after switching to Arabic and keeps the saved placement consistent', async () => {
+  const onMove = vi.fn(async (side: 'left' | 'right') => ({ ...DEFAULT_AI_PANEL_PREFS, side }))
+  applyAiPanelPrefs({ side: 'right' })
+  act(() => root.render(createElement(AiPanelSideButton, { lang: 'en', onMove })))
+  expect(host.querySelector('button')!.getAttribute('aria-label')).toBe(
+    AI_PANEL_SIDE_LABELS.en.left,
+  )
+  act(() => root.render(createElement(AiPanelSideButton, { lang: 'ar', onMove })))
+  const button = host.querySelector('button')!
+  expect(button.getAttribute('aria-label')).toBe(AI_PANEL_SIDE_LABELS.ar.right)
+  await act(async () => button.click())
+  expect(onMove).toHaveBeenLastCalledWith('left')
+  expect(button.getAttribute('aria-label')).toBe(AI_PANEL_SIDE_LABELS.ar.left)
 })

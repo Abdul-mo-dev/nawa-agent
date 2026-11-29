@@ -9,7 +9,8 @@ import { extractText } from './extract'
 import { authorizePath, regularFile, hashFile, within } from '../directory-actions/file-safety'
 interface Job {
   id: string
-  action: 'index' | 'selected' | 'search' | 'clear'
+  action: 'index' | 'selected' | 'search' | 'clear' | 'relocate'
+  relocation?: { oldPath: string; newPath: string; directory: boolean }
   roots: string[]
   folder?: string
   paths?: string[]
@@ -32,6 +33,14 @@ async function database(): Promise<FileIndexStore> {
 }
 async function work(job: Job): Promise<unknown> {
   const db = await database()
+  if (job.action === 'relocate' && job.relocation) {
+    const { oldPath, newPath, directory } = job.relocation
+    const { resolve, relative } = await import('node:path')
+    for (const path of db.listAll().keys())
+      if (path === oldPath || (directory && within(oldPath, path)))
+        db.relocate(path, resolve(newPath, relative(oldPath, path)))
+    return { relocated: true }
+  }
   let indexed = 0,
     scanned = 0,
     totalBytes = 0

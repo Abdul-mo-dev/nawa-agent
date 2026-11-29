@@ -10,6 +10,11 @@ const mocks = vi.hoisted(() => ({
   autoReady: true,
 }))
 vi.mock('electron', () => ({ app: { getPath: () => 'analytics-test' }, ipcMain: {} }))
+vi.mock('@nawa/project-store', () => ({
+  getSourceCatalog: () => ({
+    observe: async (path: string) => ({ sourceId: `test-source:${path}` }),
+  }),
+}))
 vi.mock('node:fs', () => ({ readFileSync: mocks.readFileSync }))
 vi.mock('node:fs/promises', () => ({
   ...mocks,

@@ -1,3 +1,4 @@
+import { importLegacyOffice, LegacyOfficeImportError } from '@nawa/electron-utils/legacy-office'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { realpathSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
@@ -106,8 +107,31 @@ async function run(
   const password = flagString(args, 'password')
   const viaApp = appTarget(from, to)
   if (viaApp) {
+    if (['odt', 'ott', 'odp', 'otp'].includes(from))
+      ctx.warn({
+        code: 'odf_import',
+        message:
+          'OpenDocument import can omit or simplify unsupported content. Compare the export with the original.',
+      })
     const r = await exportViaApp(input, viaApp, output, { env: ctx.env, log: ctx.log })
     return { detail: { via: 'nawa --headless-export', summary: r.summary } }
+  }
+  if (['odt', 'ott', 'odp', 'otp'].includes(from)) {
+    try {
+      const converted = await importLegacyOffice(input)
+      return { bytes: converted.bytes, detail: { dropped: converted.dropped ?? [] } }
+    } catch (error) {
+      if (error instanceof LegacyOfficeImportError)
+        throw new CliError(
+          EXIT.conversion,
+          error.code === 'encrypted'
+            ? 'Password-protected OpenDocument imports require an unencrypted copy.'
+            : 'OpenDocument import failed: the file is unreadable or exceeds the conversion limits.',
+          { reason: error.code },
+          { reason: 'conversion_failed' },
+        )
+      throw error
+    }
   }
   if (from === 'pdf') {
     try {
@@ -132,7 +156,7 @@ async function run(
     }
     return { bytes: await markdownToDocx(text, { file: input, ctx }), detail: { title } }
   }
-  if (from === 'csv') {
+  if (from === 'csv' || from === 'tsv') {
     const sheet = sheetNameFromStem(basename(input, extname(input)))
     return { bytes: await csvToXlsx(readInput(input), sheet), detail: { sheet } }
   }

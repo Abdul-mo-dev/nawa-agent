@@ -142,6 +142,7 @@ import {
   InsertTab,
   LayoutTab,
   ReferencesTab,
+  MailingsTab,
   ReviewTab,
   ViewTab,
   type InkPenSettings,
@@ -151,6 +152,8 @@ import {
   setParaAttrs,
   toggleParaSpace as toggleParaSpaceImpl,
 } from './ribbon-tabs'
+import type { MergeDataSource } from '../../shared/ipc'
+import type { MailMergeRequest, MailMergeResponse } from '../mail-merge/output'
 import { WRAP_OPTIONS } from './ContextMenu'
 import { CropDialog, CutoutDialog } from './PictureDialogs'
 import {
@@ -372,6 +375,9 @@ interface RibbonProps {
   protectActive: boolean
   onProtectDoc: () => void
   onCompare: () => void
+  mergeSource?: MergeDataSource | null
+  onPickMergeDataSource?: () => void
+  onMergeMailings?: (request: MailMergeRequest) => Promise<MailMergeResponse>
   /** current document path (View → New Window opens it in another window) */
   filePath: string | null
   viewMode: ViewMode
@@ -497,8 +503,19 @@ const IN_TAB = new URLSearchParams(window.location.search).get('mode') === 'tab'
 
 const TABS = (
   IS_MAC
-    ? ['home', 'insert', 'draw', 'design', 'layout', 'references', 'review', 'view']
-    : ['file', 'home', 'insert', 'draw', 'design', 'layout', 'references', 'review', 'view']
+    ? ['home', 'insert', 'draw', 'design', 'layout', 'references', 'mailings', 'review', 'view']
+    : [
+        'file',
+        'home',
+        'insert',
+        'draw',
+        'design',
+        'layout',
+        'references',
+        'mailings',
+        'review',
+        'view',
+      ]
 ) as readonly string[]
 const TABLE_TABS = ['tableDesign', 'tableLayout'] as const
 
@@ -630,6 +647,7 @@ const TAB_LABEL_KEYS: Record<string, StringKey> = {
   design: 'ribbonTabDesign',
   layout: 'ribbonTabLayout',
   references: 'ribbonTabReferences',
+  mailings: 'ribbonTabMailings',
   review: 'ribbonTabReview',
   view: 'ribbonTabView',
   tableDesign: 'ribbonTabTableDesign',
@@ -799,6 +817,9 @@ function RibbonInner({
   protectActive,
   onProtectDoc,
   onCompare,
+  mergeSource = null,
+  onPickMergeDataSource,
+  onMergeMailings,
   filePath,
   viewMode,
   onViewMode,
@@ -3122,6 +3143,31 @@ function RibbonInner({
                   </span>
                   <span>{t('aiTidyBtn')}</span>
                 </button>
+                <button
+                  className="rb-big ai-entry"
+                  disabled={docEmpty}
+                  data-tip={t('aiStarterMindMap')}
+                  onClick={() => onAiPreset(t('aiMindMapPrompt'))}
+                >
+                  <span className="rb-big-icon">
+                    <span className="ai-feature-icon" aria-hidden="true">
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <rect x="9" y="2" width="6" height="5" rx="1" />
+                        <rect x="1" y="16" width="6" height="5" rx="1" />
+                        <rect x="17" y="16" width="6" height="5" rx="1" />
+                        <path d="M12 7v5H4v4m8-4h8v4" />
+                      </svg>
+                    </span>
+                  </span>
+                  <span>{t('aiStarterMindMap')}</span>
+                </button>
               </div>
               <div className="ribbon-group-label">Nawa AI</div>
             </div>
@@ -4122,6 +4168,19 @@ function RibbonInner({
             zoteroNoteFields={zoteroNoteFields}
             onAddSource={onAddSource}
             headingPages={headingPages}
+          />
+        ) : tab === 'mailings' ? (
+          <MailingsTab
+            editor={editor}
+            hasDoc={canEdit}
+            dropdown={dropdown}
+            setDropdown={setDropdown}
+            source={mergeSource}
+            onPickSource={() => onPickMergeDataSource?.()}
+            onInsertField={onInsertField}
+            onMerge={
+              onMergeMailings ?? (async () => ({ ok: false, error: t('appMergeNothingToWrite') }))
+            }
           />
         ) : tab === 'review' ? (
           <ReviewTab

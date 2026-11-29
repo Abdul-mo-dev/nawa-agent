@@ -209,6 +209,7 @@ function normalizeMetadata(item, interrupted = false) {
         if (!source || !/^[a-f\d]{64}$/.test(source.hash))
           throw new Error('Invalid evidence version.')
         const value = { path: string(source.path, 'source path'), hash: source.hash }
+        if (source.sourceId) value.sourceId = string(source.sourceId, 'source identity', 100)
         if (source.myAgent) {
           const m = source.myAgent
           value.myAgent = {
@@ -435,10 +436,15 @@ class HistoryStore {
         ['archived_at', 'INTEGER'],
         ['trashed_at', 'INTEGER'],
         ['source_conversation_id', 'TEXT'],
+        ['source_id', 'TEXT'],
+        ['chat_kind', "TEXT NOT NULL DEFAULT 'directory'"],
       ]) {
         if (!columns.includes(name))
           this.db.exec(`ALTER TABLE conversations ADD COLUMN ${name} ${type}`)
       }
+      this.db.exec(
+        "UPDATE conversations SET chat_kind='file' WHERE EXISTS (SELECT 1 FROM messages WHERE messages.conversation_id=conversations.id AND snapshot_hash<>'')",
+      )
       this.db.exec(`CREATE TABLE IF NOT EXISTS conversation_versions (
         conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
         id TEXT NOT NULL, label TEXT NOT NULL, created_at INTEGER NOT NULL,
@@ -483,6 +489,8 @@ class HistoryStore {
       id: row.id,
       folder: row.folder,
       folderName: row.folder_name,
+      sourceId: row.source_id || undefined,
+      chatKind: row.chat_kind,
       title: row.title,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
@@ -643,7 +651,30 @@ class HistoryStore {
       VALUES(?,?,?,?,?,?,?,?)`,
       )
       .run(id, workspaceKey(folder), folder, name, 'New conversation', now, now, model)
+    this.db
+      .prepare('UPDATE conversations SET source_id=?,chat_kind=? WHERE id=?')
+      .run(input.sourceId || null, input.chatKind === 'file' ? 'file' : 'directory', id)
     return this.get(id)
+  }
+  relocate(input) {
+    const oldPath = absolute(input.oldPath),
+      newPath = absolute(input.newPath)
+    return this.transaction(() => {
+      const rows = this.db
+        .prepare(
+          'SELECT id,folder FROM conversations WHERE deleted_at IS NULL AND folder IS NOT NULL',
+        )
+        .all()
+      for (const row of rows) {
+        if (key(row.folder) !== key(oldPath) && !(input.directory && contains(oldPath, row.folder)))
+          continue
+        const folder = path.resolve(newPath, path.relative(oldPath, row.folder))
+        this.db
+          .prepare('UPDATE conversations SET folder=?,folder_name=?,workspace_key=? WHERE id=?')
+          .run(folder, path.basename(folder), workspaceKey(folder), row.id)
+      }
+      return { relocated: true }
+    })
   }
   save(input) {
     let messages = normalizeMessages(input.messages)
@@ -1086,7 +1117,7 @@ class HistoryStore {
       hash: saved.tree_hash,
       complete: Boolean(saved.complete),
       startedAt: saved.started_at,
-      since: row.last_chat_at || saved.started_at,
+      since: saved.started_at,
       issues: JSON.parse(saved.issues_json),
       entries: this.db
         .prepare(
@@ -1447,6 +1478,9 @@ async function startWorker() {
     try {
       let result
       switch (operation) {
+        case 'relocate':
+          result = store.relocate(payload)
+          break
         case 'initialize':
           result = {
             databasePath: workerData.databasePath,

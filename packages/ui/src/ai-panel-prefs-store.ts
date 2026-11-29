@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import {
   DEFAULT_AI_PANEL_PREFS,
   aiPanelZoom,
+  aiPanelPhysicalSide,
   normalizeAiPanelPrefs,
   sameAiPanelPrefs,
   type AiPanelPrefs,
@@ -39,7 +40,9 @@ export function applyAiPanelPrefs(raw: unknown): void {
 
 /** Panels meet the window edge on either side; each app retains its own width limits. */
 export function aiPanelWidthAtPointer(clientX: number): number {
-  return current.side === 'right' ? window.innerWidth - clientX : clientX
+  return aiPanelPhysicalSide(current.side, document.documentElement.dir) === 'right'
+    ? window.innerWidth - clientX
+    : clientX
 }
 
 /**

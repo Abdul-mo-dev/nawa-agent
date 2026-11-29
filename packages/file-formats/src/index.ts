@@ -26,7 +26,7 @@ export const SOURCE_TEXT_EXTENSIONS = extensions.markdown.filter(
 )
 export const LEGACY_OFFICE_EXTENSIONS = ['doc', 'dot', 'ppt', 'pps', 'pot'] as const
 export type LegacyOfficeExtension = (typeof LEGACY_OFFICE_EXTENSIONS)[number]
-export const OPENDOCUMENT_IMPORT_EXTENSIONS = ['odt', 'odp'] as const
+export const OPENDOCUMENT_IMPORT_EXTENSIONS = ['odt', 'ott', 'odp', 'otp'] as const
 export const OFFICE_IMPORT_EXTENSIONS = [
   ...LEGACY_OFFICE_EXTENSIONS,
   ...OPENDOCUMENT_IMPORT_EXTENSIONS,
@@ -45,9 +45,9 @@ export function legacyOfficeTarget(path: string): 'docx' | 'pptx' | undefined {
 /** Import-only formats always become editable OOXML copies. */
 export function officeImportTarget(path: string): 'docx' | 'pptx' | undefined {
   const extension = /\.([^.\\/]+)$/.exec(path)?.[1]?.toLowerCase()
-  if (extension === 'odt') return 'docx'
+  if (extension === 'odt' || extension === 'ott') return 'docx'
   if (extension === 'rtf') return 'docx'
-  if (extension === 'odp') return 'pptx'
+  if (extension === 'odp' || extension === 'otp') return 'pptx'
   return legacyOfficeTarget(path)
 }
 

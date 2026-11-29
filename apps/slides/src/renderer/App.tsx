@@ -864,6 +864,7 @@ export function App() {
         slides: RenderSlide[]
         defaultFont?: string
         importedFrom?: OfficeImportExtension
+        importDropped?: Array<{ what: string; count: number }>
       } | null,
     ) => {
       if (!result) return
@@ -895,6 +896,12 @@ export function App() {
       if (result.importedFrom)
         showToast(
           legacyOfficeMessage(getLang(), 'notice', { from: result.importedFrom, to: 'pptx' }),
+        )
+      if (result.importDropped?.length)
+        showToast(
+          legacyOfficeMessage(getLang(), 'omitted', {
+            count: result.importDropped.reduce((sum, item) => sum + item.count, 0),
+          }),
         )
     },
     [fitZoom],

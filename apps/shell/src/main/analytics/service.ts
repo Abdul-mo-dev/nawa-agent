@@ -20,6 +20,7 @@ import { authorizePath, samePath, validAbsolute, within } from '../directory-act
 import { settings as validateSettings, object, text, list } from './validation'
 import type { AnalyticsJob } from './engine'
 import { confirmedMissing } from '../prepared-files/source'
+import { getSourceCatalog } from '@nawa/project-store'
 interface Options {
   roots(): Promise<string[]>
   isHomeSender(sender: WebContents): boolean
@@ -206,6 +207,8 @@ export class AnalyticsService {
   }
   async request(owner: number, job: AnalyticsJob, signal?: AbortSignal): Promise<unknown> {
     const writer = [
+      'relocate',
+      'forget-receipts',
       'import',
       'review',
       'clear',
@@ -245,10 +248,16 @@ export class AnalyticsService {
         } else
           await authorizePath(
             roots,
-            ['statuses', 'discover'].includes(job.action) ? dirname(path) : path,
+            ['statuses', 'discover', 'receipts'].includes(job.action) ? dirname(path) : path,
           )
       }
       if (this.stopped || abort.signal.aborted) throw new Error('Analytics request cancelled.')
+      const sourceIds: Record<string, string> = {}
+      if (!['prune', 'clear', 'relocate', 'receipts', 'forget-receipts'].includes(job.action))
+        for (const path of job.paths ?? [])
+          sourceIds[path] = (
+            await getSourceCatalog(app.getPath('userData')).observe(path, false)
+          ).sourceId
       const buffer = new SharedArrayBuffer(4),
         flag = new Int32Array(buffer)
       const source = (this.workerSource ??= readFileSync(workerPath, 'utf8'))
@@ -263,7 +272,7 @@ export class AnalyticsService {
           databasePath: this.databasePath,
           roots,
           settings: effectiveSettings,
-          job,
+          job: { ...job, sourceIds, sourceCatalogDirectory: app.getPath('userData') },
           cancel: buffer,
           deadline: Date.now() + (writer ? 24 * 3600 * 1000 : config.queryTimeoutSeconds * 1000),
           storeOptions: { readOnly: !slot.write, initialize: slot.initialize },
@@ -527,6 +536,9 @@ export class AnalyticsService {
     return object(result.value).preparation as AnalyticsPreparationSummary
   }
   /** Main-process only: pruning never becomes a model or renderer action. */
+  async relocate(oldPath: string, newPath: string, directory: boolean): Promise<void> {
+    await this.request(0, { action: 'relocate', relocation: { oldPath, newPath, directory } })
+  }
   async removePrepared(path: string, signal: AbortSignal): Promise<void> {
     await this.request(0, { action: 'prune', paths: [path] }, signal)
   }

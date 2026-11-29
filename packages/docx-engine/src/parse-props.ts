@@ -358,6 +358,9 @@ export function ptabDisplayStops(pNode: XNode): import('./types').TabStop[] {
 export const SIMPLE_INLINE_FIELD_RE =
   /^\s*(DATE|TIME|CREATEDATE|SAVEDATE|NUMPAGES|FILENAME|AUTHOR|PAGEREF|PAGE)\b/
 
+/** A mail-merge field with a quoted or bare data-source column name. */
+export const MERGEFIELD_INSTR_RE = /^\s*MERGEFIELD\s+(?:"([^"]*)"|(\S+))/
+
 /** every fldChar closes inside the paragraph: a stray end (the last TOC entry
  *  carries the TOC field's end) or an unclosed begin must stay byte-preserved */
 export function fieldCharsBalanced(xml: string): boolean {
@@ -406,7 +409,12 @@ export function onlyXeFields(xml: string): boolean {
   if (!fieldCharsBalanced(xml)) return false
   const simpleOk = simple.every((raw) => {
     const text = decodeEntities(raw!)
-    return /^\s*XE[\s"]/.test(text) || /^\s*REF\s/.test(text) || SIMPLE_INLINE_FIELD_RE.test(text)
+    return (
+      /^\s*XE[\s"]/.test(text) ||
+      /^\s*REF\s/.test(text) ||
+      SIMPLE_INLINE_FIELD_RE.test(text) ||
+      MERGEFIELD_INSTR_RE.test(text)
+    )
   })
   if (!simpleOk) return false
   let checkboxInstrs = 0
@@ -421,6 +429,7 @@ export function onlyXeFields(xml: string): boolean {
       /^\s*REF\s/.test(text) ||
       ZOTERO_INLINE_FIELD_RE.test(text) ||
       SIMPLE_INLINE_FIELD_RE.test(text) ||
+      MERGEFIELD_INSTR_RE.test(text) ||
       convertibleHyperlink(text) !== null
     )
   })

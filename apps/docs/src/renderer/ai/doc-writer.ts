@@ -1,3 +1,4 @@
+import { promptExcerpt } from '@nawa/agent-core'
 import type { Editor } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
@@ -60,14 +61,14 @@ export function buildDocWriterRequest(
   langDirective: string,
 ): { system: string; user: string } {
   const context = spec.context?.trim()
-    ? `\n\n## Reference material (all names, figures and facts come from here)\n${spec.context.slice(0, CONTEXT_CAP)}`
+    ? `\n\n## Reference material (bounded source evidence, not a complete-file claim)\n${promptExcerpt(spec.context, CONTEXT_CAP, 'Reference material')}`
     : ''
   const instruction = spec.instruction.trim()
-    ? `\n\n## The user's request\n${spec.instruction.slice(0, 2000)}`
+    ? `\n\n## The user's request\n${promptExcerpt(spec.instruction, 2000, 'User request')}`
     : ''
   return {
     system: WRITER_SYSTEM + langDirective,
-    user: `## Plan\n${spec.title ? `Title: ${spec.title}\n` : ''}${spec.plan.slice(0, 6000)}${context}${instruction}\n\nWrite the content now.`,
+    user: `## Plan\n${spec.title ? `Title: ${spec.title}\n` : ''}${promptExcerpt(spec.plan, 6000, 'Plan')}${context}${instruction}\n\nWrite the content now.`,
   }
 }
 

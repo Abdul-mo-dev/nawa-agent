@@ -182,7 +182,11 @@ export class NativeHost {
     // origin() is finalized after the HTTP server listens; refresh before openTab.
     docs.configureDocsRuntime(common)
     docs.registerDocsIpc()
-    sheets.configureSheetsRuntime({ ...common, sidecarPath: this.sidecar })
+    sheets.configureSheetsRuntime({
+      ...common,
+      sidecarPath: this.sidecar,
+      workbookPasswords: false,
+    })
     // Converted CSV/XLS/TSV sessions use a private temporary XLSX internally.
     // Keep the mounted source as the browser identity without granting access
     // to that temporary directory. The native session still owns its snapshot.
@@ -230,6 +234,10 @@ export class NativeHost {
       else if (tab.kind === 'html') tab.view = html.createHtmlView(tab.absolute)
       else throw new HttpError(415, 'Unknown editor.')
       const wc = tab.view!.webContents
+      if (tab.kind === 'markdown') {
+        const mount = this.services.workspace.get(tab.mount)
+        markdown.setMarkdownWikiScope(wc, mount.root, !mount.readOnly)
+      }
       wc.send = ((channel: string, ...args: any[]) => {
         // Native events are ordered, including async capability URL conversion.
         tab.eventQueue = (tab.eventQueue ?? Promise.resolve())
@@ -254,7 +262,11 @@ export class NativeHost {
       openGeneratedPath: () => false,
     }
     docs.configureDocsRuntime(common)
-    sheets.configureSheetsRuntime({ ...common, sidecarPath: this.sidecar })
+    sheets.configureSheetsRuntime({
+      ...common,
+      sidecarPath: this.sidecar,
+      workbookPasswords: false,
+    })
     configureSlidesRuntime({
       preloadPath: common.preloadPath,
       rendererDevUrl: common.rendererUrl,
@@ -317,9 +329,15 @@ export class NativeHost {
 
   async invoke(tab: Tab, channel: string, args: any[]): Promise<any> {
     await validateRpc(this.services.workspace, tab, channel, args)
+    if (channel === 'markdown:open-wiki-note') {
+      const relative = await this.services.workspace.fromAbsolute(tab.mount, args[0])
+      requireValue(/\.(?:md|markdown|txt)$/i.test(relative), 415, 'Unsupported linked note type.')
+      return { mount: tab.mount, path: relative }
+    }
     // Capability queries are honest: no pending export/generation job and no
     // cloud credentials exist in this service. Editing needs no AI login.
     if (/:consume-headless-export$|^docs:consume-ai-doc-content$/.test(channel)) return null
+    if (channel === 'chat-skills:available') return false
     if (channel === 'ai:get-settings') return { ...defaultAiSettings() }
     if (channel === 'app:get-language') return 'en'
     if (channel === 'app:get-theme') return 'light'

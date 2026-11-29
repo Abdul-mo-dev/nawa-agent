@@ -235,6 +235,7 @@ impl WorkbookSessions {
         let rich_value_images = richdata::read_rich_value_images(&mut archive);
         let wps_cell_images = read_wps_cell_images(&mut archive);
         let mut cell_image_count = 0usize;
+        let mut note_image_count = 0usize;
         let mut sheets = Vec::with_capacity(declarations.len());
         let mut runtimes = Vec::with_capacity(declarations.len());
         let mut visual_sources = Vec::with_capacity(declarations.len());
@@ -272,15 +273,27 @@ impl WorkbookSessions {
             )?;
             let comments = visuals::read_comments(&mut archive, &worksheet_path)?
                 .into_iter()
-                .filter_map(|(reference, author, text, thread)| {
-                    let anchor = reference.split(':').next().unwrap_or(&reference);
+                .filter_map(|comment| {
+                    let anchor = comment
+                        .reference
+                        .split(':')
+                        .next()
+                        .unwrap_or(&comment.reference);
                     let (row, column) = parse_address(&anchor.replace('$', "")).ok()?;
+                    let image = comment.image_media_path.map(|media_path| {
+                        note_image_count += 1;
+                        CommentImageInfo {
+                            id: format!("note-picture-{note_image_count}"),
+                            media_path,
+                        }
+                    });
                     Some(CommentInfo {
                         row,
                         column,
-                        author,
-                        text,
-                        thread,
+                        author: comment.author,
+                        text: comment.text,
+                        thread: comment.thread,
+                        image,
                     })
                 })
                 .collect();
@@ -559,6 +572,21 @@ impl WorkbookSessions {
                     .find(|image| image.id == visual_id)
                     .map(|image| image.media_path.as_str())
             })
+            .or_else(|| {
+                // A picture inside a note is reachable the same way, under the
+                // id its comment carries.
+                session
+                    .sheets
+                    .iter()
+                    .flat_map(|sheet| sheet.comments.iter())
+                    .find_map(|comment| {
+                        comment
+                            .image
+                            .as_ref()
+                            .filter(|image| image.id == visual_id)
+                            .map(|image| image.media_path.as_str())
+                    })
+            })
             .map(str::to_owned)
             .or_else(|| session.header_footer_picture_path(visual_id))
             .ok_or_else(|| SidecarError::InvalidRequest("Unknown workbook image.".into()))?;
@@ -723,15 +751,21 @@ impl WorkbookSession {
         } else {
             Vec::new()
         };
-        let auto_filter = if indexing_complete {
-            index.auto_filter
+        // The renderer supports one live filter per sheet. Prefer the
+        // worksheet filter, then the first table filter, including its saved
+        // criteria so reopening does not turn filtered rows into manual hides.
+        let (auto_filter, auto_filter_columns) = if !indexing_complete {
+            (None, Vec::new())
+        } else if index.auto_filter.is_some() {
+            (index.auto_filter, index.auto_filter_columns.clone())
+        } else if let Some(table) = self.sheets[sheet_index]
+            .tables
+            .iter()
+            .find(|table| table.header_row_count > 0 && table.filter_range.is_some())
+        {
+            (table.filter_range, table.filter_columns.clone())
         } else {
-            None
-        };
-        let auto_filter_columns = if indexing_complete {
-            index.auto_filter_columns.clone()
-        } else {
-            Vec::new()
+            (None, Vec::new())
         };
         let data_validations = if indexing_complete {
             index.data_validations.clone()
