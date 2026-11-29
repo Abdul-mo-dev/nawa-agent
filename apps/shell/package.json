@@ -56,6 +56,8 @@
   },
   "author": "Nawa",
   "dependencies": {
+    "@earendil-works/pi-ai": "1.7.0",
+    "@earendil-works/pi-coding-agent": "1.7.0",
     "@napi-rs/canvas": "1.0.3",
     "image-size": "2.0.3",
     "utif2": "4.1.0",

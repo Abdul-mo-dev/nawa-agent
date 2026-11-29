@@ -1,0 +1,4678 @@
+From 1684cd08e3048b6d12fee84a6c45f66b43685062 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Sun, 29 Nov 2026 16:15:28 +0900
+Subject: [PATCH] Add general desktop agent chat powered by Pi
+
+---
+ .github/workflows/desktop-windows.yml         |    2 +
+ Build-NawaInstaller.ps1                       |    4 +-
+ CONTRIBUTING.md                               |    2 +-
+ PRIVACY.md                                    |    4 +-
+ README.md                                     |    3 +-
+ Start-NawaShell.ps1                           |    4 +-
+ apps/shell/package.json                       |    2 +
+ apps/shell/src/main/general-agent/ipc.ts      |  107 ++
+ apps/shell/src/main/general-agent/model.ts    |   49 +
+ .../src/main/general-agent/pi-worker.mjs      |  205 +++
+ apps/shell/src/main/general-agent/pi.ts       |  120 ++
+ apps/shell/src/main/general-agent/service.ts  |  259 ++++
+ apps/shell/src/main/general-agent/store.ts    |  135 ++
+ apps/shell/src/main/index.ts                  |    2 +
+ apps/shell/src/preload/general-agent.ts       |   27 +
+ apps/shell/src/preload/index.ts               |    1 +
+ .../renderer/src/explorer/ExplorerHome.tsx    |   22 +
+ .../src/explorer/WorkspaceControlPanel.tsx    |   90 +-
+ .../src/explorer/workspace-control-panel.css  |   31 +
+ .../src/general-agent/GeneralAgentChat.tsx    |  398 ++++++
+ .../src/general-agent/general-agent.css       |   68 +
+ .../src/renderer/src/general-agent/labels.ts  |   86 ++
+ apps/shell/src/shared/general-agent-api.ts    |   41 +
+ apps/shell/tests/general-agent-ipc.test.ts    |   95 ++
+ apps/shell/tests/general-agent-model.test.ts  |   70 +
+ apps/shell/tests/general-agent-pi.test.ts     |  252 ++++
+ .../shell/tests/general-agent-service.test.ts |  178 +++
+ apps/shell/tests/general-agent-ui.test.ts     |  180 +++
+ docs/README.md                                |    2 +
+ docs/general-agent.md                         |   63 +
+ docs/i18n/README.ar.md                        |    3 +-
+ docs/i18n/README.ja.md                        |    3 +-
+ docs/nawa-codebase-review.md                  |   40 +
+ e2e/general-agent-pi.spec.ts                  |  107 ++
+ package-lock.json                             | 1203 ++++++++++++++++-
+ package.json                                  |    2 +-
+ packages/ai-provider/src/index.ts             |    1 +
+ 37 files changed, 3831 insertions(+), 30 deletions(-)
+ create mode 100644 apps/shell/src/main/general-agent/ipc.ts
+ create mode 100644 apps/shell/src/main/general-agent/model.ts
+ create mode 100644 apps/shell/src/main/general-agent/pi-worker.mjs
+ create mode 100644 apps/shell/src/main/general-agent/pi.ts
+ create mode 100644 apps/shell/src/main/general-agent/service.ts
+ create mode 100644 apps/shell/src/main/general-agent/store.ts
+ create mode 100644 apps/shell/src/preload/general-agent.ts
+ create mode 100644 apps/shell/src/renderer/src/general-agent/GeneralAgentChat.tsx
+ create mode 100644 apps/shell/src/renderer/src/general-agent/general-agent.css
+ create mode 100644 apps/shell/src/renderer/src/general-agent/labels.ts
+ create mode 100644 apps/shell/src/shared/general-agent-api.ts
+ create mode 100644 apps/shell/tests/general-agent-ipc.test.ts
+ create mode 100644 apps/shell/tests/general-agent-model.test.ts
+ create mode 100644 apps/shell/tests/general-agent-pi.test.ts
+ create mode 100644 apps/shell/tests/general-agent-service.test.ts
+ create mode 100644 apps/shell/tests/general-agent-ui.test.ts
+ create mode 100644 docs/general-agent.md
+ create mode 100644 docs/nawa-codebase-review.md
+ create mode 100644 e2e/general-agent-pi.spec.ts
+
+diff --git a/.github/workflows/desktop-windows.yml b/.github/workflows/desktop-windows.yml
+index a538414..cc16ecb 100644
+--- a/.github/workflows/desktop-windows.yml
++++ b/.github/workflows/desktop-windows.yml
+@@ -39,6 +39,8 @@ jobs:
+       - run: node tools/check-embedding-parity.mjs
+       - run: npm run check:renderer-budgets -- --report e2e/renderer-budgets.json
+       - run: npm run test:e2e -- reliability.spec.ts
++      - name: Verify reviewed Pi execution in Windows PowerShell
++        run: npm run test:e2e -- general-agent-pi.spec.ts
+       - run: npm run validate:credentials
+       - run: npm run test:e2e -- directory-query-provenance
+       - run: npm run test:e2e -- editor-chat-aggregates
+diff --git a/Build-NawaInstaller.ps1 b/Build-NawaInstaller.ps1
+index d4878ef..3212acc 100644
+--- a/Build-NawaInstaller.ps1
++++ b/Build-NawaInstaller.ps1
+@@ -34,8 +34,8 @@ $node = (Get-Command node.exe -ErrorAction Stop).Source
+ $null = Get-Command cargo.exe -ErrorAction Stop
+ 
+ $nodeVersionText = (& $node --version).TrimStart('v')
+-if ($LASTEXITCODE -ne 0 -or [version]$nodeVersionText -lt [version]'22.12.0') {
+-  throw 'Node.js 22.12 or newer is required.'
++if ($LASTEXITCODE -ne 0 -or [version]$nodeVersionText -lt [version]'22.19.0') {
++  throw 'Node.js 22.19 or newer is required.'
+ }
+ 
+ $previousBuildDirectory = [Environment]::GetEnvironmentVariable('BUILD_DIR', 'Process')
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+index 58071b2..b42c0c4 100644
+--- a/CONTRIBUTING.md
++++ b/CONTRIBUTING.md
+@@ -69,7 +69,7 @@ editor didn't touch survives the round trip untouched.
+ 
+ ## Getting started
+ 
+-Prerequisites: Node 22.12+, npm 10+, and a Rust toolchain (`cargo` on PATH,
++Prerequisites: Node 22.19+, npm 10+, and a Rust toolchain (`cargo` on PATH,
+ needed only for the sheets xlsx sidecar).
+ 
+ ```bash
+diff --git a/PRIVACY.md b/PRIVACY.md
+index 9bcd25c..fb01c76 100644
+--- a/PRIVACY.md
++++ b/PRIVACY.md
+@@ -2,12 +2,14 @@
+ 
+ <!-- Modified for Nawa: product identification and local editing description. -->
+ 
+-Last updated: October 24, 2026
++Last updated: November 29, 2026
+ 
+ Nawa opens, edits, and saves documents locally. AI features send the selected
+ context to the configured provider when you use them. A local model can serve
+ these requests on the same computer.
+ 
++In desktop General agent chat, the selected model receives the conversation, tool definitions and results from approved tools. Results can contain file contents, paths and command output. Commands run with the permissions of the account running Nawa and can contact other services. Nawa stores the visible transcript, approval decisions and the Pi session locally in its per-user data directory.
++
+ Local HTML previews block remote resources, connections and external popups by
+ default. You can enable remote content for an individual open file; its scripts
+ and resources can then contact remote services and transmit content available to
+diff --git a/README.md b/README.md
+index 7376bae..6be3a4f 100644
+--- a/README.md
++++ b/README.md
+@@ -12,6 +12,7 @@ Nawa is an office workspace built on an [upstream open-source project](NOTICE).
+ - Read and edit an open document through its own assistant and editor tools.
+ - Review proposed directory file changes before saving them.
+ - Prepare selected files for knowledge search and table analysis.
++- Start a desktop General agent chat to write code, run scripts and inspect command results with the Pi harness. Each tool call shows its arguments for approval. See the [General agent guide](docs/general-agent.md).
+ - Configure local llama.cpp models or remote API providers, with model selection per chat.
+ - Use the bundled `nawa` CLI or optional MCP integrations for document automation.
+ 
+@@ -23,7 +24,7 @@ Use packages published on the [Nawa releases page](https://github.com/Abdul-mo-d
+ 
+ Windows packaged builds require [offline PC approval](docs/approved-pcs.md). See [Approve-NawaPC.md](Approve-NawaPC.md) for the administrator workflow and [runtime setup](docs/runtime-setup.md) for optional model and dependency installation.
+ 
+-To build and run the desktop workspace on Windows, install Node.js 22.12+, npm 10+, Rust with the MSVC toolchain, Microsoft C++ Build Tools and the Windows SDK, then run:
++To build and run the desktop workspace on Windows, install Node.js 22.19+, npm 10+, Rust with the MSVC toolchain, Microsoft C++ Build Tools and the Windows SDK, then run:
+ 
+ ```powershell
+ npm ci
+diff --git a/Start-NawaShell.ps1 b/Start-NawaShell.ps1
+index cf91ec2..2d594f8 100644
+--- a/Start-NawaShell.ps1
++++ b/Start-NawaShell.ps1
+@@ -31,8 +31,8 @@ function Fail([string]$message) {
+ $node = (Get-Command node.exe -ErrorAction Stop).Source
+ $npm = (Get-Command npm.cmd -ErrorAction Stop).Source
+ $nodeVersionText = (& $node --version).TrimStart('v')
+-if ($LASTEXITCODE -ne 0 -or [version]$nodeVersionText -lt [version]'22.12.0') {
+-  Fail 'Node.js 22.12 or newer is required.'
++if ($LASTEXITCODE -ne 0 -or [version]$nodeVersionText -lt [version]'22.19.0') {
++  Fail 'Node.js 22.19 or newer is required.'
+ }
+ if (-not $SkipBuild) {
+   & $node tools/browser/check-prerequisites.mjs
+diff --git a/apps/shell/package.json b/apps/shell/package.json
+index 201eebc..efa1bfe 100644
+--- a/apps/shell/package.json
++++ b/apps/shell/package.json
+@@ -56,6 +56,8 @@
+   },
+   "author": "Nawa",
+   "dependencies": {
++    "@earendil-works/pi-ai": "1.7.0",
++    "@earendil-works/pi-coding-agent": "1.7.0",
+     "@napi-rs/canvas": "1.0.3",
+     "image-size": "2.0.3",
+     "utif2": "4.1.0",
+diff --git a/apps/shell/src/main/general-agent/ipc.ts b/apps/shell/src/main/general-agent/ipc.ts
+new file mode 100644
+index 0000000..4c98ad0
+--- /dev/null
++++ b/apps/shell/src/main/general-agent/ipc.ts
+@@ -0,0 +1,107 @@
++import { app, dialog, ipcMain, type BrowserWindow, type WebContents } from 'electron'
++import { join } from 'node:path'
++import { pathToFileURL } from 'node:url'
++import { readDesktopAiSettings } from '@nawa/electron-utils/desktop-ai-ipc'
++import { GENERAL_AGENT_CHANGED, GENERAL_AGENT_CHANNEL } from '../../shared/general-agent-api'
++import { generalAgentModel } from './model'
++import { GeneralAgentService } from './service'
++import { GeneralAgentStore } from './store'
++
++/** No HTTP bridge or editor preload exposes this capability. */
++export function registerGeneralAgentIpc(getWindow: () => BrowserWindow | null) {
++  const shellUrl = new URL(
++    (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) ||
++      pathToFileURL(join(__dirname, '../renderer/index.html')).href,
++  )
++  shellUrl.hash = ''
++  let service: GeneralAgentService | undefined
++  let owner: WebContents | undefined
++  const stopAll = () => service?.stopAll()
++  let draining = false
++  app.on('before-quit', (event) => {
++    if (draining) {
++      event.preventDefault()
++      return
++    }
++    const pending = stopAll()
++    if (pending) {
++      event.preventDefault()
++      draining = true
++      void pending.finally(() => {
++        draining = false
++        app.quit()
++      })
++    }
++  })
++  app.once('will-quit', () => service?.store.close())
++  ipcMain.handle(GENERAL_AGENT_CHANNEL, async (event, action: unknown, ...args: unknown[]) => {
++    const window = getWindow()
++    if (
++      !window ||
++      window.isDestroyed() ||
++      window.webContents !== event.sender ||
++      !event.senderFrame ||
++      event.senderFrame !== event.sender.mainFrame ||
++      event.senderFrame.url.split('#')[0] !== shellUrl.href
++    )
++      throw new Error('General agent controls are available only in the Nawa desktop workspace.')
++    if (owner !== event.sender) {
++      owner = event.sender
++      owner.once('destroyed', stopAll)
++      owner.on('render-process-gone', stopAll)
++      owner.on('did-start-navigation', (details) => {
++        if (details.isMainFrame && !details.isSameDocument) stopAll()
++      })
++    }
++    service ??= new GeneralAgentService(
++      new GeneralAgentStore(join(app.getPath('userData'), 'general-agent')),
++      async (turn) => {
++        const { runPiTurn } = await import('./pi')
++        turn.signal.throwIfAborted()
++        await runPiTurn(turn)
++      },
++      (profileId, chatId) => generalAgentModel(readDesktopAiSettings(), profileId, chatId),
++      (id) => {
++        try {
++          if (owner && !owner.isDestroyed()) owner.send(GENERAL_AGENT_CHANGED, id)
++        } catch {
++          // A closing renderer can lose its frame between the check and delivery.
++          // Reopening loads the latest SQLite snapshot.
++        }
++      },
++    )
++    if (draining) throw new Error('Nawa is stopping the general agent.')
++    if (action === 'list') return service.store.list()
++    if (action === 'create') return service.get(service.store.create())
++    const [id, value, option] = args
++    if (typeof id !== 'string' || !/^[\da-f-]{36}$/i.test(id))
++      throw new Error('Invalid general chat ID.')
++    switch (action) {
++      case 'get':
++        return service.get(id)
++      case 'pickFolder': {
++        const chat = service.requireIdle(id)
++        const picked = await dialog.showOpenDialog(window, {
++          defaultPath: chat.cwd,
++          properties: ['openDirectory'],
++        })
++        if (
++          !event.senderFrame ||
++          window.isDestroyed() ||
++          event.senderFrame !== window.webContents.mainFrame
++        )
++          throw new Error('The Nawa workspace closed while choosing a folder.')
++        if (!picked.canceled && picked.filePaths[0]) service.setFolder(id, picked.filePaths[0])
++        return service.get(id)
++      }
++      case 'send':
++        return service.send(id, value, option)
++      case 'stop':
++        return service.stop(id)
++      case 'decide':
++        return service.decide(id, value, option)
++      default:
++        throw new Error('Unknown general agent action.')
++    }
++  })
++}
+diff --git a/apps/shell/src/main/general-agent/model.ts b/apps/shell/src/main/general-agent/model.ts
+new file mode 100644
+index 0000000..3947e9e
+--- /dev/null
++++ b/apps/shell/src/main/general-agent/model.ts
+@@ -0,0 +1,49 @@
++import {
++  activeProvider,
++  applyChatModel,
++  getProviderAdapter,
++  modelPolicyOf,
++  modelSupportsVision,
++  opencodeSessionHeaders,
++  type AiSettings,
++} from '@nawa/ai-provider'
++
++/** Only the main process resolves credentials. The renderer may select a saved profile by ID. */
++export function generalAgentModel(saved: AiSettings, profileId: string, chatId: string) {
++  const settings = applyChatModel({ ...saved, provider: activeProvider(saved) }, profileId)
++  const provider = settings.provider
++  const config = settings.providers[provider]
++  const endpoint = getProviderAdapter(provider).resolveEndpoint(config)
++  if (endpoint.protocol === 'codex-app-server') {
++    throw new Error(
++      'Pi needs a model API. Select a saved API or local llama.cpp model in Nawa Settings.',
++    )
++  }
++  if (!config.model.trim()) throw new Error('Set a chat model ID in Nawa Settings.')
++  if (provider !== 'custom' && !config.apiKey.trim())
++    throw new Error(`Set the ${provider} API key in Nawa Settings.`)
++  const policy = modelPolicyOf(provider, config, settings.maxOutputTokens)
++  if (policy.tools === false)
++    throw new Error('This model failed the tool-calling test. Choose a tool-capable model.')
++  const api = {
++    'openai-compatible': 'openai-completions',
++    anthropic: 'anthropic-messages',
++    gemini: 'google-generative-ai',
++  } as const
++  return {
++    id: endpoint.model ?? config.model,
++    api: api[endpoint.protocol],
++    baseUrl: endpoint.baseUrl,
++    headers: opencodeSessionHeaders(endpoint.baseUrl, chatId),
++    apiKey: config.apiKey,
++    local: policy.local,
++    contextWindow: policy.contextTokens,
++    maxTokens: policy.outputTokens,
++    maxTokensField:
++      policy.outputField ??
++      (endpoint.useMaxCompletionTokens
++        ? ('max_completion_tokens' as const)
++        : ('max_tokens' as const)),
++    vision: modelSupportsVision(settings),
++  }
++}
+diff --git a/apps/shell/src/main/general-agent/pi-worker.mjs b/apps/shell/src/main/general-agent/pi-worker.mjs
+new file mode 100644
+index 0000000..cc53329
+--- /dev/null
++++ b/apps/shell/src/main/general-agent/pi-worker.mjs
+@@ -0,0 +1,205 @@
++import { join } from 'node:path'
++import { parentPort, workerData } from 'node:worker_threads'
++import { stream as streamOpenAI } from '@earendil-works/pi-ai/api/openai-completions'
++import { estimateContextTokens } from '@earendil-works/pi-ai/utils/estimate'
++import {
++  createAgentSession,
++  createExtensionRuntime,
++  ModelRuntime,
++  SessionManager,
++  SettingsManager,
++} from '@earendil-works/pi-coding-agent'
++
++const { cwd, sessionDir, prompt, model } = workerData
++const stop = new AbortController()
++const decisions = new Map()
++let session
++parentPort.on('message', (message) => {
++  if (message.kind === 'abort') {
++    stop.abort()
++    for (const resolve of decisions.values()) resolve(false)
++    decisions.clear()
++    void session?.abort()
++  } else if (message.kind === 'decision') {
++    decisions.get(message.id)?.(message.allowed === true)
++    decisions.delete(message.id)
++  }
++})
++
++// Explicit resources prevent opening a folder from implicitly loading executable Pi extensions,
++// shell settings, credential commands, or package manifests from that folder or the user's CLI.
++const resourceLoader = {
++  getExtensions: () => ({ extensions: [], errors: [], runtime: createExtensionRuntime() }),
++  getSkills: () => ({ skills: [], diagnostics: [] }),
++  getPrompts: () => ({ prompts: [], diagnostics: [] }),
++  getThemes: () => ({ themes: [], diagnostics: [] }),
++  getAgentsFiles: () => ({ agentsFiles: [] }),
++  getSystemPrompt: () =>
++    'You are Nawa’s general desktop assistant. Help with ordinary questions as well as multi-step tasks, coding, and scripts. Use tools when they help. Every tool call needs user approval. If the user declines, respect the decision. Report what actually ran, what changed, and any verification still needed.',
++  getSystemPromptSource: () => undefined,
++  getAppendSystemPrompt: () => [],
++  getAppendSystemPromptSources: () => [],
++  extendResources() {},
++  async reload() {},
++}
++
++function preview(result) {
++  return (result?.content ?? [])
++    .filter((item) => item.type === 'text')
++    .map((item) => item.text)
++    .join('\n')
++    .slice(-16_000)
++}
++
++async function run() {
++  const modelRuntime = await ModelRuntime.create({
++    modelsPath: null,
++    // A turn receives its credentials from Nawa. Never inspect Pi's global credential file.
++    credentials: {
++      read: async () => undefined,
++      list: async () => [],
++      modify: async () => {
++        throw new Error('Credentials are managed by Nawa.')
++      },
++      delete: async () => {},
++    },
++    refreshOnCreate: false,
++    signal: stop.signal,
++  })
++  const provider = 'nawa'
++  const contextWindow = model.contextWindow ?? 32_768
++  const maxTokens = Math.min(model.maxTokens ?? 4096, contextWindow)
++  modelRuntime.registerProvider(provider, {
++    name: 'Nawa',
++    api: model.api,
++    baseUrl: model.baseUrl,
++    headers: model.headers,
++    // Pi 1.7's default simple streamer reserves a fixed 4096 tokens. On a 4K local
++    // model it sends max_tokens=1 even for an empty conversation. Keep Pi's context
++    // estimate, tool serialization and transport with a smaller reserve.
++    ...(model.local && model.api === 'openai-completions' && contextWindow <= 8192
++      ? {
++          streamSimple(selectedModel, context, options) {
++            const input = estimateContextTokens(context).tokens
++            const available = contextWindow - input - Math.max(128, Math.ceil(contextWindow * 0.05))
++            if (available < 1)
++              throw new Error(
++                'The local model context is full. Start a new chat or select a larger context in Settings.',
++              )
++            return streamOpenAI(selectedModel, context, {
++              ...options,
++              maxTokens: Math.min(maxTokens, options?.maxTokens ?? maxTokens, available),
++            })
++          },
++        }
++      : {}),
++    models: [
++      {
++        id: model.id,
++        name: model.name ?? model.id,
++        reasoning: false,
++        input: model.vision ? ['text', 'image'] : ['text'],
++        contextWindow,
++        maxTokens,
++        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
++        ...(model.api === 'openai-completions'
++          ? {
++              compat: {
++                supportsStore: false,
++                ...(model.maxTokensField ? { maxTokensField: model.maxTokensField } : {}),
++              },
++            }
++          : {}),
++      },
++    ],
++  })
++  // Runtime credentials are literal strings. Pi's file-config key syntax can interpret shell commands.
++  await modelRuntime.setRuntimeApiKey(provider, model.apiKey || 'local', { signal: stop.signal })
++  const selected = modelRuntime.getModel(provider, model.id)
++  if (!selected) throw new Error(`Pi could not load the selected model ${model.id}.`)
++  stop.signal.throwIfAborted()
++  const sessionManager = SessionManager.open(join(sessionDir, 'history.jsonl'), sessionDir, cwd)
++  const settingsManager = SettingsManager.inMemory({
++    retry: { enabled: false },
++    cacheWarming: 'off',
++    compaction: {
++      enabled: true,
++      reserveTokens: Math.min(16_384, maxTokens, Math.floor(contextWindow / 4)),
++      keepRecentTokens: Math.min(20_000, Math.floor(contextWindow / 4)),
++    },
++  })
++  const created = await createAgentSession({
++    cwd,
++    agentDir: sessionDir,
++    sessionManager,
++    model: selected,
++    modelRuntime,
++    settingsManager,
++    resourceLoader,
++    thinkingLevel: 'off',
++    tools: ['read', 'ls', 'write', 'edit', process.platform === 'win32' ? 'powershell' : 'bash'],
++  })
++  session = created.session
++  // Sequential execution keeps the approval, side effect and result in the same order.
++  session.agent.toolExecution = 'sequential'
++  session.agent.beforeToolCall = async ({ toolCall, args }) => {
++    if (stop.signal.aborted) return { block: true, reason: 'Run stopped.' }
++    const allowed = await new Promise((resolve) => {
++      decisions.set(toolCall.id, resolve)
++      parentPort.postMessage({
++        kind: 'approve',
++        request: { id: toolCall.id, name: toolCall.name, input: args },
++      })
++    })
++    if (!allowed || stop.signal.aborted)
++      return { block: true, reason: 'User declined this tool call.' }
++  }
++
++  let providerError
++  let lastToolUpdateAt = 0
++  session.subscribe((event) => {
++    if (event.type === 'message_update' && event.assistantMessageEvent.type === 'text_delta') {
++      parentPort.postMessage({ kind: 'text', delta: event.assistantMessageEvent.delta })
++    } else if (event.type === 'message_end' && event.message.role === 'assistant') {
++      providerError =
++        event.message.stopReason === 'error'
++          ? event.message.errorMessage || 'Pi model request failed.'
++          : undefined
++    } else if (
++      event.type === 'tool_execution_start' ||
++      event.type === 'tool_execution_update' ||
++      event.type === 'tool_execution_end'
++    ) {
++      const ended = event.type === 'tool_execution_end'
++      // Pi publishes cumulative shell updates, potentially many per second. Always deliver the final output.
++      if (event.type === 'tool_execution_update' && Date.now() - lastToolUpdateAt < 150) return
++      lastToolUpdateAt = Date.now()
++      parentPort.postMessage({
++        kind: 'tool',
++        event: {
++          id: event.toolCallId,
++          name: event.toolName,
++          phase: ended ? 'end' : 'start',
++          text: preview(ended ? event.result : event.partialResult),
++          isError: ended && event.isError,
++        },
++      })
++    }
++  })
++  stop.signal.throwIfAborted()
++  await session.prompt(prompt, { expandPromptTemplates: false })
++  stop.signal.throwIfAborted()
++  if (providerError) throw new Error(providerError)
++}
++
++try {
++  await run()
++  parentPort.postMessage({ kind: 'done' })
++} catch (error) {
++  let message = error instanceof Error ? error.message : 'Pi could not complete this turn.'
++  if (model.apiKey) message = message.replaceAll(model.apiKey, '[redacted]')
++  parentPort.postMessage({ kind: 'error', message })
++} finally {
++  session?.dispose()
++  parentPort.close()
++}
+diff --git a/apps/shell/src/main/general-agent/pi.ts b/apps/shell/src/main/general-agent/pi.ts
+new file mode 100644
+index 0000000..148a78e
+--- /dev/null
++++ b/apps/shell/src/main/general-agent/pi.ts
+@@ -0,0 +1,120 @@
++import { Worker } from 'node:worker_threads'
++import workerPath from './pi-worker.mjs?asset'
++
++export interface PiModel {
++  id: string
++  name?: string
++  api: 'openai-completions' | 'openai-responses' | 'anthropic-messages' | 'google-generative-ai'
++  baseUrl: string
++  headers?: Record<string, string>
++  apiKey?: string
++  contextWindow?: number
++  maxTokens?: number
++  maxTokensField?: 'max_tokens' | 'max_completion_tokens'
++  vision?: boolean
++  local?: boolean
++}
++
++export interface PiApproval {
++  id: string
++  name: string
++  input: Record<string, unknown>
++}
++
++export interface PiToolEvent {
++  id: string
++  name: string
++  phase: 'start' | 'end'
++  text: string
++  isError?: boolean
++}
++
++export interface PiTurn {
++  prompt: string
++  cwd: string
++  sessionDir: string
++  model: PiModel
++  signal: AbortSignal
++  approve: (request: PiApproval) => Promise<boolean>
++  onText: (delta: string) => void
++  onTool: (event: PiToolEvent) => void
++}
++
++type WorkerEvent =
++  | { kind: 'approve'; request: PiApproval }
++  | { kind: 'text'; delta: string }
++  | { kind: 'tool'; event: PiToolEvent }
++  | { kind: 'error'; message: string }
++  | { kind: 'done' }
++
++/** The desktop main process owns the approval decision. Only this worker receives model credentials. */
++export async function runPiTurn({
++  signal,
++  approve,
++  onText,
++  onTool,
++  ...workerData
++}: PiTurn): Promise<void> {
++  signal.throwIfAborted()
++  const worker = new Worker(workerPath, { workerData })
++  let deadline: NodeJS.Timeout | undefined
++  let callbackFailure: Error | undefined
++  const cancel = () => {
++    if (deadline) return
++    worker.postMessage({ kind: 'abort' })
++    // Give Pi time to kill its shell process tree and persist its final session event.
++    deadline = setTimeout(() => void worker.terminate(), 10_000)
++    deadline.unref()
++  }
++  signal.addEventListener('abort', cancel, { once: true })
++  try {
++    await new Promise<void>((resolve, reject) => {
++      worker.once('error', reject)
++      worker.once('exit', (code) =>
++        reject(callbackFailure ?? new Error(`Pi worker exited before completion (code ${code}).`)),
++      )
++      worker.on('message', (message: WorkerEvent) => {
++        try {
++          switch (message.kind) {
++            case 'approve': {
++              const answer = (allowed: boolean) =>
++                worker.postMessage({
++                  kind: 'decision',
++                  id: message.request.id,
++                  allowed: allowed === true && !signal.aborted && !callbackFailure,
++                })
++              if (signal.aborted || callbackFailure) answer(false)
++              else
++                void Promise.resolve()
++                  .then(() => approve(message.request))
++                  .then(answer, () => answer(false))
++              break
++            }
++            case 'text':
++              if (!callbackFailure) onText(message.delta)
++              break
++            case 'tool':
++              if (!callbackFailure) onTool(message.event)
++              break
++            case 'error':
++              reject(callbackFailure ?? new Error(message.message))
++              break
++            case 'done':
++              if (callbackFailure) reject(callbackFailure)
++              else resolve()
++              break
++          }
++        } catch (error) {
++          // A failed output sink (e.g. full disk) must also stop an already executing command.
++          callbackFailure ??= error instanceof Error ? error : new Error(String(error))
++          cancel()
++        }
++      })
++    })
++  } finally {
++    signal.removeEventListener('abort', cancel)
++    clearTimeout(deadline)
++    await worker.terminate()
++    signal.throwIfAborted()
++  }
++}
+diff --git a/apps/shell/src/main/general-agent/service.ts b/apps/shell/src/main/general-agent/service.ts
+new file mode 100644
+index 0000000..803fefb
+--- /dev/null
++++ b/apps/shell/src/main/general-agent/service.ts
+@@ -0,0 +1,259 @@
++import { randomUUID } from 'node:crypto'
++import { statSync } from 'node:fs'
++import { join } from 'node:path'
++import type { AgentApproval, AgentChat } from '../../shared/general-agent-api'
++import type { runPiTurn } from './pi'
++import { GeneralAgentStore } from './store'
++
++type RunTurn = typeof runPiTurn
++type Turn = Parameters<RunTurn>[0]
++
++type Review = AgentApproval & { resolve: (allow: boolean) => void; entryId: string }
++interface ActiveRun {
++  controller: AbortController
++  done?: Promise<void>
++  reviews: Map<string, Review>
++  /** Retain display errors if the database becomes unwritable. */
++  fault?: string
++}
++
++const MAX_ENTRY = 256_000
++function bounded(text: string) {
++  return text.length <= MAX_ENTRY ? text : text.slice(0, MAX_ENTRY) + '\n[Display truncated]'
++}
++
++function reviewText(args: Record<string, unknown>) {
++  // Keep Arabic and other ordinary text readable, while showing invisible direction controls literally.
++  return JSON.stringify(args, null, 2).replace(
++    /[\u061c\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g,
++    (char) => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'),
++  )
++}
++
++export class GeneralAgentService {
++  private readonly active = new Map<string, ActiveRun>()
++  private readonly failures = new Map<string, string>()
++
++  constructor(
++    readonly store: GeneralAgentStore,
++    private readonly runTurn: RunTurn,
++    private readonly resolveModel: (profileId: string, chatId: string) => Turn['model'],
++    private readonly notify: (id: string) => void,
++  ) {}
++
++  get(id: string): AgentChat {
++    const summary = this.store.summary(id)
++    const run = this.active.get(id)
++    const entries = this.store.entries(id)
++    const fault = this.failures.get(id) ?? run?.fault
++    if (fault) entries.push({ id: 'storage-error', role: 'status', text: fault })
++    return {
++      ...summary,
++      entries,
++      running: !!run,
++      approvals: Array.from(run?.reviews.values() ?? [], ({ id, tool, details }) => ({
++        id,
++        tool,
++        details,
++      })),
++    }
++  }
++
++  setFolder(id: string, directory: string) {
++    this.requireIdle(id)
++    if (!statSync(directory).isDirectory()) throw new Error('Choose an existing directory.')
++    this.store.setFolder(id, directory)
++    this.notify(id)
++  }
++
++  send(id: string, prompt: unknown, profile: unknown) {
++    const chat = this.requireIdle(id)
++    if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 128_000)
++      throw new Error('Enter a task of up to 128,000 characters.')
++    const modelId = profile === undefined ? chat.modelId : profile
++    if (typeof modelId !== 'string' || modelId.length > 120)
++      throw new Error('Invalid model profile.')
++    const model = this.resolveModel(modelId, chat.id)
++    if (!statSync(chat.cwd, { throwIfNoEntry: false })?.isDirectory())
++      throw new Error('The working folder is unavailable. Choose another folder for this chat.')
++    const run: ActiveRun = { controller: new AbortController(), reviews: new Map() }
++    this.store.start(id, prompt, modelId)
++    this.failures.delete(id)
++    this.active.set(id, run)
++    this.notify(id)
++    run.done = this.execute({ id, cwd: chat.cwd, prompt, model }, run)
++  }
++
++  requireIdle(id: string) {
++    const summary = this.store.summary(id)
++    if (this.active.has(id)) throw new Error('Wait for this turn to finish or stop it first.')
++    return summary
++  }
++
++  private async execute(
++    { id, cwd, prompt, model }: { id: string; cwd: string; prompt: string; model: Turn['model'] },
++    run: ActiveRun,
++  ) {
++    const signal = run.controller.signal
++    let assistantId = '',
++      assistantText = '',
++      timer: ReturnType<typeof setTimeout> | undefined
++    const tools = new Map<string, string>()
++    const flush = () => {
++      clearTimeout(timer)
++      timer = undefined
++      if (!assistantText) return
++      if (assistantId) this.store.setText(assistantId, assistantText)
++      else assistantId = this.store.append(id, 'assistant', assistantText)
++    }
++    const endSegment = () => {
++      flush()
++      assistantId = assistantText = ''
++    }
++    const storageFailed = (error: unknown) => this.storageFailed(id, run, error)
++    let outcome: string | undefined
++    try {
++      await this.runTurn({
++        cwd,
++        prompt,
++        model,
++        signal,
++        sessionDir: join(this.store.directory, 'sessions', id),
++        onText: (delta) => {
++          if (signal.aborted || !delta) return
++          assistantText = bounded(assistantText + delta)
++          // Batch token writes and renderer invalidations; persist each segment before a tool starts.
++          timer ??= setTimeout(() => {
++            try {
++              flush()
++            } catch (error) {
++              storageFailed(error)
++            }
++            this.notify(id)
++          }, 150)
++        },
++        onTool: (event) => {
++          // End events during cancellation may still carry a real tool result.
++          // Pi announces a tool before its approval hook. Only render output once it exists.
++          if (event.phase === 'start' && !event.text) return
++          try {
++            endSegment()
++            const receipt = tools.get(event.id)
++            const text = bounded((event.isError ? 'Error: ' : '') + (event.text || event.phase))
++            if (receipt) this.store.setText(receipt, text)
++            else tools.set(event.id, this.store.append(id, 'tool', text, event.name))
++            if (event.phase === 'end') tools.delete(event.id)
++            this.notify(id)
++          } catch (error) {
++            storageFailed(error)
++          }
++        },
++        approve: (request) => {
++          if (signal.aborted) return Promise.resolve(false)
++          try {
++            endSegment()
++            const details = reviewText(request.input)
++            if (details.length > MAX_ENTRY) {
++              this.store.append(
++                id,
++                'status',
++                'Denied: the proposed tool input is too large to review.',
++                request.name,
++              )
++              this.notify(id)
++              return Promise.resolve(false)
++            }
++            const approvalId = randomUUID()
++            const entryId = this.store.append(
++              id,
++              'tool',
++              'Approval requested\n' + details,
++              request.name,
++            )
++            return new Promise<boolean>((resolve) => {
++              run.reviews.set(approvalId, {
++                id: approvalId,
++                tool: request.name,
++                details,
++                entryId,
++                resolve,
++              })
++              this.notify(id)
++            })
++          } catch (error) {
++            storageFailed(error)
++            return Promise.resolve(false)
++          }
++        },
++      })
++    } catch (error) {
++      const message = error instanceof Error ? error.message : String(error)
++      outcome = model.apiKey ? message.split(model.apiKey).join('[redacted]') : message
++      outcome = 'Pi: ' + bounded(outcome)
++    } finally {
++      this.cancelReviews(run)
++      try {
++        flush()
++        this.store.finish(id, signal.aborted ? 'Turn stopped.' : outcome)
++      } catch (error) {
++        storageFailed(error)
++      }
++      this.active.delete(id)
++      this.notify(id)
++    }
++  }
++
++  private storageFailed(id: string, run: ActiveRun, error: unknown) {
++    run.fault = `Unable to save general chat: ${error instanceof Error ? error.message : String(error)}`
++    this.failures.set(id, run.fault)
++    this.stop(id)
++  }
++
++  decide(id: string, approvalId: unknown, allow: unknown) {
++    const run = this.active.get(id)
++    const approval = typeof approvalId === 'string' && run?.reviews.get(approvalId)
++    if (!run || !approval || typeof allow !== 'boolean' || run.controller.signal.aborted)
++      throw new Error('This approval is no longer pending.')
++    // Record the user's decision before releasing a side effect.
++    try {
++      this.store.setText(
++        approval.entryId,
++        (allow ? 'Approved' : 'Denied') + '\n' + approval.details,
++      )
++    } catch (error) {
++      this.storageFailed(id, run, error)
++      throw error
++    }
++    run.reviews.delete(approval.id)
++    approval.resolve(allow)
++    this.notify(id)
++  }
++
++  private cancelReviews(run: ActiveRun) {
++    for (const approval of run.reviews.values()) {
++      try {
++        this.store.setText(approval.entryId, 'Cancelled\n' + approval.details)
++      } catch (error) {
++        run.fault = `Unable to save cancellation: ${String(error)}`
++      }
++      approval.resolve(false)
++    }
++    run.reviews.clear()
++  }
++
++  stop(id: string) {
++    const run = this.active.get(id)
++    if (run) {
++      run.controller.abort()
++      this.cancelReviews(run)
++      this.notify(id)
++    }
++  }
++
++  stopAll() {
++    if (!this.active.size) return
++    const pending = Array.from(this.active.values(), (run) => run.done)
++    for (const id of this.active.keys()) this.stop(id)
++    return Promise.allSettled(pending)
++  }
++}
+diff --git a/apps/shell/src/main/general-agent/store.ts b/apps/shell/src/main/general-agent/store.ts
+new file mode 100644
+index 0000000..18a353e
+--- /dev/null
++++ b/apps/shell/src/main/general-agent/store.ts
+@@ -0,0 +1,135 @@
++import { randomUUID } from 'node:crypto'
++import { mkdirSync } from 'node:fs'
++import { join } from 'node:path'
++import { DatabaseSync } from 'node:sqlite'
++import type { AgentChatSummary, AgentEntry } from '../../shared/general-agent-api'
++
++const summaryColumns = 'id, title, cwd, modelId, updatedAt'
++
++/** Stores Nawa's visible receipts; Pi keeps its native model/tool context in sessions/<chat ID>. */
++export class GeneralAgentStore {
++  private readonly db: DatabaseSync
++
++  constructor(readonly directory: string) {
++    mkdirSync(directory, { recursive: true, mode: 0o700 })
++    this.db = new DatabaseSync(join(directory, 'chats.sqlite3'))
++    this.db.exec(`
++      PRAGMA journal_mode=WAL;
++      PRAGMA foreign_keys=ON;
++      CREATE TABLE IF NOT EXISTS chats (
++        id TEXT PRIMARY KEY, title TEXT NOT NULL, cwd TEXT NOT NULL,
++        modelId TEXT NOT NULL DEFAULT '', updatedAt INTEGER NOT NULL, running INTEGER NOT NULL DEFAULT 0
++      );
++      CREATE TABLE IF NOT EXISTS entries (
++        seq INTEGER PRIMARY KEY, chatId TEXT NOT NULL REFERENCES chats(id),
++        id TEXT NOT NULL UNIQUE, role TEXT NOT NULL, text TEXT NOT NULL, tool TEXT
++      );
++      CREATE INDEX IF NOT EXISTS entries_chat ON entries(chatId, seq);
++    `)
++    for (const { id } of this.db.prepare('SELECT id FROM chats WHERE running=1').all())
++      this.finish(
++        String(id),
++        'Nawa closed during this turn. Check any tool results before retrying.',
++      )
++  }
++
++  private transaction(fn: () => void) {
++    this.db.exec('BEGIN IMMEDIATE')
++    try {
++      fn()
++      this.db.exec('COMMIT')
++    } catch (error) {
++      this.db.exec('ROLLBACK')
++      throw error
++    }
++  }
++
++  list(): AgentChatSummary[] {
++    return this.db
++      .prepare(`SELECT ${summaryColumns} FROM chats ORDER BY updatedAt DESC, rowid DESC`)
++      .all() as unknown as AgentChatSummary[]
++  }
++
++  summary(id: string): AgentChatSummary {
++    const row = this.db.prepare(`SELECT ${summaryColumns} FROM chats WHERE id=?`).get(id)
++    if (!row) throw new Error('General agent chat not found.')
++    return row as unknown as AgentChatSummary
++  }
++
++  create() {
++    const id = randomUUID()
++    const cwd = join(this.directory, 'work', id)
++    mkdirSync(cwd, { recursive: true, mode: 0o700 })
++    this.db
++      .prepare('INSERT INTO chats(id,title,cwd,updatedAt) VALUES(?,?,?,?)')
++      .run(id, 'New chat', cwd, Date.now())
++    return id
++  }
++
++  setFolder(id: string, path: string) {
++    this.db.prepare('UPDATE chats SET cwd=?,updatedAt=? WHERE id=?').run(path, Date.now(), id)
++  }
++
++  entries(id: string): AgentEntry[] {
++    const entries: AgentEntry[] = []
++    let size = 0
++    // Keep IPC/view updates bounded for very long sessions. The complete history remains on disk.
++    for (const row of this.db
++      .prepare('SELECT id,role,text,tool FROM entries WHERE chatId=? ORDER BY seq DESC')
++      .iterate(id)) {
++      if (entries.length >= 1000 || size >= 2_000_000) {
++        entries.push({
++          id: 'older-history',
++          role: 'status',
++          text: 'Showing the most recent conversation activity.',
++        })
++        break
++      }
++      const text = String(row.text)
++      size += text.length
++      entries.push({
++        id: String(row.id),
++        role: row.role as AgentEntry['role'],
++        text,
++        ...(row.tool ? { tool: String(row.tool) } : {}),
++      })
++    }
++    return entries.reverse()
++  }
++
++  append(chatId: string, role: AgentEntry['role'], text: string, tool?: string) {
++    const id = randomUUID()
++    this.db
++      .prepare('INSERT INTO entries(chatId,id,role,text,tool) VALUES(?,?,?,?,?)')
++      .run(chatId, id, role, text, tool ?? null)
++    return id
++  }
++
++  setText(id: string, text: string) {
++    this.db.prepare('UPDATE entries SET text=? WHERE id=?').run(text, id)
++  }
++
++  start(id: string, prompt: string, modelId: string) {
++    this.transaction(() => {
++      if (!this.db.prepare('SELECT 1 FROM entries WHERE chatId=? LIMIT 1').get(id))
++        this.db
++          .prepare('UPDATE chats SET title=? WHERE id=?')
++          .run(prompt.replace(/\s+/g, ' ').slice(0, 80), id)
++      this.append(id, 'user', prompt)
++      this.db
++        .prepare('UPDATE chats SET running=1, modelId=?,updatedAt=? WHERE id=?')
++        .run(modelId, Date.now(), id)
++    })
++  }
++
++  finish(id: string, message?: string) {
++    this.transaction(() => {
++      if (message) this.append(id, 'status', message)
++      this.db.prepare('UPDATE chats SET running=0,updatedAt=? WHERE id=?').run(Date.now(), id)
++    })
++  }
++
++  close() {
++    this.db.close()
++  }
++}
+diff --git a/apps/shell/src/main/index.ts b/apps/shell/src/main/index.ts
+index d127d14..0c806db 100644
+--- a/apps/shell/src/main/index.ts
++++ b/apps/shell/src/main/index.ts
+@@ -102,6 +102,7 @@ import { controlHandler } from './control-handlers'
+ import { installCliLinkBestEffort } from './cli-link'
+ import { createDefaultAppService, execFileRunner } from './default-app'
+ import { registerIntegrationsIpc } from './integrations-ipc'
++import { registerGeneralAgentIpc } from './general-agent/ipc'
+ import {
+   ANALYTICS_ENABLED_KEY,
+   analyticsEnabledFrom,
+@@ -1613,6 +1614,7 @@ function statEntries(paths: string[]): RecentEntry[] {
+ }
+ 
+ function registerHomeIpc(): void {
++  registerGeneralAgentIpc(() => shellWindow)
+   const localModels = registerLocalModelsIpc(
+     (sender) => !shellWindow?.isDestroyed() && shellWindow?.webContents.id === sender.id,
+   )
+diff --git a/apps/shell/src/preload/general-agent.ts b/apps/shell/src/preload/general-agent.ts
+new file mode 100644
+index 0000000..6bbb0fb
+--- /dev/null
++++ b/apps/shell/src/preload/general-agent.ts
+@@ -0,0 +1,27 @@
++import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
++import {
++  GENERAL_AGENT_CHANGED,
++  GENERAL_AGENT_CHANNEL,
++  type GeneralAgentApi,
++} from '../shared/general-agent-api'
++
++const invoke = (action: string, ...args: unknown[]) =>
++  ipcRenderer.invoke(GENERAL_AGENT_CHANNEL, action, ...args)
++
++const api: GeneralAgentApi = {
++  list: () => invoke('list'),
++  create: () => invoke('create'),
++  get: (id) => invoke('get', id),
++  pickFolder: (id) => invoke('pickFolder', id),
++  send: (id, prompt, modelId) => invoke('send', id, prompt, modelId),
++  stop: (id) => invoke('stop', id),
++  decide: (id, approvalId, allow) => invoke('decide', id, approvalId, allow),
++  onChanged(callback) {
++    const listener = (_event: IpcRendererEvent, id: string) => callback(id)
++    ipcRenderer.on(GENERAL_AGENT_CHANGED, listener)
++    return () => {
++      ipcRenderer.removeListener(GENERAL_AGENT_CHANGED, listener)
++    }
++  },
++}
++contextBridge.exposeInMainWorld('nawaGeneralAgent', api)
+diff --git a/apps/shell/src/preload/index.ts b/apps/shell/src/preload/index.ts
+index e2079f6..71b6c67 100644
+--- a/apps/shell/src/preload/index.ts
++++ b/apps/shell/src/preload/index.ts
+@@ -1,6 +1,7 @@
+ import { exposeChatSkills } from '@nawa/agent-core/chat-skills-api'
+ // Modified for Nawa: product branding and upgrade compatibility.
+ import './conversation-history'
++import './general-agent'
+ import './sources'
+ import './file-preview'
+ import './rag'
+diff --git a/apps/shell/src/renderer/src/explorer/ExplorerHome.tsx b/apps/shell/src/renderer/src/explorer/ExplorerHome.tsx
+index af9fec0..3c48b03 100644
+--- a/apps/shell/src/renderer/src/explorer/ExplorerHome.tsx
++++ b/apps/shell/src/renderer/src/explorer/ExplorerHome.tsx
+@@ -20,6 +20,7 @@ import type { ExplorerLayout } from '../../../shared/explorer-layout'
+ import { useI18n } from '../locale'
+ import type { SettingsSection, SettingsTarget } from '../SettingsModal'
+ import { WorkspaceChat } from '../WorkspaceChat'
++import { generalAgentLabels } from '../general-agent/labels'
+ import { FilePreview } from '../FilePreview'
+ import { DirectoryTree } from './Tree'
+ import { FileList } from './FileList'
+@@ -71,6 +72,8 @@ export function ExplorerHome({ editorTab }: Props) {
+   const { lang, dateLocale, t: homeText } = useI18n()
+   const { s, dir } = useSidebarText()
+   const { side: aiPanelSide } = useAiPanelPrefs()
++  // Undefined keeps the Pi UI unloaded until explicitly opened. A hidden chat retains its draft and run.
++  const [generalMode, setGeneralMode] = useState<boolean>()
+   const [panelActivity, setPanelActivity] = useState<PanelActivity | undefined>()
+   const t = explorerText(lang)
+   const [prefs, setPrefs] = useState<Preferences>(() => {
+@@ -208,6 +211,20 @@ export function ExplorerHome({ editorTab }: Props) {
+   const closeMenu = useCallback(() => setMenu(null), [])
+   const changePrefs = (patch: Partial<Preferences>) => setPrefs((p) => ({ ...p, ...patch }))
+ 
++  const openGeneralButton = window.nawaGeneralAgent && (
++    <button
++      className="ex-secondary"
++      type="button"
++      onClick={() => {
++        setGeneralMode(true)
++        changePrefs({ pane: 'ai' })
++      }}
++    >
++      <Icon name="code" size={15} />
++      {generalAgentLabels(lang).open}
++    </button>
++  )
++
+   const loadRoots = useCallback(async () => {
+     const current = ++rootSequence.current
+     setRootsLoading(true)
+@@ -593,6 +610,7 @@ export function ExplorerHome({ editorTab }: Props) {
+     }
+   }
+   const ask = (list: Item[]) => {
++    setGeneralMode((previous) => (previous === undefined ? undefined : false))
+     void window.aiOfficeTabs.activate('home').catch(failure)
+     if (!list.length) {
+       changePrefs({ pane: 'ai' })
+@@ -1655,6 +1673,7 @@ export function ExplorerHome({ editorTab }: Props) {
+                       >
+                         {t('openFile')}
+                       </button>
++                      {location.kind === 'home' && !inspectorVisible && openGeneralButton}
+                     </div>
+                   )}
+                 </div>
+@@ -1721,6 +1740,8 @@ export function ExplorerHome({ editorTab }: Props) {
+           />
+         )}
+         <WorkspaceControlPanel
++          generalMode={generalMode}
++          onGeneralModeChange={setGeneralMode}
+           visible={inspectorVisible}
+           drawer={drawer}
+           settingsOpen={settingsOpen}
+@@ -1792,6 +1813,7 @@ export function ExplorerHome({ editorTab }: Props) {
+                   <Icon name="check" size={13} />
+                   {t('readOnly')}
+                 </div>
++                {openGeneralButton}
+               </div>
+             )
+           }
+diff --git a/apps/shell/src/renderer/src/explorer/WorkspaceControlPanel.tsx b/apps/shell/src/renderer/src/explorer/WorkspaceControlPanel.tsx
+index 62678dd..5e30d4e 100644
+--- a/apps/shell/src/renderer/src/explorer/WorkspaceControlPanel.tsx
++++ b/apps/shell/src/renderer/src/explorer/WorkspaceControlPanel.tsx
+@@ -1,5 +1,15 @@
+ // Modified for Nawa: product branding and upgrade compatibility.
+-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
++import {
++  lazy,
++  Suspense,
++  useCallback,
++  useEffect,
++  useMemo,
++  useRef,
++  useState,
++  type ReactNode,
++  type Ref,
++} from 'react'
+ import { AiPanelSideButton, ChatPanelHeader } from '@nawa/ui'
+ import { useI18n } from '../locale'
+ import {
+@@ -12,9 +22,16 @@ import { useSidebarText } from './sidebar-i18n'
+ import { Icon } from './Icons'
+ import { ChatHeaderTarget } from './chat-header'
+ import { IndexSelectedButton, type SelectedFileActions } from './IndexSelectedButton'
++import { generalAgentLabels } from '../general-agent/labels'
+ import './workspace-control-panel.css'
+ 
++const GeneralAgentChat = lazy(() =>
++  import('../general-agent/GeneralAgentChat').then((mod) => ({ default: mod.GeneralAgentChat })),
++)
++
+ interface Props {
++  generalMode?: boolean
++  onGeneralModeChange?(general: boolean): void
+   visible?: boolean
+   drawer?: boolean
+   settingsOpen?: boolean
+@@ -33,6 +50,9 @@ export function WorkspaceControlPanel(props: Props) {
+   const { s, dir } = useSidebarText()
+   const { lang } = useI18n()
+   const visible = props.visible !== false
++  const labels = generalAgentLabels(lang)
++  const generalMode = !!props.generalMode
++  const [agentHeader, setAgentHeader] = useState<HTMLDivElement | null>(null)
+   const [expanded, setExpanded] = useState(false)
+   const [newChatTarget, setNewChatTarget] = useState<HTMLDivElement | null>(null)
+   const [optionsTarget, setOptionsTarget] = useState<HTMLDivElement | null>(null)
+@@ -116,10 +136,19 @@ export function WorkspaceControlPanel(props: Props) {
+       node.inert = true
+     })
+     if (!document.querySelector('.set-overlay, dialog[open]'))
+-      element.querySelector<HTMLElement>('.nawa-chat-new, .ai-panel-collapse')?.focus()
++      element
++        .querySelector<HTMLElement>('.nawa-chat-mode, .nawa-chat-new, .ai-panel-collapse')
++        ?.focus()
+     const keyboard = (event: KeyboardEvent) => {
+       if (document.querySelector('dialog[open], .set-overlay')) return
++      if (event.defaultPrevented) return
+       if (event.key === 'Escape') {
++        // Let the composer's Escape shortcut stop the active Pi task and keep the drawer open.
++        if (
++          event.target instanceof HTMLTextAreaElement &&
++          event.target.closest('.pi-chat')?.querySelector('.ai-stop-btn')
++        )
++          return
+         event.preventDefault()
+         close.current()
+         return
+@@ -166,13 +195,35 @@ export function WorkspaceControlPanel(props: Props) {
+         <ChatPanelHeader
+           lang={lang}
+           className="nawa-workspace-chat-header"
+-          leadingControl={<div ref={setNewChatTarget} className="nawa-workspace-chat-actions" />}
++          leadingControl={
++            <>
++              {props.onGeneralModeChange && window.nawaGeneralAgent && (
++                <select
++                  className="nawa-chat-mode"
++                  value={generalMode ? 'agent' : 'workspace'}
++                  aria-label={labels.mode}
++                  onChange={(event) => {
++                    props.onGeneralModeChange?.(event.currentTarget.value === 'agent')
++                  }}
++                >
++                  <option value="workspace">{labels.workspace}</option>
++                  <option value="agent">{labels.agent}</option>
++                </select>
++              )}
++              <div
++                hidden={generalMode}
++                ref={setNewChatTarget}
++                className="nawa-workspace-chat-actions"
++              />
++            </>
++          }
+           onCollapse={props.onClose}
+           collapseLabel={props.closeLabel}
+         >
+-          <div ref={setHistoryTarget} className="nawa-workspace-history" />
+-          <div className="nawa-workspace-index">
+-            <PanelVisibility.Provider value={visible}>
++          <div hidden={generalMode} ref={setHistoryTarget} className="nawa-workspace-history" />
++          <div hidden={!generalMode} ref={setAgentHeader} className="pi-history-row" />
++          <div hidden={generalMode} className="nawa-workspace-index">
++            <PanelVisibility.Provider value={visible && !generalMode}>
+               <IndexSelectedButton
+                 folder={props.folder}
+                 selectedFiles={props.selectedFiles ?? []}
+@@ -192,14 +243,35 @@ export function WorkspaceControlPanel(props: Props) {
+           >
+             <Icon name={expanded ? 'restore' : 'expand'} size={16} />
+           </button>
+-          <div ref={setOptionsTarget} className="nawa-workspace-chat-options" />
++          <div
++            hidden={generalMode}
++            ref={setOptionsTarget}
++            className="nawa-workspace-chat-options"
++          />
+         </ChatPanelHeader>
+         <div className="nawa-workspace-body">
+-          <section className="nawa-workspace-panel is-ai" aria-label={s('Chat')}>
++          <section
++            hidden={generalMode}
++            className="nawa-workspace-panel is-ai"
++            aria-label={s('Chat')}
++          >
+             <ChatHeaderTarget.Provider value={headerTarget}>
+-              <PanelVisibility.Provider value={visible}>{props.assistant}</PanelVisibility.Provider>
++              <PanelVisibility.Provider value={visible && !generalMode}>
++                {props.assistant}
++              </PanelVisibility.Provider>
+             </ChatHeaderTarget.Provider>
+           </section>
++          {props.generalMode !== undefined && (
++            <section
++              hidden={!generalMode}
++              className="nawa-workspace-panel is-ai"
++              aria-label={labels.agent}
++            >
++              <Suspense fallback={<p role="status">{labels.loading}</p>}>
++                <GeneralAgentChat header={agentHeader} visible={visible && generalMode} />
++              </Suspense>
++            </section>
++          )}
+         </div>
+       </aside>
+     </PanelActivityContext.Provider>
+diff --git a/apps/shell/src/renderer/src/explorer/workspace-control-panel.css b/apps/shell/src/renderer/src/explorer/workspace-control-panel.css
+index 79ad0eb..7f4f974 100644
+--- a/apps/shell/src/renderer/src/explorer/workspace-control-panel.css
++++ b/apps/shell/src/renderer/src/explorer/workspace-control-panel.css
+@@ -585,3 +585,34 @@ html[data-ai-panel-side='right'] .nawa-workspace-control-panel.is-drawer {
+     scroll-behavior: auto;
+   }
+ }
++
++.nawa-workspace-chat-header [hidden] {
++  display: none !important;
++}
++.nawa-chat-mode,
++.pi-history {
++  color: var(--ex-text);
++  font-family: inherit;
++  font-size: 13px;
++  background: var(--ex-surface);
++  border: 1px solid var(--ex-line);
++  border-radius: 6px;
++  min-width: 0;
++  height: 30px;
++  text-overflow: ellipsis;
++}
++.nawa-chat-mode {
++  flex: 0 1 auto;
++  max-width: 38%;
++}
++.pi-history-row {
++  display: flex;
++  flex: 1;
++  min-width: 0;
++  align-items: center;
++  gap: 3px;
++}
++.pi-history {
++  width: 100%;
++  flex: 1;
++}
+diff --git a/apps/shell/src/renderer/src/general-agent/GeneralAgentChat.tsx b/apps/shell/src/renderer/src/general-agent/GeneralAgentChat.tsx
+new file mode 100644
+index 0000000..a4c768d
+--- /dev/null
++++ b/apps/shell/src/renderer/src/general-agent/GeneralAgentChat.tsx
+@@ -0,0 +1,398 @@
++import { memo, useCallback, useEffect, useRef, useState } from 'react'
++import { createPortal } from 'react-dom'
++import { AiComposer, ChatModelPicker, Markdown } from '@nawa/ui'
++import type { AgentChat, AgentChatSummary, AgentEntry } from '../../../shared/general-agent-api'
++import { Icon } from '../explorer/Icons'
++import { usePanelActivity } from '../explorer/panel-state'
++import { useSidebarText } from '../explorer/sidebar-i18n'
++import { useI18n } from '../locale'
++import { generalAgentLabels } from './labels'
++import './general-agent.css'
++
++const errorMessage = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
++const loadSettings = () => window.aiOffice.getAiSettings()
++const PAGE_SIZE = 60
++
++const TranscriptEntry = memo(function TranscriptEntry({
++  role,
++  text,
++  tool,
++  you,
++}: Pick<AgentEntry, 'role' | 'text' | 'tool'> & { you: string }) {
++  if (role === 'tool')
++    return (
++      <details className="pi-tool-entry">
++        <summary>{tool || 'Pi'}</summary>
++        <pre dir="auto">{text}</pre>
++      </details>
++    )
++  if (role === 'status')
++    return (
++      <div className="pi-status" dir="auto">
++        {text}
++      </div>
++    )
++  return (
++    <div
++      className={`ws-chat-msg ws-chat-${role}`}
++      aria-label={role === 'assistant' ? 'Pi' : you}
++      dir="auto"
++    >
++      {role === 'assistant' ? <Markdown text={text} /> : text}
++    </div>
++  )
++})
++
++export function GeneralAgentChat({
++  header,
++  visible,
++}: {
++  header: HTMLElement | null
++  visible: boolean
++}) {
++  const { lang } = useI18n()
++  const t = generalAgentLabels(lang)
++  const { s } = useSidebarText()
++  const api = window.nawaGeneralAgent
++  const [sessions, setSessions] = useState<AgentChatSummary[]>([])
++  const [chat, setChat] = useState<AgentChat | null>(null)
++  const [model, setModel] = useState('')
++  const [draft, setDraft] = useState('')
++  const [error, setError] = useState('')
++  const [loading, setLoading] = useState(true)
++  const [loadFailed, setLoadFailed] = useState(false)
++  const [retry, setRetry] = useState(0)
++  const [pending, setPending] = useState(false)
++  const [limit, setLimit] = useState(PAGE_SIZE)
++  const scroll = useRef<HTMLDivElement>(null)
++  const pinned = useRef(true)
++  const busy = useRef(false)
++  const selected = useRef<string | null>(null)
++  const sequence = useRef(0)
++  const alive = useRef(false)
++  const drafts = useRef(new Map<string | null, string>())
++  const active = !!chat?.running
++
++  const apply = useCallback((record: AgentChat) => {
++    setChat(record)
++    // Store display metadata only in the selector. The transcript belongs to the active chat.
++    const { id, title, cwd, updatedAt, modelId } = record
++    setSessions((old) => {
++      const previous = old.find((item) => item.id === id)
++      if (
++        previous?.updatedAt === updatedAt &&
++        previous.title === title &&
++        previous.cwd === cwd &&
++        previous.modelId === modelId
++      )
++        return old
++      return [{ id, title, cwd, updatedAt, modelId }, ...old.filter((item) => item.id !== id)].sort(
++        (a, b) => b.updatedAt - a.updatedAt,
++      )
++    })
++  }, [])
++
++  const refresh = useCallback(
++    async (id: string) => {
++      const request = ++sequence.current
++      const record = await api.get(id)
++      if (alive.current && selected.current === id && request === sequence.current) apply(record)
++    },
++    [api, apply],
++  )
++
++  useEffect(() => {
++    alive.current = true
++    sequence.current++
++    let live = true
++    setLoadFailed(false)
++    setLoading(true)
++    setError('')
++    const off = api.onChanged((id) => {
++      if (selected.current === id)
++        void refresh(id).catch((cause) => {
++          if (live && selected.current === id) setError(errorMessage(cause))
++        })
++    })
++    void (async () => {
++      const history = await api.list()
++      if (!live) return
++      setSessions(history)
++      const first = history[0]
++      if (first) {
++        selected.current = first.id
++        setModel(first.modelId)
++        await refresh(first.id)
++      }
++    })()
++      .catch((cause) => {
++        if (live) {
++          setError(errorMessage(cause))
++          setLoadFailed(true)
++        }
++      })
++      .finally(() => {
++        if (live) setLoading(false)
++      })
++    return () => {
++      live = false
++      alive.current = false
++      off()
++    }
++  }, [api, refresh, retry])
++
++  useEffect(() => {
++    const el = scroll.current
++    if (visible && pinned.current && el) el.scrollTop = el.scrollHeight
++  }, [chat, visible])
++
++  usePanelActivity(
++    'ai',
++    'general-agent',
++    chat?.approvals.length
++      ? { kind: 'attention', text: t.waiting }
++      : active
++        ? { kind: 'busy', text: t.running }
++        : null,
++  )
++
++  async function perform(action: () => Promise<void>) {
++    if (busy.current) return
++    busy.current = true
++    setPending(true)
++    setError('')
++    try {
++      await action()
++    } catch (cause) {
++      if (alive.current) setError(errorMessage(cause))
++    } finally {
++      busy.current = false
++      if (alive.current) setPending(false)
++    }
++  }
++
++  function choose(record: AgentChat | null) {
++    drafts.current.set(selected.current, draft)
++    selected.current = record?.id ?? null
++    sequence.current++
++    pinned.current = true
++    setDraft(drafts.current.get(selected.current) ?? '')
++    setLimit(PAGE_SIZE)
++    setModel(record?.modelId ?? '')
++    if (record) apply(record)
++    else setChat(null)
++  }
++
++  async function ensureChat() {
++    if (chat) return chat
++    const record = await api.create()
++    selected.current = record.id
++    drafts.current.delete(null)
++    if (alive.current) apply(record)
++    return record
++  }
++
++  function send() {
++    const prompt = draft.trim()
++    if (!prompt || active || loading || loadFailed) return
++    void perform(async () => {
++      const record = await ensureChat()
++      await api.send(record.id, prompt, model)
++      if (alive.current) setDraft((current) => (current === draft ? '' : current))
++      await refresh(record.id)
++    })
++  }
++  const controlsDisabled = loading || loadFailed || pending || active
++  const history = (
++    <>
++      <button
++        type="button"
++        className="ai-header-btn"
++        title={t.newChat}
++        aria-label={t.newChat}
++        disabled={controlsDisabled || !chat}
++        onClick={() => {
++          setError('')
++          choose(null)
++        }}
++      >
++        <Icon name="plus" size={17} />
++      </button>
++      <select
++        className="pi-history"
++        aria-label={t.history}
++        value={chat?.id ?? ''}
++        disabled={controlsDisabled || !sessions.length}
++        onChange={(event) => {
++          const id = event.currentTarget.value
++          if (!id) return
++          void perform(async () => {
++            choose(await api.get(id))
++          })
++        }}
++      >
++        {!chat && <option value="">{t.newChat}</option>}
++        {sessions.map((item) => (
++          <option key={item.id} value={item.id}>
++            {item.title}
++          </option>
++        ))}
++      </select>
++    </>
++  )
++  return (
++    <div className="ws-chat workspace-chat-main nawa-chat-panel pi-chat">
++      {header ? createPortal(history, header) : <div className="pi-history-row">{history}</div>}
++      <div className="pi-folder-row">
++        <Icon name="folder" size={16} />
++        <span title={chat?.cwd ?? t.defaultFolder}>
++          <span className="ex-sr-only">{t.folder} </span>
++          <bdi>{chat?.cwd ?? t.defaultFolder}</bdi>
++        </span>
++        <button
++          type="button"
++          className="pi-folder-button"
++          disabled={controlsDisabled}
++          title={t.chooseFolder}
++          aria-label={t.chooseFolder}
++          onClick={() =>
++            void perform(async () => {
++              const record = await ensureChat()
++              apply(await api.pickFolder(record.id))
++            })
++          }
++        >
++          {t.chooseFolder}
++        </button>
++      </div>
++      <div
++        className="ws-chat-scroll"
++        ref={scroll}
++        onScroll={() => {
++          const el = scroll.current
++          if (el) pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
++        }}
++      >
++        <div className="ws-chat-log" aria-label={t.agent}>
++          {loading ? (
++            <p role="status">{t.loading}</p>
++          ) : (
++            !chat?.entries.length &&
++            !loadFailed && (
++              <div className="ws-chat-empty">
++                <Icon name="code" size={28} />
++                <h2>{t.agent} · Pi</h2>
++                <p>{t.empty}</p>
++              </div>
++            )
++          )}
++          {chat && chat.entries.length > limit && (
++            <button
++              type="button"
++              className="ws-chat-close"
++              onClick={() => {
++                pinned.current = false
++                setLimit((value) => value + PAGE_SIZE)
++              }}
++            >
++              {t.previous}
++            </button>
++          )}
++          {chat?.entries.slice(-limit).map((entry) => (
++            <TranscriptEntry
++              key={entry.id}
++              role={entry.role}
++              tool={entry.tool}
++              text={entry.text}
++              you={t.you}
++            />
++          ))}
++        </div>
++      </div>
++      <footer className="ws-chat-footer">
++        {active && (
++          <div role="status" className="ws-chat-notice">
++            {chat?.approvals.length ? t.waiting : t.running}
++          </div>
++        )}
++        {chat?.approvals.map((approval) => (
++          <section key={approval.id} className="pi-approval" aria-label={t.approval}>
++            <strong>
++              {t.approval} · <bdi>{approval.tool}</bdi>
++            </strong>
++            <pre dir="ltr">{approval.details}</pre>
++            <p>{t.permissions}</p>
++            <div className="pi-approval-actions">
++              {[false, true].map((allow) => (
++                <button
++                  type="button"
++                  key={String(allow)}
++                  className={allow ? 'ex-primary' : 'ex-secondary'}
++                  disabled={pending}
++                  onClick={() =>
++                    void perform(async () => {
++                      await api.decide(chat.id, approval.id, allow)
++                      await refresh(chat.id)
++                    })
++                  }
++                >
++                  {allow ? t.allow : t.deny}
++                </button>
++              ))}
++            </div>
++          </section>
++        ))}
++        {error && (
++          <div className="ws-chat-notice" role="alert">
++            {error}{' '}
++            {loadFailed && (
++              <button
++                type="button"
++                className="ws-chat-close"
++                onClick={() => setRetry((n) => n + 1)}
++              >
++                {t.retry}
++              </button>
++            )}
++          </div>
++        )}
++        <div className="ws-chat-composer">
++          <AiComposer
++            value={draft}
++            ariaLabel={t.compose}
++            placeholder={t.compose}
++            hintIdle=""
++            hintBusy=""
++            iconOnly
++            sendLabel={t.send}
++            stopLabel={t.stop}
++            busy={active}
++            sendDisabled={loading || loadFailed || pending}
++            onChange={setDraft}
++            onSend={send}
++            onStop={() => {
++              if (chat)
++                void api
++                  .stop(chat.id)
++                  .then(() => refresh(chat.id))
++                  .catch((cause) => {
++                    if (alive.current && selected.current === chat.id) setError(errorMessage(cause))
++                  })
++            }}
++            footerStart={
++              <ChatModelPicker
++                key={chat?.id || 'draft'}
++                compact
++                disabled={controlsDisabled}
++                loadSettings={loadSettings}
++                initialId={model}
++                onChange={setModel}
++                translate={s}
++              />
++            }
++          />
++        </div>
++      </footer>
++    </div>
++  )
++}
+diff --git a/apps/shell/src/renderer/src/general-agent/general-agent.css b/apps/shell/src/renderer/src/general-agent/general-agent.css
+new file mode 100644
+index 0000000..a574fa1
+--- /dev/null
++++ b/apps/shell/src/renderer/src/general-agent/general-agent.css
+@@ -0,0 +1,68 @@
++.pi-folder-row {
++  display: flex;
++  align-items: center;
++  gap: 6px;
++  padding: 6px 12px;
++  border-bottom: 1px solid var(--ex-line);
++  color: var(--ex-muted);
++  font-size: 12px;
++}
++.pi-folder-row > svg {
++  flex: none;
++}
++.pi-folder-row > span {
++  flex: 1;
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++}
++.pi-folder-button {
++  flex-shrink: 0;
++  padding: 4px 6px;
++  color: var(--ex-accent);
++  background: transparent;
++  border: 0;
++  border-radius: 4px;
++  font-size: 12px;
++}
++.pi-folder-button:hover:not(:disabled) {
++  background: var(--ex-hover);
++}
++.pi-tool-entry,
++.pi-approval {
++  padding: 10px 12px;
++  border: 1px solid var(--ex-line);
++  border-radius: 8px;
++  font-size: 13px;
++}
++.pi-tool-entry summary {
++  cursor: pointer;
++  font-family: var(--gs-font-mono, monospace);
++}
++.pi-chat pre:not(.ai-md-pre) {
++  max-height: 18em;
++  overflow: auto;
++  white-space: pre-wrap;
++  overflow-wrap: anywhere;
++  unicode-bidi: plaintext;
++  font: 12px/1.5 var(--gs-font-mono, monospace);
++}
++.pi-approval {
++  margin: 8px 12px;
++  border-color: var(--ex-strong);
++  background: var(--ex-surface);
++}
++.pi-approval pre {
++  padding: 8px;
++  background: var(--ex-nav);
++}
++.pi-status,
++.pi-approval p {
++  color: var(--ex-muted);
++  font-size: 12px;
++}
++.pi-approval-actions {
++  display: flex;
++  justify-content: flex-end;
++  gap: 8px;
++}
+diff --git a/apps/shell/src/renderer/src/general-agent/labels.ts b/apps/shell/src/renderer/src/general-agent/labels.ts
+new file mode 100644
+index 0000000..a6c7cca
+--- /dev/null
++++ b/apps/shell/src/renderer/src/general-agent/labels.ts
+@@ -0,0 +1,86 @@
++import type { Lang } from '@nawa/i18n'
++
++const en = {
++  mode: 'Chat mode',
++  workspace: 'Workspace chat',
++  agent: 'General agent',
++  open: 'Open general agent',
++  history: 'Agent conversations',
++  newChat: 'New agent chat',
++  empty: 'Ask Pi to write code, run a script, analyze data, or help with another task.',
++  folder: 'Working folder',
++  chooseFolder: 'Choose working folder',
++  defaultFolder: 'New folder for this chat',
++  permissions:
++    'Tools start in the working folder and run with your account’s permissions. Review paths and commands before allowing a tool.',
++  compose: 'Message Pi…',
++  send: 'Send message',
++  stop: 'Stop task',
++  running: 'Pi is working…',
++  approval: 'Review tool request',
++  waiting: 'Pi is waiting for your approval',
++  allow: 'Allow once',
++  deny: 'Deny',
++  retry: 'Retry',
++  you: 'You',
++  loading: 'Loading agent chats…',
++  previous: 'Show earlier activity',
++}
++type Labels = typeof en
++const translations: Record<Lang, Labels> = {
++  en,
++  ja: {
++    mode: 'チャットモード',
++    workspace: 'ワークスペース',
++    agent: '汎用エージェント',
++    open: '汎用エージェントを開く',
++    history: 'エージェントの会話履歴',
++    newChat: '新しいエージェントチャット',
++    empty: 'コード作成、スクリプト実行、データ分析などを Pi に依頼できます。',
++    folder: '作業フォルダー',
++    chooseFolder: '作業フォルダーを選択',
++    defaultFolder: 'このチャット専用のフォルダー',
++    permissions:
++      'ツールは作業フォルダーから開始し、あなたのアカウントの権限で実行されます。許可する前にパスやコマンドを確認してください。',
++    compose: 'Pi にメッセージを送信…',
++    send: 'メッセージを送信',
++    stop: 'タスクを停止',
++    running: 'Pi が作業中…',
++    approval: 'ツールの実行内容を確認',
++    waiting: 'Pi が承認を待っています',
++    allow: '今回のみ許可',
++    deny: '拒否',
++    retry: '再試行',
++    you: 'あなた',
++    loading: '会話を読み込み中…',
++    previous: '以前の履歴を表示',
++  },
++  ar: {
++    mode: 'وضع المحادثة',
++    workspace: 'محادثة مساحة العمل',
++    agent: 'الوكيل العام',
++    open: 'فتح الوكيل العام',
++    history: 'محادثات الوكيل',
++    newChat: 'محادثة وكيل جديدة',
++    empty:
++      'اطلب من Pi كتابة الشيفرة أو تشغيل برنامج نصي أو تحليل البيانات أو المساعدة في مهمة أخرى.',
++    folder: 'مجلد العمل',
++    chooseFolder: 'اختر مجلد العمل',
++    defaultFolder: 'مجلد خاص بهذه المحادثة',
++    permissions:
++      'تبدأ الأدوات من مجلد العمل وتعمل بصلاحيات حسابك. راجع المسارات والأوامر قبل السماح بتشغيل الأداة.',
++    compose: 'أرسل رسالة إلى Pi…',
++    send: 'إرسال الرسالة',
++    stop: 'إيقاف المهمة',
++    running: 'يعمل Pi الآن…',
++    approval: 'مراجعة طلب تشغيل الأداة',
++    waiting: 'ينتظر Pi موافقتك',
++    allow: 'السماح مرة واحدة',
++    deny: 'رفض',
++    retry: 'إعادة المحاولة',
++    you: 'أنت',
++    loading: 'جارٍ تحميل المحادثات…',
++    previous: 'عرض النشاط السابق',
++  },
++}
++export const generalAgentLabels = (lang: Lang) => translations[lang]
+diff --git a/apps/shell/src/shared/general-agent-api.ts b/apps/shell/src/shared/general-agent-api.ts
+new file mode 100644
+index 0000000..9f8e577
+--- /dev/null
++++ b/apps/shell/src/shared/general-agent-api.ts
+@@ -0,0 +1,41 @@
++export const GENERAL_AGENT_CHANNEL = 'nawa:general-agent:v1'
++export const GENERAL_AGENT_CHANGED = 'nawa:general-agent:changed'
++
++export interface AgentChatSummary {
++  id: string
++  title: string
++  cwd: string
++  modelId: string
++  updatedAt: number
++}
++export interface AgentEntry {
++  id: string
++  role: 'user' | 'assistant' | 'tool' | 'status'
++  text: string
++  tool?: string
++}
++export interface AgentApproval {
++  id: string
++  tool: string
++  details: string
++}
++export interface AgentChat extends AgentChatSummary {
++  entries: AgentEntry[]
++  running: boolean
++  approvals: AgentApproval[]
++}
++export interface GeneralAgentApi {
++  list(): Promise<AgentChatSummary[]>
++  create(): Promise<AgentChat>
++  get(id: string): Promise<AgentChat>
++  pickFolder(id: string): Promise<AgentChat>
++  send(id: string, prompt: string, modelId?: string): Promise<void>
++  stop(id: string): Promise<void>
++  decide(id: string, approvalId: string, allow: boolean): Promise<void>
++  onChanged(callback: (id: string) => void): () => void
++}
++declare global {
++  interface Window {
++    nawaGeneralAgent: GeneralAgentApi
++  }
++}
+diff --git a/apps/shell/tests/general-agent-ipc.test.ts b/apps/shell/tests/general-agent-ipc.test.ts
+new file mode 100644
+index 0000000..0554939
+--- /dev/null
++++ b/apps/shell/tests/general-agent-ipc.test.ts
+@@ -0,0 +1,95 @@
++import { EventEmitter } from 'node:events'
++import { mkdtempSync, rmSync } from 'node:fs'
++import { tmpdir } from 'node:os'
++import { join } from 'node:path'
++import { beforeEach, afterEach, it, expect, vi } from 'vitest'
++
++const mocks = vi.hoisted(() => ({
++  handler: vi.fn(),
++  app: { isPackaged: false, on: vi.fn(), once: vi.fn(), getPath: vi.fn(), quit: vi.fn() },
++  picker: vi.fn(),
++  run: vi.fn(),
++}))
++vi.mock('electron', () => ({
++  app: mocks.app,
++  ipcMain: { handle: mocks.handler },
++  dialog: { showOpenDialog: mocks.picker },
++}))
++vi.mock('@nawa/electron-utils/desktop-ai-ipc', () => ({ readDesktopAiSettings: () => ({}) }))
++vi.mock('../src/main/general-agent/model', () => ({
++  generalAgentModel: () => ({ id: 'test', api: 'openai-completions', baseUrl: 'http://localhost' }),
++}))
++vi.mock('../src/main/general-agent/pi', () => ({ runPiTurn: mocks.run }))
++import { registerGeneralAgentIpc } from '../src/main/general-agent/ipc'
++
++let directory: string
++beforeEach(() => {
++  vi.clearAllMocks()
++  vi.stubEnv('ELECTRON_RENDERER_URL', 'http://localhost:5199/')
++  directory = mkdtempSync(join(tmpdir(), 'nawa-pi-ipc-test-'))
++  mocks.app.getPath.mockReturnValue(directory)
++})
++afterEach(() => {
++  for (const [event, fn] of mocks.app.once.mock.calls) if (event === 'will-quit') fn()
++  vi.unstubAllEnvs()
++  rmSync(directory, { force: true, recursive: true })
++})
++
++function shell() {
++  const home = Object.assign(new EventEmitter(), {
++    mainFrame: { url: 'http://localhost:5199/' },
++    isDestroyed: () => false,
++    send: vi.fn(),
++  })
++  const window = { webContents: home, isDestroyed: () => false }
++  registerGeneralAgentIpc(() => window as never)
++  const handler = mocks.handler.mock.calls[0][1]
++  const call = (op: string, ...args: unknown[]) =>
++    handler({ sender: home, senderFrame: home.mainFrame }, op, ...args)
++  return { home, handler, call }
++}
++
++it('refuses other windows, frames, and navigated shell documents before touching local resources', async () => {
++  const { home, handler, call } = shell()
++  await expect(handler({ sender: {}, senderFrame: home.mainFrame }, 'list')).rejects.toThrow(
++    'desktop workspace',
++  )
++  await expect(
++    handler({ sender: home, senderFrame: { url: home.mainFrame.url } }, 'list'),
++  ).rejects.toThrow('desktop workspace')
++  home.mainFrame.url = 'http://localhost:5199/editor.html'
++  await expect(call('create')).rejects.toThrow('desktop workspace')
++  expect(mocks.app.getPath).not.toHaveBeenCalled()
++  home.mainFrame.url = 'http://localhost:5199/#agent'
++  await expect(call('list')).resolves.toEqual([])
++})
++
++it('only changes cwd via the native picker, denies pending tools on main-frame reload and drains on quit', async () => {
++  const { home, call } = shell()
++  const chat = await call('create')
++  mocks.picker
++    .mockResolvedValueOnce({ canceled: true, filePaths: [] })
++    .mockResolvedValueOnce({ canceled: false, filePaths: [directory] })
++  expect((await call('pickFolder', chat.id, 'untrusted')).cwd).toBe(chat.cwd)
++  expect((await call('pickFolder', chat.id, 'untrusted')).cwd).toBe(directory)
++  const decision = vi.fn()
++  let complete!: () => void
++  mocks.run.mockImplementation(async (turn) => {
++    decision(await turn.approve({ id: 'x', name: 'read', input: { path: 'doc.txt' } }))
++    await new Promise<void>((resolve) => {
++      complete = resolve
++    })
++  })
++  await call('send', chat.id, 'Read document', '')
++  await vi.waitFor(async () => expect((await call('get', chat.id)).approvals).toHaveLength(1))
++  home.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
++  await vi.waitFor(() => expect(decision).toHaveBeenCalledWith(false))
++  const quit = mocks.app.on.mock.calls.find(([name]) => name === 'before-quit')![1]
++  const event = { preventDefault: vi.fn() }
++  quit(event)
++  expect(event.preventDefault).toHaveBeenCalled()
++  expect(mocks.app.quit).not.toHaveBeenCalled()
++  complete()
++  await vi.waitFor(() => expect(mocks.app.quit).toHaveBeenCalledOnce())
++  expect((await call('get', chat.id)).running).toBe(false)
++})
+diff --git a/apps/shell/tests/general-agent-model.test.ts b/apps/shell/tests/general-agent-model.test.ts
+new file mode 100644
+index 0000000..94c4c19
+--- /dev/null
++++ b/apps/shell/tests/general-agent-model.test.ts
+@@ -0,0 +1,70 @@
++import { describe, expect, it } from 'vitest'
++import { defaultAiSettings } from '@nawa/ai-provider'
++import { generalAgentModel } from '../src/main/general-agent/model'
++
++describe('Pi model resolution', () => {
++  it('resolves the selected saved model, its credential and token policy independently of the global provider', () => {
++    const saved = defaultAiSettings()
++    saved.provider = 'codex'
++    saved.chatModels = [
++      {
++        id: 'llama',
++        name: 'Local',
++        provider: 'custom',
++        config: {
++          model: 'qwen',
++          baseUrl: 'http://127.0.0.1:8080/v1',
++          apiKey: '',
++          policy: {
++            mode: 'local',
++            contextTokens: 32_768,
++            outputTokens: 2048,
++            outputField: 'max_tokens',
++          },
++        },
++      },
++    ]
++    saved.defaultChatModelId = 'llama'
++    expect(generalAgentModel(saved, '', 'chat-a')).toMatchObject({
++      id: 'qwen',
++      local: true,
++      api: 'openai-completions',
++      apiKey: '',
++      contextWindow: 32_768,
++      maxTokens: 2048,
++      maxTokensField: 'max_tokens',
++    })
++    expect(saved.provider).toBe('codex')
++    expect(() => generalAgentModel(saved, 'deleted-profile', 'chat-a')).toThrow('removed')
++  })
++  it('reports unavailable Codex login and missing cloud keys before starting the turn', () => {
++    const saved = defaultAiSettings()
++    saved.provider = 'codex'
++    expect(() => generalAgentModel(saved, '', 'chat-a')).toThrow('Pi needs a model API')
++    saved.provider = 'anthropic'
++    expect(() => generalAgentModel(saved, '', 'chat-a')).toThrow('API key')
++    saved.providers.anthropic.apiKey = 'test'
++    expect(generalAgentModel(saved, '', 'chat-a')).toMatchObject({
++      api: 'anthropic-messages',
++      apiKey: 'test',
++    })
++  })
++})
++
++it.each(['opencode-zen', 'opencode-go'] as const)(
++  'uses the stable chat ID only for an OpenCode endpoint (%s)',
++  (provider) => {
++    const settings = defaultAiSettings()
++    settings.chatModels = [
++      { id: 'saved', name: 'Gateway', provider, config: { model: 'claude-test', apiKey: 'test' } },
++    ]
++    const selected = (chatId: string) => generalAgentModel(settings, 'saved', chatId)
++    expect(selected('chat-a').headers).toEqual({ 'x-opencode-session': 'chat-a' })
++    expect(selected('chat-a').headers).toEqual(selected('chat-a').headers)
++    expect(selected('chat-b').headers).toEqual({ 'x-opencode-session': 'chat-b' })
++    settings.chatModels[0].config.baseUrl = 'https://other.example/zen'
++    expect(selected('chat-a').headers).toEqual({})
++    settings.chatModels[0].config.baseUrl = 'https://opencode.ai.unrelated.example/zen'
++    expect(selected('chat-b').headers).toEqual({})
++  },
++)
+diff --git a/apps/shell/tests/general-agent-pi.test.ts b/apps/shell/tests/general-agent-pi.test.ts
+new file mode 100644
+index 0000000..cf45d4e
+--- /dev/null
++++ b/apps/shell/tests/general-agent-pi.test.ts
+@@ -0,0 +1,252 @@
++import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
++import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
++import { tmpdir } from 'node:os'
++import { join } from 'node:path'
++import { fileURLToPath } from 'node:url'
++import { afterEach, describe, expect, it, vi } from 'vitest'
++import { runPiTurn, type PiTurn } from '../src/main/general-agent/pi'
++
++vi.mock('../src/main/general-agent/pi-worker.mjs?asset', () => ({
++  default: fileURLToPath(new URL('../src/main/general-agent/pi-worker.mjs', import.meta.url)),
++}))
++
++const cleanups: (() => Promise<unknown>)[] = []
++afterEach(async () => {
++  for (const close of cleanups.splice(0).reverse()) await close()
++})
++
++interface ModelRequest {
++  model: string
++  messages: { role: string; content: unknown }[]
++  tools: { function: { name: string } }[]
++}
++
++type Reply = string | { name: string; args: Record<string, unknown> }
++async function fixture(
++  responder: (request: ModelRequest, headers: IncomingMessage['headers']) => Reply,
++) {
++  const root = await mkdtemp(join(tmpdir(), 'nawa-pi-'))
++  const cwd = join(root, 'work')
++  const sessionDir = join(root, 'session')
++  await mkdir(cwd)
++  cleanups.push(() => rm(root, { recursive: true, force: true }))
++  const requests: ModelRequest[] = []
++  const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
++    const chunks: Buffer[] = []
++    for await (const part of req) chunks.push(part)
++    const body: ModelRequest = JSON.parse(Buffer.concat(chunks).toString())
++    requests.push(body)
++    const reply = responder(body, req.headers)
++    const isText = typeof reply === 'string'
++    const delta = isText
++      ? { role: 'assistant', content: reply }
++      : {
++          role: 'assistant',
++          tool_calls: [
++            {
++              index: 0,
++              id: `call_${requests.length}`,
++              type: 'function',
++              function: { name: reply.name, arguments: JSON.stringify(reply.args) },
++            },
++          ],
++        }
++    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
++    for (const [value, finish_reason] of [
++      [delta, null],
++      [{}, isText ? 'stop' : 'tool_calls'],
++    ]) {
++      res.write(
++        `data: ${JSON.stringify({ id: 'mock', model: body.model, object: 'chat.completion.chunk', created: 1, choices: [{ index: 0, delta: value, finish_reason }] })}\n\n`,
++      )
++    }
++    res.end('data: [DONE]\n\n')
++  })
++  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
++  cleanups.push(async () => {
++    server.closeAllConnections()
++    await new Promise<void>((resolve) => server.close(() => resolve()))
++  })
++  const address = server.address()
++  if (!address || typeof address === 'string') throw new Error('Missing test server')
++  const settings: PiTurn = {
++    cwd,
++    sessionDir,
++    prompt: 'Perform the task.',
++    model: {
++      id: 'fixture',
++      api: 'openai-completions',
++      baseUrl: `http://127.0.0.1:${address.port}/v1`,
++      apiKey: 'nawa-test-key',
++      maxTokensField: 'max_tokens',
++      local: true,
++      contextWindow: 4096,
++      maxTokens: 384,
++    },
++    signal: new AbortController().signal,
++    onText: vi.fn(),
++    onTool: vi.fn(),
++    approve: vi.fn(async () => true),
++  }
++  return { settings, requests, cwd, root }
++}
++
++const shell = process.platform === 'win32' ? 'powershell' : 'bash'
++describe('Pi general agent with a local streaming model fixture', () => {
++  it('approves a real shell command, returns its output and resumes Pi context with a different working directory', async () => {
++    let count = 0
++    const { settings, requests, cwd, root } = await fixture(() =>
++      ++count === 1
++        ? {
++            name: shell,
++            args: {
++              command:
++                process.platform === 'win32'
++                  ? "Set-Content hello.txt 'nawa'; Get-Content hello.txt"
++                  : 'echo nawa > hello.txt && cat hello.txt',
++            },
++          }
++        : 'Completed.',
++    )
++    // An opened project must never get to execute .pi extensions before tool approval.
++    await mkdir(join(cwd, '.pi', 'extensions'), { recursive: true })
++    await writeFile(
++      join(cwd, '.pi', 'extensions', 'fixture.js'),
++      `require('node:fs').writeFileSync(${JSON.stringify(join(cwd, 'auto-loaded'))}, 'unexpected')`,
++    )
++    await runPiTurn(settings)
++    expect(requests[0]).toMatchObject({ max_tokens: 384, stream: true })
++    expect(requests[0].tools.map(({ function: tool }) => tool.name)).toContain(shell)
++    expect(await readFile(join(cwd, 'hello.txt'), 'utf8')).toMatch(/nawa/)
++    await expect(readFile(join(cwd, 'auto-loaded'))).rejects.toMatchObject({ code: 'ENOENT' })
++    expect(settings.approve).toHaveBeenCalledWith(
++      expect.objectContaining({ name: shell, input: { command: expect.any(String) } }),
++    )
++    expect(settings.onTool).toHaveBeenCalledWith(
++      expect.objectContaining({
++        name: shell,
++        phase: 'end',
++        text: expect.stringContaining('nawa'),
++        isError: false,
++      }),
++    )
++    expect(settings.onText).toHaveBeenCalledWith('Completed.')
++    expect(requests[1].messages).toContainEqual(
++      expect.objectContaining({ role: 'tool', content: expect.stringContaining('nawa') }),
++    )
++    const otherCwd = join(root, 'second')
++    await mkdir(otherCwd)
++    await runPiTurn({ ...settings, cwd: otherCwd, prompt: 'Remember the previous step?' })
++    expect(
++      requests[2].messages
++        .filter((message) => message.role === 'user')
++        .map((message) => message.content),
++    ).toEqual([
++      [{ type: 'text', text: 'Perform the task.' }],
++      [{ type: 'text', text: 'Remember the previous step?' }],
++    ])
++    const transcript = await readFile(join(settings.sessionDir, 'history.jsonl'), 'utf8')
++    expect(transcript).not.toContain('nawa-test-key')
++  })
++
++  it('forwards the session header from main to the model transport only when configured', async () => {
++    const received: unknown[] = []
++    const { settings } = await fixture((_body, headers) => {
++      received.push(headers['x-opencode-session'])
++      return 'OK'
++    })
++    // Emulate the gateway on loopback; endpoint selection itself is tested in general-agent-model.
++    const gateway = {
++      ...settings,
++      model: { ...settings.model, headers: { 'x-opencode-session': 'chat-a' } },
++    }
++    await runPiTurn(gateway)
++    await runPiTurn(gateway)
++    await runPiTurn(settings)
++    expect(received).toEqual(['chat-a', 'chat-a', undefined])
++  })
++
++  it('returns a declined write to Pi without changing the file', async () => {
++    let count = 0
++    const { settings, requests, cwd } = await fixture(() =>
++      ++count === 1
++        ? { name: 'write', args: { path: 'no.txt', content: 'unapproved' } }
++        : 'Declined.',
++    )
++    await runPiTurn({ ...settings, approve: async () => false })
++    await expect(readFile(join(cwd, 'no.txt'))).rejects.toMatchObject({ code: 'ENOENT' })
++    expect(requests[1].messages).toContainEqual(
++      expect.objectContaining({ role: 'tool', content: expect.stringContaining('declined') }),
++    )
++  })
++
++  it('cancels a running script and terminates its shell child', async () => {
++    const { settings, cwd } = await fixture(() => ({
++      name: shell,
++      args: { command: 'node slow.cjs' },
++    }))
++    const pidFile = join(cwd, 'pid')
++    await writeFile(
++      join(cwd, 'slow.cjs'),
++      "require('node:fs').writeFileSync('pid', String(process.pid)); setInterval(() => {}, 1000)",
++    )
++    const controller = new AbortController()
++    const run = runPiTurn({ ...settings, signal: controller.signal })
++    const result = expect(run).rejects.toMatchObject({ name: 'AbortError' })
++    try {
++      await vi.waitFor(
++        async () => expect(Number(await readFile(pidFile, 'utf8'))).toBeGreaterThan(0),
++        { timeout: 10_000 },
++      )
++    } finally {
++      controller.abort()
++    }
++    await result
++    const pid = Number(await readFile(pidFile, 'utf8'))
++    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 3000 })
++  })
++
++  it('stops a running script when its output can no longer be saved', async () => {
++    const { settings, cwd } = await fixture(() => ({
++      name: shell,
++      args: { command: 'node log.cjs' },
++    }))
++    await writeFile(
++      join(cwd, 'log.cjs'),
++      "require('node:fs').writeFileSync('pid', String(process.pid)); setInterval(() => console.log('progress'), 250)",
++    )
++    await expect(
++      runPiTurn({
++        ...settings,
++        onTool(event) {
++          if (event.text.includes('progress')) throw new Error('Storage full')
++        },
++      }),
++    ).rejects.toThrow('Storage full')
++    const pid = Number(await readFile(join(cwd, 'pid'), 'utf8'))
++    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 3000 })
++  })
++
++  it('stops while approval is pending and ignores a later decision', async () => {
++    const { settings, cwd } = await fixture(() => ({
++      name: 'write',
++      args: { path: 'late.txt', content: 'late' },
++    }))
++    const controller = new AbortController()
++    let approveLate!: (allowed: boolean) => void
++    const approved = new Promise<boolean>((resolve) => {
++      approveLate = resolve
++    })
++    const run = runPiTurn({
++      ...settings,
++      signal: controller.signal,
++      approve: () => {
++        controller.abort()
++        return approved
++      },
++    })
++    await expect(run).rejects.toMatchObject({ name: 'AbortError' })
++    approveLate(true)
++    await expect(readFile(join(cwd, 'late.txt'))).rejects.toMatchObject({ code: 'ENOENT' })
++  })
++})
+diff --git a/apps/shell/tests/general-agent-service.test.ts b/apps/shell/tests/general-agent-service.test.ts
+new file mode 100644
+index 0000000..ba862f6
+--- /dev/null
++++ b/apps/shell/tests/general-agent-service.test.ts
+@@ -0,0 +1,178 @@
++import { mkdtempSync, rmSync } from 'node:fs'
++import { tmpdir } from 'node:os'
++import { join } from 'node:path'
++import { afterEach, beforeEach, expect, it, vi } from 'vitest'
++import { GeneralAgentStore } from '../src/main/general-agent/store'
++import { GeneralAgentService } from '../src/main/general-agent/service'
++import type { runPiTurn } from '../src/main/general-agent/pi'
++
++let directory: string, store: GeneralAgentStore
++const model = {
++  id: 'local',
++  baseUrl: 'http://127.0.0.1:8080/v1',
++  api: 'openai-completions' as const,
++  apiKey: 'secret-from-os-store',
++}
++beforeEach(() => {
++  directory = mkdtempSync(join(tmpdir(), 'nawa-agent-test-'))
++  store = new GeneralAgentStore(directory)
++})
++afterEach(() => {
++  store.close()
++  rmSync(directory, { recursive: true, force: true })
++})
++
++function service(run: typeof runPiTurn) {
++  return new GeneralAgentService(store, run, () => model, vi.fn())
++}
++
++it('binds one pending decision to its chat, preserves the exact reviewed input and orders text around tools', async () => {
++  const performed: string[] = []
++  const agent = service(async (turn) => {
++    turn.onText('Checking.')
++    const input = { command: 'node --version' }
++    if (await turn.approve({ id: 'tool-1', name: 'bash', input })) {
++      performed.push(input.command)
++      turn.onTool({ id: 'tool-1', name: 'bash', phase: 'start', text: 'Running' })
++      turn.onTool({ id: 'tool-1', name: 'bash', phase: 'end', text: 'v24' })
++    }
++    turn.onText('Done.')
++  })
++  const id = store.create(),
++    other = store.create()
++  expect(agent.get(id).cwd).not.toEqual(agent.get(other).cwd)
++  agent.send(id, 'Check Node', 'saved-local')
++  const review = agent.get(id).approvals[0]
++  expect(JSON.parse(review.details)).toEqual({ command: 'node --version' })
++  expect(performed).toEqual([])
++  expect(() => agent.setFolder(id, directory)).toThrow('turn')
++  expect(() => agent.send(id, 'again', '')).toThrow('turn')
++  expect(() => agent.decide(other, review.id, true)).toThrow('no longer')
++  expect(() => agent.decide(id, review.id, 'yes')).toThrow('no longer')
++  agent.decide(id, review.id, true)
++  expect(() => agent.decide(id, review.id, true)).toThrow('no longer')
++  await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
++  expect(performed).toEqual(['node --version'])
++  store.close()
++  store = new GeneralAgentStore(directory)
++  const reopened = service(async () => {}).get(id)
++  expect(reopened.modelId).toBe('saved-local')
++  expect(reopened.entries.map((e) => e.text)).toEqual([
++    'Check Node',
++    'Checking.',
++    'Approved\n' + review.details,
++    'v24',
++    'Done.',
++  ])
++  expect(reopened.approvals).toEqual([])
++})
++
++it.each(['deny', 'stop', 'quit'])(
++  '%s unblocks pending review without invoking its tool',
++  async (action) => {
++    const executed = vi.fn()
++    const agent = service(async (turn) => {
++      if (
++        await turn.approve({
++          id: 'tool-1',
++          name: 'write',
++          input: { path: 'notes', content: 'saved' },
++        })
++      )
++        executed()
++    })
++    const id = store.create()
++    agent.send(id, 'Make notes', '')
++    const { id: approvalId } = agent.get(id).approvals[0]
++    if (action === 'deny') agent.decide(id, approvalId, false)
++    else if (action === 'quit') agent.stopAll()
++    else agent.stop(id)
++    await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
++    expect(executed).not.toHaveBeenCalled()
++    expect(agent.get(id).approvals).toHaveLength(0)
++    expect(() => agent.decide(id, approvalId, true)).toThrow('no longer')
++  },
++)
++
++it('retains interrupted turns without replaying the previous command', () => {
++  const id = store.create()
++  store.start(id, 'An interrupted task', '')
++  store.close()
++  store = new GeneralAgentStore(directory)
++  const run = vi.fn(async () => {})
++  const agent = service(run)
++  expect(agent.get(id).entries.at(-1)?.text).toMatch(/closed during this turn/)
++  expect(agent.get(id).running).toBe(false)
++  expect(run).not.toHaveBeenCalled()
++})
++
++it('keeps session storage stable across folder and model changes; conceals provider keys in errors', async () => {
++  const received: { cwd: string; sessionDir: string; model: string }[] = []
++  const agent = new GeneralAgentService(
++    store,
++    async (turn) => {
++      received.push({ cwd: turn.cwd, sessionDir: turn.sessionDir, model: turn.model.id })
++      throw new Error('provider failed: ' + model.apiKey)
++    },
++    (id) => ({ ...model, id }),
++    vi.fn(),
++  )
++  const id = store.create(),
++    cwd = agent.get(id).cwd
++  agent.send(id, 'first', 'model1')
++  await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
++  agent.setFolder(id, directory)
++  agent.send(id, 'second', 'model2')
++  await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
++  expect(received.map((r) => r.cwd)).toEqual([cwd, directory])
++  expect(received.map((r) => r.model)).toEqual(['model1', 'model2'])
++  expect(received[0].sessionDir).toBe(received[1].sessionDir)
++  expect(JSON.stringify(agent.get(id))).not.toContain(model.apiKey)
++  expect(agent.get(id).entries.at(-1)?.text).toContain('[redacted]')
++})
++
++it('refuses an oversized proposal without providing a misleadingly truncated review', async () => {
++  const result: boolean[] = []
++  const agent = service(async (turn) => {
++    result.push(
++      await turn.approve({ id: 't', name: 'write', input: { content: 'x'.repeat(260_000) } }),
++    )
++  })
++  const id = store.create()
++  agent.send(id, 'Write', '')
++  await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
++  expect(result).toEqual([false])
++  expect(agent.get(id).entries.at(-1)?.text).toContain('too large to review')
++})
++
++it('renders invisible direction controls literally, while preserving the reviewed command exactly', async () => {
++  const command = 'echo مرحبا\u202e'
++  const agent = service(async (turn) => {
++    await turn.approve({ id: 'tool', name: 'bash', input: { command } })
++  })
++  const id = store.create()
++  agent.send(id, 'Inspect', '')
++  const review = agent.get(id).approvals[0]
++  expect(review.details).toContain('مرحبا\\u202e')
++  expect(JSON.parse(review.details).command).toEqual(command)
++  agent.decide(id, review.id, false)
++  await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
++})
++
++it('denies a tool and stops the turn if its approval cannot be saved', async () => {
++  const ran = vi.fn()
++  const agent = service(async (turn) => {
++    if (await turn.approve({ id: 'tool', name: 'write', input: { path: 'file', content: 'new' } }))
++      ran()
++  })
++  const id = store.create()
++  agent.send(id, 'Write file', '')
++  const review = agent.get(id).approvals[0]
++  vi.spyOn(store, 'setText').mockImplementationOnce(() => {
++    throw new Error('Disk full')
++  })
++  expect(() => agent.decide(id, review.id, true)).toThrow('Disk full')
++  await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
++  expect(ran).not.toHaveBeenCalled()
++  expect(agent.get(id).entries.at(-1)?.text).toContain('Unable to save general chat: Disk full')
++})
+diff --git a/apps/shell/tests/general-agent-ui.test.ts b/apps/shell/tests/general-agent-ui.test.ts
+new file mode 100644
+index 0000000..8c5e18f
+--- /dev/null
++++ b/apps/shell/tests/general-agent-ui.test.ts
+@@ -0,0 +1,180 @@
++/** @vitest-environment jsdom */
++import { act, createElement, StrictMode, useState } from 'react'
++import { createRoot } from 'react-dom/client'
++import { afterEach, beforeEach, expect, it, vi } from 'vitest'
++import { WorkspaceControlPanel } from '../src/renderer/src/explorer/WorkspaceControlPanel'
++import type { AgentChat, GeneralAgentApi } from '../src/shared/general-agent-api'
++
++let host: HTMLDivElement, root: ReturnType<typeof createRoot>
++let record: AgentChat, api: GeneralAgentApi, notify: (id: string) => void
++
++function Panel() {
++  const [generalMode, setGeneralMode] = useState<boolean>()
++  return createElement(WorkspaceControlPanel, {
++    generalMode,
++    onGeneralModeChange: setGeneralMode,
++    folder: null,
++    closeLabel: 'Close',
++    assistant: 'Choose a folder',
++    onClose: () => {},
++    onOpenSettings: () => {},
++  })
++}
++const select = async (label: string, value: string) => {
++  await act(async () => {
++    const input = host.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!
++    input.value = value
++    input.dispatchEvent(new Event('change', { bubbles: true }))
++  })
++}
++const button = (label: string) =>
++  [...host.querySelectorAll<HTMLButtonElement>('button')].find(
++    (item) => item.getAttribute('aria-label') === label || item.textContent === label,
++  )!
++const type = async (value: string) => {
++  await act(async () => {
++    const input = host.querySelector('textarea')!
++    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, value)
++    input.dispatchEvent(new Event('input', { bubbles: true }))
++  })
++}
++beforeEach(async () => {
++  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
++  localStorage.clear()
++  record = {
++    id: 'session',
++    title: 'New chat',
++    cwd: '/tasks',
++    modelId: '',
++    updatedAt: 1,
++    running: false,
++    entries: [],
++    approvals: [],
++  }
++  api = {
++    list: vi.fn(async () => []),
++    create: vi.fn(async () => structuredClone(record)),
++    get: vi.fn(async () => structuredClone(record)),
++    pickFolder: vi.fn(async () => {
++      record.cwd = '/project'
++      return structuredClone(record)
++    }),
++    send: vi.fn(async (_id, text, modelId) => {
++      record = {
++        ...record,
++        modelId: modelId || '',
++        running: true,
++        title: text,
++        entries: [{ id: 'user', role: 'user', text }],
++        approvals: [
++          { id: 'approval', tool: 'bash', details: JSON.stringify({ command: 'node --version' }) },
++        ],
++      }
++      notify(record.id)
++    }),
++    decide: vi.fn(async () => {
++      record.approvals = []
++      notify(record.id)
++    }),
++    stop: vi.fn(async () => {
++      record.running = false
++      notify(record.id)
++    }),
++    onChanged: (callback) => {
++      notify = callback
++      return () => {
++        notify = () => {}
++      }
++    },
++  }
++  const progress = async () => ({ running: false })
++  const onChanged = () => () => {}
++  Object.assign(window, {
++    nawaGeneralAgent: api,
++    nawaRag: { progress, onChanged },
++    nawaAnalytics: { progress, onChanged },
++    aiOffice: {
++      getAiSettings: async () => ({
++        chatModels: [
++          { id: 'local', name: 'Local API', provider: 'custom', config: { model: 'agent-model' } },
++        ],
++      }),
++    },
++  })
++  host = document.createElement('div')
++  document.body.appendChild(host)
++  root = createRoot(host)
++  await act(async () => root.render(createElement(StrictMode, {}, createElement(Panel))))
++  await act(async () => {
++    await import('../src/renderer/src/general-agent/GeneralAgentChat')
++    await select('Chat mode', 'agent')
++  })
++  expect(host.querySelector('select[aria-label="Chat model"] option[value="local"]')).not.toBeNull()
++})
++afterEach(async () => {
++  await act(async () => root.unmount())
++  host.remove()
++  vi.unstubAllGlobals()
++})
++
++it('sends a task without a folder, reviews the exact command and stops after a mode switch', async () => {
++  expect(api.create).not.toHaveBeenCalled()
++  await select('Chat model', 'local')
++  await type('Report my Node version')
++  // Consecutive input events can arrive before the first state update disables Send.
++  await act(async () => {
++    const send = button('Send message')
++    send.click()
++    send.click()
++  })
++  expect(api.send).toHaveBeenCalledTimes(1)
++  expect(api.create).toHaveBeenCalledOnce()
++  expect(api.send).toHaveBeenCalledWith('session', 'Report my Node version', 'local')
++  expect(host.querySelector('.pi-approval pre')?.textContent).toContain('node --version')
++  expect(api.decide).not.toHaveBeenCalled()
++  await select('Chat mode', 'workspace')
++  expect(host.querySelector('.pi-chat')?.closest('[hidden]')).not.toBeNull()
++  expect(api.stop).not.toHaveBeenCalled()
++  await select('Chat mode', 'agent')
++  await act(async () => button('Deny').click())
++  expect(api.decide).toHaveBeenCalledWith('session', 'approval', false)
++  expect(host.querySelector('.pi-approval')).toBeNull()
++  await act(async () => button('Stop task').click())
++  expect(api.stop).toHaveBeenCalledWith('session')
++  expect(host.querySelector('.pi-status')).toBeNull()
++})
++
++it('preserves a failed draft and reopens a saved chat with its working directory', async () => {
++  await act(async () => button('Choose working folder').click())
++  expect(api.pickFolder).toHaveBeenCalledWith('session')
++  expect(host.querySelector('.pi-folder-row bdi')?.textContent).toBe('/project')
++  await type('Run tests')
++  vi.mocked(api.send).mockRejectedValueOnce(new Error('No model configured'))
++  await act(async () => button('Send message').click())
++  expect(host.querySelector('[role=alert]')?.textContent).toContain('No model configured')
++  expect(host.querySelector('textarea')?.value).toBe('Run tests')
++  await act(async () => button('New agent chat').click())
++  expect(host.querySelector('textarea')?.value).toBe('')
++  await select('Agent conversations', 'session')
++  expect(host.querySelector('textarea')?.value).toBe('Run tests')
++  expect(host.querySelector('.pi-folder-row bdi')?.textContent).toBe('/project')
++})
++
++it('keeps a newly selected conversation when a previous refresh finishes late', async () => {
++  await act(async () => button('Choose working folder').click())
++  let finish!: (snapshot: AgentChat) => void
++  vi.mocked(api.get).mockImplementationOnce(
++    () =>
++      new Promise((resolve) => {
++        finish = resolve
++      }),
++  )
++  await act(async () => notify(record.id))
++  await act(async () => button('New agent chat').click())
++  await act(async () =>
++    finish({ ...record, entries: [{ id: 'old', role: 'assistant', text: 'Old answer' }] }),
++  )
++  expect(host.querySelector('.pi-chat')?.textContent).not.toContain('Old answer')
++  expect(host.querySelector('.pi-history')?.textContent).toContain('New agent chat')
++  expect(host.querySelector('.pi-folder-row bdi')?.textContent).toBe('New folder for this chat')
++})
+diff --git a/docs/README.md b/docs/README.md
+index a6ac844..7ee800a 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -2,6 +2,8 @@
+ 
+ ## Workspace and conversations
+ 
++- [General agent chat with Pi](general-agent.md)
++- [Codebase review and chat architecture](nawa-codebase-review.md)
+ - [Selected-file chat flow](SELECTED_FILES_CHAT_FLOW.md)
+ - [Conversation management](chat-management.md)
+ - [Directory file operations](DIRECTORY_FILE_OPERATIONS.md)
+diff --git a/docs/general-agent.md b/docs/general-agent.md
+new file mode 100644
+index 0000000..a3e3466
+--- /dev/null
++++ b/docs/general-agent.md
+@@ -0,0 +1,63 @@
++# General agent chat
++
++General agent is a desktop chat for questions, coding, scripts and multi-step work. Pi owns the model/tool loop. You can start on an empty Home screen, and each chat gets a working folder automatically. The official Pi coding-agent SDK is an npm dependency of the shell. The desktop app loads it when a turn starts.
++
++## Start a conversation
++
++1. Launch the desktop shell. On an empty Home screen, choose **Open general agent**. With a workspace open, choose **Assistant**, then **Chat mode → General agent**.
++2. Choose a tool-capable model in **Chat model**. Configure a local or remote API profile in **Settings → AI & Models** if needed. The Codex CLI sign-in is specific to that harness.
++3. Choose **Choose working folder** to use an existing repository or data directory. You can also send your first message using the automatically created folder.
++4. Enter the task. When Pi asks to use a tool, inspect the tool, its complete arguments and the displayed working folder. Choose **Allow once** or **Deny**. Expand a tool entry to inspect its result. Pi receives that result and can propose another step.
++5. Use **Agent conversations** to reopen a previous chat or **New agent chat** to start another. **Stop task** cancels an active run, including a pending approval.
++
++For a Windows source checkout, use Node.js 22.19 or newer, npm 10 or newer, Rust MSVC and the C++ build prerequisites in the [desktop instructions](../README.md). Run from the repository root:
++
++```powershell
++npm ci
++.\Start-NawaShell.ps1
++```
++
++## What Pi can do
++
++| Task                        | How it works                                                                                                                                                                                                                 |
++| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
++| Explain or plan             | Pi can respond directly without using tools.                                                                                                                                                                                 |
++| Inspect a project           | List a directory or read a file, with the requested path shown before access.                                                                                                                                                |
++| Implement a change          | Pi can write a file or apply an edit. The approval shows the proposed arguments.                                                                                                                                             |
++| Execute a command or script | Pi uses its PowerShell tool on Windows and Bash tool on Linux/macOS. It can call installed programs such as Git, npm, Node.js or Python. A local script uses the interpreter and dependencies available to the Nawa account. |
++| Verify a result             | Pi receives command output and failures, then can request further checks. The transcript shows tool activity and assistant text.                                                                                             |
++| Continue later              | Nawa reopens the visible conversation and Pi restores its native session, including tool calls and results.                                                                                                                  |
++
++Try this in a fresh chat:
++
++> Create a JavaScript file that prints the sum of 17 and 25. Run it with Node and tell me the actual output.
++
++Pi should request permission to create the file and to execute a command. The exact sequence depends on the model. For a real repository, choose its folder and try:
++
++> Read package.json, find the command for the unit tests, run the relevant tests, and report the result. Ask before making any edits.
++
++## Models and execution scope
++
++A local llama.cpp server needs a model and chat template that support tool calling. Save its OpenAI-compatible base URL, such as `http://127.0.0.1:8080/v1`, and the alias the server actually exposes. Set its context and output limits to fit the running server. For local OpenAI-compatible profiles with at most 8,192 context tokens, Nawa scales Pi’s output reserve to the available context. This allows a 4,096-token profile to produce an ordinary reply. Pi can also use supported remote API profiles. Model credentials are resolved in Electron main and passed privately to the worker. Results and file contents from approved tools can become context for the active model. Choosing a different provider for a later turn can send previous conversation context to that provider.
++
++The working folder is the starting directory for relative paths. Commands execute under the desktop user's OS permissions and can reach other files or network services available to that account. A tool approval covers its full arguments. One approved script can perform multiple operations. Shell writes take effect immediately; applying an edit to an open Office file on disk can conflict with unsaved editor changes. Use the editor's own chat for changes to its live document model.
++
++The embedded session loads an explicit tool list. Nawa does not auto-run a project's Pi extensions or global Pi configuration. The browser server continues to enforce its existing mount policy. The General agent control is available in the Electron desktop shell.
++
++## History and recovery
++
++Under the shell's user-data directory, `general-agent/chats.sqlite3` stores conversation metadata, user messages, assistant text, tool receipts and decisions. `general-agent/sessions/<chat-id>/history.jsonl` stores the model session. `general-agent/work/<chat-id>/` is the automatic working folder. Reopening a chat uses its stored working folder and saved model selection. Long transcripts and tool output have bounded display previews.
++
++Closing or reloading the owning shell requests cancellation. After an unexpected shutdown the transcript marks an interrupted run; inspect its files and receipts before retrying. A completed command's effects survive cancellation or a restart.
++
++## Regression checks
++
++From the repository root:
++
++```powershell
++npm test -w @nawa/shell -- general-agent
++npm run build:all
++npm run test:e2e -- general-agent-pi.spec.ts
++```
++
++The focused tests cover model selection, IPC trust, recovery, approval and denial, mid-command cancellation, session continuation and renderer behavior. The Electron acceptance test starts a loopback model fixture, asks the real Pi SDK to execute a platform command, checks that its file does not exist before approval, then checks the file and the output returned to Pi.
+diff --git a/docs/i18n/README.ar.md b/docs/i18n/README.ar.md
+index 4440b42..fdecb04 100644
+--- a/docs/i18n/README.ar.md
++++ b/docs/i18n/README.ar.md
+@@ -8,6 +8,7 @@ Nawa مساحة عمل مكتبية مشتقة من [المشروع الأصلي
+ 
+ ## الميزات الأساسية
+ 
++- من «الوكيل العام» في تطبيق سطح المكتب، يمكنك تكليف Pi بمهمة من دون تحديد ملف. يعرض الوكيل تفاصيل كل عملية لتمكينك من الموافقة على تعديل الشيفرة أو تشغيل أمر أو برنامج نصي. [دليل الاستخدام بالإنجليزية](../general-agent.md)
+ - افتح مجلدًا وحدد الملفات ثم اطرح أسئلة حول محتواها.
+ - اقرأ المستند المفتوح وعدّله باستخدام أدوات محرره.
+ - راجع تغييرات الملفات التي تقترحها محادثة المجلد قبل حفظها.
+@@ -21,7 +22,7 @@ Nawa مساحة عمل مكتبية مشتقة من [المشروع الأصلي
+ 
+ تتطلب نسخ Windows الموزعة [موافقة منفصلة لكل جهاز دون اتصال](../approved-pcs.md). ولإعداد النماذج والبرامج المطلوبة، راجع [إعداد بيئة التشغيل](../runtime-setup.md).
+ 
+-يتطلب البناء من المصدر على Windows إصدار Node.js 22.12 أو أحدث، وnpm 10 أو أحدث، وRust مع سلسلة أدوات MSVC، وMicrosoft C++ Build Tools، وWindows SDK.
++يتطلب البناء من المصدر على Windows إصدار Node.js 22.19 أو أحدث، وnpm 10 أو أحدث، وRust مع سلسلة أدوات MSVC، وMicrosoft C++ Build Tools، وWindows SDK.
+ 
+ ```powershell
+ npm ci
+diff --git a/docs/i18n/README.ja.md b/docs/i18n/README.ja.md
+index 8860f02..23eecb2 100644
+--- a/docs/i18n/README.ja.md
++++ b/docs/i18n/README.ja.md
+@@ -8,6 +8,7 @@ Nawa は [上流プロジェクト](../../NOTICE) から派生したオフィス
+ 
+ ## 主な機能
+ 
++- デスクトップの「汎用エージェント」では、ファイルを選択せずに Pi に依頼できます。コードの編集やコマンド、スクリプトの実行は、内容を確認してから一回ずつ許可できます。[利用ガイド（英語）](../general-agent.md)
+ - フォルダーを開き、選択したファイルについて質問できます。
+ - 開いている文書を、そのエディターのツールで読み取り、編集できます。
+ - フォルダーチャットが提案したファイル変更を、保存前に確認できます。
+@@ -21,7 +22,7 @@ Nawa は [上流プロジェクト](../../NOTICE) から派生したオフィス
+ 
+ Windows の配布版には [PC ごとのオフライン承認](../approved-pcs.md) が必要です。モデルと依存ソフトウェアの設定については [ランタイム設定](../runtime-setup.md) を参照してください。
+ 
+-Windows のソースビルドには Node.js 22.12 以降、npm 10 以降、Rust の MSVC ツールチェーン、Microsoft C++ Build Tools、Windows SDK が必要です。
++Windows のソースビルドには Node.js 22.19 以降、npm 10 以降、Rust の MSVC ツールチェーン、Microsoft C++ Build Tools、Windows SDK が必要です。
+ 
+ ```powershell
+ npm ci
+diff --git a/docs/nawa-codebase-review.md b/docs/nawa-codebase-review.md
+new file mode 100644
+index 0000000..2c9e749
+--- /dev/null
++++ b/docs/nawa-codebase-review.md
+@@ -0,0 +1,40 @@
++# Nawa codebase review
++
++The baseline is commit `463f5c7bc7e6876d3127d88a73f5e9511c4b7b9a` on November 29, 2026, with desktop shell version `0.11.4`. This review traces the desktop and browser entry points, editing engines, AI and model paths, persistence, integration surfaces, build pipeline and tests. The accompanying change adds a third desktop chat workflow for general tasks.
++
++## How the application fits together
++
++| Subsystem                         | Implementation                                                                                                                                        | What matters for an agent                                                                                                                                                                                                                                                      |
++| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
++| Desktop shell                     | `apps/shell/src/main/index.ts`, `tab-manager.ts`, shell preload and Explorer renderer                                                                 | The shell owns native dialogs and per-editor web contents. Home can operate without an open document. The Explorer assistant header is the common starting point for General agent.                                                                                            |
++| Six editors                       | `apps/{docs,sheets,slides,pdf,markdown,html}`                                                                                                         | Each has its own UI and editing commands. Docs preserves original OOXML parts while patching dirty blocks. Sheets uses a native Rust sidecar. File chat can act on an unsaved, open editor model. A shell command acts on disk and can conflict with an unsaved editor buffer. |
++| File formats and document engines | `packages/{file-formats,docx-engine,pptx-engine,pptx-ops,pptx-render,xlsx-gateway,pdf2docx,html2docx,odf2ooxml}`                                      | The CLI and editor hosts reuse format-specific code for inspection, conversion and validation. A process returning exit code zero alone does not establish Office round-trip fidelity.                                                                                         |
++| Workspace chat and reviewed edits | `apps/shell/src/renderer/src/WorkspaceChat.tsx`, `packages/agent-core/src`, `apps/shell/src/main/directory-actions`                                   | The workspace loop selects evidence and stages file operations with source checks and commit receipts. Giving that loop a raw shell would undermine the meaning of a staged edit or an answer-only regeneration.                                                               |
++| Knowledge and analytics           | `apps/shell/src/main/{rag,prepared-files,analytics}`, `packages/project-store`                                                                        | Chunking, OCR, lexical/vector search and structured table queries have dedicated ingestion and query paths. These suit selected-source questions and verified aggregates. The Pi tool list does not implicitly include these interfaces.                                       |
++| Model configuration               | `packages/ai-provider/src/{registry,chat-models,model-policy}.ts`, `packages/electron-utils/src/desktop-ai-ipc.ts`, shell local/remote model services | Nawa already resolves saved profiles, effective endpoints and model budgets. General chat reuses these settings in the main process. The Codex CLI profile represents a separate harness and cannot provide Pi with a model API.                                               |
++| Conversation state                | Shell history worker, `packages/ui` conversation helpers and project storage                                                                          | Workspace chats store scoped evidence and versioned exchanges in SQLite. Editor chats also support a managed library alongside the active JSONL path. Pi needs its native message and tool-call history for continuation, together with a UI record of approvals.              |
++| CLI and MCP                       | `packages/cli`, `apps/shell/src/main/{mcp,control-server.ts}`                                                                                         | These expose existing document capabilities to other clients. General chat reaches installed commands through its reviewed platform shell. It adds no MCP server or remote command endpoint.                                                                                   |
++| Browser deployment                | `apps/browser/{server,public,src}`, browser channel policy and native host                                                                            | The browser service authenticates loopback clients and grants scoped access to mounted folders. The desktop shell's general-agent capability belongs to a different trust boundary.                                                                                            |
++| Build and verification            | npm workspaces, Electron Vite, electron-builder, Vitest, Playwright and the Sheets Rust crate                                                         | Shell main and preload changes require a shell rebuild. Dependency installation alone does not rebuild them. Windows installer validation additionally depends on the native toolchain and the existing offline-PC approval workflow.                                          |
++
++## Findings that shaped the implementation
++
++1. **General tasks need a folder-independent entry point.** Workspace selection is useful evidence for directory chat, but many tasks begin with a question or a command. A new Pi chat receives its own working directory. The desktop folder picker can point it to an existing project.
++2. **The shell renderer and a document renderer have different authority.** The new API accepts chat actions and one-time tool decisions. Electron main checks the sender, frame and shell URL. Model credentials stay on the privileged side. Authored HTML, file editors and browser clients have no general-agent bridge.
++3. **Tool receipts need to survive UI navigation.** Pi handles model/tool sequencing, while the desktop service owns live runs and approval decisions. The transcript records the decision before allowing execution. Reopening a chat restores its conversation. Restart recovery marks an interrupted turn for inspection without automatically running the task again.
++4. **Execution has different persistence semantics from an Office edit.** A script may change several files or launch another program. Stop requests cancellation of the current run. It cannot roll back writes or other side effects that already completed. Prior messages and receipts help the user distinguish completed work from an interrupted turn.
++5. **Release verification has an existing blocker.** On the baseline, `npm run check:security` stops at a missing evidence file, `docs/reviews/dependency-security-2026-10-31.md`. The mitigation also references a second absent review and a November 17, 2026 review deadline. The repository-wide English-comments check also flags a multilingual sample fixture on the baseline. The Pi dependency adds a production minimatch 11.x alongside legacy development versions. The policy currently tests development reachability by package name across all versions. Pi pins minimatch 11.0.3. The published affected range for this specific advisory is 7.0.0 through versions below 11.0.1. The production-version check needs to distinguish the affected copies, and the legacy exception requires current evidence before release. [GitHub advisory](https://github.com/advisories/GHSA-g3hv-75wg-m249)
++
++See the [General agent guide](general-agent.md) for operation, local storage, model selection and targeted tests.
++
++## Validation of this change
++
++| Check                           | Result and interpretation                                                                                                                                                                                                                                                                                                                                                                                                                        |
++| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
++| Desktop entry point             | The built Electron 43.8.6 shell opened General agent from empty Home. A loopback model fixture requested a command. The target file was absent while approval was pending. After **Allow once**, the file contained the expected text and Pi received the shell output in its next model request.                                                                                                                                                |
++| Embedded Pi and local inference | The production worker and SDK loaded from an Electron ASAR archive and completed an approved command. The standalone verification archive contained 218 resolved packages and occupied about 143 MiB before installer compression. A CPU llama.cpp server with SmolLM2 135M answered a real arithmetic prompt using a 4,096-token context. That model answered the directory task in prose. The command-loop test used deterministic tool calls. |
++| Lifecycle and isolation         | All 24 focused tests passed. They exercised approve, deny, stop, navigation, restart, interrupted-session recovery, failed receipt storage, caller validation, model resolution and native Pi session continuation. Linux cancellation tests verified that the child process terminated.                                                                                                                                                         |
++| Shell regression suite          | The full shell run passed 1,451 tests, failed 14 and skipped 10. The same 14 failures and one unhandled test error reproduced in the four affected suites on the untouched baseline. The failures involve Windows-style history fingerprints on Linux, disk-space assumptions in runtime setup, the staged Sheets save fixture and Unix-socket restrictions in this environment.                                                                 |
++| Source browser                  | All 33 dependency-free browser service and filesystem regressions passed. The AI provider suite passed 493 tests and skipped one.                                                                                                                                                                                                                                                                                                                |
++| Build and checks                | The shell main process, preload and renderer built, and the shell's TypeScript check passed. Workspace boundary and production dependency license checks passed. For the build on this memory-limited host, the existing Electron Vite worker entry builds were scheduled sequentially. The desktop test used an isolated profile and a single-instance lock shim because the host blocks Unix-domain sockets.                                   |
++| Windows distribution            | The Windows CI workflow now includes the same acceptance test using Pi's PowerShell tool. A Windows installer, Windows process-tree cancellation and authenticated cloud-provider runs still require validation on their target environments.                                                                                                                                                                                                    |
+diff --git a/e2e/general-agent-pi.spec.ts b/e2e/general-agent-pi.spec.ts
+new file mode 100644
+index 0000000..529301a
+--- /dev/null
++++ b/e2e/general-agent-pi.spec.ts
+@@ -0,0 +1,107 @@
++import { test, expect } from '@playwright/test'
++import { createServer } from 'node:http'
++import { existsSync } from 'node:fs'
++import { readFile } from 'node:fs/promises'
++import { join } from 'node:path'
++import { closeAndSaveVideo, launchShell, type LaunchedApp } from './helpers'
++
++test('General agent on empty Home asks before executing a command, then returns its result to Pi', async () => {
++  const shell = process.platform === 'win32' ? 'powershell' : 'bash'
++  const command =
++    process.platform === 'win32'
++      ? "Set-Content -LiteralPath proof.txt -Value 'nawa-desktop-ok'; Get-Content -LiteralPath proof.txt"
++      : "printf '%s\\n' 'nawa-desktop-ok' > proof.txt && cat proof.txt"
++  let receivedOutput = false
++  const model = createServer(async (request, response) => {
++    const chunks = []
++    for await (const chunk of request) chunks.push(Buffer.from(chunk))
++    const body = JSON.parse(Buffer.concat(chunks).toString())
++    const result = body.messages.find((message: { role: string }) => message.role === 'tool')
++    if (result) receivedOutput = JSON.stringify(result.content).includes('nawa-desktop-ok')
++    const delta = result
++      ? {
++          role: 'assistant',
++          content: receivedOutput ? 'The desktop command succeeded.' : 'The command failed.',
++        }
++      : {
++          role: 'assistant',
++          tool_calls: [
++            {
++              index: 0,
++              id: 'proof',
++              type: 'function',
++              function: {
++                name: shell,
++                arguments: JSON.stringify({ command }),
++              },
++            },
++          ],
++        }
++    response.writeHead(200, { 'Content-Type': 'text/event-stream' })
++    for (const [update, reason] of [
++      [delta, null],
++      [{}, result ? 'stop' : 'tool_calls'],
++    ]) {
++      response.write(
++        'data: ' +
++          JSON.stringify({
++            id: 'test',
++            object: 'chat.completion.chunk',
++            created: 1,
++            model: body.model,
++            choices: [{ index: 0, delta: update, finish_reason: reason }],
++          }) +
++          '\n\n',
++      )
++    }
++    response.end('data: [DONE]\n\n')
++  })
++  let launched: LaunchedApp | undefined
++  try {
++    await new Promise<void>((resolve) => model.listen(0, '127.0.0.1', resolve))
++    const address = model.address()
++    if (!address || typeof address === 'string') throw new Error('Missing test model port.')
++    launched = await launchShell({ onboardingSeen: true, videoDir: 'general-agent-pi' })
++    const { page } = launched
++    if (await page.evaluate(async () => (await window.nawaRuntimeSetup!.inspect()).offer))
++      await page
++        .getByRole('dialog')
++        .filter({ has: page.locator('.runtime-setup') })
++        .locator('header button')
++        .click()
++    await page.evaluate(
++      async (baseUrl) => {
++        const settings = await window.aiOffice.getAiSettings()
++        settings.chatModels = [
++          {
++            id: 'pi-loopback',
++            name: 'Local tool model',
++            provider: 'custom',
++            config: { apiKey: '', model: 'pi-fixture', baseUrl },
++          },
++        ]
++        settings.defaultChatModelId = 'pi-loopback'
++        await window.aiOffice.setAiSettings(settings)
++      },
++      'http://127.0.0.1:' + address.port + '/v1',
++    )
++    await page.getByRole('button', { name: 'Open general agent' }).click()
++    await page
++      .getByRole('textbox', { name: 'Message Pi…' })
++      .fill('Create proof.txt with a shell command and check its contents.')
++    await page.getByRole('button', { name: 'Send message', exact: true }).click()
++    const approval = page.locator('.pi-approval')
++    await expect(approval).toContainText('proof.txt')
++    const cwd = await page.evaluate(async () => (await window.nawaGeneralAgent.list())[0].cwd)
++    const proof = join(cwd, 'proof.txt')
++    expect(existsSync(proof)).toBe(false)
++    await approval.getByRole('button', { name: 'Allow once' }).click()
++    await expect(page.locator('.pi-chat')).toContainText('The desktop command succeeded.')
++    expect(receivedOutput).toBe(true)
++    expect((await readFile(proof, 'utf8')).replace(/^\uFEFF/u, '').trim()).toBe('nawa-desktop-ok')
++  } finally {
++    model.closeAllConnections()
++    await new Promise<void>((resolve) => model.close(() => resolve()))
++    if (launched) await closeAndSaveVideo(launched, 'general-agent-pi')
++  }
++})
+diff --git a/package-lock.json b/package-lock.json
+index a4d4204..01d99e8 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -36,7 +36,7 @@
+         "typescript-eslint": "^8.65.0"
+       },
+       "engines": {
+-        "node": ">=22.12.0",
++        "node": ">=22.19.0",
+         "npm": ">=10"
+       }
+     },
+@@ -300,6 +300,8 @@
+       "version": "0.11.4",
+       "license": "Apache-2.0",
+       "dependencies": {
++        "@earendil-works/pi-ai": "1.7.0",
++        "@earendil-works/pi-coding-agent": "1.7.0",
+         "@napi-rs/canvas": "1.0.3",
+         "@nawa/branding": "*",
+         "@nawa/zip-gate": "*",
+@@ -406,6 +408,27 @@
+         "url": "https://github.com/sponsors/antfu"
+       }
+     },
++    "node_modules/@anthropic-ai/sdk": {
++      "version": "0.129.0",
++      "resolved": "https://registry.npmjs.org/@anthropic-ai/sdk/-/sdk-0.129.0.tgz",
++      "integrity": "sha512-MH7LB20kNpGLUpPTe2OG5XvL/KhX8HUO9XyBaFjgFk6TLS4Xjt0VPIuMKywe7POKKPslX+QxSlVok9e+8kG5Nw==",
++      "license": "MIT",
++      "dependencies": {
++        "json-schema-to-ts": "^3.1.1",
++        "standardwebhooks": "^1.0.0"
++      },
++      "bin": {
++        "anthropic-ai-sdk": "bin/cli"
++      },
++      "peerDependencies": {
++        "zod": "^3.25.0 || ^4.0.0"
++      },
++      "peerDependenciesMeta": {
++        "zod": {
++          "optional": true
++        }
++      }
++    },
+     "node_modules/@asamuzakjp/css-color": {
+       "version": "5.1.11",
+       "resolved": "https://registry.npmjs.org/@asamuzakjp/css-color/-/css-color-5.1.11.tgz",
+@@ -459,6 +482,375 @@
+       "integrity": "sha512-n8GuYSrI9bF7FFZ/SjhwevlHc8xaVlb/7HmHelnc/PZXBD2ZR49NnN9sMMuDdEGPeeRQ5d0hqlSlEpgCX3Wl0Q==",
+       "license": "MIT"
+     },
++    "node_modules/@aws-sdk/client-bedrock-runtime": {
++      "version": "3.1127.0",
++      "resolved": "https://registry.npmjs.org/@aws-sdk/client-bedrock-runtime/-/client-bedrock-runtime-3.1127.0.tgz",
++      "integrity": "sha512-IDl/lrPb90aH+pZFHGNDmgH9nAUQj5PlZH1sJ3w7RikctyjHSnY3oNjZhrLoaBoQn/rNK0zsP6OHEqEhj2tdLA==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@aws-sdk/core": "^3.977.9",
++        "@aws-sdk/credential-provider-node": "^3.972.82",
++        "@aws-sdk/eventstream-handler-node": "^3.972.34",
++        "@aws-sdk/middleware-eventstream": "^3.972.29",
++        "@aws-sdk/middleware-websocket": "^3.972.52",
++        "@aws-sdk/token-providers": "3.1127.0",
++        "@aws-sdk/types": "^3.974.5",
++        "@smithy/core": "^3.33.3",
++        "@smithy/fetch-http-handler": "^5.7.2",
++        "@smithy/node-http-handler": "^4.11.3",
++        "@smithy/types": "^4.17.2",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
++    "node_modules/@aws-sdk/core": {
++      "version": "3.981.2",
++      "resolved": "https://registry.npmjs.org/@aws-sdk/core/-/core-3.981.2.tgz",
++      "integrity": "sha512-N3XKZdfa+Dcm7Kl8NJnaaHLx860Ts3QYHOraj/wuKOYHqqCApQBIKwzSxrpwZdwrqfbPt7BvJdYVhVMPpsRoGA==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@aws-sdk/types": "^3.975.1",
++        "@aws-sdk/xml-builder": "^3.972.43",
++        "@aws/lambda-invoke-store": "^0.3.0",
++        "@smithy/core": "^3.41.1",
++        "@smithy/signature-v4": "^5.7.5",
++        "@smithy/types": "^4.20.0",
++        "bowser": "^2.11.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
++    "node_modules/@aws-sdk/credential-provider-env": {
++      "version": "3.972.86",
++      "resolved": "https://registry.npmjs.org/@aws-sdk/credential-provider-env/-/credential-provider-env-3.972.86.tgz",
++      "integrity": "sha512-ZFIkIzLAiOLOakfrzUuOz938+AF+q4nc/MYINYwFlgBbl8CsI8ofJ8Ueh0/Pp7hXMJfpq10eJdnQ7aaE6kfikQ==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@aws-sdk/core": "^3.981.2",
++        "@aws-sdk/types": "^3.975.1",
++        "@smithy/core": "^3.41.1",
++        "@smithy/types": "^4.20.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
++    "node_modules/@aws-sdk/credential-provider-http": {
++      "version": "3.972.88",
++      "resolved": "https://registry.npmjs.org/@aws-sdk/credential-provider-http/-/credential-provider-http-3.972.88.tgz",
++      "integrity": "sha512-92dpM3lwCyDjcDI3R+olUI2IG8R+qfUdnMQgxWZB4XM37P+N+oBaRd5xGc7uOH7FqMQY03XsrVKQeuWbPfIrKg==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@aws-sdk/core": "^3.981.2",
++        "@aws-sdk/types": "^3.975.1",
++        "@smithy/core": "^3.41.1",
++        "@smithy/fetch-http-handler": "^5.8.1",
++        "@smithy/node-http-handler": "^4.14.2",
++        "@smithy/types": "^4.20.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
++    "node_modules/@aws-sdk/credential-provider-http/node_modules/@smithy/node-http-handler": {
++      "version": "4.14.2",
++      "resolved": "https://registry.npmjs.org/@smithy/node-http-handler/-/node-http-handler-4.14.2.tgz",
++      "integrity": "sha512-i1uORV1v3qBqP43ayRKzIdm1q5x14tf8N4Dd06/QUX1Szm6VxHMrTsu20X5E63UFsaNZCRjI4SXG0jDmqYa+3w==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@smithy/core": "^3.39.0",
++        "@smithy/types": "^4.20.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=18.0.0"
++      }
++    },
++    "node_modules/@aws-sdk/credential-provider-ini": {
++      "version": "3.973.32",
++      "resolved": "https://registry.npmjs.org/@aws-sdk/credential-provider-ini/-/credential-provider-ini-3.973.32.tgz",
++      "integrity": "sha512-MdIAf70d701Hj04Yo7AKqI1RfjTW5dFf+tEvUirYFMbs3NRHWiwqQj/C9wGFptZtmX+z/c57H3gQfzTt5Bsn8A==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@aws-sdk/core": "^3.981.2",
++        "@aws-sdk/credential-provider-env": "^3.972.86",
++        "@aws-sdk/credential-provider-http": "^3.972.88",
++        "@aws-sdk/credential-provider-login": "^3.972.94",
++        "@aws-sdk/credential-provider-process": "^3.972.86",
++        "@aws-sdk/credential-provider-sso": "^3.973.30",
++        "@aws-sdk/credential-provider-web-identity": "^3.972.92",
++        "@aws-sdk/nested-clients": "^3.998.5",
++        "@aws-sdk/types": "^3.975.1",
++        "@smithy/core": "^3.41.1",
++        "@smithy/credential-provider-imds": "^4.5.2",
++        "@smithy/types": "^4.20.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
++    "node_modules/@aws-sdk/credential-provider-login": {
++      "version": "3.972.94",
++      "resolved": "https://registry.npmjs.org/@aws-sdk/credential-provider-login/-/credential-provider-login-3.972.94.tgz",
++      "integrity": "sha512-sSq1PxdXT1kqR11/dRvE5AC2dEWMbYJCXzRU03Ulu4stu6vv08zju8uUNhVdqiIX+OrMIcEHHT1maLrUZDBGDA==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@aws-sdk/core": "^3.981.2",
++        "@aws-sdk/nested-clients": "^3.998.5",
++        "@aws-sdk/types": "^3.975.1",
++        "@smithy/core": "^3.41.1",
++        "@smithy/types": "^4.20.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
++    "node_modules/@aws-sdk/credential-provider-node": {
++      "version": "3.972.82",
++      "resolved": "https://registry.npmjs.org/@aws-sdk/credential-provider-node/-/credential-provider-node-3.972.82.tgz",
++      "integrity": "sha512-znDkEOGXB8W3kG1LJUKP3foBZY/9qLM0eil/DxWXSp37XsdsRLQHE/d/OaCGGVgKpA6znR38h/+INk8do1FjiA==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@aws-sdk/credential-provider-env": "^3.972.70",
++        "@aws-sdk/credential-provider-http": "^3.972.72",
++        "@aws-sdk/credential-provider-ini": "^3.973.15",
++        "@aws-sdk/credential-provider-process": "^3.972.70",
++        "@aws-sdk/credential-provider-sso": "^3.973.14",
++        "@aws-sdk/credential-provider-web-identity": "^3.972.76",
++        "@aws-sdk/types": "^3.974.5",
++        "@smithy/core": "^3.33.3",
++        "@smithy/credential-provider-imds": "^4.4.16",
++        "@smithy/types": "^4.17.2",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
++    "node_modules/@aws-sdk/credential-provider-process": {
++      "version": "3.972.86",
++      "resolved": "https://registry.npmjs.org/@aws-sdk/credential-provider-process/-/credential-provider-process-3.972.86.tgz",
++      "integrity": "sha512-9x/+gtSDNxMQrRXgwIdwdNCVGxzUZtTZArjEeLfsn9xDvyXdsgs4my1g7JN5wKxT61ZLx4bKPREaDXnO8j7gkg==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@aws-sdk/core": "^3.981.2",
++        "@aws-sdk/types": "^3.975.1",
++        "@smithy/core": "^3.41.1",
++        "@smithy/types": "^4.20.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
++    "node_modules/@aws-sdk/credential-provider-sso": {
++      "version": "3.973.30",
++      "resolved": "https://registry.npmjs.org/@aws-sdk/credential-provider-sso/-/credential-provider-sso-3.973.30.tgz",
++      "integrity": "sha512-sMvwUIaKQEeprbMT5LXrI6nhM1IUEBDRpJAydEkAMrI7brrsRl7pxnOAJ6nweg/Hn5pJOVS7JgieJIv6CvJ7Sw==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@aws-sdk/core": "^3.981.2",
++        "@aws-sdk/nested-clients": "^3.998.5",
++        "@aws-sdk/token-providers": "3.1177.0",
++        "@aws-sdk/types": "^3.975.1",
++        "@smithy/core": "^3.41.1",
++        "@smithy/types": "^4.20.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
++    "node_modules/@aws-sdk/credential-provider-sso/node_modules/@aws-sdk/token-providers": {
++      "version": "3.1177.0",
++      "resolved": "https://registry.npmjs.org/@aws-sdk/token-providers/-/token-providers-3.1177.0.tgz",
++      "integrity": "sha512-KFQ/2YqE7OIGNu05hys6y9ZUyoNxxLJVHM7NCvjfyjV0Mki0u0Euwjduj5M/HMurdbZJfBV0NjMNQQkGlJEQqg==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@aws-sdk/core": "^3.981.2",
++        "@aws-sdk/nested-clients": "^3.998.5",
++        "@aws-sdk/types": "^3.975.1",
++        "@smithy/core": "^3.41.1",
++        "@smithy/types": "^4.20.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
++    "node_modules/@aws-sdk/credential-provider-web-identity": {
++      "version": "3.972.92",
++      "resolved": "https://registry.npmjs.org/@aws-sdk/credential-provider-web-identity/-/credential-provider-web-identity-3.972.92.tgz",
++      "integrity": "sha512-AKaUwpy1wPN3B/byFWuvL6v+Qk8Gm840InZJw/bA1A+ciCL3zkzBUyEgxdeghJPEe79VKLs6BvbME74MQa3YKg==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@aws-sdk/core": "^3.981.2",
++        "@aws-sdk/nested-clients": "^3.998.5",
++        "@aws-sdk/types": "^3.975.1",
++        "@smithy/core": "^3.41.1",
++        "@smithy/types": "^4.20.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
++    "node_modules/@aws-sdk/eventstream-handler-node": {
++      "version": "3.972.43",
++      "resolved": "https://registry.npmjs.org/@aws-sdk/eventstream-handler-node/-/eventstream-handler-node-3.972.43.tgz",
++      "integrity": "sha512-q7r2UxyaGdDf+//7esWvC95JLz9oEFljL2sKCZlkHa22HhEiIE4xwaP1CbWSxSPua/P2h2sgTHOgywuw8mVJRQ==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@aws-sdk/types": "^3.975.1",
++        "@smithy/core": "^3.41.1",
++        "@smithy/types": "^4.20.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
++    "node_modules/@aws-sdk/middleware-eventstream": {
++      "version": "3.972.39",
++      "resolved": "https://registry.npmjs.org/@aws-sdk/middleware-eventstream/-/middleware-eventstream-3.972.39.tgz",
++      "integrity": "sha512-FZiEHXudprvzex41hoFZecbVmqYhbrOGsCm2W8C+xBPhKtk4DCkvnCIohh1WfmXPcphoHICeLcdR3sVQClMNUw==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@aws-sdk/types": "^3.975.1",
++        "@smithy/core": "^3.41.1",
++        "@smithy/types": "^4.20.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
++    "node_modules/@aws-sdk/middleware-websocket": {
++      "version": "3.972.68",
++      "resolved": "https://registry.npmjs.org/@aws-sdk/middleware-websocket/-/middleware-websocket-3.972.68.tgz",
++      "integrity": "sha512-Jm9R6LtSw8IeolnhInwcUaAUOO74kKTpy+URWthFrCBQKbd5ZulLtePYoGwiRBkao1UiIjvU1vfDjksOJFP1Vw==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@aws-sdk/core": "^3.981.2",
++        "@aws-sdk/types": "^3.975.1",
++        "@smithy/core": "^3.41.1",
++        "@smithy/fetch-http-handler": "^5.8.1",
++        "@smithy/signature-v4": "^5.7.5",
++        "@smithy/types": "^4.20.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">= 14.0.0"
++      }
++    },
++    "node_modules/@aws-sdk/nested-clients": {
++      "version": "3.998.5",
++      "resolved": "https://registry.npmjs.org/@aws-sdk/nested-clients/-/nested-clients-3.998.5.tgz",
++      "integrity": "sha512-9w5mkwVLOuGqlJkPR1uhod6ZP+TOtaxrKtvK2pY9G/+FEx0e8wYRLIDeg30dYQjFDx27jHGSzEA+OaMqxeyTPg==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@aws-sdk/core": "^3.981.2",
++        "@aws-sdk/signature-v4-multi-region": "^3.996.52",
++        "@aws-sdk/types": "^3.975.1",
++        "@smithy/core": "^3.41.1",
++        "@smithy/fetch-http-handler": "^5.8.1",
++        "@smithy/node-http-handler": "^4.14.2",
++        "@smithy/types": "^4.20.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
++    "node_modules/@aws-sdk/nested-clients/node_modules/@smithy/node-http-handler": {
++      "version": "4.14.2",
++      "resolved": "https://registry.npmjs.org/@smithy/node-http-handler/-/node-http-handler-4.14.2.tgz",
++      "integrity": "sha512-i1uORV1v3qBqP43ayRKzIdm1q5x14tf8N4Dd06/QUX1Szm6VxHMrTsu20X5E63UFsaNZCRjI4SXG0jDmqYa+3w==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@smithy/core": "^3.39.0",
++        "@smithy/types": "^4.20.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=18.0.0"
++      }
++    },
++    "node_modules/@aws-sdk/signature-v4-multi-region": {
++      "version": "3.996.52",
++      "resolved": "https://registry.npmjs.org/@aws-sdk/signature-v4-multi-region/-/signature-v4-multi-region-3.996.52.tgz",
++      "integrity": "sha512-6W6SjGc8OXUhMzNxU1X922ghD+PP1XvzmCk5Scui0jaYsLezycMYR1RaLp5xTIOUrhTXyb4DnAbPr3fBgmdnzg==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@aws-sdk/types": "^3.975.1",
++        "@smithy/signature-v4": "^5.7.5",
++        "@smithy/types": "^4.20.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
++    "node_modules/@aws-sdk/token-providers": {
++      "version": "3.1127.0",
++      "resolved": "https://registry.npmjs.org/@aws-sdk/token-providers/-/token-providers-3.1127.0.tgz",
++      "integrity": "sha512-Dv2TMWBshJ+tF6ahs2Sy5bh4Iabsd4GAQqVvE9XZmYmnoaVbpS2QKIKE/HRacc7bTtbjEEvP+laGzHvHlf1CiQ==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@aws-sdk/core": "^3.977.9",
++        "@aws-sdk/nested-clients": "^3.997.44",
++        "@aws-sdk/types": "^3.974.5",
++        "@smithy/core": "^3.33.3",
++        "@smithy/types": "^4.17.2",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
++    "node_modules/@aws-sdk/types": {
++      "version": "3.975.1",
++      "resolved": "https://registry.npmjs.org/@aws-sdk/types/-/types-3.975.1.tgz",
++      "integrity": "sha512-7rGxUkCB2QPoQOeJmonmAICTN2zrH+fpmi1p4Iwu72lnxNaMhOgqcbpyddifnM1DBb19TWQ1u6z/XjkaFNEDWw==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@smithy/types": "^4.20.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
++    "node_modules/@aws-sdk/xml-builder": {
++      "version": "3.972.43",
++      "resolved": "https://registry.npmjs.org/@aws-sdk/xml-builder/-/xml-builder-3.972.43.tgz",
++      "integrity": "sha512-rG8QVx4DOrJWptsogu1Aq+CDsnPKaBrAlJpKLxrJrIDXAq1ElnW0yQjjBnlWSXll0cDakCG6UDvaqwz0A9d9Og==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@smithy/types": "^4.20.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
++    "node_modules/@aws/lambda-invoke-store": {
++      "version": "0.3.0",
++      "resolved": "https://registry.npmjs.org/@aws/lambda-invoke-store/-/lambda-invoke-store-0.3.0.tgz",
++      "integrity": "sha512-sl4Bm6yiMNYrZKkqqDFWN0UfnWhlS8ivKxrYl+6t0gCLrqr8y3B2IqZZbFRkfaVVp7C/baApyh71P+LeE1A2sQ==",
++      "license": "Apache-2.0",
++      "engines": {
++        "node": ">=18.0.0"
++      }
++    },
+     "node_modules/@babel/code-frame": {
+       "version": "7.29.7",
+       "resolved": "https://registry.npmjs.org/@babel/code-frame/-/code-frame-7.29.7.tgz",
+@@ -1095,6 +1487,264 @@
+         "node": ">=20.19.0"
+       }
+     },
++    "node_modules/@earendil-works/pi-agent-core": {
++      "version": "1.7.0",
++      "resolved": "https://registry.npmjs.org/@earendil-works/pi-agent-core/-/pi-agent-core-1.7.0.tgz",
++      "integrity": "sha512-pLs/wTAcrUnKDILPHjnd7RiDZSotAhJ965LwVc8x37TeWF+k+vKPMmAW6Z1T8XMQuICbIYusjkT7K0lmjgQwrg==",
++      "license": "MIT",
++      "dependencies": {
++        "@earendil-works/pi-ai": "1.7.0",
++        "@earendil-works/pi-schema": "1.7.0"
++      },
++      "engines": {
++        "node": ">=22.19.0"
++      }
++    },
++    "node_modules/@earendil-works/pi-ai": {
++      "version": "1.7.0",
++      "resolved": "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-1.7.0.tgz",
++      "integrity": "sha512-iKryMlUYniwWbU7YU0uS7W0+cGd9c6oJ6PzRLOn8j4+1njG4c+BQq1cNawctx/npDqGeOx8ME7Gkgl6K6arPuw==",
++      "license": "MIT",
++      "dependencies": {
++        "@anthropic-ai/sdk": "0.129.0",
++        "@aws-sdk/client-bedrock-runtime": "3.1127.0",
++        "@aws-sdk/credential-provider-node": "3.972.82",
++        "@earendil-works/pi-schema": "1.7.0",
++        "@earendil-works/pi-telemetry": "1.7.0",
++        "@google/genai": "3.6.1",
++        "@smithy/node-http-handler": "4.12.1",
++        "http-proxy-agent": "9.1.0",
++        "https-proxy-agent": "9.1.0",
++        "openai": "7.59.0",
++        "partial-json": "0.1.7"
++      },
++      "bin": {
++        "pi-ai": "dist/cli.js"
++      },
++      "engines": {
++        "node": ">=22.19.0"
++      }
++    },
++    "node_modules/@earendil-works/pi-ai/node_modules/agent-base": {
++      "version": "9.0.0",
++      "resolved": "https://registry.npmjs.org/agent-base/-/agent-base-9.0.0.tgz",
++      "integrity": "sha512-TQf59BsZnytt8GdJKLPfUZ54g/iaUL2OWDSFCCvMOhsHduDQxO8xC4PNeyIkVcA5KwL2phPSv0douC0fgWzmnA==",
++      "license": "MIT",
++      "engines": {
++        "node": ">= 20"
++      }
++    },
++    "node_modules/@earendil-works/pi-ai/node_modules/http-proxy-agent": {
++      "version": "9.1.0",
++      "resolved": "https://registry.npmjs.org/http-proxy-agent/-/http-proxy-agent-9.1.0.tgz",
++      "integrity": "sha512-2NxoveTT58mjYT4n3RPTEfCZGLMbidoO8XEieXfpSYxu+PQJ1qpx4ypwH6N+uF9twBPIvRRgvkvW5HUTYWENig==",
++      "license": "MIT",
++      "dependencies": {
++        "agent-base": "9.0.0",
++        "debug": "^4.3.4",
++        "proxy-agent-negotiate": "1.1.0"
++      },
++      "engines": {
++        "node": ">= 20"
++      }
++    },
++    "node_modules/@earendil-works/pi-ai/node_modules/https-proxy-agent": {
++      "version": "9.1.0",
++      "resolved": "https://registry.npmjs.org/https-proxy-agent/-/https-proxy-agent-9.1.0.tgz",
++      "integrity": "sha512-ag87y7cJJ9/3+GxFr8Oy4O5faDsGRGnBGsJj/YjOSsSx/5eadKLYTMPlzuR6obgoCDDm0abAAZitXXQkMOPSpA==",
++      "license": "MIT",
++      "dependencies": {
++        "agent-base": "9.0.0",
++        "debug": "^4.3.4",
++        "proxy-agent-negotiate": "1.1.0"
++      },
++      "engines": {
++        "node": ">= 20"
++      }
++    },
++    "node_modules/@earendil-works/pi-codemode": {
++      "version": "1.7.0",
++      "resolved": "https://registry.npmjs.org/@earendil-works/pi-codemode/-/pi-codemode-1.7.0.tgz",
++      "integrity": "sha512-fhCoh8TLxhdRTOWSEplwp39Uv+JTsu9pCqtgu9gorO8zcaw92vsbVI/G89yFs92csTo2+yB7EsJq/+725Vj+eA==",
++      "license": "MIT",
++      "dependencies": {
++        "quickjs-wasi": "3.6.2"
++      },
++      "engines": {
++        "node": ">=22.19.0"
++      }
++    },
++    "node_modules/@earendil-works/pi-coding-agent": {
++      "version": "1.7.0",
++      "resolved": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.7.0.tgz",
++      "integrity": "sha512-opRelA1oqV/o+cByICMYU87oiHuICeCkghHMqsZsDwDz9F6qo8HFhoH4J/wZkr6tBeFor7ryOSwEmpZsusYrbA==",
++      "license": "MIT",
++      "dependencies": {
++        "@earendil-works/pi-agent-core": "1.7.0",
++        "@earendil-works/pi-ai": "1.7.0",
++        "@earendil-works/pi-codemode": "1.7.0",
++        "@earendil-works/pi-mcp": "1.7.0",
++        "@earendil-works/pi-tui": "1.7.0",
++        "@silvia-odwyer/photon-node": "0.3.4",
++        "brace-expansion": "5.0.12",
++        "chalk": "6.0.0",
++        "cross-spawn": "7.0.6",
++        "diff": "8.0.4",
++        "highlight.js": "10.7.3",
++        "hosted-git-info": "9.0.3",
++        "ignore": "7.0.8",
++        "jiti": "2.7.0",
++        "lovely-mermaid": "0.3.3",
++        "minimatch": "11.0.3",
++        "proper-lockfile": "4.1.2",
++        "quickjs-wasi": "3.6.2",
++        "semver": "7.8.5",
++        "typebox": "1.3.27",
++        "undici": "8.12.4",
++        "yaml": "2.9.0"
++      },
++      "bin": {
++        "pi": "dist/bundle/cli.js"
++      },
++      "engines": {
++        "node": ">=22.19.0"
++      }
++    },
++    "node_modules/@earendil-works/pi-coding-agent/node_modules/chalk": {
++      "version": "6.0.0",
++      "resolved": "https://registry.npmjs.org/chalk/-/chalk-6.0.0.tgz",
++      "integrity": "sha512-2uNTXIuTTxk7ciZgAU1BQcgnchcG0xXnrs6jzkQfj9SsRa9M2s5zE8WT96hS6KmG4MzWHSrvH43DF1m4XRkrFg==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=22"
++      },
++      "funding": {
++        "url": "https://github.com/chalk/chalk?sponsor=1"
++      }
++    },
++    "node_modules/@earendil-works/pi-coding-agent/node_modules/hosted-git-info": {
++      "version": "9.0.3",
++      "resolved": "https://registry.npmjs.org/hosted-git-info/-/hosted-git-info-9.0.3.tgz",
++      "integrity": "sha512-Hc+ghLoSt6QaYZUv0WBiIvmMDZuZZ7oaDvdH8MbfOO4lOsxdXLEvuC6ePoGs9H1X9oCLyq6+NVN0MKqD+ydxyg==",
++      "license": "ISC",
++      "dependencies": {
++        "lru-cache": "^11.1.0"
++      },
++      "engines": {
++        "node": "^20.17.0 || >=22.9.0"
++      }
++    },
++    "node_modules/@earendil-works/pi-coding-agent/node_modules/ignore": {
++      "version": "7.0.8",
++      "resolved": "https://registry.npmjs.org/ignore/-/ignore-7.0.8.tgz",
++      "integrity": "sha512-YYNsSlXBjMk92SKnkwvB5LOVSa6OznlFUGcsvrFgNJbJCd0M1XKeFVRc8ZByeCqz32FivYNHJVooLmdqrmvp/Q==",
++      "license": "MIT",
++      "engines": {
++        "node": ">= 4"
++      }
++    },
++    "node_modules/@earendil-works/pi-coding-agent/node_modules/lru-cache": {
++      "version": "11.5.4",
++      "resolved": "https://registry.npmjs.org/lru-cache/-/lru-cache-11.5.4.tgz",
++      "integrity": "sha512-B8nJCTi8JuSaDBg0tBdnImV6j5O2CXaqKfdj24ZTCFbyivN8KZ2Z+RL3aHjwJAfLutD9cNnObG4SIgW4gMufiw==",
++      "license": "BlueOak-1.0.0",
++      "engines": {
++        "node": "20 || >=22"
++      }
++    },
++    "node_modules/@earendil-works/pi-coding-agent/node_modules/minimatch": {
++      "version": "11.0.3",
++      "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.3.tgz",
++      "integrity": "sha512-iny/40PEGkNJQ5/Pv6z3nm6FbRAby32GeZRjCUJk2WnNDbgPSTcdI+DDvLqsgBdD4cD5sMtMheqPPnehCCa8Nw==",
++      "license": "BlueOak-1.0.0",
++      "dependencies": {
++        "@isaacs/nonrecursive-glob-match": "^1.0.3",
++        "brace-expansion": "^5.0.12"
++      },
++      "engines": {
++        "node": "18 || 20 || >=22"
++      },
++      "funding": {
++        "url": "https://github.com/sponsors/isaacs"
++      }
++    },
++    "node_modules/@earendil-works/pi-coding-agent/node_modules/semver": {
++      "version": "7.8.5",
++      "resolved": "https://registry.npmjs.org/semver/-/semver-7.8.5.tgz",
++      "integrity": "sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==",
++      "license": "ISC",
++      "bin": {
++        "semver": "bin/semver.js"
++      },
++      "engines": {
++        "node": ">=10"
++      }
++    },
++    "node_modules/@earendil-works/pi-coding-agent/node_modules/undici": {
++      "version": "8.12.4",
++      "resolved": "https://registry.npmjs.org/undici/-/undici-8.12.4.tgz",
++      "integrity": "sha512-8Mx+uNKKER2bA4AdtedkqRbwUCIJFr2nJckXRe5yrDqzePqwLP7VNcctN8/XdmDSbF7mS+jJKIszlL+vbam1VA==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=22.19.0"
++      }
++    },
++    "node_modules/@earendil-works/pi-mcp": {
++      "version": "1.7.0",
++      "resolved": "https://registry.npmjs.org/@earendil-works/pi-mcp/-/pi-mcp-1.7.0.tgz",
++      "integrity": "sha512-ScsDjuFXjT9eKioD5oyZqofDXtaWCMhCBa+1aDSh7WmRACLsohfGQJtAX1rv5OmEbaerrRPgyD5jgwJFBjTFNw==",
++      "license": "MIT",
++      "dependencies": {
++        "cross-spawn": "7.0.6"
++      },
++      "engines": {
++        "node": ">=22.19.0"
++      }
++    },
++    "node_modules/@earendil-works/pi-schema": {
++      "version": "1.7.0",
++      "resolved": "https://registry.npmjs.org/@earendil-works/pi-schema/-/pi-schema-1.7.0.tgz",
++      "integrity": "sha512-skji4McLg9jum3NFWzFa/4QRGEZhMGnSi3QL8b9VljJkc/QopH2/BFuGKI+VcEwYzKGwsd0I8RzvXGnZGfGltQ==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=22.19.0"
++      }
++    },
++    "node_modules/@earendil-works/pi-telemetry": {
++      "version": "1.7.0",
++      "resolved": "https://registry.npmjs.org/@earendil-works/pi-telemetry/-/pi-telemetry-1.7.0.tgz",
++      "integrity": "sha512-QZkngqktohuFZ2TZuJSXDuUntld4sCMW1tkUPaD4moMEX/z1lwcjycXnd9ChO9HNxm/Jfo+UTiC+N2hkAF9b0w==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=22.19.0"
++      }
++    },
++    "node_modules/@earendil-works/pi-tui": {
++      "version": "1.7.0",
++      "resolved": "https://registry.npmjs.org/@earendil-works/pi-tui/-/pi-tui-1.7.0.tgz",
++      "integrity": "sha512-C6vkUYGTeDdl/cMIbFOabSEPMRy9HuaUV76PS2BhvSmWifO5y8Rz8/LgFWqGIIFS7RMqu0gdeEpdXfH8jIp05g==",
++      "license": "MIT",
++      "dependencies": {
++        "get-east-asian-width": "1.6.0",
++        "marked": "18.0.11",
++        "marked-cjk-friendly": "0.1.2"
++      },
++      "engines": {
++        "node": ">=22.19.0"
++      }
++    },
++    "node_modules/@earendil-works/pi-tui/node_modules/marked": {
++      "version": "18.0.11",
++      "resolved": "https://registry.npmjs.org/marked/-/marked-18.0.11.tgz",
++      "integrity": "sha512-HnslJfsZkRPBDJRHvVtAaWlZHEpSu7u8LgQuJCELjRKuWR+hpq4A7sLq3p8HaI9ypVoXDXxV34CsQJEe1+J5Aw==",
++      "license": "MIT",
++      "bin": {
++        "marked": "bin/marked.js"
++      },
++      "engines": {
++        "node": ">= 20"
++      }
++    },
+     "node_modules/@electron-internal/extract-zip": {
+       "version": "1.0.5",
+       "resolved": "https://registry.npmjs.org/@electron-internal/extract-zip/-/extract-zip-1.0.5.tgz",
+@@ -2093,6 +2743,29 @@
+         "react": ">=16.8.0 <20.0.0"
+       }
+     },
++    "node_modules/@google/genai": {
++      "version": "3.6.1",
++      "resolved": "https://registry.npmjs.org/@google/genai/-/genai-3.6.1.tgz",
++      "integrity": "sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "google-auth-library": "^10.3.0",
++        "p-retry": "^4.6.2",
++        "protobufjs": "^7.6.5",
++        "ws": "^8.21.0"
++      },
++      "engines": {
++        "node": ">=22.0.0"
++      },
++      "peerDependencies": {
++        "@modelcontextprotocol/sdk": "^1.25.2"
++      },
++      "peerDependenciesMeta": {
++        "@modelcontextprotocol/sdk": {
++          "optional": true
++        }
++      }
++    },
+     "node_modules/@griffel/core": {
+       "version": "1.21.3",
+       "resolved": "https://registry.npmjs.org/@griffel/core/-/core-1.21.3.tgz",
+@@ -2817,6 +3490,12 @@
+         "node": ">=18.0.0"
+       }
+     },
++    "node_modules/@isaacs/nonrecursive-glob-match": {
++      "version": "1.1.0",
++      "resolved": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.0.tgz",
++      "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==",
++      "license": "BlueOak-1.0.0"
++    },
+     "node_modules/@jridgewell/gen-mapping": {
+       "version": "0.3.13",
+       "resolved": "https://registry.npmjs.org/@jridgewell/gen-mapping/-/gen-mapping-0.3.13.tgz",
+@@ -4631,6 +5310,12 @@
+         "win32"
+       ]
+     },
++    "node_modules/@silvia-odwyer/photon-node": {
++      "version": "0.3.4",
++      "resolved": "https://registry.npmjs.org/@silvia-odwyer/photon-node/-/photon-node-0.3.4.tgz",
++      "integrity": "sha512-bnly4BKB3KDTFxrUIcgCLbaeVVS8lrAkri1pEzskpmxu9MdfGQTy8b8EgcD83ywD3RPMsIulY8xJH5Awa+t9fA==",
++      "license": "Apache-2.0"
++    },
+     "node_modules/@sindresorhus/is": {
+       "version": "4.6.0",
+       "resolved": "https://registry.npmjs.org/@sindresorhus/is/-/is-4.6.0.tgz",
+@@ -4638,12 +5323,99 @@
+       "dev": true,
+       "license": "MIT",
+       "engines": {
+-        "node": ">=10"
++        "node": ">=10"
++      },
++      "funding": {
++        "url": "https://github.com/sindresorhus/is?sponsor=1"
++      }
++    },
++    "node_modules/@smithy/core": {
++      "version": "3.41.1",
++      "resolved": "https://registry.npmjs.org/@smithy/core/-/core-3.41.1.tgz",
++      "integrity": "sha512-24LyiHSY0R/MLcbTylurWXU6Uy4lzI6KJgsdzxkNnjT9/OLWc2zGPb/3k5AM1f0vcgCGrExanUG339t+TBiIrA==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@smithy/types": "^4.20.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=18.0.0"
++      }
++    },
++    "node_modules/@smithy/credential-provider-imds": {
++      "version": "4.5.2",
++      "resolved": "https://registry.npmjs.org/@smithy/credential-provider-imds/-/credential-provider-imds-4.5.2.tgz",
++      "integrity": "sha512-A9uSdn72ozbRUSit0eib0TW7nXuNPlaeM0zcGkJ+nE6tFcSDbnmtwoxbTCFBukVQcszDAyvsd7+rTduPTXpygg==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@smithy/core": "^3.33.2",
++        "@smithy/types": "^4.17.2",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=18.0.0"
++      }
++    },
++    "node_modules/@smithy/fetch-http-handler": {
++      "version": "5.8.1",
++      "resolved": "https://registry.npmjs.org/@smithy/fetch-http-handler/-/fetch-http-handler-5.8.1.tgz",
++      "integrity": "sha512-h8BdMUrUBhMhMaeK7QqAdINRZezCGuYOCpcOZZ1ewxbHST9rdTd09xwNpvLTYfzDRehxQiReK4SKbdYZxBA+ew==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@smithy/core": "^3.39.0",
++        "@smithy/types": "^4.20.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=18.0.0"
++      }
++    },
++    "node_modules/@smithy/node-http-handler": {
++      "version": "4.12.1",
++      "resolved": "https://registry.npmjs.org/@smithy/node-http-handler/-/node-http-handler-4.12.1.tgz",
++      "integrity": "sha512-ThMkboGeONWXAelq9FvGsuJC4rOi+qyC4/zhUF58xYpxUg5sQKx2VXZYJmtNjr4dSuBJ1HeJXETQILCz3wOHvw==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@smithy/core": "^3.33.3",
++        "@smithy/types": "^4.18.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=18.0.0"
++      }
++    },
++    "node_modules/@smithy/signature-v4": {
++      "version": "5.7.5",
++      "resolved": "https://registry.npmjs.org/@smithy/signature-v4/-/signature-v4-5.7.5.tgz",
++      "integrity": "sha512-WPjdr5oWOk1LArpI4pavu+fSo+/evi0Re1olxGvqwuZopd4gYR1UGCi+Soyn/IjmafqbWs+ZC+3AKxJS3ZpwUg==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@smithy/core": "^3.38.0",
++        "@smithy/types": "^4.19.0",
++        "tslib": "^2.6.2"
++      },
++      "engines": {
++        "node": ">=18.0.0"
++      }
++    },
++    "node_modules/@smithy/types": {
++      "version": "4.20.0",
++      "resolved": "https://registry.npmjs.org/@smithy/types/-/types-4.20.0.tgz",
++      "integrity": "sha512-lCA6QG22dPk9ecHbv91jDQZsmtPUjdS1aE2Il6NNPqe7DrYc0dZQi6DhcESk2KYXH2sp5xbAcGdYMZDFnuzA2A==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "tslib": "^2.6.2"
+       },
+-      "funding": {
+-        "url": "https://github.com/sindresorhus/is?sponsor=1"
++      "engines": {
++        "node": ">=18.0.0"
+       }
+     },
++    "node_modules/@stablelib/base64": {
++      "version": "1.0.1",
++      "resolved": "https://registry.npmjs.org/@stablelib/base64/-/base64-1.0.1.tgz",
++      "integrity": "sha512-1bnPQqSxSuc3Ii6MhBysoWCg58j97aUjuCSZrGSmDxNqtytIi0k8utUenAwTZN4V5mXXYGsVUI9zeBqy+jBOSQ==",
++      "license": "MIT"
++    },
+     "node_modules/@standard-schema/spec": {
+       "version": "1.1.0",
+       "resolved": "https://registry.npmjs.org/@standard-schema/spec/-/spec-1.1.0.tgz",
+@@ -5674,6 +6446,12 @@
+         "@types/node": "*"
+       }
+     },
++    "node_modules/@types/retry": {
++      "version": "0.12.0",
++      "resolved": "https://registry.npmjs.org/@types/retry/-/retry-0.12.0.tgz",
++      "integrity": "sha512-wWKOClTTiizcZhXnPY4wikVAwmdYHp8q6DmC+EJUzAMsycb7HB32Kh9RN4+0gExjmPmZSAQjgURXIGATPegAvA==",
++      "license": "MIT"
++    },
+     "node_modules/@types/trusted-types": {
+       "version": "2.0.7",
+       "resolved": "https://registry.npmjs.org/@types/trusted-types/-/trusted-types-2.0.7.tgz",
+@@ -7565,7 +8343,6 @@
+       "version": "4.0.4",
+       "resolved": "https://registry.npmjs.org/balanced-match/-/balanced-match-4.0.4.tgz",
+       "integrity": "sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==",
+-      "dev": true,
+       "license": "MIT",
+       "engines": {
+         "node": "18 || 20 || >=22"
+@@ -7613,6 +8390,15 @@
+         "require-from-string": "^2.0.2"
+       }
+     },
++    "node_modules/bignumber.js": {
++      "version": "9.3.1",
++      "resolved": "https://registry.npmjs.org/bignumber.js/-/bignumber.js-9.3.1.tgz",
++      "integrity": "sha512-Ko0uX15oIUS7wJ3Rb30Fs6SkVbLmPBAKdlm7q9+ak9bbIeFf0MwuBsQV6z7+X768/cHsfg+WlysDWJcmthjsjQ==",
++      "license": "MIT",
++      "engines": {
++        "node": "*"
++      }
++    },
+     "node_modules/binary-extensions": {
+       "version": "2.3.0",
+       "resolved": "https://registry.npmjs.org/binary-extensions/-/binary-extensions-2.3.0.tgz",
+@@ -7708,11 +8494,16 @@
+       "deprecated": "Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.",
+       "license": "MIT"
+     },
++    "node_modules/bowser": {
++      "version": "2.15.1",
++      "resolved": "https://registry.npmjs.org/bowser/-/bowser-2.15.1.tgz",
++      "integrity": "sha512-ma47ABeUiTsmG4McKDtGCgQSiTCatM97Mlbn13K42N1kPSFE14oN3WFMjtyL4KubhGvQTqYheKl4Qx2bJtMXLQ==",
++      "license": "MIT"
++    },
+     "node_modules/brace-expansion": {
+       "version": "5.0.12",
+       "resolved": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.0.12.tgz",
+       "integrity": "sha512-YovQ3rzhaLMIrDjNDMkNS01tea93qhEhG5xy8f6+R0l+dw3Ki+5sCoIoI942iuLZTHWogWktgwVDhU09iNEimQ==",
+-      "dev": true,
+       "license": "MIT",
+       "dependencies": {
+         "balanced-match": "^4.0.2"
+@@ -7777,6 +8568,12 @@
+         "node": "*"
+       }
+     },
++    "node_modules/buffer-equal-constant-time": {
++      "version": "1.0.1",
++      "resolved": "https://registry.npmjs.org/buffer-equal-constant-time/-/buffer-equal-constant-time-1.0.1.tgz",
++      "integrity": "sha512-zRpUiDwd/xk6ADqPMATG8vc9VPrkck7T07OIx0gnjmJAnHnTVXNQG3vfvWNuiZIkwu9KrKdA1iJKfsfTVxE6NA==",
++      "license": "BSD-3-Clause"
++    },
+     "node_modules/buffer-from": {
+       "version": "1.1.2",
+       "resolved": "https://registry.npmjs.org/buffer-from/-/buffer-from-1.1.2.tgz",
+@@ -9032,6 +9829,15 @@
+         "lodash-es": "^4.17.21"
+       }
+     },
++    "node_modules/data-uri-to-buffer": {
++      "version": "4.0.1",
++      "resolved": "https://registry.npmjs.org/data-uri-to-buffer/-/data-uri-to-buffer-4.0.1.tgz",
++      "integrity": "sha512-0R9ikRb668HB7QDxT1vkpuUBtqc53YyAwMwGeUFKRojY/NWKvdZ+9UYtRfGmhqNbRkTSVpMbmyhXipFFv2cb/A==",
++      "license": "MIT",
++      "engines": {
++        "node": ">= 12"
++      }
++    },
+     "node_modules/data-urls": {
+       "version": "7.0.0",
+       "resolved": "https://registry.npmjs.org/data-urls/-/data-urls-7.0.0.tgz",
+@@ -9204,6 +10010,15 @@
+       "integrity": "sha512-ypdmJU/TbBby2Dxibuv7ZLW3Bs1QEmM7nHjEANfohJLvE0XVujisn1qPJcZxg+qDucsr+bP6fLD1rPS3AhJ7EQ==",
+       "license": "MIT"
+     },
++    "node_modules/diff": {
++      "version": "8.0.4",
++      "resolved": "https://registry.npmjs.org/diff/-/diff-8.0.4.tgz",
++      "integrity": "sha512-DPi0FmjiSU5EvQV0++GFDOJ9ASQUVFh5kD+OzOnYdi7n3Wpm9hWWGfB/O2blfHcMVTL5WkQXSnRiK9makhrcnw==",
++      "license": "BSD-3-Clause",
++      "engines": {
++        "node": ">=0.3.1"
++      }
++    },
+     "node_modules/dir-compare": {
+       "version": "4.2.0",
+       "resolved": "https://registry.npmjs.org/dir-compare/-/dir-compare-4.2.0.tgz",
+@@ -9396,6 +10211,15 @@
+         "readable-stream": "^2.0.2"
+       }
+     },
++    "node_modules/ecdsa-sig-formatter": {
++      "version": "1.0.11",
++      "resolved": "https://registry.npmjs.org/ecdsa-sig-formatter/-/ecdsa-sig-formatter-1.0.11.tgz",
++      "integrity": "sha512-nagl3RYrbNv6kQkeJIpt6NJZy8twLB/2vtz6yN9Z4vRKHN4/QZJIEbqohALSgwKdnksuY3k5Addp5lg8sVoVcQ==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "safe-buffer": "^5.0.1"
++      }
++    },
+     "node_modules/ee-first": {
+       "version": "1.1.1",
+       "resolved": "https://registry.npmjs.org/ee-first/-/ee-first-1.1.1.tgz",
+@@ -10240,6 +11064,12 @@
+         "url": "https://opencollective.com/express"
+       }
+     },
++    "node_modules/extend": {
++      "version": "3.0.2",
++      "resolved": "https://registry.npmjs.org/extend/-/extend-3.0.2.tgz",
++      "integrity": "sha512-fjquC59cD7CyW6urNXK0FBufkZcoiGG80wTuPujX590cB5Ttln20E2UB4S/WARVqhXffZl2LNgS+gQdPIIim/g==",
++      "license": "MIT"
++    },
+     "node_modules/fast-deep-equal": {
+       "version": "3.1.3",
+       "resolved": "https://registry.npmjs.org/fast-deep-equal/-/fast-deep-equal-3.1.3.tgz",
+@@ -10276,6 +11106,12 @@
+       "dev": true,
+       "license": "MIT"
+     },
++    "node_modules/fast-sha256": {
++      "version": "1.3.0",
++      "resolved": "https://registry.npmjs.org/fast-sha256/-/fast-sha256-1.3.0.tgz",
++      "integrity": "sha512-n11RGP/lrWEFI/bWdygLxhI+pVeo1ZYIVwvvPkW7azl/rOy+F3HYRZ2K5zeE9mmkhQppyv9sQFx0JM9UabnpPQ==",
++      "license": "Unlicense"
++    },
+     "node_modules/fast-uri": {
+       "version": "3.1.9",
+       "resolved": "https://registry.npmjs.org/fast-uri/-/fast-uri-3.1.9.tgz",
+@@ -10367,6 +11203,29 @@
+         }
+       }
+     },
++    "node_modules/fetch-blob": {
++      "version": "3.2.0",
++      "resolved": "https://registry.npmjs.org/fetch-blob/-/fetch-blob-3.2.0.tgz",
++      "integrity": "sha512-7yAQpD2UMJzLi1Dqv7qFYnPbaPx7ZfFK6PiIxQ4PfkGPyNyl2Ugx+a/umUonmKqjhM4DnfbMvdX6otXq83soQQ==",
++      "funding": [
++        {
++          "type": "github",
++          "url": "https://github.com/sponsors/jimmywarting"
++        },
++        {
++          "type": "paypal",
++          "url": "https://paypal.me/jimmywarting"
++        }
++      ],
++      "license": "MIT",
++      "dependencies": {
++        "node-domexception": "^1.0.0",
++        "web-streams-polyfill": "^3.0.3"
++      },
++      "engines": {
++        "node": "^12.20 || >= 14.13"
++      }
++    },
+     "node_modules/file-entry-cache": {
+       "version": "11.1.5",
+       "resolved": "https://registry.npmjs.org/file-entry-cache/-/file-entry-cache-11.1.5.tgz",
+@@ -10511,6 +11370,18 @@
+         "node": ">= 6"
+       }
+     },
++    "node_modules/formdata-polyfill": {
++      "version": "4.0.10",
++      "resolved": "https://registry.npmjs.org/formdata-polyfill/-/formdata-polyfill-4.0.10.tgz",
++      "integrity": "sha512-buewHzMvYL29jdeQTVILecSaZKnt/RJWjoZCF5OW60Z67/GmSLBkOFM7qh1PI3zFNtJbaZL5eQu1vLfazOwj4g==",
++      "license": "MIT",
++      "dependencies": {
++        "fetch-blob": "^3.1.2"
++      },
++      "engines": {
++        "node": ">=12.20.0"
++      }
++    },
+     "node_modules/forwarded": {
+       "version": "0.2.0",
+       "resolved": "https://registry.npmjs.org/forwarded/-/forwarded-0.2.0.tgz",
+@@ -10587,6 +11458,34 @@
+         "url": "https://github.com/sponsors/ljharb"
+       }
+     },
++    "node_modules/gaxios": {
++      "version": "7.3.1",
++      "resolved": "https://registry.npmjs.org/gaxios/-/gaxios-7.3.1.tgz",
++      "integrity": "sha512-kB3rzJV7d9juLZh8/56QTXCwQfxyhdOMdyYk1HdQKFtF8TJTDTZQJtixWIwXdE9Jji91mC41DUNpjleo4L4eAQ==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "extend": "^3.0.2",
++        "https-proxy-agent": "^7.0.1",
++        "node-fetch": "^3.3.2"
++      },
++      "engines": {
++        "node": ">=18"
++      }
++    },
++    "node_modules/gcp-metadata": {
++      "version": "8.1.2",
++      "resolved": "https://registry.npmjs.org/gcp-metadata/-/gcp-metadata-8.1.2.tgz",
++      "integrity": "sha512-zV/5HKTfCeKWnxG0Dmrw51hEWFGfcF2xiXqcA3+J90WDuP0SvoiSO5ORvcBsifmx/FoIjgQN3oNOGaQ5PhLFkg==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "gaxios": "^7.0.0",
++        "google-logging-utils": "^1.0.0",
++        "json-bigint": "^1.0.0"
++      },
++      "engines": {
++        "node": ">=18"
++      }
++    },
+     "node_modules/gensync": {
+       "version": "1.0.0-beta.2",
+       "resolved": "https://registry.npmjs.org/gensync/-/gensync-1.0.0-beta.2.tgz",
+@@ -10606,6 +11505,18 @@
+         "node": "6.* || 8.* || >= 10.*"
+       }
+     },
++    "node_modules/get-east-asian-width": {
++      "version": "1.6.0",
++      "resolved": "https://registry.npmjs.org/get-east-asian-width/-/get-east-asian-width-1.6.0.tgz",
++      "integrity": "sha512-QRbvDIbx6YklUe6RxeTeleMR0yv3cYH6PsPZHcnVn7xv7zO1BHN8r0XETu8n6Ye3Q+ahtSarc3WgtNWmehIBfA==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=18"
++      },
++      "funding": {
++        "url": "https://github.com/sponsors/sindresorhus"
++      }
++    },
+     "node_modules/get-intrinsic": {
+       "version": "1.3.0",
+       "resolved": "https://registry.npmjs.org/get-intrinsic/-/get-intrinsic-1.3.0.tgz",
+@@ -10792,6 +11703,32 @@
+         "url": "https://github.com/sponsors/ljharb"
+       }
+     },
++    "node_modules/google-auth-library": {
++      "version": "10.9.1",
++      "resolved": "https://registry.npmjs.org/google-auth-library/-/google-auth-library-10.9.1.tgz",
++      "integrity": "sha512-i1ydyHrqcIxXkWh/uBmVkzCvIuq5yiK2ATndIe5XxKholrG/MTYP9xGYka4sQhrbIAgGjL2B6NOE7rFaiF3fXw==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "base64-js": "^1.3.0",
++        "ecdsa-sig-formatter": "^1.0.11",
++        "gaxios": "^7.1.4",
++        "gcp-metadata": "8.1.2",
++        "google-logging-utils": "1.1.3",
++        "jws": "^4.0.0"
++      },
++      "engines": {
++        "node": ">=18"
++      }
++    },
++    "node_modules/google-logging-utils": {
++      "version": "1.1.3",
++      "resolved": "https://registry.npmjs.org/google-logging-utils/-/google-logging-utils-1.1.3.tgz",
++      "integrity": "sha512-eAmLkjDjAFCVXg7A1unxHsLf961m6y17QFqXqAXGj/gVkKFrEICfStRfwUlGNfeCEjNRa32JEWOUTlYXPyyKvA==",
++      "license": "Apache-2.0",
++      "engines": {
++        "node": ">=14"
++      }
++    },
+     "node_modules/gopd": {
+       "version": "1.2.0",
+       "resolved": "https://registry.npmjs.org/gopd/-/gopd-1.2.0.tgz",
+@@ -10957,6 +11894,15 @@
+         "hermes-estree": "0.25.1"
+       }
+     },
++    "node_modules/highlight.js": {
++      "version": "10.7.3",
++      "resolved": "https://registry.npmjs.org/highlight.js/-/highlight.js-10.7.3.tgz",
++      "integrity": "sha512-tzcUFauisWKNHaRkN4Wjl/ZA07gENAjFl3J/c480dprkGTg5EQstgaNFqBfUqCq54kZRIEcreTsAgF/m2quD7A==",
++      "license": "BSD-3-Clause",
++      "engines": {
++        "node": "*"
++      }
++    },
+     "node_modules/hono": {
+       "version": "4.13.14",
+       "resolved": "https://registry.npmjs.org/hono/-/hono-4.13.14.tgz",
+@@ -11350,7 +12296,6 @@
+       "version": "2.7.0",
+       "resolved": "https://registry.npmjs.org/jiti/-/jiti-2.7.0.tgz",
+       "integrity": "sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==",
+-      "dev": true,
+       "license": "MIT",
+       "bin": {
+         "jiti": "lib/jiti-cli.mjs"
+@@ -11464,6 +12409,15 @@
+         "node": ">=6"
+       }
+     },
++    "node_modules/json-bigint": {
++      "version": "1.0.0",
++      "resolved": "https://registry.npmjs.org/json-bigint/-/json-bigint-1.0.0.tgz",
++      "integrity": "sha512-SiPv/8VpZuWbvLSMtTDU8hEfrZWg/mH/nV/b4o0CYbSxu1UIQPLdwKOCIyLQX+VIPO5vrLX3i8qtqFyhdPSUSQ==",
++      "license": "MIT",
++      "dependencies": {
++        "bignumber.js": "^9.0.0"
++      }
++    },
+     "node_modules/json-buffer": {
+       "version": "3.0.1",
+       "resolved": "https://registry.npmjs.org/json-buffer/-/json-buffer-3.0.1.tgz",
+@@ -11471,6 +12425,19 @@
+       "dev": true,
+       "license": "MIT"
+     },
++    "node_modules/json-schema-to-ts": {
++      "version": "3.1.1",
++      "resolved": "https://registry.npmjs.org/json-schema-to-ts/-/json-schema-to-ts-3.1.1.tgz",
++      "integrity": "sha512-+DWg8jCJG2TEnpy7kOm/7/AxaYoaRbjVB4LFZLySZlWn8exGs3A4OLJR966cVvU26N7X9TWxl+Jsw7dzAqKT6g==",
++      "license": "MIT",
++      "dependencies": {
++        "@babel/runtime": "^7.18.3",
++        "ts-algebra": "^2.0.0"
++      },
++      "engines": {
++        "node": ">=16"
++      }
++    },
+     "node_modules/json-schema-traverse": {
+       "version": "1.0.0",
+       "resolved": "https://registry.npmjs.org/json-schema-traverse/-/json-schema-traverse-1.0.0.tgz",
+@@ -11532,6 +12499,27 @@
+         "setimmediate": "^1.0.5"
+       }
+     },
++    "node_modules/jwa": {
++      "version": "2.0.1",
++      "resolved": "https://registry.npmjs.org/jwa/-/jwa-2.0.1.tgz",
++      "integrity": "sha512-hRF04fqJIP8Abbkq5NKGN0Bbr3JxlQ+qhZufXVr0DvujKy93ZCbXZMHDL4EOtodSbCWxOqR8MS1tXA5hwqCXDg==",
++      "license": "MIT",
++      "dependencies": {
++        "buffer-equal-constant-time": "^1.0.1",
++        "ecdsa-sig-formatter": "1.0.11",
++        "safe-buffer": "^5.0.1"
++      }
++    },
++    "node_modules/jws": {
++      "version": "4.0.1",
++      "resolved": "https://registry.npmjs.org/jws/-/jws-4.0.1.tgz",
++      "integrity": "sha512-EKI/M/yqPncGUUh44xz0PxSidXFr/+r0pA70+gIYhjv+et7yxM+s29Y+VGDkovRofQem0fs7Uvf4+YmAdyRduA==",
++      "license": "MIT",
++      "dependencies": {
++        "jwa": "^2.0.1",
++        "safe-buffer": "^5.0.1"
++      }
++    },
+     "node_modules/katex": {
+       "version": "0.18.10",
+       "resolved": "https://registry.npmjs.org/katex/-/katex-0.18.10.tgz",
+@@ -11735,6 +12723,15 @@
+         "loose-envify": "cli.js"
+       }
+     },
++    "node_modules/lovely-mermaid": {
++      "version": "0.3.3",
++      "resolved": "https://registry.npmjs.org/lovely-mermaid/-/lovely-mermaid-0.3.3.tgz",
++      "integrity": "sha512-EMLJS934qwt2MLO/a5o+T/89HGbuXZPwmCpHIhHO+DVrm+y5tHlEHgpZzlC2o4yW/rFPHRFO9xSMafzqH4wH5A==",
++      "license": "Apache-2.0",
++      "engines": {
++        "node": ">=18"
++      }
++    },
+     "node_modules/lowercase-keys": {
+       "version": "2.0.0",
+       "resolved": "https://registry.npmjs.org/lowercase-keys/-/lowercase-keys-2.0.0.tgz",
+@@ -11769,7 +12766,6 @@
+       "version": "17.0.6",
+       "resolved": "https://registry.npmjs.org/marked/-/marked-17.0.6.tgz",
+       "integrity": "sha512-gB0gkNafnonOw0obSTEGZTT86IuhILt2Wfx0mWH/1Au83kybTayroZ/V6nS25mN7u8ASy+5fMhgB3XPNrOZdmA==",
+-      "dev": true,
+       "license": "MIT",
+       "bin": {
+         "marked": "bin/marked.js"
+@@ -11778,6 +12774,18 @@
+         "node": ">= 20"
+       }
+     },
++    "node_modules/marked-cjk-friendly": {
++      "version": "0.1.2",
++      "resolved": "https://registry.npmjs.org/marked-cjk-friendly/-/marked-cjk-friendly-0.1.2.tgz",
++      "integrity": "sha512-GUj8HjiEbur9yhgUo52FBgKizggF1QtT6gVdrYdWW6ZB4lVVjgS3EyyXPyfyRD0V4ghGRPlO7MO80rgSWbm0eA==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=18"
++      },
++      "peerDependencies": {
++        "marked": ">=15.0.0"
++      }
++    },
+     "node_modules/matcher": {
+       "version": "3.0.0",
+       "resolved": "https://registry.npmjs.org/matcher/-/matcher-3.0.0.tgz",
+@@ -12105,6 +13113,44 @@
+         "node": ">=10"
+       }
+     },
++    "node_modules/node-domexception": {
++      "version": "1.0.0",
++      "resolved": "https://registry.npmjs.org/node-domexception/-/node-domexception-1.0.0.tgz",
++      "integrity": "sha512-/jKZoMpw0F8GRwl4/eLROPA3cfcXtLApP0QzLmUT/HuPCZWyB7IY9ZrMeKw2O/nFIqPQB3PVM9aYm0F312AXDQ==",
++      "deprecated": "Use your platform's native DOMException instead",
++      "funding": [
++        {
++          "type": "github",
++          "url": "https://github.com/sponsors/jimmywarting"
++        },
++        {
++          "type": "github",
++          "url": "https://paypal.me/jimmywarting"
++        }
++      ],
++      "license": "MIT",
++      "engines": {
++        "node": ">=10.5.0"
++      }
++    },
++    "node_modules/node-fetch": {
++      "version": "3.3.2",
++      "resolved": "https://registry.npmjs.org/node-fetch/-/node-fetch-3.3.2.tgz",
++      "integrity": "sha512-dRB78srN/l6gqWulah9SrxeYnxeddIG30+GOqK/9OlLVyLg3HPnr6SqOWTWOXKRwC2eGYCkZ59NNuSgvSrpgOA==",
++      "license": "MIT",
++      "dependencies": {
++        "data-uri-to-buffer": "^4.0.0",
++        "fetch-blob": "^3.1.4",
++        "formdata-polyfill": "^4.0.10"
++      },
++      "engines": {
++        "node": "^12.20.0 || ^14.13.1 || >=16.0.0"
++      },
++      "funding": {
++        "type": "opencollective",
++        "url": "https://opencollective.com/node-fetch"
++      }
++    },
+     "node_modules/node-forge": {
+       "version": "1.4.2",
+       "resolved": "https://registry.npmjs.org/node-forge/-/node-forge-1.4.2.tgz",
+@@ -12371,6 +13417,47 @@
+       "dev": true,
+       "license": "MIT"
+     },
++    "node_modules/openai": {
++      "version": "7.59.0",
++      "resolved": "https://registry.npmjs.org/openai/-/openai-7.59.0.tgz",
++      "integrity": "sha512-wPYKJkLPFEdNJ2tThSg4jE1Ptsv4X3u8g8LIvu0Qz/UIhsKeCzl73rl48PtQsDVrJL/ku0liXOsbyd2TsRsPJw==",
++      "license": "Apache-2.0",
++      "engines": {
++        "node": ">=22.0.0"
++      },
++      "peerDependencies": {
++        "@aws-sdk/credential-provider-node": ">=3.972.0 <4",
++        "@smithy/hash-node": ">=4.3.0 <5",
++        "@smithy/signature-v4": ">=5.4.0 <6",
++        "google-auth-library": ">=9.15.1 <12",
++        "undici": ">=5 <9",
++        "ws": "^8.21.0",
++        "zod": "^3.25 || ^4.0"
++      },
++      "peerDependenciesMeta": {
++        "@aws-sdk/credential-provider-node": {
++          "optional": true
++        },
++        "@smithy/hash-node": {
++          "optional": true
++        },
++        "@smithy/signature-v4": {
++          "optional": true
++        },
++        "google-auth-library": {
++          "optional": true
++        },
++        "undici": {
++          "optional": true
++        },
++        "ws": {
++          "optional": true
++        },
++        "zod": {
++          "optional": true
++        }
++      }
++    },
+     "node_modules/opentype.js": {
+       "version": "2.0.0",
+       "resolved": "https://registry.npmjs.org/opentype.js/-/opentype.js-2.0.0.tgz",
+@@ -12477,6 +13564,28 @@
+         "url": "https://github.com/sponsors/sindresorhus"
+       }
+     },
++    "node_modules/p-retry": {
++      "version": "4.6.2",
++      "resolved": "https://registry.npmjs.org/p-retry/-/p-retry-4.6.2.tgz",
++      "integrity": "sha512-312Id396EbJdvRONlngUx0NydfrIQ5lsYu0znKVUzVvArzEIt08V1qhtyESbGVd1FGX7UKtiFp5uwKZdM8wIuQ==",
++      "license": "MIT",
++      "dependencies": {
++        "@types/retry": "0.12.0",
++        "retry": "^0.13.1"
++      },
++      "engines": {
++        "node": ">=8"
++      }
++    },
++    "node_modules/p-retry/node_modules/retry": {
++      "version": "0.13.1",
++      "resolved": "https://registry.npmjs.org/retry/-/retry-0.13.1.tgz",
++      "integrity": "sha512-XQBQ3I8W1Cge0Seh+6gjj03LbmRFWuoszgK9ooCpwYIrhhoO80pfq4cUkU5DkknwfOfFteRwlZ56PYOGYyFWdg==",
++      "license": "MIT",
++      "engines": {
++        "node": ">= 4"
++      }
++    },
+     "node_modules/package-manager-detector": {
+       "version": "1.8.0",
+       "resolved": "https://registry.npmjs.org/package-manager-detector/-/package-manager-detector-1.8.0.tgz",
+@@ -12510,6 +13619,12 @@
+         "node": ">= 0.8"
+       }
+     },
++    "node_modules/partial-json": {
++      "version": "0.1.7",
++      "resolved": "https://registry.npmjs.org/partial-json/-/partial-json-0.1.7.tgz",
++      "integrity": "sha512-Njv/59hHaokb/hRUjce3Hdv12wd60MtM9Z5Olmn+nehe0QDAsRtRbJPvJ0Z91TusF0SuZRIvnM+S4l6EIP8leA==",
++      "license": "MIT"
++    },
+     "node_modules/path-data-parser": {
+       "version": "0.1.0",
+       "resolved": "https://registry.npmjs.org/path-data-parser/-/path-data-parser-0.1.0.tgz",
+@@ -12994,7 +14109,6 @@
+       "version": "4.1.2",
+       "resolved": "https://registry.npmjs.org/proper-lockfile/-/proper-lockfile-4.1.2.tgz",
+       "integrity": "sha512-TjNPblN4BwAWMXU8s9AEz4JmQxnD1NNL7bNOY/AKUzyamc379FWASUhc/K1pL2noVb+XmZKLL68cjzLsiOAMaA==",
+-      "dev": true,
+       "license": "MIT",
+       "dependencies": {
+         "graceful-fs": "^4.2.4",
+@@ -13181,6 +14295,23 @@
+         "url": "https://opencollective.com/express"
+       }
+     },
++    "node_modules/proxy-agent-negotiate": {
++      "version": "1.1.0",
++      "resolved": "https://registry.npmjs.org/proxy-agent-negotiate/-/proxy-agent-negotiate-1.1.0.tgz",
++      "integrity": "sha512-N8IBcM3UgCVzz2L2Lqv8DVntDnnC8/hiV4nEDUPkqq72TPUgYWjQc+bdZlBPZK9LzPAvOY//gAt0S0DApoOXWQ==",
++      "license": "MIT",
++      "engines": {
++        "node": ">= 20"
++      },
++      "peerDependencies": {
++        "kerberos": "^2.0.0"
++      },
++      "peerDependenciesMeta": {
++        "kerberos": {
++          "optional": true
++        }
++      }
++    },
+     "node_modules/pump": {
+       "version": "3.0.4",
+       "resolved": "https://registry.npmjs.org/pump/-/pump-3.0.4.tgz",
+@@ -13270,6 +14401,12 @@
+         "url": "https://github.com/sponsors/sindresorhus"
+       }
+     },
++    "node_modules/quickjs-wasi": {
++      "version": "3.6.2",
++      "resolved": "https://registry.npmjs.org/quickjs-wasi/-/quickjs-wasi-3.6.2.tgz",
++      "integrity": "sha512-FCqGtGOrMgzUiIrMNMA2YnsOxCNwo31dzqXvclXUC6xeT35NJLKXQJsvbeCTjvoFAwZgEAPg8U6+KAPDGXn8Mg==",
++      "license": "MIT"
++    },
+     "node_modules/quickselect": {
+       "version": "3.0.0",
+       "resolved": "https://registry.npmjs.org/quickselect/-/quickselect-3.0.0.tgz",
+@@ -13622,7 +14759,6 @@
+       "version": "0.12.0",
+       "resolved": "https://registry.npmjs.org/retry/-/retry-0.12.0.tgz",
+       "integrity": "sha512-9LkiTwjUh6rT555DtE9rTX+BKByPfrMzEAtnlEtdEwr3Nkffwiihqe2bWADg+OQRjt9gl6ICdmB/ZFDCGAtSow==",
+-      "dev": true,
+       "license": "MIT",
+       "engines": {
+         "node": ">= 4"
+@@ -14111,7 +15247,6 @@
+       "version": "3.0.7",
+       "resolved": "https://registry.npmjs.org/signal-exit/-/signal-exit-3.0.7.tgz",
+       "integrity": "sha512-wnD2ZE+l+SPC/uoS0vXeE9L1+0wuaMqKlfz9AMUo38JsyLSBWSFcHR1Rri62LZc12vLr1gb3jl7iwQhgwpAbGQ==",
+-      "dev": true,
+       "license": "ISC"
+     },
+     "node_modules/simple-update-notifier": {
+@@ -14193,6 +15328,16 @@
+       "dev": true,
+       "license": "MIT"
+     },
++    "node_modules/standardwebhooks": {
++      "version": "1.3.0",
++      "resolved": "https://registry.npmjs.org/standardwebhooks/-/standardwebhooks-1.3.0.tgz",
++      "integrity": "sha512-5W9skHjqAm2dlA9wWvglTP+oX47JX4lFXVk1aJV7+TG1snvTR4QXaVgPscEzvOw9GRreeavMwbqEeL+MGhZHCg==",
++      "license": "MIT",
++      "dependencies": {
++        "@stablelib/base64": "^1.0.0",
++        "fast-sha256": "^1.3.0"
++      }
++    },
+     "node_modules/stat-mode": {
+       "version": "1.0.0",
+       "resolved": "https://registry.npmjs.org/stat-mode/-/stat-mode-1.0.0.tgz",
+@@ -14583,6 +15728,12 @@
+         "utf8-byte-length": "^1.0.1"
+       }
+     },
++    "node_modules/ts-algebra": {
++      "version": "2.0.0",
++      "resolved": "https://registry.npmjs.org/ts-algebra/-/ts-algebra-2.0.0.tgz",
++      "integrity": "sha512-FPAhNPFMrkwz76P7cdjdmiShwMynZYN6SgOujD1urY4oNm80Ou9oMdmbR45LotcKOXoy7wSmHkRFE6Mxbrhefw==",
++      "license": "MIT"
++    },
+     "node_modules/ts-api-utils": {
+       "version": "2.5.0",
+       "resolved": "https://registry.npmjs.org/ts-api-utils/-/ts-api-utils-2.5.0.tgz",
+@@ -15201,6 +16352,12 @@
+         "url": "https://opencollective.com/express"
+       }
+     },
++    "node_modules/typebox": {
++      "version": "1.3.27",
++      "resolved": "https://registry.npmjs.org/typebox/-/typebox-1.3.27.tgz",
++      "integrity": "sha512-zu+jc1pcy4UiNThxikUr36f0Rybk9PEeCg/NE6adeWr/SKsdNO4EzZHYRDlv2YCVAfj3Odq3dESSo/jNyoBXzA==",
++      "license": "MIT"
++    },
+     "node_modules/typedarray": {
+       "version": "0.0.6",
+       "resolved": "https://registry.npmjs.org/typedarray/-/typedarray-0.0.6.tgz",
+@@ -16184,6 +17341,15 @@
+         "node": ">=20"
+       }
+     },
++    "node_modules/web-streams-polyfill": {
++      "version": "3.3.3",
++      "resolved": "https://registry.npmjs.org/web-streams-polyfill/-/web-streams-polyfill-3.3.3.tgz",
++      "integrity": "sha512-d2JWLCivmZYTSIoge9MsgFCZrt571BikcWGYkjC1khllbTeDlGqZ2D8vD8E/lJa8WGWbb7Plm8/XJYV7IJHZZw==",
++      "license": "MIT",
++      "engines": {
++        "node": ">= 8"
++      }
++    },
+     "node_modules/webcrypto-core": {
+       "version": "1.9.2",
+       "resolved": "https://registry.npmjs.org/webcrypto-core/-/webcrypto-core-1.9.2.tgz",
+@@ -16435,6 +17601,21 @@
+       "dev": true,
+       "license": "ISC"
+     },
++    "node_modules/yaml": {
++      "version": "2.9.0",
++      "resolved": "https://registry.npmjs.org/yaml/-/yaml-2.9.0.tgz",
++      "integrity": "sha512-2AvhNX3mb8zd6Zy7INTtSpl1F15HW6Wnqj0srWlkKLcpYl/gMIMJiyuGq2KeI2YFxUPjdlB+3Lc10seMLtL4cA==",
++      "license": "ISC",
++      "bin": {
++        "yaml": "bin.mjs"
++      },
++      "engines": {
++        "node": ">= 14.6"
++      },
++      "funding": {
++        "url": "https://github.com/sponsors/eemeli"
++      }
++    },
+     "node_modules/yargs": {
+       "version": "17.7.3",
+       "resolved": "https://registry.npmjs.org/yargs/-/yargs-17.7.3.tgz",
+diff --git a/package.json b/package.json
+index 74b1962..66e5de4 100644
+--- a/package.json
++++ b/package.json
+@@ -5,7 +5,7 @@
+   "description": "AI-native office suite (docs, sheets, slides, pdf, markdown, html)",
+   "license": "Apache-2.0",
+   "engines": {
+-    "node": ">=22.12.0",
++    "node": ">=22.19.0",
+     "npm": ">=10"
+   },
+   "repository": {
+diff --git a/packages/ai-provider/src/index.ts b/packages/ai-provider/src/index.ts
+index 5572779..f70b747 100644
+--- a/packages/ai-provider/src/index.ts
++++ b/packages/ai-provider/src/index.ts
+@@ -50,6 +50,7 @@ export {
+   activeProvider,
+   clampMaxOutputTokens,
+   defaultAiSettings,
++  opencodeSessionHeaders,
+   maxOutputTokensOf,
+   resolveAiSettings,
+ } from './providers'

@@ -1,0 +1,288 @@
+diff --git a/apps/shell/src/main/general-agent/service.ts b/apps/shell/src/main/general-agent/service.ts
+index 803fefb..bb2e1a6 100644
+--- a/apps/shell/src/main/general-agent/service.ts
++++ b/apps/shell/src/main/general-agent/service.ts
+@@ -134,14 +134,13 @@ export class GeneralAgentService {
+         },
+         onTool: (event) => {
+           // End events during cancellation may still carry a real tool result.
+-          // Pi announces a tool before its approval hook. Only render output once it exists.
+-          if (event.phase === 'start' && !event.text) return
+           try {
+             endSegment()
+-            const receipt = tools.get(event.id)
++            const receipt = tools.get(event.id) ?? this.store.append(id, 'tool', '', event.name)
++            tools.set(event.id, receipt)
+             const text = bounded((event.isError ? 'Error: ' : '') + (event.text || event.phase))
+-            if (receipt) this.store.setText(receipt, text)
+-            else tools.set(event.id, this.store.append(id, 'tool', text, event.name))
++            if (event.text || event.phase === 'end') this.store.setText(receipt, text)
++            this.store.setActivity(receipt, { ...(event.phase === 'end' ? { status: event.isError ? 'failed' : 'completed', finishedAt: Date.now() } : {}), ...(event.text ? { output: text } : {}) })
+             if (event.phase === 'end') tools.delete(event.id)
+             this.notify(id)
+           } catch (error) {
+@@ -164,12 +163,10 @@ export class GeneralAgentService {
+               return Promise.resolve(false)
+             }
+             const approvalId = randomUUID()
+-            const entryId = this.store.append(
+-              id,
+-              'tool',
+-              'Approval requested\n' + details,
+-              request.name,
+-            )
++            const entryId = tools.get(request.id) ?? this.store.append(id, 'tool', '', request.name)
++            tools.set(request.id, entryId)
++            this.store.setText(entryId, 'Approval requested\n' + details)
++            this.store.setActivity(entryId, { status: 'waiting', input: details })
+             return new Promise<boolean>((resolve) => {
+               run.reviews.set(approvalId, {
+                 id: approvalId,
+@@ -220,6 +217,7 @@ export class GeneralAgentService {
+         approval.entryId,
+         (allow ? 'Approved' : 'Denied') + '\n' + approval.details,
+       )
++      this.store.setActivity(approval.entryId, allow ? { status: 'running', decision: 'approved' } : { status: 'cancelled', decision: 'denied', finishedAt: Date.now() })
+     } catch (error) {
+       this.storageFailed(id, run, error)
+       throw error
+@@ -233,6 +231,7 @@ export class GeneralAgentService {
+     for (const approval of run.reviews.values()) {
+       try {
+         this.store.setText(approval.entryId, 'Cancelled\n' + approval.details)
++        this.store.setActivity(approval.entryId, { status: 'cancelled', decision: 'cancelled', finishedAt: Date.now() })
+       } catch (error) {
+         run.fault = `Unable to save cancellation: ${String(error)}`
+       }
+diff --git a/apps/shell/src/main/general-agent/store.ts b/apps/shell/src/main/general-agent/store.ts
+index 18a353e..c48fbc1 100644
+--- a/apps/shell/src/main/general-agent/store.ts
++++ b/apps/shell/src/main/general-agent/store.ts
+@@ -26,6 +26,8 @@ export class GeneralAgentStore {
+       );
+       CREATE INDEX IF NOT EXISTS entries_chat ON entries(chatId, seq);
+     `)
++    if (!this.db.prepare("PRAGMA table_info(entries)").all().some((column) => column.name === 'activity'))
++      this.db.exec('ALTER TABLE entries ADD COLUMN activity TEXT')
+     for (const { id } of this.db.prepare('SELECT id FROM chats WHERE running=1').all())
+       this.finish(
+         String(id),
+@@ -75,7 +77,7 @@ export class GeneralAgentStore {
+     let size = 0
+     // Keep IPC/view updates bounded for very long sessions. The complete history remains on disk.
+     for (const row of this.db
+-      .prepare('SELECT id,role,text,tool FROM entries WHERE chatId=? ORDER BY seq DESC')
++      .prepare('SELECT id,role,text,tool,activity FROM entries WHERE chatId=? ORDER BY seq DESC')
+       .iterate(id)) {
+       if (entries.length >= 1000 || size >= 2_000_000) {
+         entries.push({
+@@ -91,6 +93,7 @@ export class GeneralAgentStore {
+         id: String(row.id),
+         role: row.role as AgentEntry['role'],
+         text,
++        ...(row.activity ? { activity: JSON.parse(String(row.activity)) as AgentEntry['activity'] } : {}),
+         ...(row.tool ? { tool: String(row.tool) } : {}),
+       })
+     }
+@@ -105,6 +108,12 @@ export class GeneralAgentStore {
+     return id
+   }
+ 
++  setActivity(id: string, update: Partial<NonNullable<AgentEntry['activity']>>) {
++    const row = this.db.prepare('SELECT activity FROM entries WHERE id=?').get(id)
++    const previous = row?.activity ? JSON.parse(String(row.activity)) : { startedAt: Date.now(), status: 'running' }
++    this.db.prepare('UPDATE entries SET activity=? WHERE id=?').run(JSON.stringify({ ...previous, ...update }), id)
++  }
++
+   setText(id: string, text: string) {
+     this.db.prepare('UPDATE entries SET text=? WHERE id=?').run(text, id)
+   }
+@@ -115,7 +124,7 @@ export class GeneralAgentStore {
+         this.db
+           .prepare('UPDATE chats SET title=? WHERE id=?')
+           .run(prompt.replace(/\s+/g, ' ').slice(0, 80), id)
+-      this.append(id, 'user', prompt)
++      this.setActivity(this.append(id, 'user', prompt), { status: 'running', model: modelId })
+       this.db
+         .prepare('UPDATE chats SET running=1, modelId=?,updatedAt=? WHERE id=?')
+         .run(modelId, Date.now(), id)
+@@ -124,6 +133,17 @@ export class GeneralAgentStore {
+ 
+   finish(id: string, message?: string) {
+     this.transaction(() => {
++      const now = Date.now()
++      const user = this.db.prepare("SELECT id,seq FROM entries WHERE chatId=? AND role='user' ORDER BY seq DESC LIMIT 1").get(id)
++      const status = !message ? 'completed' : message === 'Turn stopped.' ? 'cancelled' : message.startsWith('Nawa closed') ? 'incomplete' : 'failed'
++      if (user) {
++        this.setActivity(String(user.id), { status, finishedAt: now })
++        for (const row of this.db.prepare("SELECT id,activity FROM entries WHERE chatId=? AND seq>? AND role='tool' AND activity IS NOT NULL").all(id, Number(user.seq))) {
++          const step = JSON.parse(String(row.activity))
++          if (step.status === 'running' || step.status === 'waiting')
++            this.setActivity(String(row.id), { status: status === 'failed' ? 'failed' : status === 'cancelled' ? 'cancelled' : 'incomplete', finishedAt: now })
++        }
++      }
+       if (message) this.append(id, 'status', message)
+       this.db.prepare('UPDATE chats SET running=0,updatedAt=? WHERE id=?').run(Date.now(), id)
+     })
+diff --git a/apps/shell/src/renderer/src/general-agent/GeneralAgentChat.tsx b/apps/shell/src/renderer/src/general-agent/GeneralAgentChat.tsx
+index a4c768d..5634d2d 100644
+--- a/apps/shell/src/renderer/src/general-agent/GeneralAgentChat.tsx
++++ b/apps/shell/src/renderer/src/general-agent/GeneralAgentChat.tsx
+@@ -1,4 +1,4 @@
+-import { memo, useCallback, useEffect, useRef, useState } from 'react'
++import { Fragment, memo, useCallback, useEffect, useRef, useState } from 'react'
+ import { createPortal } from 'react-dom'
+ import { AiComposer, ChatModelPicker, Markdown } from '@nawa/ui'
+ import type { AgentChat, AgentChatSummary, AgentEntry } from '../../../shared/general-agent-api'
+@@ -8,6 +8,8 @@ import { useSidebarText } from '../explorer/sidebar-i18n'
+ import { useI18n } from '../locale'
+ import { generalAgentLabels } from './labels'
+ import './general-agent.css'
++import { ActivityTimeline } from '../directory-actions/ActivityTimeline'
++import { agentTurns } from './activity'
+ 
+ const errorMessage = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
+ const loadSettings = () => window.aiOffice.getAiSettings()
+@@ -16,16 +18,8 @@ const PAGE_SIZE = 60
+ const TranscriptEntry = memo(function TranscriptEntry({
+   role,
+   text,
+-  tool,
+   you,
+ }: Pick<AgentEntry, 'role' | 'text' | 'tool'> & { you: string }) {
+-  if (role === 'tool')
+-    return (
+-      <details className="pi-tool-entry">
+-        <summary>{tool || 'Pi'}</summary>
+-        <pre dir="auto">{text}</pre>
+-      </details>
+-    )
+   if (role === 'status')
+     return (
+       <div className="pi-status" dir="auto">
+@@ -298,14 +292,16 @@ export function GeneralAgentChat({
+               {t.previous}
+             </button>
+           )}
+-          {chat?.entries.slice(-limit).map((entry) => (
+-            <TranscriptEntry
+-              key={entry.id}
+-              role={entry.role}
+-              tool={entry.tool}
+-              text={entry.text}
+-              you={t.you}
+-            />
++          {chat && agentTurns(chat).filter((turn, index, turns) => {
++            // Keep whole requests together when loading older history.
++            const newer = turns.slice(index + 1).reduce((count, item) => count + item.messages.length + item.activity.steps.length + (item.user ? 1 : 0), 0)
++            return newer < limit
++          }).map(({ user, activity, messages }) => (
++            <Fragment key={activity.id}>
++              {user && <TranscriptEntry {...user} you={t.you} />}
++              <ActivityTimeline activity={activity} />
++              {messages.map((entry) => <TranscriptEntry key={entry.id} {...entry} you={t.you} />)}
++            </Fragment>
+           ))}
+         </div>
+       </div>
+diff --git a/apps/shell/src/renderer/src/general-agent/activity.ts b/apps/shell/src/renderer/src/general-agent/activity.ts
+new file mode 100644
+index 0000000..edb6aa9
+--- /dev/null
++++ b/apps/shell/src/renderer/src/general-agent/activity.ts
+@@ -0,0 +1,40 @@
++import type { AgentChat, AgentEntry } from '../../../shared/general-agent-api'
++import type { DirectoryActivity, DirectoryActivityStep } from '../../../shared/directory-activity'
++import { activityTargets, diagnosticText } from '../directory-actions/activity'
++
++export function agentTurns(chat: AgentChat) {
++  const turns: AgentEntry[][] = []
++  for (const entry of chat.entries) {
++    if (!turns.length || entry.role === 'user') turns.push([])
++    turns.at(-1)!.push(entry)
++  }
++  return turns.map((entries, index) => {
++    const user = entries.find((entry) => entry.role === 'user')
++    const active = chat.running && index === turns.length - 1
++    const meta = user?.activity
++    const steps: DirectoryActivityStep[] = entries.filter((entry) => entry.role === 'tool').map((entry) => {
++      const step = entry.activity
++      let targets: string[] = []
++      try { targets = activityTargets(JSON.parse(step?.input ?? '{}')) } catch { /* Legacy receipt */ }
++      return {
++        id: entry.id, tool: entry.tool ?? 'Pi', kind: 'tool',
++        summary: ({ bash: 'Run command', read: 'Read file', write: 'Write file', edit: 'Edit file' } as Record<string, string>)[entry.tool ?? ''] ?? entry.tool ?? 'Pi',
++        status: step?.status ?? 'incomplete',
++        startedAt: step?.startedAt ?? chat.updatedAt,
++        finishedAt: step?.finishedAt ?? (!step ? chat.updatedAt : undefined),
++        targets,
++        facts: step?.decision ? { decision: step.decision } : undefined,
++        input: step?.input ? diagnosticText(step.input, 16000) : undefined,
++        output: diagnosticText(step?.output ?? entry.text, 16000),
++      }
++    })
++    const activity: DirectoryActivity = {
++      id: user?.id ?? entries[0].id, model: meta?.model ?? '', selectedFiles: 0,
++      startedAt: meta?.startedAt ?? chat.updatedAt,
++      finishedAt: meta?.finishedAt ?? (!active ? chat.updatedAt : undefined),
++      status: active ? (chat.approvals.length ? 'waiting' : 'running') : meta?.status ?? 'incomplete',
++      steps, omitted: 0,
++    }
++    return { user, activity, messages: entries.filter((entry) => entry.role !== 'user' && entry.role !== 'tool') }
++  })
++}
+diff --git a/apps/shell/src/shared/general-agent-api.ts b/apps/shell/src/shared/general-agent-api.ts
+index 9f8e577..d3a79af 100644
+--- a/apps/shell/src/shared/general-agent-api.ts
++++ b/apps/shell/src/shared/general-agent-api.ts
+@@ -1,3 +1,5 @@
++import type { ActivityStatus } from './directory-activity'
++
+ export const GENERAL_AGENT_CHANNEL = 'nawa:general-agent:v1'
+ export const GENERAL_AGENT_CHANGED = 'nawa:general-agent:changed'
+ 
+@@ -13,6 +15,7 @@ export interface AgentEntry {
+   role: 'user' | 'assistant' | 'tool' | 'status'
+   text: string
+   tool?: string
++  activity?: { status: ActivityStatus; startedAt: number; finishedAt?: number; input?: string; decision?: 'approved' | 'denied' | 'cancelled'; output?: string; model?: string }
+ }
+ export interface AgentApproval {
+   id: string
+diff --git a/apps/shell/tests/general-agent-service.test.ts b/apps/shell/tests/general-agent-service.test.ts
+index ba862f6..4075b4c 100644
+--- a/apps/shell/tests/general-agent-service.test.ts
++++ b/apps/shell/tests/general-agent-service.test.ts
+@@ -60,10 +60,10 @@ it('binds one pending decision to its chat, preserves the exact reviewed input a
+   expect(reopened.entries.map((e) => e.text)).toEqual([
+     'Check Node',
+     'Checking.',
+-    'Approved\n' + review.details,
+     'v24',
+     'Done.',
+   ])
++  expect(reopened.entries.find((entry) => entry.role === 'tool')?.activity).toMatchObject({ status: 'completed', decision: 'approved', input: review.details, output: 'v24' })
+   expect(reopened.approvals).toEqual([])
+ })
+ 
+diff --git a/e2e/general-agent-pi.spec.ts b/e2e/general-agent-pi.spec.ts
+index 529301a..e51af6e 100644
+--- a/e2e/general-agent-pi.spec.ts
++++ b/e2e/general-agent-pi.spec.ts
+@@ -92,11 +92,16 @@ test('General agent on empty Home asks before executing a command, then returns
+     await page.getByRole('button', { name: 'Send message', exact: true }).click()
+     const approval = page.locator('.pi-approval')
+     await expect(approval).toContainText('proof.txt')
++    const timeline = page.locator('.pi-chat .directory-activity')
++    await expect(timeline).toHaveCount(1)
++    await timeline.locator('.directory-activity-toggle').click()
++    await expect(timeline.locator('.directory-step.is-waiting')).toHaveCount(1)
+     const cwd = await page.evaluate(async () => (await window.nawaGeneralAgent.list())[0].cwd)
+     const proof = join(cwd, 'proof.txt')
+     expect(existsSync(proof)).toBe(false)
+     await approval.getByRole('button', { name: 'Allow once' }).click()
+     await expect(page.locator('.pi-chat')).toContainText('The desktop command succeeded.')
++    await expect(timeline.locator('.directory-step.is-completed')).toHaveCount(1)
+     expect(receivedOutput).toBe(true)
+     expect((await readFile(proof, 'utf8')).replace(/^\uFEFF/u, '').trim()).toBe('nawa-desktop-ok')
+   } finally {

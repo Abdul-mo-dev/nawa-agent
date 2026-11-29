@@ -1,9 +1,10 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { memo, useEffect, useState } from 'react'
-import { activitySteps } from './activity'
+import { activitySteps } from './model'
+import type { ActivityStep, ChatActivity } from '../../../../shared/chat-activity'
+import type { LoadStepDetails, StepDetails } from './model'
 import { AiTypingIndicator } from '@nawa/ui'
-import type { DirectoryActivity, DirectoryActivityStep } from '../../../shared/directory-activity'
-import { useSidebarText } from '../explorer/sidebar-i18n'
+import { useSidebarText } from '../../explorer/sidebar-i18n'
 import './activity.css'
 
 const elapsed = (start: number, end: number) => {
@@ -13,38 +14,91 @@ const elapsed = (start: number, end: number) => {
 }
 const filename = (path: string) => path.replace(/\\/g, '/').split('/').pop() || path
 
-const Step = memo(function Step({ step, now }: { step: DirectoryActivityStep; now: number }) {
+const labels = {
+  running: 'Running',
+  waiting: 'Waiting for you',
+  completed: 'Completed',
+  failed: 'Failed',
+  cancelled: 'Stopped',
+  incomplete: 'Incomplete',
+  skipped: 'Not needed',
+}
+const marks = {
+  running: '',
+  waiting: '◷',
+  completed: '✓',
+  failed: '!',
+  cancelled: '−',
+  incomplete: '…',
+  skipped: '−',
+}
+
+const Step = memo(function Step({
+  step,
+  now,
+  loadDetails,
+}: {
+  step: ActivityStep
+  now: number
+  loadDetails?: LoadStepDetails
+}) {
   const { s } = useSidebarText()
-  const labels = {
-    running: 'Running',
-    waiting: 'Waiting for you',
-    completed: 'Completed',
-    failed: 'Failed',
-    cancelled: 'Stopped',
-    incomplete: 'Incomplete',
-    skipped: 'Not needed',
-  }
+  const [open, setOpen] = useState(false)
+  const [details, setDetails] = useState<StepDetails>()
+  const [failure, setFailure] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (!open || !loadDetails) return
+    let current = true
+    setFailure(false)
+    void loadDetails(step.id).then(
+      (value) => {
+        if (current) setDetails(value)
+      },
+      () => {
+        if (current) setFailure(true)
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [open, loadDetails, step.id, step.revision, step.status, attempt])
+  const status = step.decision === 'denied' ? 'Denied' : labels[step.status]
+  const input = details?.input ?? step.input
+  const output = details?.output ?? step.output
   return (
-    <li className={`directory-step is-${step.status}${step.parentId ? ' is-child' : ''}`}>
+    <li
+      className={`directory-step is-${step.status}${step.decision === 'denied' ? ' is-denied' : ''}${step.parentId ? ' is-child' : ''}`}
+    >
       <span className="directory-step-mark" aria-hidden="true">
-        {step.status === 'completed'
-          ? '✓'
-          : step.status === 'failed'
-            ? '!'
-            : step.status === 'cancelled'
-              ? '−'
-              : '•'}
+        {step.status === 'running' ? (
+          <span className="activity-running-mark" />
+        ) : step.decision === 'denied' ? (
+          '⊘'
+        ) : (
+          marks[step.status]
+        )}
       </span>
       <div className="directory-step-body">
-        <details>
+        <details
+          onToggle={(event) => {
+            if (event.target === event.currentTarget) setOpen(event.currentTarget.open)
+          }}
+        >
           <summary>
             <span className="directory-step-title">{s(step.summary || step.tool)}</span>
-            <span className="directory-step-time">
-              {elapsed(step.startedAt, step.finishedAt ?? now)}
-            </span>
+            <span className="directory-step-state">{s(status)}</span>
+            {step.startedAt !== undefined &&
+              (step.finishedAt !== undefined ||
+                step.status === 'running' ||
+                step.status === 'waiting') && (
+                <span className="directory-step-time">
+                  {elapsed(step.startedAt, step.finishedAt ?? now)}
+                </span>
+              )}
           </summary>
           <div className="directory-step-meta">
-            <span>{s(labels[step.status])}</span>
+            {step.decision === 'approved' && <span>{s('Approved')}</span>}
             <code>{step.tool}</code>
             {step.kind === 'native' && <span>{s('Native editor')}</span>}
           </div>
@@ -63,16 +117,25 @@ const Step = memo(function Step({ step, now }: { step: DirectoryActivityStep; no
               <pre dir="auto">{JSON.stringify(step.facts, null, 2)}</pre>
             </details>
           )}
-          {step.input && (
+          {loadDetails && open && !details && !failure && <p role="status">{s('Loading…')}</p>}
+          {failure && (
+            <p role="alert">
+              {s('Could not load tool details.')}{' '}
+              <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+                {s('Retry')}
+              </button>
+            </p>
+          )}
+          {input && (
             <details className="directory-step-data">
               <summary>{s('Tool arguments')}</summary>
-              <pre dir="auto">{step.input}</pre>
+              <pre dir="auto">{input}</pre>
             </details>
           )}
-          {step.output && (
+          {output && (
             <details className="directory-step-data">
               <summary>{s('Result details')}</summary>
-              <pre dir="auto">{step.output}</pre>
+              <pre dir="auto">{output}</pre>
             </details>
           )}
         </details>
@@ -89,8 +152,10 @@ const Step = memo(function Step({ step, now }: { step: DirectoryActivityStep; no
 export const ActivityTimeline = memo(function ActivityTimeline({
   activity,
   onReview,
+  loadDetails,
 }: {
-  activity: DirectoryActivity
+  activity: ChatActivity
+  loadDetails?: LoadStepDetails
   onReview?: () => void
 }) {
   const { s } = useSidebarText()
@@ -144,19 +209,22 @@ export const ActivityTimeline = memo(function ActivityTimeline({
           aria-expanded={open}
           onClick={() => setExpanded(!open)}
         >
-          {running && (
-            <span
-              className={`directory-activity-indicator is-${activity.status}`}
-              aria-hidden="true"
-            />
-          )}
+          <span className={`directory-activity-indicator is-${activity.status}`} aria-hidden="true">
+            {activity.status === 'running' ? (
+              <span className="activity-running-mark" />
+            ) : (
+              marks[activity.status]
+            )}
+          </span>
           <span>
             {s(label)} ·{' '}
             {steps.visible.length === 1
               ? s('1 step')
               : s('{count} steps', { count: steps.visible.length })}
           </span>
-          <time>{elapsed(activity.startedAt, activity.finishedAt ?? now)}</time>
+          {activity.startedAt !== undefined && (activity.finishedAt !== undefined || running) && (
+            <time>{elapsed(activity.startedAt, activity.finishedAt ?? now)}</time>
+          )}
           <span className={`directory-activity-caret${open ? ' is-open' : ''}`} aria-hidden="true">
             ›
           </span>
@@ -180,11 +248,24 @@ export const ActivityTimeline = memo(function ActivityTimeline({
         <div className="directory-activity-content">
           <div className="directory-activity-context">
             <span>{activity.model || s('Default')}</span>
-            <span>{s('{count} selected files', { count: activity.selectedFiles })}</span>
+            {activity.scope ? (
+              activity.scope.cwd && (
+                <span>
+                  {s('Working folder')} · <bdi>{activity.scope.cwd}</bdi>
+                </span>
+              )
+            ) : (
+              <span>{s('{count} selected files', { count: activity.selectedFiles })}</span>
+            )}
           </div>
           <ol className="directory-activity-steps">
             {steps.visible.map((step) => (
-              <Step key={step.id} step={step} now={step.finishedAt ?? now} />
+              <Step
+                key={step.id}
+                step={step}
+                now={step.finishedAt ?? now}
+                loadDetails={loadDetails}
+              />
             ))}
           </ol>
           {!!activity.omitted && (
@@ -204,8 +285,13 @@ export const ActivityTimeline = memo(function ActivityTimeline({
                 {
                   requestId: activity.id,
                   model: activity.model,
-                  selectedFiles: activity.selectedFiles,
-                  startedAt: new Date(activity.startedAt).toISOString(),
+                  ...(activity.scope
+                    ? { workingFolder: activity.scope.cwd }
+                    : { selectedFiles: activity.selectedFiles }),
+                  startedAt:
+                    activity.startedAt === undefined
+                      ? undefined
+                      : new Date(activity.startedAt).toISOString(),
                   status: activity.status,
                 },
                 null,
@@ -217,7 +303,12 @@ export const ActivityTimeline = memo(function ActivityTimeline({
                 <p>{s('Technical steps')}</p>
                 <ol className="directory-activity-skipped">
                   {steps.diagnostic.map((step) => (
-                    <Step key={step.id} step={step} now={step.finishedAt ?? now} />
+                    <Step
+                      key={step.id}
+                      step={step}
+                      now={step.finishedAt ?? now}
+                      loadDetails={loadDetails}
+                    />
                   ))}
                 </ol>
               </>
@@ -227,7 +318,12 @@ export const ActivityTimeline = memo(function ActivityTimeline({
                 <p>{s('Skipped preparation')}</p>
                 <ol className="directory-activity-skipped">
                   {steps.skipped.map((step) => (
-                    <Step key={step.id} step={step} now={step.finishedAt ?? now} />
+                    <Step
+                      key={step.id}
+                      step={step}
+                      now={step.finishedAt ?? now}
+                      loadDetails={loadDetails}
+                    />
                   ))}
                 </ol>
               </>

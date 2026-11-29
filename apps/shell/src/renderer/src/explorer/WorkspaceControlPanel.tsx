@@ -1,5 +1,6 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
+import { createPortal } from 'react-dom'
 import { AiPanelSideButton, ChatPanelHeader } from '@nawa/ui'
 import { useI18n } from '../locale'
 import {
@@ -12,9 +13,11 @@ import { useSidebarText } from './sidebar-i18n'
 import { Icon } from './Icons'
 import { ChatHeaderTarget } from './chat-header'
 import { IndexSelectedButton, type SelectedFileActions } from './IndexSelectedButton'
+import { generalAgentLabels } from '../general-agent/labels'
 import './workspace-control-panel.css'
 
 interface Props {
+  onOpenGeneralAgent?(): void
   visible?: boolean
   drawer?: boolean
   settingsOpen?: boolean
@@ -22,6 +25,7 @@ interface Props {
   closeLabel: string
   folder: string | null
   selectedFiles?: string[]
+  indexTarget?: HTMLElement | null
   fileActionsRef?: Ref<SelectedFileActions>
   onIndexBusyChange?(busy: boolean): void
   assistant: ReactNode
@@ -33,6 +37,7 @@ export function WorkspaceControlPanel(props: Props) {
   const { s, dir } = useSidebarText()
   const { lang } = useI18n()
   const visible = props.visible !== false
+  const labels = generalAgentLabels(lang)
   const [expanded, setExpanded] = useState(false)
   const [newChatTarget, setNewChatTarget] = useState<HTMLDivElement | null>(null)
   const [optionsTarget, setOptionsTarget] = useState<HTMLDivElement | null>(null)
@@ -116,9 +121,12 @@ export function WorkspaceControlPanel(props: Props) {
       node.inert = true
     })
     if (!document.querySelector('.set-overlay, dialog[open]'))
-      element.querySelector<HTMLElement>('.nawa-chat-new, .ai-panel-collapse')?.focus()
+      element
+        .querySelector<HTMLElement>('.nawa-chat-mode, .nawa-chat-new, .ai-panel-collapse')
+        ?.focus()
     const keyboard = (event: KeyboardEvent) => {
       if (document.querySelector('dialog[open], .set-overlay')) return
+      if (event.defaultPrevented) return
       if (event.key === 'Escape') {
         event.preventDefault()
         close.current()
@@ -149,6 +157,19 @@ export function WorkspaceControlPanel(props: Props) {
       if (previous?.isConnected) previous.focus()
     }
   }, [visible, drawer, props.settingsOpen])
+  const index = (
+    <div className="nawa-workspace-index">
+      <PanelVisibility.Provider value={visible}>
+        <IndexSelectedButton
+          folder={props.folder}
+          selectedFiles={props.selectedFiles ?? []}
+          onOpenSettings={props.onOpenSettings}
+          actionsRef={props.fileActionsRef}
+          onBusyChange={props.onIndexBusyChange}
+        />
+      </PanelVisibility.Provider>
+    </div>
+  )
   return (
     <PanelActivityContext.Provider value={publish}>
       {visible && drawer && (
@@ -166,22 +187,34 @@ export function WorkspaceControlPanel(props: Props) {
         <ChatPanelHeader
           lang={lang}
           className="nawa-workspace-chat-header"
-          leadingControl={<div ref={setNewChatTarget} className="nawa-workspace-chat-actions" />}
+          leadingControl={
+            <>
+              {props.onOpenGeneralAgent && window.nawaGeneralAgent && (
+                <select
+                  className="nawa-chat-mode"
+                  value="workspace"
+                  aria-label={labels.mode}
+                  onChange={(event) => {
+                    if (event.currentTarget.value === 'agent') {
+                      setExpanded(false)
+                      props.onOpenGeneralAgent?.()
+                    }
+                  }}
+                >
+                  <option value="workspace">{labels.workspace}</option>
+                  <option value="agent">{labels.agent}</option>
+                </select>
+              )}
+              <div ref={setNewChatTarget} className="nawa-workspace-chat-actions" />
+            </>
+          }
           onCollapse={props.onClose}
           collapseLabel={props.closeLabel}
         >
           <div ref={setHistoryTarget} className="nawa-workspace-history" />
-          <div className="nawa-workspace-index">
-            <PanelVisibility.Provider value={visible}>
-              <IndexSelectedButton
-                folder={props.folder}
-                selectedFiles={props.selectedFiles ?? []}
-                onOpenSettings={props.onOpenSettings}
-                actionsRef={props.fileActionsRef}
-                onBusyChange={props.onIndexBusyChange}
-              />
-            </PanelVisibility.Provider>
-          </div>
+          {props.indexTarget === undefined
+            ? index
+            : props.indexTarget && createPortal(index, props.indexTarget)}
           <button
             type="button"
             className="ai-header-btn nawa-workspace-expand"

@@ -2,11 +2,13 @@
 
 <!-- Modified for Nawa: product identification and local editing description. -->
 
-Last updated: October 24, 2026
+Last updated: November 29, 2026
 
 Nawa opens, edits, and saves documents locally. AI features send the selected
 context to the configured provider when you use them. A local model can serve
 these requests on the same computer.
+
+In desktop General agent chat, the selected model receives the conversation, tool definitions and results from approved tools. Results can contain file contents, paths and command output. Commands run with the permissions of the account running Nawa and can contact other services. Nawa stores the visible transcript, approval decisions and the Pi session locally in its per-user data directory.
 
 Local HTML previews block remote resources, connections and external popups by
 default. You can enable remote content for an individual open file; its scripts

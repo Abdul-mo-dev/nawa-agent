@@ -57,7 +57,7 @@ import {
   type PendingSend,
   type PrepareSelection,
 } from './workspace-chat-run'
-import { ActivityTimeline } from './directory-actions/ActivityTimeline'
+import { ActivityTimeline } from './chat/activity/ActivityTimeline'
 import { Icon } from './explorer/Icons'
 import {
   ConversationBuffer,
@@ -79,6 +79,7 @@ interface WorkspaceChatProps {
   folder: string | null
   folderName: string
   registeredRoots: string[]
+  onOpenModels?: () => void
   onAddFolder?: () => void
   onSelectFiles?: () => void
   onNavigateToFolder?: (path: string | null) => boolean
@@ -435,6 +436,7 @@ function DirectoryChat({
   folderName,
   registeredRoots,
   onAddFolder,
+  onOpenModels,
   onSelectFiles,
   scopePaths,
   scopeDirs = [],
@@ -1300,6 +1302,8 @@ function DirectoryChat({
             footerStart={
               <div className="nawa-composer-controls">
                 <ChatModelPicker
+                  lang={lang}
+                  onOpenSettings={onOpenModels}
                   compact
                   translate={s}
                   emptyHint={s('Add saved models in Models.')}

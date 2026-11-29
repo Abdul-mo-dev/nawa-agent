@@ -59,7 +59,7 @@ test('Settings shares the editor panel and restores native document views when s
     await expect.poll(nativeEditorVisible).toBe(true)
     await page.screenshot({ path: test.info().outputPath('editor-restored.png') })
 
-    await page.locator('.ex-quick-nav button').last().click()
+    await page.getByTestId('shell-destination-search').click()
     const search = page.locator('.ex-workspace-search')
     await expect(search).toBeVisible()
     const query = search.getByRole('searchbox')

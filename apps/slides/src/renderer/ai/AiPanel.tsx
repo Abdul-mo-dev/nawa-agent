@@ -2430,6 +2430,8 @@ export function AiPanel({
             />
             <div className="ai-input-footer">
               <ChatModelPicker
+                lang={lang}
+                onOpenSettings={window.slidesApi?.openAiModelSettings}
                 loadSettings={loadChatModelSettings}
                 onChange={setRendererChatModel}
                 initialId={getRendererChatModel()}

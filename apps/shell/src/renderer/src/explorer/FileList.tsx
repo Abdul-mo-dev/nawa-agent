@@ -188,7 +188,7 @@ export function FileList({
           <span className="ex-check-cell" role="columnheader">
             <input
               type="checkbox"
-              aria-label="Select all visible results"
+              aria-label={t('selectVisible')}
               checked={items.length > 0 && items.every((item) => selected.has(item.path))}
               ref={(el) => {
                 if (el)

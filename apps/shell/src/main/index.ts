@@ -102,6 +102,7 @@ import { controlHandler } from './control-handlers'
 import { installCliLinkBestEffort } from './cli-link'
 import { createDefaultAppService, execFileRunner } from './default-app'
 import { registerIntegrationsIpc } from './integrations-ipc'
+import { registerGeneralAgentIpc } from './general-agent/ipc'
 import {
   ANALYTICS_ENABLED_KEY,
   analyticsEnabledFrom,
@@ -1613,6 +1614,7 @@ function statEntries(paths: string[]): RecentEntry[] {
 }
 
 function registerHomeIpc(): void {
+  registerGeneralAgentIpc(() => shellWindow)
   const localModels = registerLocalModelsIpc(
     (sender) => !shellWindow?.isDestroyed() && shellWindow?.webContents.id === sender.id,
   )

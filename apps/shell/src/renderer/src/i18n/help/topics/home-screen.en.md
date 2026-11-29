@@ -1,35 +1,32 @@
-<!-- Modified for Nawa: workspace navigation and file controls. -->
+<!-- Modified for Nawa: desktop destinations, file controls and chat scope. -->
 
-# The workspace: where your files live
+# Home, Files, Search and General Agent
 
-The workspace is Nawa's main layout. Workspace folders, files and the assistant share the same window. Documents open in tabs within this layout; the Home tab returns to your files.
+The pinned Home tab hosts the desktop workspace. Choose a destination in the navigation pane, even when a document is open. Your document stays in its editor tab with its unsaved changes. Settings and the User Guide are accessible from the navigation.
 
-## Navigation
+## Start or resume work
 
-- **Home** shows your workspace folders and recent files.
-- **Recent** lists files you opened recently.
-- **Starred** lists saved favorites. Use a file's context menu to star or unstar it. In Starred, **Move to group…** assigns selected files to an existing or new group; **Remove from group** keeps them starred. The group filter narrows the list.
-- **Search files** searches file names and indexed contents inside the workspace. **Back to files**, the toolbar Back button or Escape with an empty query returns to your previous folder and selection.
-- **Workspace folders** lets you add directories, switch between roots and expand subfolders. Removing a workspace folder removes its shortcut; it leaves the files on disk.
+- **Home** offers **Open folder**, **New document**, **Open file** and **New agent chat**. Returning users can reopen recent files, starred files and agent conversations. Each conversation opens with its own working folder.
+- **Files** opens your directory workspace. Use the folder tree, root selector, Back, Forward, Up and the address bar to browse. Removing a workspace folder removes its shortcut and leaves the files on disk.
+- **Search** finds files across registered folders using names and indexed text. Choose a result to open it. **Use in Workspace Chat** on an eligible result selects the file and opens its assistant. When you return to Search, your query is still there.
+- **General agent** opens a Pi conversation in the center of the window. When its navigation entry shows **Waiting for you**, select it to return to the exact conversation that needs your decision. You can visit another screen while the request waits.
 
-Back, Forward, Up and the folder address help you move through folders. Settings and the User Guide open from the navigation footer.
+## Work with files
 
-## File controls
+**Filter this folder** narrows the current list by name. Select several rows with checkboxes, Ctrl/Command-click or Shift-click. A file's context menu offers appropriate actions such as open, copy, cut, paste, rename, duplicate or move to the Recycle Bin. To move files, cut them, open the destination and paste. You can also drag them to a workspace folder. Restore deleted items using the operating system's trash or Recycle Bin.
 
-Right-click a file or folder to open its context menu. Depending on the selection, actions include Open, Copy, Cut, Paste, Copy path, Rename, Duplicate, Starred and Move to Recycle Bin. In Home and Recent, **Remove from list** removes a recent entry without deleting its file.
+**Recent** lists files you have opened. **Remove from list** clears a history entry and keeps the file on disk. Use the file context menu to mark favorites. In **Starred**, use **Move to group…** or **Remove from group** to organize favorites, and the group filter to find them.
 
-Select several rows with their checkboxes, Ctrl/Command-click or Shift-click. To move files, choose **Cut**, open the destination folder and choose **Paste**. Dragging files onto a workspace folder also moves them. Conflicts offer unique names so existing files are kept.
+## Create and open documents
 
-Deleted files go to the system trash or Recycle Bin. Restore them with your operating system.
+On Home, **New document** opens a blank word-processing document. In Files, **New** also offers folders, spreadsheets, presentations, Markdown, HTML and PDF. The current folder or default save folder supplies the starting location. Most new documents are written on first save. A new PDF creates a blank file immediately.
 
-## Creating and opening files
+**Open file** brings up the system file picker. You can open multiple supported files or drop them into the window. Each document has its own editor tab.
 
-The **New** menu creates a folder, document (.docx), spreadsheet (.xlsx), presentation (.pptx), Markdown (.md), HTML (.html) or PDF (.pdf). New files use the current folder, or your default save folder when no folder is open. Most new documents are written on first save; PDF creates a blank file immediately.
+## Choose the appropriate chat
 
-**More actions → Open file** opens the system file picker. You can select multiple supported files, or drop files into the window. Each opens in its own editor tab.
+For a question across files, select the sources in Files and open **Workspace chat**. Each request keeps the selection it used. Use the selection controls for indexing or table preparation. Review proposed file operations in the conversation.
 
-## Search and the assistant
+For an unsaved document or a selection in its editor, use **File Chat** beside the open document. The assistant beside an image or email describes its file preview.
 
-The toolbar's folder search filters the current list by name. **Search files** in the navigation searches names and indexed text across files, with type filters and optional AI reranking. Search settings control indexing and reranking.
-
-The assistant stays in the workspace. Choose a folder for directory chat, or use **Chat with this file** / **Chat with selected files** in the file context menu. Indexing and table preparation actions remain available there. Settings contains model, knowledge and integration configuration.
+For code, scripts or commands, open **General agent** and check its working folder and model. Expand a turn's activity to inspect tool steps and results. A pending request stays above the composer even when the activity is collapsed. Review the command and its arguments, then choose **Allow once** or **Deny**. **Stop task** stops the run. Executed tools use your desktop account's permissions.

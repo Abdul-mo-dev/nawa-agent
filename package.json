@@ -5,7 +5,7 @@
   "description": "AI-native office suite (docs, sheets, slides, pdf, markdown, html)",
   "license": "Apache-2.0",
   "engines": {
-    "node": ">=22.12.0",
+    "node": ">=22.19.0",
     "npm": ">=10"
   },
   "repository": {

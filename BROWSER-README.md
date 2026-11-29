@@ -27,7 +27,7 @@ This mode edits UTF-8 text, Markdown source, HTML source, CSV/TSV source, JSON a
 
 ## Full Nawa editor integration: Windows build
 
-For a source build, install Node.js (the existing project requires at least 22.12), npm 10 or newer, Rust with its Windows MSVC toolchain, and Microsoft C++ Build Tools with the **Desktop development with C++** workload. Rust/C++ are needed to build the project's existing spreadsheet helper; they are not browser-client dependencies. Initial dependency installation requires internet access.
+For a source build, install Node.js (the existing project requires at least 22.19), npm 10 or newer, Rust with its Windows MSVC toolchain, and Microsoft C++ Build Tools with the **Desktop development with C++** workload. Rust/C++ are needed to build the project's existing spreadsheet helper; they are not browser-client dependencies. Initial dependency installation requires internet access.
 
 Open a new Windows terminal after installing the tools. Double-click **setup-windows.cmd**, or run these commands from the project root:
 

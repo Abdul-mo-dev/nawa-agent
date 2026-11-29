@@ -267,6 +267,12 @@ export const ipcRenderer = {
 }
 export const contextBridge = {
   exposeInMainWorld(name: string, value: unknown): void {
+    if (value && typeof value === 'object' && 'openAiModelSettings' in value) {
+      // Model configuration belongs to the desktop shell.
+      const desktop = { ...value } as Record<string, unknown>
+      delete desktop.openAiModelSettings
+      value = desktop
+    }
     if (name === 'desktopApi' && value && typeof value === 'object') {
       // Password values must not cross the browser RPC bridge.
       const desktop = { ...value } as Record<string, unknown>

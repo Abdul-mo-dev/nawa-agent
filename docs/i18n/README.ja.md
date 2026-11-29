@@ -8,6 +8,7 @@ Nawa は [上流プロジェクト](../../NOTICE) から派生したオフィス
 
 ## 主な機能
 
+- デスクトップの「汎用エージェント」では、ファイルを選択せずに Pi に依頼できます。コードの編集やコマンド、スクリプトの実行は、内容を確認してから一回ずつ許可できます。[利用ガイド（英語）](../general-agent.md)
 - フォルダーを開き、選択したファイルについて質問できます。
 - 開いている文書を、そのエディターのツールで読み取り、編集できます。
 - フォルダーチャットが提案したファイル変更を、保存前に確認できます。
@@ -21,7 +22,7 @@ Nawa は [上流プロジェクト](../../NOTICE) から派生したオフィス
 
 Windows の配布版には [PC ごとのオフライン承認](../approved-pcs.md) が必要です。モデルと依存ソフトウェアの設定については [ランタイム設定](../runtime-setup.md) を参照してください。
 
-Windows のソースビルドには Node.js 22.12 以降、npm 10 以降、Rust の MSVC ツールチェーン、Microsoft C++ Build Tools、Windows SDK が必要です。
+Windows のソースビルドには Node.js 22.19 以降、npm 10 以降、Rust の MSVC ツールチェーン、Microsoft C++ Build Tools、Windows SDK が必要です。
 
 ```powershell
 npm ci

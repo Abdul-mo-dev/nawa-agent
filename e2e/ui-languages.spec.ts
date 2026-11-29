@@ -17,13 +17,17 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
   try {
     await expect(page.locator('html')).toHaveAttribute('lang', 'en-US')
     expect(await page.evaluate(() => window.aiOffice.getLanguage())).toBe('en')
-    await page.getByRole('button', { name: strings.en.settings, exact: true }).click()
+    await page.getByTestId('shell-destination-files').click()
+    const fileSelectors = ['.ex-history', '.ex-search']
+    const originalFileLayout = await Promise.all(
+      fileSelectors.map((selector) => page.locator(selector).boundingBox()),
+    )
+    const openSettings = () => page.locator('.ex-nav-footer button[aria-pressed]').click()
+    await openSettings()
     await page.locator('.set-nav-item').filter({ hasText: strings.en.setSecGeneral }).click()
 
     const layoutSelectors = [
       '.tab-strip',
-      '.ex-history',
-      '.ex-search',
       '.ex-navigation',
       '.ex-center',
       '.set-nav',
@@ -45,11 +49,6 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
         { en: 'en-US', ja: 'ja-JP', ar: 'ar-SA' }[next],
       )
       await expect(page.locator('html')).toHaveAttribute('dir', next === 'ar' ? 'rtl' : 'ltr')
-      const newButton = await page.locator('.ex-new-button').boundingBox()
-      const assistantButton = await page.locator('.ex-assistant-toggle').boundingBox()
-      expect(
-        next === 'ar' ? assistantButton!.x < newButton!.x : assistantButton!.x > newButton!.x,
-      ).toBe(true)
       for (const [index, selector] of layoutSelectors.entries()) {
         const box = await page.locator(selector).boundingBox()
         expect(box, `${selector} is visible in ${next}`).not.toBeNull()
@@ -75,10 +74,6 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
         true,
       )
       expect(next === 'ar' ? close.x < title.x : close.x > title.x).toBe(true)
-      await expect(page.locator('.ex-history .ex-icon').first()).toHaveCSS(
-        'transform',
-        next === 'ar' ? 'matrix(-1, 0, 0, 1, 0, 0)' : 'none',
-      )
       const textDirection = next === 'ar' ? 'rtl' : 'ltr'
       await expect(page.locator('.set-title')).toHaveCSS('direction', textDirection)
       await expect(page.locator('.set-field-label').first()).toHaveCSS('direction', textDirection)
@@ -95,6 +90,26 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
             JSON.parse(await readFile(join(userDataDir, 'app-settings.json'), 'utf8')).language,
         )
         .toBe(next)
+      await page.locator('.set-close').click()
+      await expect(page.locator('.ex-files-screen')).toBeVisible()
+      const newButton = (await page.locator('.ex-new-button').boundingBox())!
+      const assistantButton = (await page.locator('.ex-assistant-toggle').boundingBox())!
+      expect(
+        next === 'ar' ? assistantButton.x < newButton.x : assistantButton.x > newButton.x,
+      ).toBe(true)
+      for (const [index, selector] of fileSelectors.entries()) {
+        const box = await page.locator(selector).boundingBox()
+        expect(box, `${selector} is visible in ${next}`).not.toBeNull()
+        if (next !== 'ar') {
+          expect(box!.x).toBeCloseTo(originalFileLayout[index]!.x, 0)
+          expect(box!.width).toBeCloseTo(originalFileLayout[index]!.width, 0)
+        }
+      }
+      await expect(page.locator('.ex-history .ex-icon').first()).toHaveCSS(
+        'transform',
+        next === 'ar' ? 'matrix(-1, 0, 0, 1, 0, 0)' : 'none',
+      )
+      if (next !== 'en') await openSettings()
       current = next
     }
   } finally {

@@ -10,24 +10,7 @@ const MAX_STEPS = 100
 const SECRET =
   /^(?:.*(?:api.?key|password|secret|authorization|credential|access.?token|refresh.?token)|headers)$/i
 
-/** Skipped work is retained in diagnostics but is not an executed timeline step. */
-export function activitySteps(activity: DirectoryActivity) {
-  const internal = new Set<DirectoryActivityStep['kind']>([
-    'preparation',
-    'model',
-    'validation',
-    'storage',
-  ])
-  return {
-    visible: activity.steps.filter(
-      (step) => step.status !== 'skipped' && (step.status === 'failed' || !internal.has(step.kind)),
-    ),
-    skipped: activity.steps.filter((step) => step.status === 'skipped'),
-    diagnostic: activity.steps.filter(
-      (step) => step.status !== 'skipped' && step.status !== 'failed' && internal.has(step.kind),
-    ),
-  }
-}
+export { activitySteps } from '../chat/activity/model'
 
 /** Best-effort credential redaction; file contents may still be present in bounded diagnostics. */
 export function diagnosticText(value: unknown, limit = 2400): string {

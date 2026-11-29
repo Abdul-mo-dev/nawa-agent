@@ -6,7 +6,15 @@ import { PreviewAssistant } from './PreviewAssistant'
 import { NawaIcon } from './explorer/Icons'
 import './file-preview.css'
 
-export function FilePreview({ path, tabId }: { path: string; tabId: string }) {
+export function FilePreview({
+  path,
+  tabId,
+  onOpenModels,
+}: {
+  path: string
+  tabId: string
+  onOpenModels?: () => void
+}) {
   const { lang } = useI18n(),
     t = previewText(lang)
   const [preview, setPreview] = useState<Preview | null>(null)
@@ -122,6 +130,7 @@ export function FilePreview({ path, tabId }: { path: string; tabId: string }) {
         {preview && !preview.error && (
           <div className="file-preview-ai ai-dock" hidden={!aiOpen}>
             <PreviewAssistant
+              onOpenModels={onOpenModels}
               key={`${path}:${preview.sourceHash}`}
               preview={preview}
               onCollapse={() => setAiOpen(false)}

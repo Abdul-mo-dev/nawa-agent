@@ -3,18 +3,22 @@
     {
       "advisory": "GHSA-g3hv-75wg-m249",
       "package": "minimatch",
-      "versions": ["3.1.5", "5.1.9", "9.0.9", "10.2.6"],
-      "reviewBy": "2026-11-17T00:00:00Z",
-      "reason": "Re-reviewed 2026-11-03: every locked minimatch instance is development-only. Repository-owned glob patterns reach ESLint/TypeScript and Electron packaging; document content and model tool input do not supply those patterns. The registry still has no patched release on the required legacy major lines. The patched 11.x API is not a drop-in replacement for legacy callable consumers. Version, production reachability or deadline changes require a new review.",
+      "versions": ["3.1.5", "5.1.9", "9.0.9", "10.2.6", "11.0.3"],
+      "reviewBy": "2026-12-13T00:00:00Z",
+      "reason": "Only the development toolchain uses the affected locked versions 9.0.9 and 10.2.6. The repository supplies the lint and packaging patterns. The single Pi runtime installation uses fixed version 11.0.3. A different runtime installation, changed lock versions, an audit implicating the runtime path or a changed advisory requires review.",
       "evidence": [
-        "docs/reviews/dependency-security-2026-10-31.md",
+        "packaging/minimatch-review.md",
         "tools/dependency-security-policy.test.mjs",
         "apps/shell/electron-builder.cjs",
-        "eslint.config.mjs",
-        "docs/reviews/validation-maintenance-2026-11-03.md"
+        "eslint.config.mjs"
       ],
       "developmentOnly": true,
-      "reviewedAt": "2026-11-03T00:00:00Z"
+      "reviewedAt": "2026-11-29T00:00:00Z",
+      "reviewedRuntime": {
+        "node_modules/@earendil-works/pi-coding-agent/node_modules/minimatch": "11.0.3"
+      },
+      "affectedRange": ">=7.0.0 <11.0.1",
+      "severity": "moderate"
     }
   ]
 }

@@ -2,6 +2,8 @@
 
 ## Workspace and conversations
 
+- [General agent chat with Pi](general-agent.md)
+- [Codebase review and chat architecture](nawa-codebase-review.md)
 - [Selected-file chat flow](SELECTED_FILES_CHAT_FLOW.md)
 - [Conversation management](chat-management.md)
 - [Directory file operations](DIRECTORY_FILE_OPERATIONS.md)

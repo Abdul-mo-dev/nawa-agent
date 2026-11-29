@@ -10,7 +10,7 @@ Build Nawa from this checkout using the platform configuration in [electron-buil
 | macOS       | `npm run dist:mac`          | DMG and ZIP                     |
 | Linux x64   | `npm run dist:linux`        | AppImage, deb and rpm           |
 
-Build on the target platform with Node.js 22.12+, npm 10+, Rust and its native build prerequisites. Windows additionally needs the MSVC toolchain, Microsoft C++ Build Tools and Windows SDK; macOS needs the Xcode command-line tools. See [CONTRIBUTING.md](../CONTRIBUTING.md) for setup.
+Build on the target platform with Node.js 22.19+, npm 10+, Rust and its native build prerequisites. Windows additionally needs the MSVC toolchain, Microsoft C++ Build Tools and Windows SDK; macOS needs the Xcode command-line tools. See [CONTRIBUTING.md](../CONTRIBUTING.md) for setup.
 
 The Windows build script installs locked npm dependencies, builds all editors and the CLI, and verifies the expected installer resources. Packaged Windows builds require [offline PC approval](../docs/approved-pcs.md). See [runtime setup](../docs/runtime-setup.md) for the model and dependency installation offered by the app.
 

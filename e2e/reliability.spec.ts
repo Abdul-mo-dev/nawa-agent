@@ -139,7 +139,9 @@ test('closed Word tabs release their WebContents and the shell stays responsive'
       launched.app.evaluate(({ webContents }) => webContents.getAllWebContents().length)
     const baseline = await count()
     for (let cycle = 0; cycle < 5; cycle++) {
-      await open(launched, file, 'docs')
+      await launched.page.evaluate((path) => window.aiOffice.openPath(path), file)
+      const editor = await waitForPageWithUrl(launched.app, '://docs/')
+      await expect(editor.locator('.doc-page[contenteditable="true"]').first()).toBeVisible()
       const tab = await launched.page.evaluate(
         async (path) => (await window.aiOfficeTabs.list()).find((item) => item.filePath === path),
         file,
@@ -147,7 +149,11 @@ test('closed Word tabs release their WebContents and the shell stays responsive'
       expect(tab).toBeTruthy()
       await launched.page.evaluate((id) => window.aiOfficeTabs.close(id), tab!.id)
       await expect.poll(count, { timeout: 20_000 }).toBe(baseline)
-      await expect(launched.page.locator('.ex-new-button')).toBeVisible()
+      await expect(
+        launched.page
+          .getByTestId('shell-home')
+          .getByRole('button', { name: 'New document', exact: true }),
+      ).toBeEnabled()
     }
   } finally {
     await closeAndSaveVideo(launched, 'reliability-disposal')

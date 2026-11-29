@@ -2,21 +2,21 @@
 
 # Quick start: the interface and the basics
 
-Nawa is an office suite that runs entirely on your machine: one window, one row of tabs, holding six editors — Docs (word processing), Sheets (spreadsheets), Slides (presentations), PDF, Markdown and HTML. Files are genuine .docx / .xlsx / .pptx / .pdf, fully interchangeable with Word, Excel and PowerPoint. No network required.
+The Nawa desktop app hosts six editors in one window: Docs, Sheets, Slides, PDF, Markdown and HTML. You can edit local files offline. Chat uses the local or remote model you select.
 
 ## Interface overview
 
 The window has three parts:
 
 - **Tab strip (top)**: every open file is a tab. The leftmost Home tab is always present and cannot be closed; the other tabs are your documents. Double-click a tab to rename its file inline.
-- **Content area**: the editor (or Home) belonging to the active tab.
+- **Content area** shows the active document or the shell destination you selected: Home, Files, Search or General agent.
 - **Menu bar**: in the system menu bar on macOS, at the window top on Windows/Linux. File/Edit/View menus switch to match the active editor.
 
 ## Creating a document
 
 Any of:
 
-- Click a quick-create card in the [Quick start](help://getting-started) section of **Home** (AI Docs, AI Sheets, AI Slides, ...).
+- Choose **New document** on [Home](help://home-screen) for a word-processing document. To choose another format, open **Files → New**.
 - Menu **File ▸ New**: Docs (⌘N/ctrl+N), Sheets, Slides, Markdown, HTML or PDF.
 - Drag a file onto the window, or double-click it in your file manager (if Nawa is the default app).
 

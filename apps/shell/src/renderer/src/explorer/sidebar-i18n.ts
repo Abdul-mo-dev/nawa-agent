@@ -1,5 +1,6 @@
 import { useI18n } from '../locale'
 import { modelPolicyStrings } from '../i18n/strings-model-policy'
+import { activityStrings } from '../i18n/strings-activity'
 import { fileStatusStrings } from '../i18n/strings-file-status'
 
 /** English is the fallback for untranslated copy, as in the Explorer catalog. */
@@ -839,6 +840,7 @@ export function sidebarText(
   const tabIndex = ['Chat', 'Knowledge', 'Models'].indexOf(text)
   const translated =
     workspaceChatStrings[lang]?.[text] ??
+    activityStrings[lang]?.[text] ??
     fileStatusStrings[lang]?.[text] ??
     modelPolicyStrings[lang]?.[text] ??
     (lang === 'ar' ? sidebarArabic[text] : tabIndex >= 0 ? tabs[lang]?.[tabIndex] : undefined)

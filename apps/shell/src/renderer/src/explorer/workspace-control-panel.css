@@ -585,3 +585,34 @@ html[data-ai-panel-side='right'] .nawa-workspace-control-panel.is-drawer {
     scroll-behavior: auto;
   }
 }
+
+.nawa-workspace-chat-header [hidden] {
+  display: none !important;
+}
+.nawa-chat-mode,
+.pi-history {
+  color: var(--ex-text);
+  font-family: inherit;
+  font-size: 13px;
+  background: var(--ex-surface);
+  border: 1px solid var(--ex-line);
+  border-radius: 6px;
+  min-width: 0;
+  height: 30px;
+  text-overflow: ellipsis;
+}
+.nawa-chat-mode {
+  flex: 0 1 auto;
+  max-width: 38%;
+}
+.pi-history-row {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 3px;
+}
+.pi-history {
+  width: 100%;
+  flex: 1;
+}

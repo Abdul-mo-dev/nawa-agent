@@ -4,3 +4,14 @@
 .ai-input-footer > .nawa-chat-model-control { flex:1 1 120px; min-width:0; padding:0; border:0; }
 .nawa-chat-model-error, .nawa-chat-model-hint { display: block; margin-top: 4px; font-size: 11px; overflow-wrap: anywhere; }
 .nawa-chat-model-error { color: var(--danger, #c43535); }
+
+.nawa-model-settings-link {
+  margin-inline-start: 0.4em;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

@@ -8,10 +8,13 @@ Nawa is an office workspace built on an [upstream open-source project](NOTICE). 
 
 ## What Nawa provides
 
+The desktop opens on Home. Use Files for folder browsing and selected-source Workspace Chat, Search to find files across registered folders, and General Agent for Pi tasks. Each open document keeps its own editor tab and File Chat.
+
 - Open directories, select files and ask questions across the selected sources.
 - Read and edit an open document through its own assistant and editor tools.
 - Review proposed directory file changes before saving them.
 - Prepare selected files for knowledge search and table analysis.
+- Open **General Agent** in the desktop navigation to write code, run scripts and inspect command results with the Pi harness. Each tool call shows its arguments for approval. See the [General agent guide](docs/general-agent.md).
 - Configure local llama.cpp models or remote API providers, with model selection per chat.
 - Use the bundled `nawa` CLI or optional MCP integrations for document automation.
 
@@ -23,7 +26,7 @@ Use packages published on the [Nawa releases page](https://github.com/Abdul-mo-d
 
 Windows packaged builds require [offline PC approval](docs/approved-pcs.md). See [Approve-NawaPC.md](Approve-NawaPC.md) for the administrator workflow and [runtime setup](docs/runtime-setup.md) for optional model and dependency installation.
 
-To build and run the desktop workspace on Windows, install Node.js 22.12+, npm 10+, Rust with the MSVC toolchain, Microsoft C++ Build Tools and the Windows SDK, then run:
+To build and run the desktop workspace on Windows, install Node.js 22.19+, npm 10+, Rust with the MSVC toolchain, Microsoft C++ Build Tools and the Windows SDK, then run:
 
 ```powershell
 npm ci

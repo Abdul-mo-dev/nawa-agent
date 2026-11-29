@@ -26,7 +26,7 @@ test('search preserves workspace folders, selection and routes back to files', a
   const { page } = launched
   try {
     const navigation = page.locator('.ex-navigation')
-    const searchButton = page.locator('.ex-quick-nav button').nth(3)
+    const searchButton = page.getByTestId('shell-destination-search')
     await page.getByRole('treeitem', { name: 'Documents', exact: true }).click()
     await page.locator('.ex-file-row').filter({ hasText: 'Nested' }).dblclick()
     const selected = page
@@ -45,8 +45,8 @@ test('search preserves workspace folders, selection and routes back to files', a
       await expect(page.locator('.home.workspace-home')).toHaveCount(0)
     }
     const expectSelection = async () => {
-      await expect(search).toHaveCount(0)
-      await expect(page.locator('.ex-content-heading h1')).toHaveText('Nested')
+      await expect(search).toBeHidden()
+      await expect(page.locator('.ex-files-screen .ex-content-heading h1')).toHaveText('Nested')
       await expect(selected).toBeChecked()
     }
 
@@ -73,13 +73,13 @@ test('search preserves workspace folders, selection and routes back to files', a
     await expectSelection()
 
     await searchButton.click()
-    await page.locator('.ex-history').getByRole('button', { name: /^Back/ }).click()
+    await query.press('Alt+ArrowLeft')
     await expectSelection()
 
     await searchButton.click()
     await navigation.getByRole('treeitem', { name: 'Documents', exact: true }).click()
-    await expect(search).toHaveCount(0)
-    await expect(page.locator('.ex-content-heading h1')).toHaveText('Documents')
+    await expect(search).toBeHidden()
+    await expect(page.locator('.ex-files-screen .ex-content-heading h1')).toHaveText('Documents')
 
     await searchButton.click()
     await query.fill('budget')
@@ -90,12 +90,20 @@ test('search preserves workspace folders, selection and routes back to files', a
     await expect(search).toBeVisible()
     await expect(query).toHaveValue('budget')
     await expectFolders()
-    await page.setViewportSize({ width: 960, height: 700 })
+    await launched.app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].setContentSize(960, 700)
+    })
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(960)
     await expect(
       search.getByRole('button', { name: 'Back to files', exact: true }),
     ).toBeInViewport()
     await search.getByRole('button', { name: 'Back to files', exact: true }).click()
     await expect(page.locator('.ex-quick-nav')).toBeVisible()
+    await searchButton.click()
+    await query.fill('budget')
+    await search.locator('.ex-search-chat').click()
+    await expect(selected).toBeChecked()
+    await expect(page.locator('.nawa-workspace-control-panel')).toBeVisible()
   } finally {
     await closeAndSaveVideo(launched, 'workspace-search-navigation')
   }

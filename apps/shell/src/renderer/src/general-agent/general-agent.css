@@ -1,0 +1,180 @@
+.pi-chat {
+  --pi-column: 940px;
+  height: 100%;
+  box-sizing: border-box;
+  color: var(--ex-text);
+  background: var(--ex-surface);
+}
+.pi-screen-header,
+.pi-folder-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: none;
+  gap: 10px;
+  padding-inline: clamp(12px, 2vw, 28px);
+}
+.pi-screen-header {
+  min-height: 54px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--ex-line);
+}
+.pi-screen-header h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+.pi-history-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.pi-screen-header .ai-header-btn,
+.pi-folder-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border: 0;
+  border-radius: 4px;
+  color: var(--ex-accent);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.pi-screen-header .ai-header-btn {
+  width: 32px;
+  height: 32px;
+}
+.pi-history {
+  max-width: min(32vw, 250px);
+}
+.pi-screen-header button:disabled,
+.pi-folder-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.pi-folder-row {
+  min-height: 34px;
+  color: var(--ex-muted);
+  font-size: 12px;
+}
+.pi-folder-row > svg {
+  flex: none;
+}
+.pi-folder-row > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pi-folder-label {
+  margin-inline-end: 6px;
+  font-weight: 600;
+}
+.pi-folder-button {
+  min-height: 28px;
+  padding: 2px 6px;
+}
+.pi-folder-button:hover:not(:disabled),
+.pi-screen-header .ai-header-btn:hover:not(:disabled) {
+  background: var(--ex-hover);
+}
+.pi-chat .ws-chat-scroll .ws-chat-log,
+.pi-chat .ws-chat-footer {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--pi-column);
+  margin-inline: auto;
+}
+.pi-chat .ws-chat-scroll {
+  scrollbar-gutter: stable;
+}
+.pi-chat .pi-earlier {
+  align-self: center;
+}
+.pi-chat .ws-chat-footer {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 64%;
+  overflow: hidden;
+}
+.pi-chat .ws-chat-composer {
+  flex: none;
+}
+.pi-chat .pi-approvals {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.pi-chat .pi-approval {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  box-sizing: border-box;
+  margin: 4px 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--ex-line);
+  border-inline-start: 3px solid var(--ex-warning);
+  border-radius: 6px;
+  background: var(--ex-surface);
+  font-size: 13px;
+}
+.pi-chat pre:not(.ai-md-pre) {
+  max-height: 18em;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+  font: 12px/1.5 var(--gs-font-mono, monospace);
+}
+.pi-chat .pi-approval-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.pi-chat .pi-approval pre {
+  max-height: clamp(48px, 12vh, 160px);
+  margin: 5px 0;
+  padding: 5px 8px;
+  background: var(--ex-nav);
+  unicode-bidi: isolate;
+}
+.pi-approval-folder {
+  overflow-wrap: anywhere;
+}
+.pi-approval-folder,
+.pi-status,
+.pi-approval p {
+  color: var(--ex-muted);
+  font-size: 12px;
+}
+.pi-approval p {
+  margin: 4px 0;
+}
+.pi-approval-actions {
+  flex: none;
+  padding-block-start: 4px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.pi-chat .ws-chat-notice[role='alert'] {
+  max-height: 6em;
+  overflow: auto;
+}
+@media (max-height: 600px) {
+  .pi-screen-header {
+    min-height: 40px;
+  }
+  .pi-chat .ws-chat-footer {
+    max-height: 66%;
+  }
+  .pi-chat .pi-approval pre {
+    max-height: 52px;
+  }
+}

@@ -94,8 +94,7 @@ export async function launchShell(options: LaunchOptions): Promise<LaunchedApp> 
             size: { width: 1280, height: 800 },
           },
   })
-  const page = await app.firstWindow()
-  await waitForDocumentReady(app, page)
+  const page = await waitForShellPage(app)
   return { app, page, userDataDir }
 }
 
@@ -103,24 +102,23 @@ export async function launchShell(options: LaunchOptions): Promise<LaunchedApp> 
  * Playwright can attach to the Electron window mid-navigation and miss the
  * load lifecycle events entirely (Linux timing) — waitForLoadState then hangs
  * on a page that is actually loaded. Polling through evaluate uses the live
- * CDP session instead of the missed events.
+ * CDP session instead of the missed events. Opening a document at startup can
+ * attach the editor before the shell. Only the shell exposes the tabs API.
  */
-async function waitForDocumentReady(
-  app: ElectronApplication,
-  page: Page,
-  timeoutMs = 30_000,
-): Promise<void> {
+async function waitForShellPage(app: ElectronApplication, timeoutMs = 30_000): Promise<Page> {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
-    // the pre-navigation about:blank document also reports readyState complete
-    const ready = await page
-      .evaluate(() =>
-        document.readyState !== 'loading' && window.location.href !== 'about:blank'
-          ? document.readyState
-          : null,
-      )
-      .catch(() => null)
-    if (ready) return
+    for (const page of app.context().pages()) {
+      const ready = await page
+        .evaluate(
+          () =>
+            'aiOfficeTabs' in window &&
+            window.location.href !== 'about:blank' &&
+            document.readyState !== 'loading',
+        )
+        .catch(() => false)
+      if (ready) return page
+    }
     await new Promise((r) => setTimeout(r, 100))
   }
   // process list tells renderer-spawn failures apart from slow loads
@@ -130,7 +128,7 @@ async function waitForDocumentReady(
       contents: BrowserWindow.getAllWindows().map((w) => w.webContents.getURL()),
     }))
     .catch((e) => String(e))
-  throw new Error(`Shell window never loaded (url: ${page.url()}, diag: ${JSON.stringify(diag)})`)
+  throw new Error(`Shell window never loaded (diag: ${JSON.stringify(diag)})`)
 }
 
 /**
@@ -185,7 +183,7 @@ export async function createNewFile(
   kind: 'Document' | 'Spreadsheet' | 'Presentation' | 'PDF' | 'Markdown' | 'HTML',
 ): Promise<void> {
   if (!(await page.locator('.ex-new-button').isVisible()))
-    await page.locator('.tab-item.tab-home').click()
+    await page.getByTestId('shell-destination-files').click()
   await page.locator('.ex-new-button').click()
   await page
     .getByRole('menu', { name: 'Explorer actions' })

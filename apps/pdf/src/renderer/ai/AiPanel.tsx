@@ -803,6 +803,8 @@ export function AiPanel({
           layout="inline"
           footerStart={
             <ChatModelPicker
+              lang={lang}
+              onOpenSettings={window.pdfApi?.openAiModelSettings}
               loadSettings={loadChatModelSettings}
               onChange={setRendererChatModel}
               initialId={getRendererChatModel()}

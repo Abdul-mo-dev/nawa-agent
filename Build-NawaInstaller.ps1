@@ -34,8 +34,8 @@ $node = (Get-Command node.exe -ErrorAction Stop).Source
 $null = Get-Command cargo.exe -ErrorAction Stop
 
 $nodeVersionText = (& $node --version).TrimStart('v')
-if ($LASTEXITCODE -ne 0 -or [version]$nodeVersionText -lt [version]'22.12.0') {
-  throw 'Node.js 22.12 or newer is required.'
+if ($LASTEXITCODE -ne 0 -or [version]$nodeVersionText -lt [version]'22.19.0') {
+  throw 'Node.js 22.19 or newer is required.'
 }
 
 $previousBuildDirectory = [Environment]::GetEnvironmentVariable('BUILD_DIR', 'Process')

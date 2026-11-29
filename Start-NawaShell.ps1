@@ -31,8 +31,8 @@ function Fail([string]$message) {
 $node = (Get-Command node.exe -ErrorAction Stop).Source
 $npm = (Get-Command npm.cmd -ErrorAction Stop).Source
 $nodeVersionText = (& $node --version).TrimStart('v')
-if ($LASTEXITCODE -ne 0 -or [version]$nodeVersionText -lt [version]'22.12.0') {
-  Fail 'Node.js 22.12 or newer is required.'
+if ($LASTEXITCODE -ne 0 -or [version]$nodeVersionText -lt [version]'22.19.0') {
+  Fail 'Node.js 22.19 or newer is required.'
 }
 if (-not $SkipBuild) {
   & $node tools/browser/check-prerequisites.mjs

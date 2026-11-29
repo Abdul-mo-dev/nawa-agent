@@ -17,7 +17,7 @@ upstream project; it is not a requirement of this fork.
 
 ## Repository layout
 
-- `apps/*` — the seven Electron apps (docs, sheets, slides, pdf, markdown, html, shell).
+- `apps/*` — the desktop shell, six editors (docs, sheets, slides, pdf, markdown, html), and the separate browser host.
   Each app is an npm workspace with its own `src/main` (Electron main
   process), `src/renderer` (React UI), and `tests/`.
 - `packages/*` — pure TypeScript engine and shared packages (no Electron
@@ -69,7 +69,7 @@ editor didn't touch survives the round trip untouched.
 
 ## Getting started
 
-Prerequisites: Node 22.12+, npm 10+, and a Rust toolchain (`cargo` on PATH,
+Prerequisites: Node 22.19+, npm 10+, and a Rust toolchain (`cargo` on PATH,
 needed only for the sheets xlsx sidecar).
 
 ```bash

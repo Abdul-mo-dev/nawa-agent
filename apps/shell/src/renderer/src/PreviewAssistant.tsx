@@ -40,8 +40,10 @@ import './directory-chat.css'
 export function PreviewAssistant({
   preview,
   onCollapse,
+  onOpenModels,
 }: {
   preview: FilePreview
+  onOpenModels?: (() => void) | undefined
   onCollapse?: (() => void) | undefined
 }) {
   const { lang } = useI18n(),
@@ -87,6 +89,7 @@ export function PreviewAssistant({
       preview={preview}
       record={record}
       onCollapse={onCollapse}
+      onOpenModels={onOpenModels}
       onOpen={async (id) => {
         await flushDetachedBuffers()
         setRecord(await window.nawaHistory.get(id))
@@ -118,11 +121,13 @@ function PreviewConversation({
   onNew,
   onOpen,
   onCollapse,
+  onOpenModels,
 }: {
   preview: FilePreview
   record: ConversationRecord
   onNew(): Promise<void>
   onOpen(id: string): Promise<void>
+  onOpenModels?: (() => void) | undefined
   onCollapse?: (() => void) | undefined
 }) {
   const { lang } = useI18n(),
@@ -603,6 +608,8 @@ function PreviewConversation({
           onStop={stop}
           footerStart={
             <ChatModelPicker
+              lang={lang}
+              onOpenSettings={onOpenModels}
               loadSettings={() => window.aiOffice.getAiSettings()}
               initialId={data.modelId}
               storageKey={`nawa.preview-model:${preview.path}`}

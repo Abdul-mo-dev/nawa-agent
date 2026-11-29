@@ -64,6 +64,7 @@ test('file context actions prepare exact tables, index only selected files and r
   })
   const { page } = launched
   try {
+    await page.getByTestId('shell-destination-files').click()
     await page.getByRole('treeitem', { name: basename(documents), exact: true }).click()
     const row = page.locator('.ex-file-row').filter({ hasText: 'sales.csv' })
     await expect(row).toBeVisible()
@@ -96,7 +97,7 @@ test('file context actions prepare exact tables, index only selected files and r
     await page.getByRole('menuitemcheckbox', { name: 'Compact spacing', exact: true }).click()
     const panel = page.locator('.nawa-workspace-control-panel')
     const composer = panel.locator('.ai-input-box')
-    const history = panel.getByRole('combobox', { name: 'Directory conversation history' })
+    const history = panel.locator('.nawa-chat-history')
     await expect(history).toBeEnabled()
     const model = composer.getByRole('combobox', { name: 'Chat model', exact: true })
     await expect(model).toBeVisible()
@@ -125,25 +126,30 @@ test('file context actions prepare exact tables, index only selected files and r
       'title',
       `${longModelName} · local-analysis-model-with-a-long-server-name (custom)`,
     )
-    expect(
-      (await history.getAttribute('title'))!.startsWith(
-        await history.evaluate((select) => (select as HTMLSelectElement).selectedOptions[0].text),
-      ),
-    ).toBe(true)
+    await expect(history).toHaveAccessibleName(/history/i)
+    await expect(history).toHaveAttribute('aria-haspopup', 'menu')
     await expect(model).toHaveCSS('text-overflow', 'ellipsis')
-    await expect(history).toHaveCSS('text-overflow', 'ellipsis')
     await expect(panel.locator('.ws-chat-head')).toHaveCount(0)
     const header = panel.locator('.nawa-workspace-chat-header')
     const newChat = header.getByRole('button', { name: 'New chat', exact: true })
-    const index = header.getByRole('button', { name: 'Index selected files', exact: true })
-    expect((await newChat.boundingBox())!.x).toBeLessThan((await index.boundingBox())!.x)
+    const index = page
+      .locator('.ex-file-controls')
+      .getByRole('button', { name: 'Index selected files', exact: true })
+    await expect(newChat).toBeVisible()
+    await expect(index).toBeVisible()
     const draft = composer.getByRole('textbox', { name: 'Message Nawa' })
     expect((await history.boundingBox())!.y).toBeLessThan((await draft.boundingBox())!.y)
+    // Model selection and the draft belong to the same composer even when it wraps.
     const modelBounds = (await model.boundingBox())!,
-      draftBounds = (await draft.boundingBox())!
-    expect(
-      Math.abs(modelBounds.y + modelBounds.height / 2 - draftBounds.y - draftBounds.height / 2),
-    ).toBeLessThan(12)
+      inputBounds = (await composer.boundingBox())!
+    expect(modelBounds.x).toBeGreaterThanOrEqual(inputBounds.x - 1)
+    expect(modelBounds.x + modelBounds.width).toBeLessThanOrEqual(
+      inputBounds.x + inputBounds.width + 1,
+    )
+    expect(modelBounds.y).toBeGreaterThanOrEqual(inputBounds.y - 1)
+    expect(modelBounds.y + modelBounds.height).toBeLessThanOrEqual(
+      inputBounds.y + inputBounds.height + 1,
+    )
     await draft.fill('Draft retained while expanding and switching chats')
     await header.locator('.ai-panel-collapse').click()
     await expect(panel).toBeHidden()
@@ -162,8 +168,7 @@ test('file context actions prepare exact tables, index only selected files and r
     await expect(page.locator('.ex-navigation')).toHaveCount(0)
     await navigationToggle.click()
     await expect(page.locator('.ex-navigation')).toBeVisible()
-    await header.getByRole('button', { name: 'More chat options', exact: true }).click()
-    await page.getByRole('button', { name: 'Expand panel', exact: true }).click()
+    await header.getByRole('button', { name: 'Expand panel', exact: true }).click()
     await expect(panel).toHaveClass(/is-expanded/)
     const tabBar = (await page.locator('.tab-bar').boundingBox())!
     expect((await panel.boundingBox())!.y).toBeGreaterThan(tabBar.y + tabBar.height)
@@ -176,13 +181,22 @@ test('file context actions prepare exact tables, index only selected files and r
       path: screenshotPath('directory-chat-expanded-composer'),
       fullPage: true,
     })
-    await header.getByRole('button', { name: 'More chat options', exact: true }).click()
-    await page.getByRole('button', { name: 'Dock panel', exact: true }).click()
+    await header.getByRole('button', { name: 'Dock panel', exact: true }).click()
     await expect(panel).not.toHaveClass(/is-expanded/)
-    const conversation = await history.inputValue()
+    await history.click()
+    const conversations = page.getByRole('region', { name: 'Conversation history' })
+    const activeConversation = conversations.locator(
+      'button[data-conversation-id][aria-current="true"]',
+    )
+    await expect(activeConversation).toBeVisible()
+    const conversation = await activeConversation.getAttribute('data-conversation-id')
+    await conversations.getByRole('button', { name: 'Close history' }).click()
     await newChat.click()
-    await expect(history).not.toHaveValue(conversation)
-    await history.selectOption(conversation)
+    await expect(draft).toHaveValue('')
+    await history.click()
+    await expect(activeConversation).toBeVisible()
+    await expect(activeConversation).not.toHaveAttribute('data-conversation-id', conversation!)
+    await conversations.locator(`button[data-conversation-id="${conversation}"]`).click()
     await expect(draft).toHaveValue('Draft retained while expanding and switching chats')
     await draft.fill('')
     await page.screenshot({

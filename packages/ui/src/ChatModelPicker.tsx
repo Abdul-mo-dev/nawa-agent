@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { Lang } from '@nawa/i18n'
 
 interface ModelChoice {
   id: string
@@ -18,6 +19,8 @@ export interface ChatModelPickerProps {
   initialId?: string
   disabled?: boolean
   translate?: (text: string) => string
+  onOpenSettings?: (() => void | Promise<void>) | undefined
+  lang?: Lang
   emptyHint?: string
   /** Short display names for a compact composer; full details remain in the tooltip. */
   compact?: boolean
@@ -31,6 +34,8 @@ export function ChatModelPicker({
   disabled = false,
   translate = identity,
   emptyHint,
+  onOpenSettings,
+  lang = 'en',
   compact = false,
 }: ChatModelPickerProps) {
   const [models, setModels] = useState<ModelChoice[]>([])
@@ -162,6 +167,21 @@ export function ChatModelPicker({
       {error && (
         <span role="alert" className="nawa-chat-model-error">
           {translate(error)}
+          {onOpenSettings && (
+            <button
+              type="button"
+              className="nawa-model-settings-link"
+              onClick={async () => {
+                try {
+                  await onOpenSettings()
+                } catch (cause) {
+                  setError(cause instanceof Error ? cause.message : String(cause))
+                }
+              }}
+            >
+              {{ en: 'AI & Models', ja: 'AI とモデル', ar: 'الذكاء الاصطناعي والنماذج' }[lang]}
+            </button>
+          )}
         </span>
       )}
       {!compact && !models.length && !error && (

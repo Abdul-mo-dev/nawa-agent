@@ -62,7 +62,7 @@ test.describe('home file search', () => {
     })
     const { page } = launched
     try {
-      await page.locator('.ex-quick-nav button').nth(3).click()
+      await page.getByTestId('shell-destination-search').click()
       const box = page.locator('.file-search input')
       await expect(box).toBeVisible()
 
@@ -106,7 +106,12 @@ test.describe('home file search', () => {
       await expect(box).toHaveValue('')
       await expect(page.locator('.search-results')).toHaveCount(0)
       await expect(page.locator('.ex-workspace-search')).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Back to files', exact: true })).toBeVisible()
+      await page
+        .locator('.ex-workspace-search')
+        .getByRole('button', { name: 'Back', exact: true })
+        .click()
+      await expect(page.getByTestId('shell-home')).toBeVisible()
+      await page.getByTestId('shell-destination-search').click()
       await page.locator('body').click()
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+f' : 'Control+f')
       await expect(box).toBeFocused()

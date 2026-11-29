@@ -3,6 +3,8 @@ import type { ReactNode, RefObject } from 'react'
 import { Icon } from './Icons'
 import type { IconName } from './Icons'
 import { clamp } from './model'
+import { useI18n } from '../locale'
+import { explorerText } from './strings'
 export function ToolButton({
   icon,
   label,
@@ -120,6 +122,7 @@ export function Menu({
   actions: MenuAction[]
   onClose: () => void
 }) {
+  const { lang } = useI18n()
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const menu = ref.current
@@ -144,7 +147,7 @@ export function Menu({
     <div
       ref={ref}
       role="menu"
-      aria-label="Explorer actions"
+      aria-label={explorerText(lang)('explorerActions')}
       className="ex-menu"
       style={{ left: x, top: y }}
       onKeyDown={(e) => {

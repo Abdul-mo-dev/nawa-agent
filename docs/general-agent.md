@@ -1,0 +1,63 @@
+# General agent chat
+
+General agent is a desktop chat for questions, coding, scripts and multi-step work. Pi owns the model/tool loop. You can start on an empty Home screen, and each chat gets a working folder automatically. The official Pi coding-agent SDK is an npm dependency of the shell. The desktop app loads it when a turn starts.
+
+## Start a conversation
+
+1. Choose **General Agent** in the desktop navigation, or start a new agent chat from **Home**. The conversation opens in the center of the window. Its history lets you return to an existing session.
+2. Choose a tool-capable model in **Chat model**. Configure a local or remote API profile in **Settings → AI & Models** if needed. The Codex CLI sign-in is specific to that harness.
+3. Choose **Choose working folder** to use an existing repository or data directory. You can also send your first message using the automatically created folder.
+4. Enter the task. When Pi asks to use a tool, inspect the tool, its complete arguments and the displayed working folder. Choose **Allow once** or **Deny**. Expand the activity above the answer, then open the step for its arguments and output. The approval stays available while the activity is collapsed. Pi receives that result and can propose another step.
+5. Switch to Files, Search or a document while a task runs. Use the running or waiting General Agent entry to return to that session. **Stop task** cancels an active run, including a pending approval. A declined tool is recorded in its turn.
+
+For a Windows source checkout, use Node.js 22.19 or newer, npm 10 or newer, Rust MSVC and the C++ build prerequisites in the [desktop instructions](../README.md). Run from the repository root:
+
+```powershell
+npm ci
+.\Start-NawaShell.ps1
+```
+
+## What Pi can do
+
+| Task                        | How it works                                                                                                                                                                                                                 |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Explain or plan             | Pi can respond directly without using tools.                                                                                                                                                                                 |
+| Inspect a project           | List a directory or read a file, with the requested path shown before access.                                                                                                                                                |
+| Implement a change          | Pi can write a file or apply an edit. The approval shows the proposed arguments.                                                                                                                                             |
+| Execute a command or script | Pi uses its PowerShell tool on Windows and Bash tool on Linux/macOS. It can call installed programs such as Git, npm, Node.js or Python. A local script uses the interpreter and dependencies available to the Nawa account. |
+| Verify a result             | Pi receives command output and failures, then can request further checks. The transcript shows tool activity and assistant text.                                                                                             |
+| Continue later              | Nawa reopens the visible conversation and Pi restores its native session, including tool calls and results.                                                                                                                  |
+
+Try this in a fresh chat:
+
+> Create a JavaScript file that prints the sum of 17 and 25. Run it with Node and tell me the actual output.
+
+Pi should request permission to create the file and to execute a command. The exact sequence depends on the model. For a real repository, choose its folder and try:
+
+> Read package.json, find the command for the unit tests, run the relevant tests, and report the result. Ask before making any edits.
+
+## Models and execution scope
+
+A local llama.cpp server needs a model and chat template that support tool calling. Save its OpenAI-compatible base URL, such as `http://127.0.0.1:8080/v1`, and the alias the server actually exposes. Set its context and output limits to fit the running server. For local OpenAI-compatible profiles with at most 8,192 context tokens, Nawa scales Pi’s output reserve to the available context. This allows a 4,096-token profile to produce an ordinary reply. Pi can also use supported remote API profiles. Model credentials are resolved in Electron main and passed privately to the worker. Results and file contents from approved tools can become context for the active model. Choosing a different provider for a later turn can send previous conversation context to that provider.
+
+The working folder is the starting directory for relative paths. Commands execute under the desktop user's OS permissions and can reach other files or network services available to that account. A tool approval covers its full arguments. One approved script can perform multiple operations. Shell writes take effect immediately; applying an edit to an open Office file on disk can conflict with unsaved editor changes. Use the editor's own chat for changes to its live document model.
+
+The embedded session loads an explicit tool list. Nawa does not auto-run a project's Pi extensions or global Pi configuration. The browser server continues to enforce its existing mount policy. The General agent control is available in the Electron desktop shell.
+
+## History and recovery
+
+Under the shell's user-data directory, `general-agent/chats.sqlite3` stores conversation metadata, user messages, assistant text, tool receipts and decisions. `general-agent/sessions/<chat-id>/history.jsonl` stores the model session. `general-agent/work/<chat-id>/` is the automatic working folder. Reopening a chat uses its stored working folder and saved model selection. The task history records the working folder at the time of each new turn. Tool arguments and output are loaded when their step is expanded. Older sessions remain readable when timing or folder metadata is unavailable.
+
+Closing or reloading the owning shell requests cancellation. After an unexpected shutdown the transcript marks an interrupted run; inspect its files and receipts before retrying. A completed command's effects survive cancellation or a restart.
+
+## Regression checks
+
+From the repository root:
+
+```powershell
+npm test -w @nawa/shell -- general-agent
+npm run build:all
+npm run test:e2e -- general-agent-pi.spec.ts
+```
+
+The focused tests cover model selection, IPC trust, recovery, approval and denial, mid-command cancellation, session continuation and renderer behavior. The Electron acceptance test starts a loopback model fixture, asks the real Pi SDK to execute a platform command, checks that its file does not exist before approval, then checks the file and the output returned to Pi.

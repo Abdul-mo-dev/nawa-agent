@@ -1721,6 +1721,8 @@ export function AiPanel({
           footerStart={
             <>
               <ChatModelPicker
+                lang={lang}
+                onOpenSettings={window.desktop?.openAiModelSettings}
                 loadSettings={loadChatModelSettings}
                 onChange={setRendererChatModel}
                 initialId={getRendererChatModel()}

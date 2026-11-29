@@ -50,6 +50,7 @@ export {
   activeProvider,
   clampMaxOutputTokens,
   defaultAiSettings,
+  opencodeSessionHeaders,
   maxOutputTokensOf,
   resolveAiSettings,
 } from './providers'

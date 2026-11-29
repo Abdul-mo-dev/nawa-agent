@@ -21,15 +21,21 @@ const SEARCH_SETTINGS = { section: 'aiMedia', block: 'rerank' } as const
 export function WorkspaceSearch({
   active,
   initialQuery,
+  backLabel,
   onClose,
   onOpenFile,
   onOpenSettings,
+  onSelectForChat,
+  canSelectForChat,
 }: {
   active: boolean
   initialQuery: string
+  backLabel: string
   onClose(): void
   onOpenFile(path: string): void
   onOpenSettings(target: SettingsTarget): void
+  onSelectForChat(path: string): void
+  canSelectForChat(path: string): boolean
 }) {
   const { lang, t: homeText } = useI18n()
   const t = explorerText(lang)
@@ -43,6 +49,7 @@ export function WorkspaceSearch({
   const [rerank, setRerank] = useState<{ key: string; result: FileSearchRerank } | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const q = query.trim()
+  const currentQuery = useRef('')
 
   useEffect(() => {
     if (!active) return
@@ -84,7 +91,9 @@ export function WorkspaceSearch({
   useEffect(() => {
     if (!active || composing) return
     setError('')
-    setPage(null)
+    const nextQuery = JSON.stringify([q, filter])
+    if (currentQuery.current !== nextQuery) setPage(null)
+    currentQuery.current = nextQuery
     if (!q) {
       setBusy(false)
       return
@@ -150,17 +159,17 @@ export function WorkspaceSearch({
   }, [page, rerank, rerankKey])
 
   return (
-    <section className="ex-workspace-search" hidden={!active} aria-label={t('searchFiles')}>
+    <section className="ex-workspace-search" hidden={!active} aria-label={t('workspaceSearch')}>
       <div className="ex-content-heading">
         <span className="ex-heading-icon">
           <Icon name="search" size={28} />
         </span>
         <div className="ex-location-title">
-          <h1>{t('searchFiles')}</h1>
+          <h1>{t('workspaceSearch')}</h1>
         </div>
         <button type="button" className="ex-tool with-label ex-search-back" onClick={onClose}>
           <Icon name={lang === 'ar' ? 'right' : 'left'} size={16} />
-          <span>{t('backToFiles')}</span>
+          <span>{backLabel}</span>
         </button>
       </div>
       <div className="ex-workspace-search-content">
@@ -262,7 +271,7 @@ export function WorkspaceSearch({
             ) : (
               <ul className="search-list">
                 {hits.map((hit) => (
-                  <li key={hit.path}>
+                  <li key={hit.path} className="ex-search-hit-row">
                     <button
                       type="button"
                       className="search-row"
@@ -309,6 +318,17 @@ export function WorkspaceSearch({
                         )}
                       </span>
                     </button>
+                    {canSelectForChat(hit.path) && (
+                      <button
+                        type="button"
+                        className="ex-tool ex-search-chat"
+                        title={t('useInWorkspace')}
+                        aria-label={t('useInWorkspace') + ' · ' + hit.name}
+                        onClick={() => onSelectForChat(hit.path)}
+                      >
+                        <Icon name="sparkles" size={17} />
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
