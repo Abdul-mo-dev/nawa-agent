@@ -236,6 +236,13 @@ export function registerHistoryIpc(options: Options) {
     })()
   })
   return {
+    artifactSelection: async (id: string, messageId: string) => {
+      await beforeRead?.()
+      return (await call('artifactSelection', { id, messageId })) as {
+        base: string | null
+        files: string[]
+      }
+    },
     relocate: (oldPath: string, newPath: string, directory: boolean) =>
       call('relocate', { oldPath, newPath, directory }),
     beforeReads: (barrier: () => Promise<unknown>) => {

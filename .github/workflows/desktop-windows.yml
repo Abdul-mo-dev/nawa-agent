@@ -42,7 +42,7 @@ jobs:
       - name: Verify desktop layout and reviewed Pi execution in Windows PowerShell
         run: >-
           npm run test:e2e --
-          general-agent-pi.spec.ts sidebar-navigation.spec.ts home-search.spec.ts
+          general-agent-pi.spec.ts chat-inline-response.spec.ts sidebar-navigation.spec.ts home-search.spec.ts
           workspace-search-navigation.spec.ts workspace-main-layout.spec.ts
           explorer-file-chat-menu.spec.ts settings-panel.spec.ts
       - run: npm run validate:credentials

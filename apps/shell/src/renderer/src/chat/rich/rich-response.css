@@ -1,0 +1,105 @@
+.rich-response {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.rich-response .ai-md-pre {
+  max-width: 100%;
+  box-sizing: border-box;
+  white-space: pre;
+}
+.rich-response .ai-md-table-wrap {
+  max-width: 100%;
+}
+.rich-response-artifact {
+  margin-block: 0.6em;
+}
+.rich-response-filebar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 13px;
+}
+.rich-response-filetitle {
+  display: grid;
+}
+.rich-response-fileactions {
+  display: flex;
+  gap: 0.125rem;
+}
+.rich-response-artifact-body {
+  margin-block-start: 0.35em;
+}
+.rich-response-artifact-body > .rich-response-note {
+  display: block;
+}
+.rich-response-note,
+.rich-response-filename {
+  color: var(--ex-muted);
+  font-size: 0.9em;
+}
+.rich-response .rich-response-link,
+.rich-response-load {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--ex-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.rich-response-load {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-block-size: 1.75rem;
+  max-inline-size: 100%;
+  font-size: 0.93em;
+}
+.rich-response-icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border: 0;
+  border-radius: 0.25rem;
+  padding: 0;
+  color: var(--ex-muted);
+  background: transparent;
+  cursor: pointer;
+  vertical-align: middle;
+}
+.rich-response-icon-button:hover,
+.rich-response-icon-button:focus-visible,
+.chat-visual details[open] > summary {
+  color: var(--ex-text);
+  background: var(--ex-hover);
+}
+.rich-response-icon-button:focus-visible {
+  outline: 2px solid var(--ex-accent);
+  outline-offset: 1px;
+}
+.rich-response-retry {
+  margin-inline-start: 0.25rem;
+}
+.rich-response-image {
+  max-width: 100%;
+  max-height: 26rem;
+  height: auto;
+  object-fit: contain;
+  vertical-align: middle;
+}
+.rich-response-image-host {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.rich-response-filecontent {
+  max-height: 26rem;
+  max-width: 100%;
+  overflow: auto;
+}

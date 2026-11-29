@@ -102,6 +102,7 @@ import { controlHandler } from './control-handlers'
 import { installCliLinkBestEffort } from './cli-link'
 import { createDefaultAppService, execFileRunner } from './default-app'
 import { registerIntegrationsIpc } from './integrations-ipc'
+import { registerChatArtifactsIpc } from './chat-artifacts-ipc'
 import { registerGeneralAgentIpc } from './general-agent/ipc'
 import {
   ANALYTICS_ENABLED_KEY,
@@ -1614,7 +1615,7 @@ function statEntries(paths: string[]): RecentEntry[] {
 }
 
 function registerHomeIpc(): void {
-  registerGeneralAgentIpc(() => shellWindow)
+  const agentFolder = registerGeneralAgentIpc(() => shellWindow)
   const localModels = registerLocalModelsIpc(
     (sender) => !shellWindow?.isDestroyed() && shellWindow?.webContents.id === sender.id,
   )
@@ -1642,6 +1643,14 @@ function registerHomeIpc(): void {
       else afterFileMoved(oldPath, newPath, false, operationId)
     },
   }))
+
+  registerChatArtifactsIpc({
+    getWindow: () => shellWindow,
+    agentFolder,
+    workspaceSelection: workspaces.artifactSelection,
+    roots: workspaces.paths,
+    openDocument: openDocumentPath,
+  })
 
   ipcMain.handle(HOME_CHANNELS.getAppVersion, (): string => app.getVersion())
 

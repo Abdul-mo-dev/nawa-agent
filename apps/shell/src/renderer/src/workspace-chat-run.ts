@@ -13,6 +13,7 @@ import {
 } from '@nawa/ai-provider/browser'
 import { format, type Lang } from '@nawa/i18n'
 import { agentStatusText } from '@nawa/ui'
+import { chatOutputGuidance } from '../../shared/chat-output-guidance'
 import type { HistoryMessage, HistoryScope } from '../../shared/conversation-api'
 import type { DirectoryActivity } from '../../shared/directory-activity'
 import { directoryCommitText, type DirectoryActionsApi } from '../../shared/directory-actions-api'
@@ -847,9 +848,10 @@ export class WorkspaceChatRunCoordinator {
             return options?.answerOnly ? [] : routed.tools
           },
           get systemPrompt() {
-            return options?.answerOnly
+            const instructions = options?.answerOnly
               ? 'Rewrite the supplied previous answer to the question. Explain existing results only. Do not perform actions or invent fresh file facts.'
               : routed.systemPrompt
+            return instructions + '\n' + chatOutputGuidance
           },
           executeTool: (call, signal) =>
             options?.answerOnly

@@ -1,6 +1,7 @@
 // Modified for Nawa: bundle shared product identity into standalone builds.
 import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
+import { visualMermaidAsset } from './build-tools/visualMermaidAsset'
 import { defineConfig } from 'electron-vite'
 
 export default defineConfig({
@@ -29,7 +30,7 @@ export default defineConfig({
     },
   },
   renderer: {
-    plugins: [react()],
+    plugins: [react(), visualMermaidAsset()],
     build: {
       minify: 'esbuild',
       rollupOptions: {

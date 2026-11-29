@@ -11,6 +11,7 @@ Nawa is an office workspace built on an [upstream open-source project](NOTICE). 
 The desktop opens on Home. Use Files for folder browsing and selected-source Workspace Chat, Search to find files across registered folders, and General Agent for Pi tasks. Each open document keeps its own editor tab and File Chat.
 
 - Open directories, select files and ask questions across the selected sources.
+- Workspace Chat and General Agent display Mermaid diagrams, styled HTML, tables, images and file artifacts directly in their replies. [Inline response guide](docs/general-agent.md#inline-responses-in-workspace-chat-and-general-agent).
 - Read and edit an open document through its own assistant and editor tools.
 - Review proposed directory file changes before saving them.
 - Prepare selected files for knowledge search and table analysis.

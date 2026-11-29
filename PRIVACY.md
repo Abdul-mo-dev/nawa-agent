@@ -10,6 +10,8 @@ these requests on the same computer.
 
 In desktop General agent chat, the selected model receives the conversation, tool definitions and results from approved tools. Results can contain file contents, paths and command output. Commands run with the permissions of the account running Nawa and can contact other services. Nawa stores the visible transcript, approval decisions and the Pi session locally in its per-user data directory.
 
+Workspace Chat and General Agent render inline Mermaid diagrams and static HTML on your device. When you choose to load an HTTPS image, its host receives the image request and your IP address. Opening a web link launches your default browser.
+
 Local HTML previews block remote resources, connections and external popups by
 default. You can enable remote content for an individual open file; its scripts
 and resources can then contact remote services and transmit content available to

@@ -83,7 +83,7 @@ export {
 } from './ribbon-collapse'
 export { AiTypingIndicator } from './AiTypingIndicator'
 export { IconSend, IconStop, IconEnter, IconArrowUp, type IconProps } from './icons'
-export { Markdown, type MarkdownNav } from './Markdown'
+export { Markdown, type MarkdownNav, type MarkdownReference } from './Markdown'
 export { FILE_NAV_SCHEME, createFileNav, fileNavHref, parseFileNavHref } from './file-nav'
 export { isSymbolFontFamily } from './symbol-fonts'
 export {

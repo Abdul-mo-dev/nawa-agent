@@ -152,6 +152,18 @@ export class GeneralAgentStore {
     return { entries, ...(more ? { before: entries[0].id } : {}) }
   }
 
+  /** A missing pre-migration cwd is deliberately unavailable for local artifact access. */
+  artifactFolder(chatId: string, userEntryId: string): string {
+    const row = this.db
+      .prepare(
+        "SELECT json_extract(activity, '$.cwd') AS cwd FROM entries WHERE chatId=? AND id=? AND role='user'",
+      )
+      .get(chatId, userEntryId)
+    if (typeof row?.cwd !== 'string' || !row.cwd)
+      throw new Error('This turn has no recorded working folder.')
+    return row.cwd
+  }
+
   getToolDetails(id: string, entryId: string): AgentToolDetails {
     const row = this.db
       .prepare(

@@ -8,7 +8,8 @@ import {
   useRef,
   useState,
 } from 'react'
-import { AiComposer, ChatModelPicker, Markdown } from '@nawa/ui'
+import { AiComposer, ChatModelPicker } from '@nawa/ui'
+import { RichResponse } from '../chat/rich/RichResponse'
 import type { AgentChat, AgentChatSummary, AgentEntry } from '../../../shared/general-agent-api'
 import { Icon } from '../explorer/Icons'
 import { useSidebarText } from '../explorer/sidebar-i18n'
@@ -27,7 +28,10 @@ const TranscriptEntry = memo(function TranscriptEntry({
   role,
   text,
   you,
-}: Pick<AgentEntry, 'role' | 'text' | 'tool'> & { you: string }) {
+  chatId,
+  turnId,
+}: Pick<AgentEntry, 'role' | 'text' | 'tool'> & { you: string; chatId?: string; turnId?: string }) {
+  const { lang } = useI18n()
   if (role === 'status')
     return (
       <div className="pi-status" dir="auto">
@@ -40,7 +44,15 @@ const TranscriptEntry = memo(function TranscriptEntry({
       aria-label={role === 'assistant' ? 'Pi' : you}
       dir="auto"
     >
-      {role === 'assistant' ? <Markdown text={text} /> : text}
+      {role === 'assistant' ? (
+        <RichResponse
+          text={text}
+          lang={lang}
+          scope={chatId && turnId ? { mode: 'agent', chatId, messageId: turnId } : undefined}
+        />
+      ) : (
+        text
+      )}
     </div>
   )
 })
@@ -459,7 +471,13 @@ export function GeneralAgentChat({
               {user && <TranscriptEntry {...user} you={t.you} />}
               <ActivityTimeline activity={activity} loadDetails={loadDetails} />
               {messages.map((entry) => (
-                <TranscriptEntry key={entry.id} {...entry} you={t.you} />
+                <TranscriptEntry
+                  key={entry.id}
+                  {...entry}
+                  you={t.you}
+                  chatId={chat?.id}
+                  turnId={user?.id}
+                />
               ))}
             </Fragment>
           ))}

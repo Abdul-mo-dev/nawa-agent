@@ -28,6 +28,7 @@ export function registerWorkspaceIpc(options: WorkspaceIpcOptions): {
   contains: (path: unknown) => path is string
   isRoot: (path: string) => boolean
   paths: () => readonly string[]
+  artifactSelection: ReturnType<typeof registerHistoryIpc>['artifactSelection']
   sourceMoved: (oldPath: string, newPath: string, directory: boolean) => void
   sourceDeleted: (path: string, directory: boolean) => void
 } {
@@ -246,6 +247,10 @@ export function registerWorkspaceIpc(options: WorkspaceIpcOptions): {
     contains: (path: unknown): path is string => getStore().contains(path),
     isRoot: (path: string) => getStore().isRoot(path),
     paths: () => getStore().registeredRoots(),
+    artifactSelection: async (chatId, messageId) => {
+      await getStore().ready()
+      return history.artifactSelection(chatId, messageId)
+    },
     sourceMoved: sources.moved,
     sourceDeleted: sources.deleted,
   }

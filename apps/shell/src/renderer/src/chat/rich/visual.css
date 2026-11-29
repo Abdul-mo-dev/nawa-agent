@@ -1,0 +1,64 @@
+.chat-visual {
+  min-inline-size: 0;
+  margin: 0.75em 0;
+  color: var(--ex-text, var(--text));
+}
+.chat-visual > figcaption,
+.chat-visual > p {
+  font-size: 0.86em;
+  color: var(--ex-muted, var(--text-secondary));
+}
+.chat-visual > figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-end: 0.35em;
+  font-weight: 600;
+}
+.chat-visual > details {
+  margin-block: 0.35em;
+}
+.chat-visual > details > summary::-webkit-details-marker {
+  display: none;
+}
+.chat-visual pre {
+  overflow: auto;
+  max-height: 24rem;
+}
+.chat-visual-frame {
+  inline-size: 100%;
+  block-size: 5rem;
+  min-block-size: 3.5rem;
+  max-block-size: max(12rem, 80vh);
+  overflow: hidden;
+  resize: vertical;
+  box-sizing: border-box;
+}
+.chat-visual-frame[data-expanded='true'] {
+  block-size: clamp(12rem, 45vh, 32rem);
+}
+.chat-visual-html {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  border: 0;
+}
+.chat-visual-svg {
+  display: block;
+  inline-size: auto;
+  max-inline-size: 100%;
+  block-size: auto;
+  max-block-size: 32rem;
+  object-fit: contain;
+}
+.chat-visual-engine {
+  position: fixed;
+  left: -1200px;
+  top: 0;
+  width: 960px;
+  height: 600px;
+  visibility: hidden;
+  pointer-events: none;
+  border: 0;
+}

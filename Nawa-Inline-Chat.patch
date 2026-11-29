@@ -1,0 +1,3677 @@
+diff --git a/.github/workflows/desktop-windows.yml b/.github/workflows/desktop-windows.yml
+index 3beb086869ba66ea791f65d6e9ee2c86312e0aae..1d24fd3ff28056cd33374cb353a678dd8294c2cb 100644
+--- a/.github/workflows/desktop-windows.yml
++++ b/.github/workflows/desktop-windows.yml
+@@ -42,7 +42,7 @@ jobs:
+       - name: Verify desktop layout and reviewed Pi execution in Windows PowerShell
+         run: >-
+           npm run test:e2e --
+-          general-agent-pi.spec.ts sidebar-navigation.spec.ts home-search.spec.ts
++          general-agent-pi.spec.ts chat-inline-response.spec.ts sidebar-navigation.spec.ts home-search.spec.ts
+           workspace-search-navigation.spec.ts workspace-main-layout.spec.ts
+           explorer-file-chat-menu.spec.ts settings-panel.spec.ts
+       - run: npm run validate:credentials
+diff --git a/PRIVACY.md b/PRIVACY.md
+index fb01c762a9d9237d93f5922a27df650522c82369..b254cba8412b456c22fdf7a6ee021cd867cb1f00 100644
+--- a/PRIVACY.md
++++ b/PRIVACY.md
+@@ -10,6 +10,8 @@ these requests on the same computer.
+ 
+ In desktop General agent chat, the selected model receives the conversation, tool definitions and results from approved tools. Results can contain file contents, paths and command output. Commands run with the permissions of the account running Nawa and can contact other services. Nawa stores the visible transcript, approval decisions and the Pi session locally in its per-user data directory.
+ 
++Workspace Chat and General Agent render inline Mermaid diagrams and static HTML on your device. When you choose to load an HTTPS image, its host receives the image request and your IP address. Opening a web link launches your default browser.
++
+ Local HTML previews block remote resources, connections and external popups by
+ default. You can enable remote content for an individual open file; its scripts
+ and resources can then contact remote services and transmit content available to
+diff --git a/README.md b/README.md
+index 842eea31a020254568a8bb7e221026d95ea70840..afa0e21f632c8d4e5e8f12524895a0966a4e5b48 100644
+--- a/README.md
++++ b/README.md
+@@ -11,6 +11,7 @@ Nawa is an office workspace built on an [upstream open-source project](NOTICE).
+ The desktop opens on Home. Use Files for folder browsing and selected-source Workspace Chat, Search to find files across registered folders, and General Agent for Pi tasks. Each open document keeps its own editor tab and File Chat.
+ 
+ - Open directories, select files and ask questions across the selected sources.
++- Workspace Chat and General Agent display Mermaid diagrams, styled HTML, tables, images and file artifacts directly in their replies. [Inline response guide](docs/general-agent.md#inline-responses-in-workspace-chat-and-general-agent).
+ - Read and edit an open document through its own assistant and editor tools.
+ - Review proposed directory file changes before saving them.
+ - Prepare selected files for knowledge search and table analysis.
+diff --git a/apps/shell/build-tools/visualMermaidAsset.ts b/apps/shell/build-tools/visualMermaidAsset.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f90bd998638ab0191cbd1efb77eb49952198a084
+--- /dev/null
++++ b/apps/shell/build-tools/visualMermaidAsset.ts
+@@ -0,0 +1,62 @@
++import { createHash } from 'node:crypto'
++import { readFileSync } from 'node:fs'
++import { createRequire } from 'node:module'
++import type { Plugin } from 'vite'
++
++// This page has an opaque origin and accepts requests only through a fresh MessagePort.
++// The top-level Electron renderer never runs the diagram library against model text.
++const asset = 'chat-mermaid.html'
++const runner = String.raw`
++let queue = Promise.resolve()
++let sequence = 0
++addEventListener('message', (event) => {
++  const port = event.ports[0]
++  if (event.source !== parent || !port || event.data?.kind !== 'nawa-mermaid') return
++  const { source, dark } = event.data
++  queue = queue.then(async () => {
++    try {
++      if (typeof source !== 'string' || source.length > 16000 ||
++          /%%\s*\{|^\s*---\s*$|^\s*(?:click|links?|href|callback)\s|\b(?:javascript|vbscript|file|https?|data):|<\s*\/?\s*(?:[a-z][\w:-]*)(?:\s|\/?>)|@\{[^}]*\bimg\s*:/im.test(source))
++        throw new Error('unsupported')
++      mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
++        htmlLabels: false, flowchart: { htmlLabels: false }, suppressErrorRendering: true,
++        maxTextSize: 16000, maxEdges: 300, theme: dark ? 'dark' : 'default' })
++      const { svg } = await mermaid.render('diagram-' + (++sequence), source)
++      if (svg.length > 1000000) throw new Error('size')
++      port.postMessage({ svg })
++    } catch {
++      port.postMessage({ error: true })
++    } finally {
++      port.close()
++    }
++  })
++})
++`
++
++function makePage() {
++  const require = createRequire(import.meta.url)
++  const library = readFileSync(require.resolve('mermaid/dist/mermaid.min.js'), 'utf8')
++  const scripts = [library, runner].map((script) => script.replace(/<\/script/gi, '<\\/script'))
++  const hashes = scripts.map(
++    (script) => `'sha256-${createHash('sha256').update(script).digest('base64')}'`,
++  )
++  const policy = `default-src 'none'; script-src ${hashes.join(' ')}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'`
++  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><title>Mermaid</title></head><body>${scripts.map((script) => `<script>${script}</script>`).join('')}</body></html>`
++}
++
++export function visualMermaidAsset(): Plugin {
++  let page: string | undefined
++  return {
++    name: 'nawa-chat-mermaid',
++    configureServer(server) {
++      server.middlewares.use((request, response, next) => {
++        if (request.url?.split('?')[0] !== '/' + asset) return next()
++        response.setHeader('Content-Type', 'text/html; charset=utf-8')
++        response.end((page ??= makePage()))
++      })
++    },
++    generateBundle() {
++      this.emitFile({ type: 'asset', fileName: asset, source: (page ??= makePage()) })
++    },
++  }
++}
+diff --git a/apps/shell/electron.vite.config.ts b/apps/shell/electron.vite.config.ts
+index 6a1f663bf0f5eb9a9324470067d11f31bf703df5..7cd54797f59da5d02cde5cd7db26d172573a076f 100644
+--- a/apps/shell/electron.vite.config.ts
++++ b/apps/shell/electron.vite.config.ts
+@@ -1,6 +1,7 @@
+ // Modified for Nawa: bundle shared product identity into standalone builds.
+ import { resolve } from 'node:path'
+ import react from '@vitejs/plugin-react'
++import { visualMermaidAsset } from './build-tools/visualMermaidAsset'
+ import { defineConfig } from 'electron-vite'
+ 
+ export default defineConfig({
+@@ -29,7 +30,7 @@ export default defineConfig({
+     },
+   },
+   renderer: {
+-    plugins: [react()],
++    plugins: [react(), visualMermaidAsset()],
+     build: {
+       minify: 'esbuild',
+       rollupOptions: {
+diff --git a/apps/shell/package.json b/apps/shell/package.json
+index efa1bfe726fbf687c796a6ab4ee3603673db8f5a..e4a5ea33e9e9494779cb85bfc3fe980175740fa4 100644
+--- a/apps/shell/package.json
++++ b/apps/shell/package.json
+@@ -47,6 +47,7 @@
+     "electron-builder": "^26.0.12",
+     "electron-updater": "^6.8.9",
+     "electron-vite": "^5.0.0",
++    "mermaid": "^11.17.2",
+     "officecrypto-tool": "^0.0.19",
+     "react": "^19.2.4",
+     "react-dom": "^19.2.4",
+diff --git a/apps/shell/src/main/chat-artifacts-ipc.ts b/apps/shell/src/main/chat-artifacts-ipc.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7019e153df46d5d220d2a76e5c980fa42b62ffb4
+--- /dev/null
++++ b/apps/shell/src/main/chat-artifacts-ipc.ts
+@@ -0,0 +1,90 @@
++import { app, ipcMain, shell, type BrowserWindow } from 'electron'
++import { join } from 'node:path'
++import { pathToFileURL } from 'node:url'
++import { CHAT_ARTIFACT_CHANNEL, type ChatArtifactScope } from '../shared/chat-artifacts'
++import {
++  authorizedArtifact,
++  checkOpenable,
++  chatExternalUrl,
++  previewArtifact,
++  type ArtifactAccess,
++} from './chat-artifacts'
++
++interface Options {
++  getWindow(): BrowserWindow | null
++  agentFolder(chatId: string, messageId: string): string
++  workspaceSelection(
++    chatId: string,
++    messageId: string,
++  ): Promise<{ base: string | null; files: string[] }>
++  roots(): readonly string[]
++  openDocument(path: string): boolean
++}
++
++function validateScope(value: unknown): asserts value is ChatArtifactScope {
++  if (
++    !value ||
++    typeof value !== 'object' ||
++    !('mode' in value) ||
++    (value.mode !== 'agent' && value.mode !== 'workspace') ||
++    !('chatId' in value) ||
++    typeof value.chatId !== 'string' ||
++    !/^[\w-]{1,100}$/.test(value.chatId) ||
++    !('messageId' in value) ||
++    typeof value.messageId !== 'string' ||
++    !/^[\w-]{1,100}$/.test(value.messageId)
++  )
++    throw new Error('Invalid chat artifact scope.')
++}
++
++export function registerChatArtifactsIpc(options: Options): void {
++  const url = new URL(
++    (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) ||
++      pathToFileURL(join(__dirname, '../renderer/index.html')).href,
++  )
++  url.hash = ''
++  const accessFor = async (scope: ChatArtifactScope): Promise<ArtifactAccess> => {
++    if (scope.mode === 'agent') {
++      const base = options.agentFolder(scope.chatId, scope.messageId)
++      return { base, roots: [base] }
++    }
++    const selected = await options.workspaceSelection(scope.chatId, scope.messageId)
++    return { ...selected, roots: options.roots() }
++  }
++  ipcMain.handle(
++    CHAT_ARTIFACT_CHANNEL,
++    async (event, action: unknown, scope: unknown, reference: unknown) => {
++      const assertSender = () => {
++        const win = options.getWindow()
++        if (
++          !win ||
++          win.isDestroyed() ||
++          win.webContents !== event.sender ||
++          !event.senderFrame ||
++          event.senderFrame !== event.sender.mainFrame ||
++          event.senderFrame.url.split('#')[0] !== url.href
++        )
++          throw new Error('Chat artifacts are available only in the Nawa desktop workspace.')
++      }
++      assertSender()
++      if (action === 'external') return shell.openExternal(chatExternalUrl(scope))
++      if (action !== 'preview' && action !== 'open') throw new Error('Unknown artifact action.')
++      validateScope(scope)
++      const access = await accessFor(scope)
++      const path = await authorizedArtifact(access, reference)
++      if (action === 'open') {
++        await checkOpenable(path)
++        const current = await authorizedArtifact(await accessFor(scope), reference)
++        assertSender()
++        if (current !== path || !options.openDocument(path))
++          throw new Error('The file could not be opened.')
++        return
++      }
++      const result = await previewArtifact(path, access.roots)
++      if ((await authorizedArtifact(await accessFor(scope), reference)) !== path)
++        throw new Error('The file scope changed.')
++      assertSender()
++      return result
++    },
++  )
++}
+diff --git a/apps/shell/src/main/chat-artifacts.ts b/apps/shell/src/main/chat-artifacts.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..484e4d8670576d4697213716630f84593d294058
+--- /dev/null
++++ b/apps/shell/src/main/chat-artifacts.ts
+@@ -0,0 +1,198 @@
++import { constants } from 'node:fs'
++import { lstat, open } from 'node:fs/promises'
++import { basename, extname, isAbsolute, resolve } from 'node:path'
++import { imageSize } from 'image-size'
++import {
++  EDITOR_EXTENSIONS,
++  OPENABLE_FILE_EXTENSIONS,
++  PREVIEW_IMAGE_EXTENSIONS,
++} from '@nawa/file-formats'
++import { safeExternalUrl } from '@nawa/electron-utils/safe-external-url'
++import type { ChatArtifactPreview } from '../shared/chat-artifacts'
++import { authorizePath, safeName, samePath, within } from './directory-actions/file-safety'
++
++export interface ArtifactAccess {
++  base: string | null
++  roots: readonly string[]
++  /** Absent only for an agent turn in its recorded working directory. */
++  files?: readonly string[]
++}
++
++const MAX_SOURCE = 512 * 1024
++const MAX_IMAGE = 8 * 1024 * 1024
++const MAX_OPEN = 64 * 1024 * 1024
++const textFormats = new Set([...EDITOR_EXTENSIONS.markdown, 'csv', 'tsv', 'mdx', 'diff', 'patch'])
++const rasterMime: Record<string, string> = {
++  png: 'image/png',
++  jpg: 'image/jpeg',
++  jpeg: 'image/jpeg',
++  webp: 'image/webp',
++  gif: 'image/gif',
++  bmp: 'image/bmp',
++}
++
++export function chatExternalUrl(input: unknown): string {
++  const url = safeExternalUrl(input)
++  if (!url || url.length > 8192 || !/^https?:\/\//i.test(url) || /[\p{Cc}\s\\]/u.test(url))
++    throw new Error('Unsupported external link.')
++  const parsed = new URL(url)
++  if (!parsed.hostname || parsed.username || parsed.password)
++    throw new Error('Unsupported external link.')
++  return parsed.href
++}
++
++function localReference(value: unknown): string {
++  if (typeof value !== 'string' || !value || value.length > 4096)
++    throw new Error('Invalid artifact path.')
++  // The renderer decodes Markdown escapes once. Re-decoding here would alias literal percent filenames.
++  const path = value.replaceAll('\\', '/')
++  const drive = /^[a-z]:\//i.test(path)
++  const tail = drive ? path.slice(3) : path
++  if (
++    path.startsWith('//') ||
++    (drive && process.platform !== 'win32') ||
++    tail.includes(':') ||
++    (process.platform === 'win32' && !drive && path.startsWith('/')) ||
++    /\p{Cc}/u.test(path) ||
++    tail
++      .split('/')
++      .some(
++        (part) =>
++          part &&
++          part !== '.' &&
++          (!safeName(part) || /^(?:conin\$|conout\$|(?:com|lpt)[¹²³])(?:\.|$)/i.test(part)),
++      )
++  )
++    throw new Error('Choose a local file inside this conversation’s scope.')
++  return path
++}
++
++export async function authorizedArtifact(access: ArtifactAccess, value: unknown): Promise<string> {
++  const reference = localReference(value)
++  let path = isAbsolute(reference)
++    ? resolve(reference)
++    : access.base
++      ? resolve(access.base, reference)
++      : undefined
++  if (access.files) {
++    if (!path || !access.files.some((file) => samePath(file, path!))) {
++      // An individual selected file can live outside the opened folder. Its simple name
++      // is sufficient only when it identifies exactly one selected or produced file.
++      const matches = reference.includes('/')
++        ? []
++        : access.files.filter((file) =>
++            process.platform === 'win32'
++              ? basename(file).toLowerCase() === reference.toLowerCase()
++              : basename(file) === reference,
++          )
++      if (matches.length !== 1) throw new Error('File is outside the saved selection.')
++      path = matches[0]
++    }
++  }
++  if (!path || !access.roots.some((root) => within(root, path)))
++    throw new Error('File is outside this conversation’s scope.')
++  // Reject network/device paths even if a remote folder was manually registered for Explorer.
++  if (/^[\\/]{2}/.test(path)) throw new Error('Remote artifact paths are unavailable.')
++  await authorizePath(access.roots, path)
++  return path
++}
++
++export async function checkOpenable(path: string): Promise<void> {
++  if (!OPENABLE_FILE_EXTENSIONS.includes(extname(path).slice(1).toLowerCase()))
++    throw new Error('No Nawa editor supports this file type.')
++  const info = await lstat(path)
++  if (!info.isFile() || info.nlink !== 1 || info.size > MAX_OPEN)
++    throw new Error('This file is unavailable or exceeds the 64 MiB limit.')
++}
++
++/** Check the opened handle and the directory entry before returning bytes, including after reads.
++ * Reading at most the checked size also bounds memory if the file grows while it is open. */
++async function readPreview(
++  path: string,
++  roots: readonly string[],
++  limit: number,
++): Promise<Buffer | null> {
++  const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
++  const handle = await open(path, flags)
++  try {
++    const before = await handle.stat()
++    if (!before.isFile() || before.nlink !== 1) throw new Error('Select a regular file.')
++    if (before.size > limit) return null
++    const bytes = Buffer.alloc(before.size)
++    let offset = 0
++    while (offset < bytes.length) {
++      const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset)
++      if (!bytesRead) throw new Error('The file changed. Reload the preview.')
++      offset += bytesRead
++    }
++    await authorizePath(roots, path)
++    const after = await lstat(path)
++    if (
++      before.dev !== after.dev ||
++      before.ino !== after.ino ||
++      before.size !== after.size ||
++      before.ctimeMs !== after.ctimeMs ||
++      before.mtimeMs !== after.mtimeMs
++    )
++      throw new Error('The file changed. Reload the preview.')
++    return bytes
++  } finally {
++    await handle.close()
++  }
++}
++
++export async function previewArtifact(
++  path: string,
++  roots: readonly string[],
++): Promise<ChatArtifactPreview> {
++  const ext = extname(path).slice(1).toLowerCase()
++  const stat = await lstat(path)
++  if (!stat.isFile() || stat.nlink !== 1) throw new Error('Select a regular file.')
++  const card = {
++    name: basename(path),
++    canOpen: stat.size <= MAX_OPEN && OPENABLE_FILE_EXTENSIONS.includes(ext),
++  }
++  const fallback = { ...card, kind: 'file' as const }
++  if (PREVIEW_IMAGE_EXTENSIONS.includes(ext)) {
++    const bytes = await readPreview(path, roots, MAX_IMAGE)
++    if (!bytes) return fallback
++    const info = imageSize(bytes)
++    const expected = ext === 'jpeg' ? 'jpg' : ext === 'tif' ? 'tiff' : ext
++    if (
++      info.type !== expected ||
++      !info.width ||
++      !info.height ||
++      info.width * info.height > 20_000_000
++    )
++      throw new Error('Invalid or oversized image.')
++    if (rasterMime[ext])
++      return {
++        ...card,
++        kind: 'image',
++        dataUrl: `data:${rasterMime[ext]};base64,${bytes.toString('base64')}`,
++      }
++    // TIFF is an existing desktop preview format. Reuse the checked native image decoder.
++    const { previewImageBuffers } = await import('./image-runtime')
++    const { jpeg } = await previewImageBuffers(bytes)
++    return { ...card, kind: 'image', dataUrl: `data:image/jpeg;base64,${jpeg.toString('base64')}` }
++  }
++  const kind =
++    ext === 'html' || ext === 'htm'
++      ? 'html'
++      : ext === 'svg'
++        ? 'svg'
++        : ext === 'mmd' || ext === 'mermaid'
++          ? 'mermaid'
++          : textFormats.has(ext)
++            ? 'text'
++            : 'file'
++  if (kind === 'file') return fallback
++  const bytes = await readPreview(path, roots, MAX_SOURCE)
++  if (!bytes || bytes.includes(0)) return fallback
++  try {
++    const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
++    return { ...card, kind, source }
++  } catch {
++    return fallback
++  }
++}
+diff --git a/apps/shell/src/main/general-agent/ipc.ts b/apps/shell/src/main/general-agent/ipc.ts
+index 4eeb242dfbe3c7370575e91e4728ed0eeed0b02e..4d9f218437df34e76b920690dae3b7a566ec65b7 100644
+--- a/apps/shell/src/main/general-agent/ipc.ts
++++ b/apps/shell/src/main/general-agent/ipc.ts
+@@ -34,6 +34,24 @@ export function registerGeneralAgentIpc(getWindow: () => BrowserWindow | null) {
+     }
+   })
+   app.once('will-quit', () => service?.store.close())
++  const getService = () =>
++    (service ??= new GeneralAgentService(
++      new GeneralAgentStore(join(app.getPath('userData'), 'general-agent')),
++      async (turn) => {
++        const { runPiTurn } = await import('./pi')
++        turn.signal.throwIfAborted()
++        await runPiTurn(turn)
++      },
++      (profileId, chatId) => generalAgentModel(readDesktopAiSettings(), profileId, chatId),
++      (id) => {
++        try {
++          if (owner && !owner.isDestroyed()) owner.send(GENERAL_AGENT_CHANGED, id)
++        } catch {
++          // A closing renderer can lose its frame between the check and delivery.
++          // Reopening loads the latest SQLite snapshot.
++        }
++      },
++    ))
+   ipcMain.handle(GENERAL_AGENT_CHANNEL, async (event, action: unknown, ...args: unknown[]) => {
+     const window = getWindow()
+     if (
+@@ -53,32 +71,16 @@ export function registerGeneralAgentIpc(getWindow: () => BrowserWindow | null) {
+         if (details.isMainFrame && !details.isSameDocument) stopAll()
+       })
+     }
+-    service ??= new GeneralAgentService(
+-      new GeneralAgentStore(join(app.getPath('userData'), 'general-agent')),
+-      async (turn) => {
+-        const { runPiTurn } = await import('./pi')
+-        turn.signal.throwIfAborted()
+-        await runPiTurn(turn)
+-      },
+-      (profileId, chatId) => generalAgentModel(readDesktopAiSettings(), profileId, chatId),
+-      (id) => {
+-        try {
+-          if (owner && !owner.isDestroyed()) owner.send(GENERAL_AGENT_CHANGED, id)
+-        } catch {
+-          // A closing renderer can lose its frame between the check and delivery.
+-          // Reopening loads the latest SQLite snapshot.
+-        }
+-      },
+-    )
++    const active = getService()
+     if (draining) throw new Error('Nawa is stopping the general agent.')
+-    if (action === 'list') return service.list()
+-    if (action === 'create') return service.create()
++    if (action === 'list') return active.list()
++    if (action === 'create') return active.create()
+     const [id, value, option] = args
+     if (typeof id !== 'string' || !/^[\da-f-]{36}$/i.test(id))
+       throw new Error('Invalid general chat ID.')
+     switch (action) {
+       case 'get':
+-        return service.get(id)
++        return active.get(id)
+       case 'getHistory':
+       case 'getToolDetails':
+         if (
+@@ -87,10 +89,10 @@ export function registerGeneralAgentIpc(getWindow: () => BrowserWindow | null) {
+         )
+           throw new Error('Invalid general agent receipt ID.')
+         return action === 'getHistory'
+-          ? service.store.history(id, value)
+-          : service.store.getToolDetails(id, value)
++          ? active.store.history(id, value)
++          : active.store.getToolDetails(id, value)
+       case 'pickFolder': {
+-        const chat = service.requireIdle(id)
++        const chat = active.requireIdle(id)
+         const picked = await dialog.showOpenDialog(window, {
+           defaultPath: chat.cwd,
+           properties: ['openDirectory'],
+@@ -101,17 +103,19 @@ export function registerGeneralAgentIpc(getWindow: () => BrowserWindow | null) {
+           event.senderFrame !== window.webContents.mainFrame
+         )
+           throw new Error('The Nawa workspace closed while choosing a folder.')
+-        if (!picked.canceled && picked.filePaths[0]) service.setFolder(id, picked.filePaths[0])
+-        return service.get(id)
++        if (!picked.canceled && picked.filePaths[0]) active.setFolder(id, picked.filePaths[0])
++        return active.get(id)
+       }
+       case 'send':
+-        return service.send(id, value, option)
++        return active.send(id, value, option)
+       case 'stop':
+-        return service.stop(id)
++        return active.stop(id)
+       case 'decide':
+-        return service.decide(id, value, option)
++        return active.decide(id, value, option)
+       default:
+         throw new Error('Unknown general agent action.')
+     }
+   })
++  return (chatId: string, userEntryId: string) =>
++    getService().store.artifactFolder(chatId, userEntryId)
+ }
+diff --git a/apps/shell/src/main/general-agent/pi-worker.mjs b/apps/shell/src/main/general-agent/pi-worker.mjs
+index ab354b7a946270163755e9df17e451f26fc870ef..24ae20a8cb114d09d9da1f705da9557741874666 100644
+--- a/apps/shell/src/main/general-agent/pi-worker.mjs
++++ b/apps/shell/src/main/general-agent/pi-worker.mjs
+@@ -37,7 +37,8 @@ const resourceLoader = {
+   getSystemPrompt: () =>
+     'You are Nawa’s general desktop assistant. Help with ordinary questions as well as multi-step tasks, coding, and scripts. Use tools when they help. Every tool call needs user approval. If the user declines, respect the decision. Report what actually ran, what changed, and any verification still needed.',
+   getSystemPromptSource: () => undefined,
+-  getAppendSystemPrompt: () => [],
++  getAppendSystemPrompt: () =>
++    workerData.chatOutputGuidance ? [workerData.chatOutputGuidance] : [],
+   getAppendSystemPromptSources: () => [],
+   extendResources() {},
+   async reload() {},
+diff --git a/apps/shell/src/main/general-agent/pi.ts b/apps/shell/src/main/general-agent/pi.ts
+index 1eb956c4834416912a5d9db65d40a2b808241205..104d23b2da647aabdb4487b399aa7f3528c91ee9 100644
+--- a/apps/shell/src/main/general-agent/pi.ts
++++ b/apps/shell/src/main/general-agent/pi.ts
+@@ -1,4 +1,5 @@
+ import { Worker } from 'node:worker_threads'
++import { chatOutputGuidance } from '../../shared/chat-output-guidance'
+ import workerPath from './pi-worker.mjs?asset'
+ 
+ export interface PiModel {
+@@ -57,7 +58,7 @@ export async function runPiTurn({
+   ...workerData
+ }: PiTurn): Promise<void> {
+   signal.throwIfAborted()
+-  const worker = new Worker(workerPath, { workerData })
++  const worker = new Worker(workerPath, { workerData: { ...workerData, chatOutputGuidance } })
+   let deadline: NodeJS.Timeout | undefined
+   let callbackFailure: Error | undefined
+   const cancel = () => {
+diff --git a/apps/shell/src/main/general-agent/store.ts b/apps/shell/src/main/general-agent/store.ts
+index 22c2ab7dc8e8b75fcf7eab334b07d36cd5a44cec..890ef13a11fb9e9ba80820eb4d4b2d9adce84639 100644
+--- a/apps/shell/src/main/general-agent/store.ts
++++ b/apps/shell/src/main/general-agent/store.ts
+@@ -152,6 +152,18 @@ export class GeneralAgentStore {
+     return { entries, ...(more ? { before: entries[0].id } : {}) }
+   }
+ 
++  /** A missing pre-migration cwd is deliberately unavailable for local artifact access. */
++  artifactFolder(chatId: string, userEntryId: string): string {
++    const row = this.db
++      .prepare(
++        "SELECT json_extract(activity, '$.cwd') AS cwd FROM entries WHERE chatId=? AND id=? AND role='user'",
++      )
++      .get(chatId, userEntryId)
++    if (typeof row?.cwd !== 'string' || !row.cwd)
++      throw new Error('This turn has no recorded working folder.')
++    return row.cwd
++  }
++
+   getToolDetails(id: string, entryId: string): AgentToolDetails {
+     const row = this.db
+       .prepare(
+diff --git a/apps/shell/src/main/history/history-ipc.ts b/apps/shell/src/main/history/history-ipc.ts
+index 8d1f340d526f06fa1499017d4a0bff610f92ebce..4fe1e03ec30e1a5411fb4336e6c5daf4b2da3691 100644
+--- a/apps/shell/src/main/history/history-ipc.ts
++++ b/apps/shell/src/main/history/history-ipc.ts
+@@ -236,6 +236,13 @@ export function registerHistoryIpc(options: Options) {
+     })()
+   })
+   return {
++    artifactSelection: async (id: string, messageId: string) => {
++      await beforeRead?.()
++      return (await call('artifactSelection', { id, messageId })) as {
++        base: string | null
++        files: string[]
++      }
++    },
+     relocate: (oldPath: string, newPath: string, directory: boolean) =>
+       call('relocate', { oldPath, newPath, directory }),
+     beforeReads: (barrier: () => Promise<unknown>) => {
+diff --git a/apps/shell/src/main/history/history-worker.cjs b/apps/shell/src/main/history/history-worker.cjs
+index 9a82b1d97686a0909254fcdfe34689de5d3e981d..fd8e17eb47ddc1debcfee279e8b5b1f3dc984408 100644
+--- a/apps/shell/src/main/history/history-worker.cjs
++++ b/apps/shell/src/main/history/history-worker.cjs
+@@ -505,6 +505,45 @@ class HistoryStore {
+       ),
+     }
+   }
++  // Match the exact request in the active continuation. Neither the current tree selection
++  // nor an arbitrary path mentioned in model text can grant file access.
++  artifactSelection(conversationId, messageId) {
++    const row = this.row(conversationId)
++    const request = this.db
++      .prepare(
++        `
++      SELECT json_extract(nullif(metadata_json,''), '$.request.id') AS id
++      FROM messages WHERE conversation_id=? AND id=? AND role='assistant'
++    `,
++      )
++      .get(conversationId, messageId)
++    if (!request?.id) throw new Error('This response has no saved file selection.')
++    const members = this.db
++      .prepare(
++        `
++      SELECT role, json_extract(metadata_json,'$.scope') AS scope,
++        json_extract(metadata_json,'$.request.phase') AS phase,
++        json_extract(metadata_json,'$.request.action') AS action
++      FROM messages WHERE conversation_id=? AND json_extract(nullif(metadata_json,''),'$.request.id')=?
++      ORDER BY ordinal
++    `,
++      )
++      .all(conversationId, request.id)
++    const user = members.find((item) => item.role === 'user' && item.phase === 'user')
++    const scope = user?.scope && normalizeScope(JSON.parse(user.scope))
++    if (!scope) throw new Error('This response has no saved file selection.')
++    const files = new Set(scope.files)
++    for (const item of members) {
++      if (item.role !== 'assistant' || item.phase !== 'receipt' || !item.action) continue
++      const action = JSON.parse(item.action)
++      if (action.status === 'partial') continue
++      if (action.operation === 'create' || action.operation === 'update') files.add(action.path)
++      else if (action.destination && ['move', 'rename', 'copy'].includes(action.operation))
++        files.add(action.destination)
++    }
++    return { base: scope.opened || row.folder || null, files: [...files] }
++  }
++
+   get(id) {
+     const row = this.row(id)
+     const messages = this.db
+@@ -1493,6 +1532,9 @@ async function startWorker() {
+         case 'create':
+           result = store.create(payload)
+           break
++        case 'artifactSelection':
++          result = store.artifactSelection(payload.id, payload.messageId)
++          break
+         case 'get':
+           result = store.get(payload.id)
+           break
+diff --git a/apps/shell/src/main/index.ts b/apps/shell/src/main/index.ts
+index 0c806db11bcc5f485bd7d232b29637b07b3ba720..e3c6cfcc64463aba3b8b73b9b66569056b8a6b32 100644
+--- a/apps/shell/src/main/index.ts
++++ b/apps/shell/src/main/index.ts
+@@ -102,6 +102,7 @@ import { controlHandler } from './control-handlers'
+ import { installCliLinkBestEffort } from './cli-link'
+ import { createDefaultAppService, execFileRunner } from './default-app'
+ import { registerIntegrationsIpc } from './integrations-ipc'
++import { registerChatArtifactsIpc } from './chat-artifacts-ipc'
+ import { registerGeneralAgentIpc } from './general-agent/ipc'
+ import {
+   ANALYTICS_ENABLED_KEY,
+@@ -1614,7 +1615,7 @@ function statEntries(paths: string[]): RecentEntry[] {
+ }
+ 
+ function registerHomeIpc(): void {
+-  registerGeneralAgentIpc(() => shellWindow)
++  const agentFolder = registerGeneralAgentIpc(() => shellWindow)
+   const localModels = registerLocalModelsIpc(
+     (sender) => !shellWindow?.isDestroyed() && shellWindow?.webContents.id === sender.id,
+   )
+@@ -1643,6 +1644,14 @@ function registerHomeIpc(): void {
+     },
+   }))
+ 
++  registerChatArtifactsIpc({
++    getWindow: () => shellWindow,
++    agentFolder,
++    workspaceSelection: workspaces.artifactSelection,
++    roots: workspaces.paths,
++    openDocument: openDocumentPath,
++  })
++
+   ipcMain.handle(HOME_CHANNELS.getAppVersion, (): string => app.getVersion())
+ 
+   ipcMain.handle(HOME_CHANNELS.recents, (_event, query: unknown): RecentPage =>
+diff --git a/apps/shell/src/main/workspace-folders.ts b/apps/shell/src/main/workspace-folders.ts
+index 0e04e37bddae176b6402b5dbb996c6165dd8ae6f..f6a1c96be23db94cefacb6226ae19d700b581947 100644
+--- a/apps/shell/src/main/workspace-folders.ts
++++ b/apps/shell/src/main/workspace-folders.ts
+@@ -130,7 +130,8 @@ export class WorkspaceFolderStore {
+     }
+   }
+ 
+-  private ready(): Promise<void> {
++  /** Load the persisted root list before using its synchronous accessors. */
++  ready(): Promise<void> {
+     if (!this.loaded) {
+       this.loaded = this.initialize().catch((error) => {
+         this.loaded = null
+diff --git a/apps/shell/src/main/workspace-ipc.ts b/apps/shell/src/main/workspace-ipc.ts
+index e5025fba39ac65a9dce92185ad78ab191c30939d..ec6faebfcb450b1d6122e7f7feee9b696ecaab5b 100644
+--- a/apps/shell/src/main/workspace-ipc.ts
++++ b/apps/shell/src/main/workspace-ipc.ts
+@@ -28,6 +28,7 @@ export function registerWorkspaceIpc(options: WorkspaceIpcOptions): {
+   contains: (path: unknown) => path is string
+   isRoot: (path: string) => boolean
+   paths: () => readonly string[]
++  artifactSelection: ReturnType<typeof registerHistoryIpc>['artifactSelection']
+   sourceMoved: (oldPath: string, newPath: string, directory: boolean) => void
+   sourceDeleted: (path: string, directory: boolean) => void
+ } {
+@@ -246,6 +247,10 @@ export function registerWorkspaceIpc(options: WorkspaceIpcOptions): {
+     contains: (path: unknown): path is string => getStore().contains(path),
+     isRoot: (path: string) => getStore().isRoot(path),
+     paths: () => getStore().registeredRoots(),
++    artifactSelection: async (chatId, messageId) => {
++      await getStore().ready()
++      return history.artifactSelection(chatId, messageId)
++    },
+     sourceMoved: sources.moved,
+     sourceDeleted: sources.deleted,
+   }
+diff --git a/apps/shell/src/preload/chat-artifacts.ts b/apps/shell/src/preload/chat-artifacts.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..db241e5ce328d96e7e35a5ef30fc7e13ac699c83
+--- /dev/null
++++ b/apps/shell/src/preload/chat-artifacts.ts
+@@ -0,0 +1,10 @@
++import { contextBridge, ipcRenderer } from 'electron'
++import { CHAT_ARTIFACT_CHANNEL, type ChatArtifactsApi } from '../shared/chat-artifacts'
++
++const api: ChatArtifactsApi = {
++  preview: (scope, reference) =>
++    ipcRenderer.invoke(CHAT_ARTIFACT_CHANNEL, 'preview', scope, reference),
++  open: (scope, reference) => ipcRenderer.invoke(CHAT_ARTIFACT_CHANNEL, 'open', scope, reference),
++  openExternal: (url) => ipcRenderer.invoke(CHAT_ARTIFACT_CHANNEL, 'external', url),
++}
++contextBridge.exposeInMainWorld('nawaChatArtifacts', api)
+diff --git a/apps/shell/src/preload/index.ts b/apps/shell/src/preload/index.ts
+index 71b6c67ca6d5e1df8bb37c35f828894baa81c731..a4906d6c0af5d6bf96a76e84ed8d2aad9807073f 100644
+--- a/apps/shell/src/preload/index.ts
++++ b/apps/shell/src/preload/index.ts
+@@ -2,6 +2,7 @@ import { exposeChatSkills } from '@nawa/agent-core/chat-skills-api'
+ // Modified for Nawa: product branding and upgrade compatibility.
+ import './conversation-history'
+ import './general-agent'
++import './chat-artifacts'
+ import './sources'
+ import './file-preview'
+ import './rag'
+diff --git a/apps/shell/src/renderer/index.html b/apps/shell/src/renderer/index.html
+index 41f1c6015feb295deb12ba0d8e4de46a78da8ee8..4a6e5e31f92325e2f458bb2ef24c8ff469cac4c2 100644
+--- a/apps/shell/src/renderer/index.html
++++ b/apps/shell/src/renderer/index.html
+@@ -4,7 +4,7 @@
+     <meta charset="UTF-8" />
+     <meta
+       http-equiv="Content-Security-Policy"
+-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' ws://localhost:*"
++      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' ws://localhost:*"
+     />
+     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+     <title>Nawa</title>
+diff --git a/apps/shell/src/renderer/src/WorkspaceChat.tsx b/apps/shell/src/renderer/src/WorkspaceChat.tsx
+index 2df5596dba2eb32e22877805a69b682579d8c752..babd2fc12f28eeed914368fb81c0277d963fc11c 100644
+--- a/apps/shell/src/renderer/src/WorkspaceChat.tsx
++++ b/apps/shell/src/renderer/src/WorkspaceChat.tsx
+@@ -20,7 +20,6 @@ import { createPortal } from 'react-dom'
+ import { ChatHeaderTarget } from './explorer/chat-header'
+ import {
+   AiComposer,
+-  Markdown,
+   ChatModelPicker,
+   ChatPanelHeader,
+   ChatOptionsMenu,
+@@ -58,6 +57,7 @@ import {
+   type PrepareSelection,
+ } from './workspace-chat-run'
+ import { ActivityTimeline } from './chat/activity/ActivityTimeline'
++import { RichResponse } from './chat/rich/RichResponse'
+ import { Icon } from './explorer/Icons'
+ import {
+   ConversationBuffer,
+@@ -97,16 +97,19 @@ const messageText = (cause: unknown) => (cause instanceof Error ? cause.message
+ /** Unchanged transcript rows do not re-render Markdown for every streamed token. */
+ const DirectoryMessage = memo(function DirectoryMessage({
+   message,
++  chatId,
+   onReview,
+   onCitation,
+   actions,
+ }: {
+   message: HistoryMessage
++  chatId: string
+   onReview?: () => void
+   onCitation: (citation: DirectoryCitation) => void
+   actions?: (renderMessage?: (editor: ReactNode) => ReactNode) => ReactNode
+ }) {
+   const { s } = useSidebarText()
++  const { lang } = useI18n()
+   // Activity has its own quiet row, never an empty message attributed to Nawa.
+   // This also fixes the display of activity-only records already saved in history.
+   if (!message.text && !message.activity) return null
+@@ -120,8 +123,10 @@ const DirectoryMessage = memo(function DirectoryMessage({
+     >
+       <div dir="auto">
+         {message.role === 'assistant' ? (
+-          <Markdown
++          <RichResponse
+             text={message.text}
++            lang={lang}
++            scope={{ mode: 'workspace', chatId, messageId: message.id }}
+             nav={{
+               scheme: 'RAG:',
+               isAllowed: (href) => !!message.citations?.some((c) => c.id === href),
+@@ -1098,6 +1103,7 @@ function DirectoryChat({
+           {messages.slice(-visibleMessages).map((message) => (
+             <DirectoryMessage
+               key={message.id}
++              chatId={session.id}
+               message={message}
+               onCitation={openCitation}
+               actions={(renderMessage) => {
+diff --git a/apps/shell/src/renderer/src/chat/rich/RichResponse.tsx b/apps/shell/src/renderer/src/chat/rich/RichResponse.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..52b14ff7df5c4c0f7984ade6318c307291276563
+--- /dev/null
++++ b/apps/shell/src/renderer/src/chat/rich/RichResponse.tsx
+@@ -0,0 +1,412 @@
++import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
++import { Markdown, type MarkdownNav, type MarkdownReference } from '@nawa/ui'
++import type { Lang } from '@nawa/i18n'
++import { parseCsv } from '@nawa/xlsx-gateway/gateway/csv-parse'
++import type { ChatArtifactPreview, ChatArtifactScope } from '../../../../shared/chat-artifacts'
++import { VisualBlock } from './VisualBlock'
++import { externalUrl, fileReference, rasterDataUrl, splitResponse } from './rich-response'
++import { richResponseLabels } from './rich-response-labels'
++import './rich-response.css'
++
++type Labels = (typeof richResponseLabels)[Lang]
++interface FileProps {
++  name: string
++  reference: string
++  scope?: ChatArtifactScope
++  lang: Lang
++}
++
++function WebLink({ url, label, t }: { url: URL; label: string; t: Labels }) {
++  const [failed, setFailed] = useState(false)
++  const open = () => {
++    setFailed(false)
++    void window.nawaChatArtifacts.openExternal(url.href).catch(() => setFailed(true))
++  }
++  return (
++    <>
++      <a
++        className="ai-md-nav rich-response-link"
++        href={url.href}
++        title={url.href}
++        target="_blank"
++        rel="noopener noreferrer"
++        draggable={false}
++        onClick={(event) => {
++          event.preventDefault()
++          open()
++        }}
++        onAuxClick={(event) => {
++          event.preventDefault()
++          if (event.button === 1) open()
++        }}
++      >
++        {label}
++      </a>
++      {failed && (
++        <span role="status" className="rich-response-note">
++          {' '}
++          {t.failedLink}
++        </span>
++      )}
++    </>
++  )
++}
++
++function ResponseImage({
++  src,
++  alt,
++  lang,
++  remote,
++}: {
++  src: string
++  alt: string
++  lang: Lang
++  remote?: URL
++}) {
++  const t = richResponseLabels[lang]
++  const [requested, setRequested] = useState(false)
++  const [failed, setFailed] = useState(false)
++  if (remote && remote.protocol !== 'https:') {
++    return <WebLink url={remote} label={alt || t.externalImage} t={t} />
++  }
++  if (remote && !requested) {
++    return (
++      <button
++        type="button"
++        className="rich-response-action"
++        title={remote.href}
++        onClick={() => setRequested(true)}
++      >
++        {t.load} <bdi>{remote.host}</bdi>
++        {alt && <> · {alt}</>}
++      </button>
++    )
++  }
++  if (failed) {
++    return (
++      <span className="rich-response-note" role="status">
++        {t.failedImage} {alt}
++        {remote && (
++          <>
++            {' '}
++            <WebLink url={remote} label={t.externalImage} t={t} />
++          </>
++        )}
++      </span>
++    )
++  }
++  return (
++    <img
++      className="rich-response-image"
++      src={src}
++      alt={alt}
++      loading="lazy"
++      decoding="async"
++      referrerPolicy="no-referrer"
++      onError={() => setFailed(true)}
++    />
++  )
++}
++
++function useFilePreview(scope: ChatArtifactScope | undefined, reference: string, enabled: boolean) {
++  const [preview, setPreview] = useState<ChatArtifactPreview>()
++  const [failed, setFailed] = useState(false)
++  const [attempt, setAttempt] = useState(0)
++  const { mode, chatId, messageId } = scope ?? {}
++  useEffect(() => {
++    let live = true
++    setPreview(undefined)
++    setFailed(false)
++    if (enabled) {
++      if (!mode || !chatId || !messageId || !window.nawaChatArtifacts) {
++        setFailed(true)
++      } else {
++        void window.nawaChatArtifacts.preview({ mode, chatId, messageId }, reference).then(
++          (next) => {
++            if (live) setPreview(next)
++          },
++          () => {
++            if (live) setFailed(true)
++          },
++        )
++      }
++    }
++    return () => {
++      live = false
++    }
++  }, [mode, chatId, messageId, reference, enabled, attempt])
++  return { preview, failed, retry: () => setAttempt((n) => n + 1) }
++}
++
++function FileStatus({ failed, retry, t }: { failed: boolean; retry: () => void; t: Labels }) {
++  return (
++    <span className="rich-response-note" role="status">
++      {failed ? t.unavailable : t.loading}
++      {failed && (
++        <>
++          {' '}
++          <button className="rich-response-action" type="button" onClick={retry}>
++            {t.retry}
++          </button>
++        </>
++      )}
++    </span>
++  )
++}
++
++function TextFilePreview({ name, source, lang }: { name: string; source: string; lang: Lang }) {
++  const rows = useMemo(() => {
++    if (!/\.(csv|tsv)$/i.test(name)) return
++    try {
++      return parseCsv(source, /\.tsv$/i.test(name) ? '\t' : undefined)
++    } catch {
++      return
++    }
++  }, [source, name])
++  const t = richResponseLabels[lang]
++  if (rows?.length) {
++    const limited = rows.slice(0, 50)
++    const clipped =
++      rows.length > limited.length ||
++      limited.some((row) => row.length > 16 || row.slice(0, 16).some((cell) => cell.length > 1000))
++    return (
++      <div className="rich-response-filecontent">
++        {clipped && <span className="rich-response-note">{t.truncated}</span>}
++        <div className="ai-md-table-wrap">
++          <table className="ai-md-table" aria-label={name}>
++            <tbody>
++              {limited.map((row, i) => (
++                <tr key={i}>
++                  {row.slice(0, 16).map((cell, j) => (
++                    <td key={j}>{cell.length > 1000 ? cell.slice(0, 1000) + '…' : cell}</td>
++                  ))}
++                </tr>
++              ))}
++            </tbody>
++          </table>
++        </div>
++      </div>
++    )
++  }
++  const excerpt = source.slice(0, 48000).split('\n', 300).join('\n')
++  return (
++    <div className="rich-response-filecontent">
++      {excerpt.length < source.length && <span className="rich-response-note">{t.truncated}</span>}
++      {/\.(md|markdown)$/i.test(name) ? (
++        <Markdown text={excerpt} />
++      ) : (
++        <pre className="ai-md-pre" dir="ltr">
++          <code>{excerpt}</code>
++        </pre>
++      )}
++    </div>
++  )
++}
++
++function PreviewBody({ preview, lang }: { preview: ChatArtifactPreview; lang: Lang }) {
++  if (preview.kind === 'image')
++    return <ResponseImage src={preview.dataUrl} alt={preview.name} lang={lang} />
++  if (preview.kind === 'file')
++    return <span className="rich-response-note">{richResponseLabels[lang].fileOnly}</span>
++  if (preview.kind === 'text') {
++    if (/\.css$/i.test(preview.name))
++      return <VisualBlock kind="css" source={preview.source} lang={lang} />
++    return <TextFilePreview name={preview.name} source={preview.source} lang={lang} />
++  }
++  return <VisualBlock kind={preview.kind} source={preview.source} lang={lang} />
++}
++
++function FileArtifact({
++  name,
++  reference,
++  scope,
++  lang,
++  initiallyOpen = false,
++}: FileProps & { initiallyOpen?: boolean }) {
++  const t = richResponseLabels[lang]
++  const [open, setOpen] = useState(initiallyOpen)
++  const [openError, setOpenError] = useState(false)
++  const { preview, failed, retry } = useFilePreview(scope, reference, open)
++  return (
++    <section className="rich-response-artifact" data-chat-artifact aria-label={name || reference}>
++      <div className="rich-response-filebar">
++        <strong dir="auto" title={reference}>
++          {name || reference}
++        </strong>
++        {name && name !== reference && <bdi className="rich-response-filename">{reference}</bdi>}
++        <button
++          type="button"
++          className="rich-response-action"
++          aria-expanded={open}
++          onClick={() => setOpen((value) => !value)}
++        >
++          {open ? t.close : t.preview}
++        </button>
++        {open && preview?.canOpen && scope && (
++          <button
++            className="rich-response-action"
++            type="button"
++            onClick={() => {
++              setOpenError(false)
++              void window.nawaChatArtifacts.open(scope, reference).catch(() => setOpenError(true))
++            }}
++          >
++            {t.open}
++          </button>
++        )}
++      </div>
++      {open && preview && preview.kind !== 'file' && (
++        <span className="rich-response-note">{t.current}</span>
++      )}
++      {open &&
++        (preview ? (
++          <PreviewBody preview={preview} lang={lang} />
++        ) : (
++          <FileStatus failed={failed} retry={retry} t={t} />
++        ))}
++      {open && openError && (
++        <span role="status" className="rich-response-note">
++          {t.openFailed}
++        </span>
++      )}
++    </section>
++  )
++}
++
++/** Defers filesystem IPC for image references in offscreen or hidden history. */
++function LocalImage({
++  name,
++  reference,
++  scope,
++  lang,
++  standalone,
++  expand,
++}: FileProps & { standalone: boolean; expand: () => void }) {
++  const host = useRef<HTMLSpanElement>(null)
++  const [visible, setVisible] = useState(false)
++  useEffect(() => {
++    if (typeof IntersectionObserver === 'undefined') {
++      setVisible(true)
++      return
++    }
++    const observer = new IntersectionObserver(
++      (entries) => {
++        if (entries.some((entry) => entry.isIntersecting)) {
++          setVisible(true)
++          observer.disconnect()
++        }
++      },
++      { rootMargin: '100px' },
++    )
++    if (host.current) observer.observe(host.current)
++    return () => observer.disconnect()
++  }, [])
++  const { preview, failed, retry } = useFilePreview(scope, reference, visible)
++  const t = richResponseLabels[lang]
++  return (
++    <>
++      <span ref={host} className="rich-response-image-host">
++        {!preview && <FileStatus failed={failed} retry={retry} t={t} />}
++        {preview?.kind === 'image' && (
++          <ResponseImage src={preview.dataUrl} alt={name || preview.name} lang={lang} />
++        )}
++        {preview && preview.kind !== 'image' && !(standalone && preview.kind === 'svg') && (
++          <button type="button" className="rich-response-action" onClick={expand}>
++            {name || t.preview}
++          </button>
++        )}
++      </span>
++      {standalone && preview?.kind === 'svg' && (
++        <VisualBlock kind="svg" source={preview.source} lang={lang} />
++      )}
++    </>
++  )
++}
++
++function ResponseMarkdown({ text, lang, scope, nav }: Props) {
++  const t = richResponseLabels[lang]
++  const [selected, setSelected] = useState<{ reference: string; name: string }>()
++  const renderReference = useCallback(
++    ({ label, href, image, standalone }: MarkdownReference) => {
++      const web = externalUrl(href)
++      if (web) {
++        if (image)
++          return <ResponseImage key={href} src={web.href} alt={label} lang={lang} remote={web} />
++        const link = <WebLink key={href} url={web} label={label} t={t} />
++        return standalone ? <p>{link}</p> : link
++      }
++      if (image && rasterDataUrl(href))
++        return <ResponseImage key={href} src={href} alt={label} lang={lang} />
++      const reference = fileReference(href)
++      if (!reference || !scope) return
++      const expand = () =>
++        setSelected((current) =>
++          current?.reference === reference ? undefined : { reference, name: label },
++        )
++      const props = { reference, name: label, scope, lang }
++      const key = JSON.stringify([scope.mode, scope.chatId, scope.messageId, reference])
++      if (image) return <LocalImage key={key} {...props} standalone={standalone} expand={expand} />
++      if (standalone) return <FileArtifact key={key} {...props} />
++      return (
++        <button
++          type="button"
++          className="rich-response-link"
++          title={reference}
++          aria-expanded={selected?.reference === reference}
++          onClick={expand}
++        >
++          {label}
++        </button>
++      )
++    },
++    [lang, t, scope, selected?.reference],
++  )
++  return (
++    <>
++      <Markdown text={text} nav={nav} renderReference={renderReference} />
++      {selected && (
++        <FileArtifact
++          key={selected.reference}
++          {...selected}
++          scope={scope}
++          lang={lang}
++          initiallyOpen
++        />
++      )}
++    </>
++  )
++}
++
++interface Props {
++  text: string
++  lang: Lang
++  scope?: ChatArtifactScope
++  nav?: MarkdownNav
++}
++
++/** Only assistant response text enters this renderer. Tool results and user messages stay literal. */
++export function RichResponse(props: Props) {
++  const parts = useMemo(() => splitResponse(props.text), [props.text])
++  return (
++    <div className="rich-response" data-chat-rich-response>
++      {parts.map((part) => (
++        <Fragment key={part.start}>
++          {part.kind === 'markdown' ? (
++            <ResponseMarkdown {...props} text={part.source} />
++          ) : part.kind === 'code' ? (
++            <pre className="ai-md-pre" dir="ltr">
++              <code>{part.source}</code>
++            </pre>
++          ) : (
++            <VisualBlock
++              kind={part.kind}
++              source={part.source}
++              css={'css' in part ? part.css : undefined}
++              lang={props.lang}
++            />
++          )}
++        </Fragment>
++      ))}
++    </div>
++  )
++}
+diff --git a/apps/shell/src/renderer/src/chat/rich/VisualBlock.tsx b/apps/shell/src/renderer/src/chat/rich/VisualBlock.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..ad537a0304829478f2a1d70ed4fefd6c38cf8bbd
+--- /dev/null
++++ b/apps/shell/src/renderer/src/chat/rich/VisualBlock.tsx
+@@ -0,0 +1,227 @@
++import { useEffect, useId, useMemo, useRef, useState } from 'react'
++import type { Lang } from '@nawa/i18n'
++import { staticHtmlDocument } from './visualDocument'
++import { mermaidImageSource, renderChatMermaid } from './visualMermaid'
++import './visual.css'
++
++const labels = {
++  en: {
++    mermaid: 'Mermaid diagram',
++    html: 'HTML preview',
++    svg: 'SVG image',
++    css: 'CSS',
++    source: 'Source',
++    expand: 'Expand preview',
++    collapse: 'Collapse preview',
++    loading: 'Rendering diagram…',
++    error: 'Preview unavailable. The source is shown below.',
++  },
++  ja: {
++    mermaid: 'Mermaid 図',
++    html: 'HTML プレビュー',
++    svg: 'SVG 画像',
++    css: 'CSS',
++    source: 'ソース',
++    expand: 'プレビューを広げる',
++    collapse: 'プレビューを縮める',
++    loading: '図を描画中…',
++    error: 'プレビューを表示できません。下にソースを表示します。',
++  },
++  ar: {
++    mermaid: 'مخطط Mermaid',
++    html: 'معاينة HTML',
++    svg: 'صورة SVG',
++    css: 'CSS',
++    source: 'المصدر',
++    expand: 'توسيع المعاينة',
++    collapse: 'تصغير المعاينة',
++    loading: 'جارٍ رسم المخطط…',
++    error: 'تعذّرت المعاينة. يظهر المصدر أدناه.',
++  },
++}
++
++type Props = { kind: 'mermaid' | 'html' | 'svg' | 'css'; source: string; css?: string; lang: Lang }
++
++function darkTheme() {
++  const explicit = document.documentElement.dataset.theme
++  return (
++    explicit === 'dark' ||
++    (!explicit && !!window.matchMedia?.('(prefers-color-scheme: dark)').matches)
++  )
++}
++
++function useDark() {
++  const [dark, setDark] = useState(darkTheme)
++  useEffect(() => {
++    const update = () => setDark(darkTheme())
++    const media = window.matchMedia?.('(prefers-color-scheme: dark)')
++    const observer = new MutationObserver(update)
++    observer.observe(document.documentElement, {
++      attributes: true,
++      attributeFilter: ['data-theme'],
++    })
++    media?.addEventListener('change', update)
++    return () => {
++      observer.disconnect()
++      media?.removeEventListener('change', update)
++    }
++  }, [])
++  return dark
++}
++
++async function svgSource(
++  kind: 'mermaid' | 'svg',
++  source: string,
++  dark: boolean,
++  signal: AbortSignal,
++) {
++  if (kind === 'mermaid') return mermaidImageSource(await renderChatMermaid(source, dark, signal))
++  if (source.length > 180000) throw new Error('Preview too large')
++  const svg = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement
++  if (svg.localName !== 'svg') throw new Error('Invalid SVG')
++  if (!svg.getAttribute('xmlns')) svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
++  return new XMLSerializer().serializeToString(svg)
++}
++
++function Code({ text }: { text: string }) {
++  return (
++    <pre className="ai-md-pre" dir="ltr">
++      <code>{text}</code>
++    </pre>
++  )
++}
++
++export function VisualBlock({ kind, source, css = '', lang }: Props) {
++  const t = labels[lang]
++  const host = useRef<HTMLElement>(null)
++  const previewFrame = useRef<HTMLDivElement>(null)
++  const previewId = useId()
++  const [expanded, setExpanded] = useState(false)
++  const dark = useDark()
++  const [nearby, setNearby] = useState(false)
++  const [image, setImage] = useState<{
++    url?: string
++    error?: boolean
++    source: string
++    kind: string
++    dark: boolean
++  }>()
++  const [failedUrl, setFailedUrl] = useState('')
++  useEffect(() => {
++    if (kind !== 'mermaid' && kind !== 'svg') return
++    if (!host.current || !window.IntersectionObserver) {
++      setNearby(true)
++      return
++    }
++    const observer = new IntersectionObserver(
++      (entries) => {
++        if (entries.some((entry) => entry.isIntersecting)) {
++          setNearby(true)
++          observer.disconnect()
++        }
++      },
++      { rootMargin: '240px' },
++    )
++    observer.observe(host.current)
++    return () => observer.disconnect()
++  }, [kind])
++  useEffect(() => {
++    if (!nearby || (kind !== 'mermaid' && kind !== 'svg')) return
++    const abort = new AbortController()
++    let url: string | undefined
++    void svgSource(kind, source, dark, abort.signal).then(
++      (svg) => {
++        if (abort.signal.aborted) return
++        // SVG is an image, including for user-supplied SVG: no scripting,
++        // interactive links, external resource loads or HTML integration.
++        url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
++        setImage({ url, source, kind, dark })
++      },
++      () => {
++        if (!abort.signal.aborted) setImage({ error: true, source, kind, dark })
++      },
++    )
++    return () => {
++      abort.abort()
++      if (url) URL.revokeObjectURL(url)
++    }
++  }, [nearby, kind, source, dark])
++  const doc = useMemo(() => {
++    if (kind !== 'html') return undefined
++    try {
++      return staticHtmlDocument(source, css, dark)
++    } catch {
++      return null
++    }
++  }, [kind, source, css, dark])
++  const current =
++    image?.kind === kind && image.source === source && image.dark === dark ? image : undefined
++  const error = doc === null || current?.error || (!!current?.url && failedUrl === current.url)
++  const code = (
++    <>
++      <Code text={source} />
++      {css && <Code text={css} />}
++    </>
++  )
++  if (kind === 'css') return <Code text={source} />
++  return (
++    <figure ref={host} className="chat-visual" aria-label={t[kind]}>
++      <figcaption>
++        {t[kind]}
++        {kind === 'html' && doc && (
++          <button
++            type="button"
++            className="chat-visual-resize"
++            aria-controls={previewId}
++            aria-expanded={expanded}
++            onClick={() => {
++              // Reset a manually dragged height when switching between preset sizes.
++              previewFrame.current?.style.removeProperty('height')
++              setExpanded(!expanded)
++            }}
++          >
++            {expanded ? t.collapse : t.expand}
++          </button>
++        )}
++      </figcaption>
++      {error ? (
++        <>
++          <p role="status">{t.error}</p>
++          {code}
++        </>
++      ) : (
++        <>
++          {kind === 'html' && doc && (
++            <div
++              className="chat-visual-frame"
++              id={previewId}
++              ref={previewFrame}
++              data-expanded={expanded}
++            >
++              <iframe
++                className="chat-visual-html"
++                title={t.html}
++                sandbox=""
++                referrerPolicy="no-referrer"
++                srcDoc={doc}
++              />
++            </div>
++          )}
++          {current?.url && (
++            <img
++              className="chat-visual-svg"
++              src={current.url}
++              alt={t[kind]}
++              onError={() => setFailedUrl(current.url!)}
++            />
++          )}
++          {kind === 'mermaid' && !current?.url && <p role="status">{t.loading}</p>}
++          <details>
++            <summary>{t.source}</summary>
++            {code}
++          </details>
++        </>
++      )}
++    </figure>
++  )
++}
+diff --git a/apps/shell/src/renderer/src/chat/rich/rich-response-labels.ts b/apps/shell/src/renderer/src/chat/rich/rich-response-labels.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d7cce2633f9422fd28e6229646c8e938cd7da7cf
+--- /dev/null
++++ b/apps/shell/src/renderer/src/chat/rich/rich-response-labels.ts
+@@ -0,0 +1,53 @@
++export const richResponseLabels = {
++  en: {
++    current: 'Current file contents',
++    truncated: 'Showing a limited preview.',
++    preview: 'Preview file',
++    close: 'Close preview',
++    open: 'Open file',
++    image: 'Image',
++    load: 'Load image from',
++    loading: 'Loading preview…',
++    unavailable: 'Preview unavailable.',
++    failedImage: 'Image unavailable.',
++    failedLink: 'Could not open this link.',
++    retry: 'Retry',
++    externalImage: 'Open image in browser',
++    fileOnly: 'This file type has no inline preview.',
++    openFailed: 'Could not open this file.',
++  },
++  ja: {
++    current: '現在のファイル内容',
++    truncated: '内容の一部を表示しています。',
++    preview: 'ファイルをプレビュー',
++    close: 'プレビューを閉じる',
++    open: 'ファイルを開く',
++    image: '画像',
++    load: '画像の読み込み元',
++    loading: 'プレビューを読み込み中…',
++    unavailable: 'プレビューを表示できません。',
++    failedImage: '画像を表示できません。',
++    failedLink: 'リンクを開けませんでした。',
++    retry: '再試行',
++    externalImage: 'ブラウザーで画像を開く',
++    fileOnly: 'このファイル形式のインラインプレビューはありません。',
++    openFailed: 'ファイルを開けませんでした。',
++  },
++  ar: {
++    current: 'محتوى الملف الحالي',
++    truncated: 'تُعرض معاينة محدودة.',
++    preview: 'معاينة الملف',
++    close: 'إغلاق المعاينة',
++    open: 'فتح الملف',
++    image: 'صورة',
++    load: 'تحميل الصورة من',
++    loading: 'جارٍ تحميل المعاينة…',
++    unavailable: 'تعذرت معاينة الملف.',
++    failedImage: 'تعذر عرض الصورة.',
++    failedLink: 'تعذر فتح الرابط.',
++    retry: 'إعادة المحاولة',
++    externalImage: 'فتح الصورة في المتصفح',
++    fileOnly: 'لا تتوفر معاينة مضمنة لهذا النوع من الملفات.',
++    openFailed: 'تعذر فتح الملف.',
++  },
++} as const
+diff --git a/apps/shell/src/renderer/src/chat/rich/rich-response.css b/apps/shell/src/renderer/src/chat/rich/rich-response.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..038dd62ee5cfb85edd7d60348fb43a374c82940b
+--- /dev/null
++++ b/apps/shell/src/renderer/src/chat/rich/rich-response.css
+@@ -0,0 +1,67 @@
++.rich-response {
++  min-width: 0;
++  max-width: 100%;
++  overflow-wrap: anywhere;
++  white-space: normal;
++}
++.rich-response .ai-md-pre {
++  max-width: 100%;
++  box-sizing: border-box;
++  white-space: pre;
++}
++.rich-response .ai-md-table-wrap {
++  max-width: 100%;
++}
++.rich-response-artifact {
++  margin-block: 0.6em;
++  border: 1px solid var(--ex-line);
++  border-radius: 8px;
++  padding: 0.65em 0.8em;
++}
++.rich-response-filebar {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: baseline;
++  gap: 0.3em 0.8em;
++  font-size: 13px;
++}
++.rich-response-artifact > :not(:first-child) {
++  display: block;
++  margin-block-start: 0.5em;
++}
++.rich-response-note,
++.rich-response-filename {
++  color: var(--ex-muted);
++  font-size: 0.9em;
++}
++.rich-response .rich-response-link,
++.rich-response-action {
++  border: 0;
++  padding: 0;
++  background: transparent;
++  font: inherit;
++  color: var(--ex-accent);
++  text-decoration: underline;
++  text-underline-offset: 2px;
++  cursor: pointer;
++}
++.rich-response .rich-response-action {
++  font-size: 0.93em;
++}
++.rich-response-image {
++  max-width: 100%;
++  max-height: 26rem;
++  height: auto;
++  object-fit: contain;
++  vertical-align: middle;
++}
++.rich-response-image-host {
++  display: inline-block;
++  max-width: 100%;
++}
++
++.rich-response-filecontent {
++  max-height: 26rem;
++  max-width: 100%;
++  overflow: auto;
++}
+diff --git a/apps/shell/src/renderer/src/chat/rich/rich-response.ts b/apps/shell/src/renderer/src/chat/rich/rich-response.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e66956218dacea779bc27e2a9fde66ba03d09970
+--- /dev/null
++++ b/apps/shell/src/renderer/src/chat/rich/rich-response.ts
+@@ -0,0 +1,110 @@
++export type VisualKind = 'mermaid' | 'html' | 'svg' | 'css'
++
++type ResponsePart =
++  | { kind: 'markdown' | 'code'; start: number; source: string }
++  | { kind: VisualKind; start: number; source: string; css?: string }
++
++function visualKind(language: string): VisualKind | undefined {
++  switch (language.toLowerCase()) {
++    case 'htm':
++    case 'html':
++      return 'html'
++    case 'mmd':
++    case 'mermaid':
++      return 'mermaid'
++    case 'svg':
++      return 'svg'
++    case 'css':
++      return 'css'
++  }
++}
++
++/** Wait for the matching closing fence before mounting a visual in a streaming message. */
++export function splitResponse(text: string): ResponsePart[] {
++  const lines = text.split(/\r?\n/)
++  const parts: ResponsePart[] = []
++  let prose = 0
++  function flush(end: number) {
++    if (end <= prose) return
++    const source = lines.slice(prose, end).join('\n')
++    if (source.trim()) parts.push({ kind: 'markdown', source, start: prose })
++  }
++  for (let line = 0; line < lines.length; line++) {
++    const opening = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(lines[line]!)
++    if (!opening || (opening[1]![0] === '`' && opening[2]!.includes('`'))) continue
++    flush(line)
++    const start = line
++    const marker = opening[1]!
++    const language = opening[2]!.trim().split(/\s+/, 1)[0]!
++    for (line++; line < lines.length; line++) {
++      const close = /^ {0,3}(`+|~+)[ \t]*$/.exec(lines[line]!)
++      if (close && close[1]![0] === marker[0] && close[1]!.length >= marker.length) break
++    }
++    const source = lines.slice(start + 1, line).join('\n')
++    const kind = (line < lines.length && visualKind(language)) || 'code'
++    const previous = parts.at(-1)
++    if (kind === 'css' && previous?.kind === 'html' && previous.css === undefined) {
++      previous.css = source
++    } else if (kind === 'html' && previous?.kind === 'css') {
++      parts[parts.length - 1] = { kind, source, start: previous.start, css: previous.source }
++    } else {
++      parts.push({ kind, source, start })
++    }
++    prose = line + 1
++  }
++  flush(lines.length)
++  return parts
++}
++
++// eslint-disable-next-line no-control-regex -- path and URL references must not contain ASCII controls.
++const controlCharacter = /[\u0000-\u001f\u007f]/u
++
++export function externalUrl(href: string): URL | undefined {
++  if (
++    href.length > 8192 ||
++    !/^https?:\/\//i.test(href) ||
++    /[\\\s]/u.test(href) ||
++    controlCharacter.test(href)
++  )
++    return
++  try {
++    const url = new URL(href)
++    if (!url.username && !url.password && url.hostname) return url
++  } catch {
++    // Leave malformed destinations as ordinary Markdown.
++  }
++}
++
++export function fileReference(href: string): string | undefined {
++  if (href.length > 4096) return
++  const raw = /^artifact:/i.test(href) ? href.slice('artifact:'.length) : href
++  let path: string
++  try {
++    path = decodeURIComponent(raw)
++  } catch {
++    return
++  }
++  if (!path || /^[/\\]{2}|^[#?]/.test(path) || controlCharacter.test(path)) return
++  if (/^[a-z][\w+.-]*:/i.test(path) && !/^[a-z]:[/\\]/i.test(path)) return
++  if (path.split(/[/\\]/).includes('..')) return
++  return path
++}
++
++export function rasterDataUrl(href: string): boolean {
++  if (href.length > 4 * 1024 * 1024) return false
++  const match = /^data:image\/(png|jpeg|gif|webp);base64,([a-z0-9+/]+={0,2})$/i.exec(href)
++  if (!match || match[2]!.length % 4 !== 0) return false
++  const head = atob(match[2]!.slice(0, 24))
++  switch (match[1]!.toLowerCase()) {
++    case 'png':
++      return head.startsWith('\x89PNG\r\n\x1a\n')
++    case 'jpeg':
++      return head.startsWith('\xff\xd8\xff')
++    case 'gif':
++      return head.startsWith('GIF87a') || head.startsWith('GIF89a')
++    case 'webp':
++      return head.startsWith('RIFF') && head.slice(8, 12) === 'WEBP'
++    default:
++      return false
++  }
++}
+diff --git a/apps/shell/src/renderer/src/chat/rich/visual.css b/apps/shell/src/renderer/src/chat/rich/visual.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..821ecf9527fc95cfc3b0d27d71e0eb6fcda367a1
+--- /dev/null
++++ b/apps/shell/src/renderer/src/chat/rich/visual.css
+@@ -0,0 +1,83 @@
++.chat-visual {
++  min-inline-size: 0;
++  margin: 0.75em 0;
++  color: var(--ex-text, var(--text));
++}
++.chat-visual > figcaption,
++.chat-visual > p,
++.chat-visual > details > summary {
++  font-size: 0.86em;
++  color: var(--ex-muted, var(--text-secondary));
++}
++.chat-visual > figcaption {
++  display: flex;
++  align-items: baseline;
++  justify-content: space-between;
++  gap: 0.5rem;
++  margin-block-end: 0.35em;
++  font-weight: 600;
++}
++.chat-visual-resize {
++  padding: 0.1em 0.3em;
++  border: 0;
++  border-radius: 0.25rem;
++  color: inherit;
++  background: none;
++  font: inherit;
++  font-weight: 400;
++  cursor: pointer;
++}
++.chat-visual-resize:hover,
++.chat-visual-resize:focus-visible {
++  color: var(--ex-text, var(--text));
++  text-decoration: underline;
++}
++.chat-visual > details {
++  margin-block: 0.35em;
++}
++.chat-visual > details > summary {
++  width: fit-content;
++  cursor: pointer;
++}
++.chat-visual pre {
++  overflow: auto;
++  max-height: 24rem;
++}
++.chat-visual-frame {
++  inline-size: 100%;
++  block-size: 5rem;
++  min-block-size: 3.5rem;
++  max-block-size: max(12rem, 80vh);
++  overflow: hidden;
++  resize: vertical;
++  box-sizing: border-box;
++  border: 1px solid var(--ex-line, var(--border));
++  border-radius: 0.35rem;
++}
++.chat-visual-frame[data-expanded='true'] {
++  block-size: clamp(12rem, 45vh, 32rem);
++}
++.chat-visual-html {
++  display: block;
++  inline-size: 100%;
++  block-size: 100%;
++  border: 0;
++}
++.chat-visual-svg {
++  display: block;
++  inline-size: auto;
++  max-inline-size: 100%;
++  block-size: auto;
++  max-block-size: 32rem;
++  object-fit: contain;
++}
++.chat-visual-engine {
++  position: fixed;
++  left: -1200px;
++  top: 0;
++  width: 960px;
++  height: 600px;
++  visibility: hidden;
++  pointer-events: none;
++  border: 0;
++}
+diff --git a/apps/shell/src/renderer/src/chat/rich/visualDocument.ts b/apps/shell/src/renderer/src/chat/rich/visualDocument.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a7129b44b3151602023aecdb0dc446efbb94f78e
+--- /dev/null
++++ b/apps/shell/src/renderer/src/chat/rich/visualDocument.ts
+@@ -0,0 +1,99 @@
++const tags = new Set(
++  'a abbr address article aside b bdi bdo blockquote br button caption cite code col colgroup data dd del details dfn div dl dt em fieldset figcaption figure footer h1 h2 h3 h4 h5 h6 header hr i img input ins kbd label legend li main mark meter nav ol option output p pre progress q s samp section select small span strong style sub summary sup table tbody td textarea tfoot th thead time tr u ul var wbr'.split(
++    ' ',
++  ),
++)
++const attrs = new Set(
++  'alt checked class colspan datetime disabled dir height id label lang max maxlength min open placeholder readonly role rowspan selected span start step title type value width'.split(
++    ' ',
++  ),
++)
++const previewPolicy =
++  "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"
++const limits = { characters: 180000, nodes: 4500, depth: 70 }
++
++function cssText(css: string) {
++  // Raw-text elements are parsed a second time when the opaque iframe loads.
++  return css.replace(/</g, '\\3c ')
++}
++
++function copyAttrs(element: Element, clean: Element) {
++  for (const { name, value } of element.attributes) {
++    if (
++      attrs.has(name) ||
++      name === 'style' ||
++      name.startsWith('aria-') ||
++      name.startsWith('data-')
++    ) {
++      clean.setAttribute(name, value)
++    } else if (
++      element.localName === 'img' &&
++      name === 'src' &&
++      /^data:image\/(?:png|jpeg|gif|webp|avif);base64,[\da-z+/=\s]+$/i.test(value)
++    ) {
++      clean.setAttribute(name, value)
++    }
++  }
++}
++
++/** Both documents have no browsing context. No model-controlled URL is loaded
++ * during parsing, and the opaque iframe receives only the static presentation. */
++export function staticHtmlDocument(source: string, css = '', dark = false): string {
++  if (source.length + css.length > limits.characters) throw new Error('Preview too large')
++  const input = document.implementation.createHTMLDocument('')
++  input.documentElement.innerHTML = source
++  const output = document.implementation.createHTMLDocument('')
++  output.head.innerHTML = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${previewPolicy}"><meta name="referrer" content="no-referrer">`
++  const base = output.createElement('style')
++  base.textContent = `:root{color-scheme:${dark ? 'dark' : 'light'}}body{font:14px/1.5 system-ui,sans-serif;color:CanvasText;background:Canvas}img{max-width:100%;height:auto}`
++  output.head.append(base)
++  let count = 0
++  function copyChildren(from: Node, to: Node, depth: number) {
++    if (depth > limits.depth) throw new Error('Preview too deeply nested')
++    for (const node of from.childNodes) {
++      if (++count > limits.nodes) throw new Error('Preview too large')
++      if (node.nodeType === Node.TEXT_NODE) {
++        to.appendChild(output.createTextNode(node.textContent || ''))
++        continue
++      }
++      if (node.nodeType !== Node.ELEMENT_NODE) continue
++      const element = node as Element
++      const tag = element.localName
++      if (element.namespaceURI === 'http://www.w3.org/2000/svg' && tag === 'svg') {
++        // SVG in image mode can draw shapes and gradients without navigation,
++        // script execution, or external resource requests.
++        const image = output.createElement('img')
++        image.alt =
++          element.getAttribute('aria-label') || element.querySelector('title')?.textContent || ''
++        image.src =
++          'data:image/svg+xml;charset=utf-8,' +
++          encodeURIComponent(new XMLSerializer().serializeToString(element))
++        for (const name of ['width', 'height', 'class', 'style']) {
++          const value = element.getAttribute(name)
++          if (value) image.setAttribute(name, value)
++        }
++        to.appendChild(image)
++        continue
++      }
++      if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml' || !tags.has(tag)) continue
++      const clean = output.createElement(tag)
++      copyAttrs(element, clean)
++      if (['button', 'input', 'select', 'textarea'].includes(tag))
++        clean.setAttribute('disabled', '')
++      if (tag === 'style') clean.textContent = cssText(element.textContent || '')
++      else copyChildren(element, clean, depth + 1)
++      to.appendChild(clean)
++    }
++  }
++  // Preserve full documents (including body classes) and ordinary fragments.
++  copyAttrs(input.documentElement, output.documentElement)
++  copyAttrs(input.body, output.body)
++  copyChildren(input.head, output.head, 0)
++  copyChildren(input.body, output.body, 0)
++  if (css) {
++    const sheet = output.createElement('style')
++    sheet.textContent = cssText(css)
++    output.body.append(sheet)
++  }
++  return '<!doctype html>' + output.documentElement.outerHTML
++}
+diff --git a/apps/shell/src/renderer/src/chat/rich/visualMermaid.ts b/apps/shell/src/renderer/src/chat/rich/visualMermaid.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..67441ae78200945218edeef4586642a05c5b7a2a
+--- /dev/null
++++ b/apps/shell/src/renderer/src/chat/rich/visualMermaid.ts
+@@ -0,0 +1,82 @@
++// One trusted, sandboxed engine per shell window, loaded by the first visible diagram.
++let renderer: Promise<HTMLIFrameElement> | undefined
++
++// Mermaid's responsive SVGs often specify width="100%". An external image
++// needs intrinsic dimensions to stay legible at the diagram's designed scale.
++export function mermaidImageSource(markup: string) {
++  const doc = new DOMParser().parseFromString(markup, 'image/svg+xml')
++  const svg = doc.querySelector('svg')
++  if (!svg || svg.parentNode !== doc) throw new Error('Invalid diagram')
++  const viewBox = svg
++    .getAttribute('viewBox')
++    ?.trim()
++    .split(/[\s,]+/)
++    .map(Number)
++  if (!viewBox || viewBox.length !== 4 || !viewBox.every(Number.isFinite)) return markup
++  const [, , width, height] = viewBox
++  if (width <= 0 || height <= 0) return markup
++  svg.setAttribute('width', String(width))
++  svg.setAttribute('height', String(height))
++  for (const size of ['width', 'height', 'max-width', 'max-height']) svg.style.removeProperty(size)
++  return new XMLSerializer().serializeToString(svg)
++}
++
++function engine() {
++  if (renderer) return renderer
++  const frame = document.createElement('iframe')
++  frame.className = 'chat-visual-engine'
++  frame.setAttribute('sandbox', 'allow-scripts')
++  frame.setAttribute('aria-hidden', 'true')
++  frame.tabIndex = -1
++  frame.title = 'Mermaid'
++  frame.src = new URL('./chat-mermaid.html', document.baseURI).href
++  renderer = new Promise<HTMLIFrameElement>((resolve, reject) => {
++    const fail = () => {
++      clearTimeout(timeout)
++      frame.remove()
++      renderer = undefined
++      reject(new Error('Diagram engine unavailable'))
++    }
++    const timeout = window.setTimeout(fail, 15000)
++    frame.onerror = fail
++    frame.onload = () => {
++      clearTimeout(timeout)
++      resolve(frame)
++    }
++    document.body.appendChild(frame)
++  })
++  return renderer
++}
++
++export async function renderChatMermaid(source: string, dark: boolean, signal: AbortSignal) {
++  if (source.length > 16000) throw new Error('Diagram too large')
++  const frame = await engine()
++  signal.throwIfAborted()
++  return new Promise<string>((resolve, reject) => {
++    const channel = new MessageChannel()
++    const close = () => {
++      clearTimeout(timeout)
++      signal.removeEventListener('abort', fail)
++      channel.port1.close()
++    }
++    const fail = () => {
++      close()
++      reject(new Error('Diagram unavailable'))
++    }
++    const timeout = window.setTimeout(fail, 20000)
++    channel.port1.onmessage = ({ data }) => {
++      if (
++        typeof data?.svg !== 'string' ||
++        data.svg.length > 1000000 ||
++        !/^\s*<svg(?:\s|>)/i.test(data.svg)
++      )
++        return fail()
++      close()
++      resolve(data.svg)
++    }
++    signal.addEventListener('abort', fail, { once: true })
++    // Sandboxed frames deliberately have an opaque origin. Only this transferred
++    // port can return a result for this instance.
++    frame.contentWindow!.postMessage({ kind: 'nawa-mermaid', source, dark }, '*', [channel.port2])
++  })
++}
+diff --git a/apps/shell/src/renderer/src/general-agent/GeneralAgentChat.tsx b/apps/shell/src/renderer/src/general-agent/GeneralAgentChat.tsx
+index 40f91f2edd70bf26d808ef4bce935dfc32276305..da343c308482621fc01f9cd3f47dbeba9d586cd1 100644
+--- a/apps/shell/src/renderer/src/general-agent/GeneralAgentChat.tsx
++++ b/apps/shell/src/renderer/src/general-agent/GeneralAgentChat.tsx
+@@ -8,7 +8,8 @@ import {
+   useRef,
+   useState,
+ } from 'react'
+-import { AiComposer, ChatModelPicker, Markdown } from '@nawa/ui'
++import { AiComposer, ChatModelPicker } from '@nawa/ui'
++import { RichResponse } from '../chat/rich/RichResponse'
+ import type { AgentChat, AgentChatSummary, AgentEntry } from '../../../shared/general-agent-api'
+ import { Icon } from '../explorer/Icons'
+ import { useSidebarText } from '../explorer/sidebar-i18n'
+@@ -27,7 +28,10 @@ const TranscriptEntry = memo(function TranscriptEntry({
+   role,
+   text,
+   you,
+-}: Pick<AgentEntry, 'role' | 'text' | 'tool'> & { you: string }) {
++  chatId,
++  turnId,
++}: Pick<AgentEntry, 'role' | 'text' | 'tool'> & { you: string; chatId?: string; turnId?: string }) {
++  const { lang } = useI18n()
+   if (role === 'status')
+     return (
+       <div className="pi-status" dir="auto">
+@@ -40,7 +44,15 @@ const TranscriptEntry = memo(function TranscriptEntry({
+       aria-label={role === 'assistant' ? 'Pi' : you}
+       dir="auto"
+     >
+-      {role === 'assistant' ? <Markdown text={text} /> : text}
++      {role === 'assistant' ? (
++        <RichResponse
++          text={text}
++          lang={lang}
++          scope={chatId && turnId ? { mode: 'agent', chatId, messageId: turnId } : undefined}
++        />
++      ) : (
++        text
++      )}
+     </div>
+   )
+ })
+@@ -459,7 +471,13 @@ export function GeneralAgentChat({
+               {user && <TranscriptEntry {...user} you={t.you} />}
+               <ActivityTimeline activity={activity} loadDetails={loadDetails} />
+               {messages.map((entry) => (
+-                <TranscriptEntry key={entry.id} {...entry} you={t.you} />
++                <TranscriptEntry
++                  key={entry.id}
++                  {...entry}
++                  you={t.you}
++                  chatId={chat?.id}
++                  turnId={user?.id}
++                />
+               ))}
+             </Fragment>
+           ))}
+diff --git a/apps/shell/src/renderer/src/i18n/help/topics/home-screen.ar.md b/apps/shell/src/renderer/src/i18n/help/topics/home-screen.ar.md
+index 9092f9db015c1abc4d6bbacfbb0fadd7c75ece05..a1160f0266d518aa19b4a9a8565859afa0dc1e3b 100644
+--- a/apps/shell/src/renderer/src/i18n/help/topics/home-screen.ar.md
++++ b/apps/shell/src/renderer/src/i18n/help/topics/home-screen.ar.md
+@@ -30,3 +30,7 @@
+ للتعامل مع مستند ذي تعديلات غير محفوظة أو مع تحديد داخل المحرر، استخدم محادثة الملف بجوار المستند. يجيب المساعد بجوار الصورة أو الرسالة البريدية عن محتوى المعاينة.
+ 
+ لكتابة الشيفرة أو تشغيل البرامج النصية والأوامر، افتح الوكيل العام وتحقق من مجلد العمل والنموذج. وسّع نشاط الطلب للاطلاع على خطوات الأدوات ونتائجها. يبقى طلب الموافقة ظاهرًا فوق حقل الرسالة عند طي النشاط. راجع الأمر ووسائطه، ثم اختر «السماح مرة واحدة» أو «رفض». يوقف «إيقاف المهمة» التشغيل. تعمل الأدوات بصلاحيات حسابك على سطح المكتب.
++
++## عرض المحتوى داخل الرد
++
++يمكن لمحادثة مساحة العمل والوكيل العام عرض مخططات Mermaid وصفحات HTML المنسّقة والجداول والصور وبطاقات الملفات معًا في رد واحد. اختر «المصدر» أسفل المخطط أو معاينة HTML للاطلاع على الشيفرة. في بطاقة الملف، اختر «معاينة الملف» لقراءة محتواه الحالي، أو «فتح الملف» لفتح مستند مدعوم في Nawa. تعرض الصور المنشورة على الويب اسم المضيف، ويبدأ تحميل الصورة عند اختيارها.
+diff --git a/apps/shell/src/renderer/src/i18n/help/topics/home-screen.en.md b/apps/shell/src/renderer/src/i18n/help/topics/home-screen.en.md
+index b51cb614e112e6fc756f689d3b19caa4c5370622..33e125d314a7fb20125bb7789c8c4b7baf77f9ee 100644
+--- a/apps/shell/src/renderer/src/i18n/help/topics/home-screen.en.md
++++ b/apps/shell/src/renderer/src/i18n/help/topics/home-screen.en.md
+@@ -30,3 +30,7 @@ For a question across files, select the sources in Files and open **Workspace ch
+ For an unsaved document or a selection in its editor, use **File Chat** beside the open document. The assistant beside an image or email describes its file preview.
+ 
+ For code, scripts or commands, open **General agent** and check its working folder and model. Expand a turn's activity to inspect tool steps and results. A pending request stays above the composer even when the activity is collapsed. Review the command and its arguments, then choose **Allow once** or **Deny**. **Stop task** stops the run. Executed tools use your desktop account's permissions.
++
++## View content inside a reply
++
++Workspace Chat and General Agent can show Mermaid diagrams, styled HTML, tables, images and file cards together in a reply. Expand **Source** below a diagram or HTML preview to see how it was made. Choose **Preview file** on a file card to read its current contents or **Open file** to open a supported document in Nawa. An image hosted on a website shows its host name and loads when you choose it.
+diff --git a/apps/shell/src/renderer/src/i18n/help/topics/home-screen.ja.md b/apps/shell/src/renderer/src/i18n/help/topics/home-screen.ja.md
+index dccba5bdf55cecc17e58965ae50c7ef161cb6e41..eb0b2db6cf83c3e1470cec590f0d17104829a350 100644
+--- a/apps/shell/src/renderer/src/i18n/help/topics/home-screen.ja.md
++++ b/apps/shell/src/renderer/src/i18n/help/topics/home-screen.ja.md
+@@ -30,3 +30,7 @@
+ 未保存の文書や編集中の選択範囲については、文書の横にあるファイルチャットを使います。画像やメールのアシスタントはファイルのプレビューについて回答します。
+ 
+ コード作成やスクリプト・コマンドの実行には汎用エージェントを開き、作業フォルダーとモデルを確認します。各ターンの実行履歴を展開すると手順と結果を確認できます。履歴を閉じても、承認待ちの操作は入力欄の上に表示されます。コマンドと引数を確認し、「今回のみ許可」または「拒否」を選びます。「タスクを停止」で実行を停止できます。ツールはデスクトップのユーザー権限で動作します。
++
++## 返信の中でコンテンツを確認する
++
++ワークスペースチャットと汎用エージェントでは、Mermaid の図、CSS を使った HTML、表、画像、ファイルカードを 1 件の返信に表示できます。図や HTML プレビューの下にある「ソース」を開くと、元の記述を確認できます。ファイルカードで「ファイルをプレビュー」を選ぶと現在の内容が表示されます。対応形式の文書は「ファイルを開く」で Nawa に開けます。ウェブ上の画像には配信元が表示され、選択すると読み込まれます。
+diff --git a/apps/shell/src/renderer/src/workspace-chat-run.ts b/apps/shell/src/renderer/src/workspace-chat-run.ts
+index 78d7312241242c674aed479c775b2dc843b1243d..6c894a24bfa0238817a5316de50cfe75c24b4566 100644
+--- a/apps/shell/src/renderer/src/workspace-chat-run.ts
++++ b/apps/shell/src/renderer/src/workspace-chat-run.ts
+@@ -13,6 +13,7 @@ import {
+ } from '@nawa/ai-provider/browser'
+ import { format, type Lang } from '@nawa/i18n'
+ import { agentStatusText } from '@nawa/ui'
++import { chatOutputGuidance } from '../../shared/chat-output-guidance'
+ import type { HistoryMessage, HistoryScope } from '../../shared/conversation-api'
+ import type { DirectoryActivity } from '../../shared/directory-activity'
+ import { directoryCommitText, type DirectoryActionsApi } from '../../shared/directory-actions-api'
+@@ -847,9 +848,10 @@ export class WorkspaceChatRunCoordinator {
+             return options?.answerOnly ? [] : routed.tools
+           },
+           get systemPrompt() {
+-            return options?.answerOnly
++            const instructions = options?.answerOnly
+               ? 'Rewrite the supplied previous answer to the question. Explain existing results only. Do not perform actions or invent fresh file facts.'
+               : routed.systemPrompt
++            return instructions + '\n' + chatOutputGuidance
+           },
+           executeTool: (call, signal) =>
+             options?.answerOnly
+diff --git a/apps/shell/src/shared/chat-artifacts.ts b/apps/shell/src/shared/chat-artifacts.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..cca8e597a0138a94728e12a93294e13ec2bf909d
+--- /dev/null
++++ b/apps/shell/src/shared/chat-artifacts.ts
+@@ -0,0 +1,26 @@
++export const CHAT_ARTIFACT_CHANNEL = 'nawa:chat-artifacts:v1'
++
++/** Workspace uses the assistant's message ID. Pi uses the user entry that started the turn. */
++export interface ChatArtifactScope {
++  mode: 'workspace' | 'agent'
++  chatId: string
++  messageId: string
++}
++
++export type ChatArtifactPreview = { name: string; canOpen: boolean } & (
++  | { kind: 'image'; dataUrl: string }
++  | { kind: 'html' | 'svg' | 'mermaid' | 'text'; source: string }
++  | { kind: 'file' }
++)
++
++export interface ChatArtifactsApi {
++  preview(scope: ChatArtifactScope, reference: string): Promise<ChatArtifactPreview>
++  open(scope: ChatArtifactScope, reference: string): Promise<void>
++  openExternal(url: string): Promise<void>
++}
++
++declare global {
++  interface Window {
++    nawaChatArtifacts: ChatArtifactsApi
++  }
++}
+diff --git a/apps/shell/src/shared/chat-output-guidance.ts b/apps/shell/src/shared/chat-output-guidance.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..70aa23a9ebb0106d4efd26df09cdba22400dc95f
+--- /dev/null
++++ b/apps/shell/src/shared/chat-output-guidance.ts
+@@ -0,0 +1,4 @@
++/** Response formats recognized by the two desktop shell chat panels. */
++export const chatOutputGuidance =
++  'When a visual helps, use a fenced mermaid diagram, a Markdown pipe table, or a fenced html block with embedded CSS or an immediately following css fence. HTML previews are static. ' +
++  'Use [label](https://...) for web links, ![description](relative/path.png) for an available image, and [label](artifact:relative/path) for an existing or successfully created file. Percent-encode spaces in paths. Never invent a file or a URL. Each response can mix prose and several visuals.'
+diff --git a/apps/shell/tests/chat-artifacts-ipc.test.ts b/apps/shell/tests/chat-artifacts-ipc.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8d0c1463b9c05b1a23d93c25f40ef07e84833b35
+--- /dev/null
++++ b/apps/shell/tests/chat-artifacts-ipc.test.ts
+@@ -0,0 +1,113 @@
++import { beforeEach, expect, it, vi } from 'vitest'
++import { mkdtemp, rm, writeFile } from 'node:fs/promises'
++import { tmpdir } from 'node:os'
++import { join } from 'node:path'
++import type { BrowserWindow } from 'electron'
++import { registerChatArtifactsIpc } from '../src/main/chat-artifacts-ipc'
++const electron = vi.hoisted(() => ({ handle: vi.fn(), openExternal: vi.fn() }))
++vi.mock('electron', () => ({
++  app: { isPackaged: false },
++  ipcMain: { handle: electron.handle },
++  shell: { openExternal: electron.openExternal },
++}))
++beforeEach(() => {
++  vi.clearAllMocks()
++})
++
++it('rejects child frames, navigated shell documents, and unrelated renderers on every action', async () => {
++  const original = process.env.ELECTRON_RENDERER_URL
++  process.env.ELECTRON_RENDERER_URL = 'http://localhost:5199/'
++  const frame = { url: 'http://localhost:5199/' },
++    sender = { mainFrame: frame }
++  const getWindow = () =>
++    ({ webContents: sender, isDestroyed: () => false }) as unknown as BrowserWindow
++  const agentFolder = vi.fn(),
++    workspaceSelection = vi.fn(),
++    openDocument = vi.fn()
++  try {
++    registerChatArtifactsIpc({
++      getWindow,
++      agentFolder,
++      workspaceSelection,
++      roots: () => [],
++      openDocument,
++    })
++    const handle = electron.handle.mock.calls[0][1]
++    for (const invalid of [
++      { sender, senderFrame: { url: frame.url } },
++      { sender: { mainFrame: frame }, senderFrame: frame },
++    ]) {
++      await expect(handle(invalid, 'external', 'https://example.org')).rejects.toThrow(
++        'desktop workspace',
++      )
++      await expect(
++        handle(
++          invalid,
++          'preview',
++          { mode: 'agent', chatId: 'chat', messageId: 'id' },
++          'picture.png',
++        ),
++      ).rejects.toThrow('desktop workspace')
++    }
++    frame.url = 'http://localhost:5199/other.html'
++    await expect(
++      handle({ sender, senderFrame: frame }, 'external', 'https://example.org'),
++    ).rejects.toThrow('desktop workspace')
++    frame.url = 'http://localhost:5199/#agent'
++    await expect(
++      handle({ sender, senderFrame: frame }, 'external', 'data:text/html,hello'),
++    ).rejects.toThrow('Unsupported')
++    await handle({ sender, senderFrame: frame }, 'external', 'https://example.org')
++    expect(electron.openExternal).toHaveBeenCalledTimes(1)
++    expect(electron.openExternal).toHaveBeenCalledWith('https://example.org/')
++    expect(agentFolder).not.toHaveBeenCalled()
++    expect(workspaceSelection).not.toHaveBeenCalled()
++    expect(openDocument).not.toHaveBeenCalled()
++  } finally {
++    if (original === undefined) delete process.env.ELECTRON_RENDERER_URL
++    else process.env.ELECTRON_RENDERER_URL = original
++  }
++})
++
++it('rechecks source authorization before delivering a preview or opening a file', async () => {
++  vi.stubEnv('ELECTRON_RENDERER_URL', 'http://localhost:5199/')
++  const dir = await mkdtemp(join(tmpdir(), 'nawa-artifacts-ipc-'))
++  try {
++    const file = join(dir, 'hello.txt')
++    await writeFile(file, 'hello')
++    const sender = { mainFrame: { url: 'http://localhost:5199/' } }
++    let roots: readonly string[] = [dir]
++    const selection = { base: dir, files: [file] },
++      workspaceSelection = vi.fn(async () => selection),
++      openDocument = vi.fn(() => true)
++    registerChatArtifactsIpc({
++      getWindow: () =>
++        ({ webContents: sender, isDestroyed: () => false }) as unknown as BrowserWindow,
++      agentFolder: () => dir,
++      workspaceSelection,
++      roots: () => roots,
++      openDocument,
++    })
++    const handle = electron.handle.mock.calls[0][1]
++    const call = (action: string) =>
++      handle(
++        { sender, senderFrame: sender.mainFrame },
++        action,
++        { mode: 'workspace', chatId: 'chat', messageId: 'msg' },
++        'hello.txt',
++      )
++    await expect(call('preview')).resolves.toMatchObject({ source: 'hello' })
++    expect(openDocument).not.toHaveBeenCalled()
++    await call('open')
++    expect(openDocument).toHaveBeenCalledWith(file)
++    workspaceSelection.mockResolvedValueOnce(selection).mockImplementationOnce(async () => {
++      roots = []
++      return selection
++    })
++    await expect(call('preview')).rejects.toThrow()
++    expect(openDocument).toHaveBeenCalledTimes(1)
++  } finally {
++    vi.unstubAllEnvs()
++    await rm(dir, { recursive: true, force: true })
++  }
++})
+diff --git a/apps/shell/tests/chat-artifacts.test.ts b/apps/shell/tests/chat-artifacts.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d99c35cbb274ba516998db40a72141e01897d49c
+--- /dev/null
++++ b/apps/shell/tests/chat-artifacts.test.ts
+@@ -0,0 +1,210 @@
++import { afterEach, beforeEach, expect, it } from 'vitest'
++import { createRequire } from 'node:module'
++import { mkdtemp, mkdir, writeFile, symlink, link, rm } from 'node:fs/promises'
++import { tmpdir } from 'node:os'
++import { join } from 'node:path'
++import {
++  authorizedArtifact,
++  chatExternalUrl,
++  checkOpenable,
++  previewArtifact,
++} from '../src/main/chat-artifacts'
++import { GeneralAgentStore } from '../src/main/general-agent/store'
++
++const { HistoryStore } = createRequire(import.meta.url)('../src/main/history/history-worker.cjs')
++let scratch: string, root: string
++beforeEach(async () => {
++  scratch = await mkdtemp(join(tmpdir(), 'nawa-artifacts-'))
++  root = join(scratch, 'selected')
++  await mkdir(root)
++})
++afterEach(async () => {
++  await rm(scratch, { recursive: true, force: true })
++})
++
++it('resolves only matching selections or uniquely named files under an active root', async () => {
++  const other = join(root, 'nested')
++  await mkdir(other)
++  const file = join(other, 'figure.txt')
++  const sibling = join(root, 'unselected.txt')
++  await writeFile(sibling, 'unselected')
++  await writeFile(file, 'selected')
++  const scope = { base: root, roots: [root], files: [file] }
++  expect(await authorizedArtifact(scope, 'nested/figure.txt')).toBe(file)
++  expect(await authorizedArtifact(scope, 'figure.txt')).toBe(file)
++  expect(await authorizedArtifact(scope, file)).toBe(file)
++  await expect(authorizedArtifact(scope, sibling)).rejects.toThrow()
++  await expect(authorizedArtifact({ ...scope, roots: [] }, file)).rejects.toThrow()
++  await expect(
++    authorizedArtifact(
++      { ...scope, files: [file, join(root, 'another', 'figure.txt')] },
++      'figure.txt',
++    ),
++  ).rejects.toThrow()
++  const literal = join(root, '%20.txt')
++  await writeFile(literal, '')
++  expect(await authorizedArtifact({ base: root, roots: [root] }, '%20.txt')).toBe(literal)
++})
++
++it('rejects traversal, links, other roots, URL schemes, device and network references', async () => {
++  const outside = join(scratch, 'outside.txt')
++  const inside = join(root, 'inside.txt')
++  await writeFile(outside, 'private')
++  await writeFile(inside, 'inside')
++  const grant = { base: root, roots: [root] }
++  for (const reference of [
++    outside,
++    '../outside.txt',
++    'a/../inside.txt',
++    'file:///C:/a',
++    'https://example.org',
++    '//host/share/a.txt',
++    '\\\\host\\share\\pic.png',
++    'C:drive.txt',
++    'a.txt:stream',
++    'NUL.txt',
++    'COM¹.txt',
++    'CONOUT$',
++    'bad\u0000.txt',
++  ]) {
++    await expect(authorizedArtifact(grant, reference)).rejects.toThrow()
++  }
++  // Windows developer mode may be unavailable. Hard links require no elevation.
++  if (process.platform !== 'win32') {
++    await symlink(outside, join(root, 'aliased.txt'))
++    await expect(authorizedArtifact(grant, 'aliased.txt')).rejects.toThrow()
++  }
++  await link(outside, join(root, 'duplicate.txt'))
++  await expect(authorizedArtifact(grant, 'duplicate.txt')).rejects.toThrow()
++})
++
++it('produces bounded inert preview data and lets only Nawa-supported files open', async () => {
++  const save = async (name: string, data: Buffer | string) => {
++    const path = join(root, name)
++    await writeFile(path, data)
++    return path
++  }
++  for (const [name, kind] of [
++    ['page.html', 'html'],
++    ['plot.svg', 'svg'],
++    ['diagram.mmd', 'mermaid'],
++    ['data.json', 'text'],
++    ['style.css', 'text'],
++  ]) {
++    const file = await save(name, 'example')
++    expect(await previewArtifact(file, [root])).toMatchObject({ name, kind, source: 'example' })
++  }
++  const png = await save(
++    'figure.png',
++    Buffer.from(
++      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO9D6S8AAAAASUVORK5CYII=',
++      'base64',
++    ),
++  )
++  expect(await previewArtifact(png, [root])).toMatchObject({
++    kind: 'image',
++    dataUrl: expect.stringMatching(/^data:image\/png;base64,/),
++  })
++  await checkOpenable(png)
++  const large = await save('long.html', Buffer.alloc(512 * 1024 + 1))
++  expect(await previewArtifact(large, [root])).toEqual({
++    name: 'long.html',
++    kind: 'file',
++    canOpen: true,
++  })
++  const fake = await save('fake.png', '<svg />')
++  await expect(previewArtifact(fake, [root])).rejects.toThrow()
++  const exe = await save('program.exe', 'file')
++  await expect(checkOpenable(exe)).rejects.toThrow('No Nawa editor')
++  expect(await previewArtifact(exe, [root])).toEqual({
++    name: 'program.exe',
++    kind: 'file',
++    canOpen: false,
++  })
++})
++
++it('permits explicit HTTP(S) navigation and rejects unusual protocols and credentials', () => {
++  expect(chatExternalUrl('https://example.org/chart?q=1')).toBe('https://example.org/chart?q=1')
++  for (const url of [
++    'file:///tmp/sample',
++    'data:text/html,foo',
++    'https://name:key@example.com',
++    '//example.com',
++    'https:example.com',
++    'http://example.com\n/unsafe',
++    'javascript:alert(1)',
++  ])
++    expect(() => chatExternalUrl(url)).toThrow()
++})
++
++it('binds agent links to the original recorded turn after changing folders and rejects other chats', () => {
++  const store = new GeneralAgentStore(join(scratch, 'pi'))
++  try {
++    const chat = store.create()
++    store.setFolder(chat, root)
++    store.start(chat, 'render a chart', 'model')
++    const id = store.history(chat).entries[0].id
++    store.finish(chat, undefined, 'completed')
++    store.setFolder(chat, scratch)
++    expect(store.artifactFolder(chat, id)).toBe(root)
++    expect(() => store.artifactFolder(store.create(), id)).toThrow()
++    const legacy = store.append(chat, 'user', 'old question')
++    expect(() => store.artifactFolder(chat, legacy)).toThrow()
++  } finally {
++    store.close()
++  }
++})
++
++it('derives a workspace grant from the exact request selection and committed outputs only', () => {
++  const store = new HistoryStore(':memory:')
++  try {
++    const record = store.create({ folder: root, folderName: 'work' })
++    const selected = join(root, 'selected.md'),
++      created = join(root, 'result.md'),
++      other = join(root, 'other.md')
++    const user = (id: string, file: string) => ({
++      id: 'user-' + id,
++      role: 'user',
++      text: 'generate',
++      scope: { opened: root, files: [file], directories: [root] },
++      request: { id, phase: 'user', outcome: 'completed' },
++    })
++    const output = (id: string, op: string, file: string) => ({
++      id: op + '-' + id,
++      role: 'assistant',
++      text: 'receipt',
++      request: {
++        id,
++        phase: 'receipt',
++        outcome: 'completed',
++        action: { operation: op, path: file },
++      },
++    })
++    const answer = (id: string) => ({
++      id: 'answer-' + id,
++      role: 'assistant',
++      text: other,
++      request: { id, phase: 'final', outcome: 'completed' },
++    })
++    store.save({
++      ...record,
++      messages: [
++        user('a', selected),
++        output('a', 'create', created),
++        output('a', 'copy', other),
++        output('a', 'delete', other),
++        answer('a'),
++        user('b', other),
++        answer('b'),
++      ],
++    })
++    expect(store.artifactSelection(record.id, 'answer-a')).toEqual({
++      base: root,
++      files: [selected, created],
++    })
++    expect(store.artifactSelection(record.id, 'answer-b')).toEqual({ base: root, files: [other] })
++    expect(() => store.artifactSelection(record.id, 'user-a')).toThrow()
++  } finally {
++    store.close()
++  }
++})
+diff --git a/apps/shell/tests/rich-response.test.ts b/apps/shell/tests/rich-response.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ed7450707ffa97acd1a5b4714725e3ac75b6d1fd
+--- /dev/null
++++ b/apps/shell/tests/rich-response.test.ts
+@@ -0,0 +1,180 @@
++// @vitest-environment jsdom
++import { act, createElement } from 'react'
++import { createRoot, type Root } from 'react-dom/client'
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
++import { RichResponse } from '../src/renderer/src/chat/rich/RichResponse'
++import {
++  externalUrl,
++  fileReference,
++  rasterDataUrl,
++  splitResponse,
++} from '../src/renderer/src/chat/rich/rich-response'
++import type { ChatArtifactScope } from '../src/shared/chat-artifacts'
++
++vi.mock('../src/renderer/src/chat/rich/VisualBlock', () => ({
++  VisualBlock: ({ kind, source, css }: { kind: string; source: string; css?: string }) =>
++    createElement('figure', { 'data-visual': kind, 'data-source': source, 'data-css': css }),
++}))
++
++const png =
++  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+kWQAAAABJRU5ErkJggg=='
++const scope: ChatArtifactScope = { mode: 'workspace', chatId: 'chat-test', messageId: 'msg-test' }
++
++let root: Root
++let host: HTMLDivElement
++let preview = vi.fn()
++let open = vi.fn()
++let openExternal = vi.fn()
++beforeEach(() => {
++  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
++  preview = vi.fn()
++  open = vi.fn().mockResolvedValue(undefined)
++  openExternal = vi.fn().mockResolvedValue(undefined)
++  vi.stubGlobal('nawaChatArtifacts', { preview, open, openExternal })
++  host = document.createElement('div')
++  document.body.append(host)
++  root = createRoot(host)
++})
++afterEach(() => {
++  act(() => root.unmount())
++  host.remove()
++  vi.unstubAllGlobals()
++})
++async function render(text: string, nav?: React.ComponentProps<typeof RichResponse>['nav']) {
++  await act(async () => root.render(createElement(RichResponse, { text, lang: 'en', scope, nav })))
++}
++async function click(label: string) {
++  const node = [...host.querySelectorAll('button,a')].find((n) => n.textContent?.includes(label))
++  expect(node).toBeDefined()
++  await act(async () => {
++    node!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
++  })
++}
++
++describe('inline response rendering', () => {
++  it('preserves tables and code, pairs adjacent HTML/CSS and mounts only complete visuals', async () => {
++    const table = '| Q | Total |\n|---|---:|\n| A | 4 |'
++    const intro = table + '\n\n````html\n<p>Preview</p>\n```\n'
++    await render(intro)
++    expect(host.querySelector('td')?.textContent).toBe('A')
++    expect(host.querySelector('[data-visual]')).toBeNull()
++    expect(host.querySelector('pre')?.textContent).toContain('<p>Preview</p>\n```')
++    await render(
++      intro +
++        '````\n\n~~~css\np{color:teal}\n~~~\n\n```json\n{"n":1}\n```\n\n```mermaid\nflowchart LR\nA-->B\n```',
++    )
++    const html = host.querySelector('[data-visual="html"]')
++    expect(html?.getAttribute('data-css')).toBe('p{color:teal}')
++    expect(host.querySelector('[data-visual="mermaid"]')).toBeTruthy()
++    expect(host.querySelector('pre')?.textContent).toBe('{"n":1}')
++    expect(host.querySelector('td:nth-child(2)')?.getAttribute('style')).toContain('right')
++    expect(splitResponse('~~~css\np{}\n~~~\n~~~html\n<p/>\n~~~')).toEqual([
++      { kind: 'html', source: '<p/>', css: 'p{}', start: 0 },
++    ])
++  })
++  it('preserves registered citations, keeps disallowed references inert and delegates web links on click', async () => {
++    const navigate = vi.fn()
++    const nav = {
++      scheme: 'RAG:',
++      isAllowed: (href: string) => href === 'RAG:1',
++      onNavigate: navigate,
++    }
++    await render(
++      'See [evidence](RAG:1), [unknown](RAG:2), [unsafe](javascript:alert) and https://example.org/guide.',
++      nav,
++    )
++    expect(host.querySelectorAll('a')).toHaveLength(2)
++    expect(host.textContent).toContain('[unknown](RAG:2)')
++    expect(host.textContent).toContain('[unsafe](javascript:alert)')
++    expect(openExternal).not.toHaveBeenCalled()
++    await click('evidence')
++    expect(navigate).toHaveBeenCalledWith('RAG:1')
++    await click('https://example.org/guide')
++    expect(openExternal).toHaveBeenCalledWith('https://example.org/guide')
++  })
++  it('renders local raster and data images inline and defers network image loads to a user click', async () => {
++    preview.mockResolvedValue({ kind: 'image', dataUrl: png, name: 'chart.png', canOpen: true })
++    await render(
++      'Local ![plot](images/chart.png) with inline ![pixel](' +
++        png +
++        ').\n\n![Remote](https://example.org/img.png)',
++    )
++    expect(preview).toHaveBeenCalledWith(scope, 'images/chart.png')
++    expect(host.querySelectorAll('img')).toHaveLength(2)
++    expect(host.querySelector('img[src^="https:"]')).toBeNull()
++    await click('Load image from')
++    expect(host.querySelector('img[src^="https:"]')?.hasAttribute('crossorigin')).toBe(false)
++    expect(host.querySelector('img[src^="https:"]')?.getAttribute('referrerpolicy')).toBe(
++      'no-referrer',
++    )
++  })
++  it('opens the reviewed file preview inline, retries failed loads and opens the actual file only on click', async () => {
++    preview.mockRejectedValueOnce(new Error('unavailable')).mockResolvedValue({
++      kind: 'html',
++      source: '<p>Report</p>',
++      name: 'report.html',
++      canOpen: true,
++    })
++    await render('[Report](artifact:output/report.html)')
++    expect(preview).not.toHaveBeenCalled()
++    await click('Preview file')
++    expect(host.textContent).toContain('Preview unavailable')
++    await click('Retry')
++    expect(preview).toHaveBeenCalledWith(scope, 'output/report.html')
++    expect(host.querySelector('[data-visual="html"]')?.getAttribute('data-source')).toBe(
++      '<p>Report</p>',
++    )
++    expect(open).not.toHaveBeenCalled()
++    await click('Open file')
++    expect(open).toHaveBeenCalledWith(scope, 'output/report.html')
++    await click('Close preview')
++    expect(host.querySelector('figure')).toBeNull()
++  })
++  it('renders Markdown and quoted CSV cells from disk, with bounded rows', async () => {
++    preview
++      .mockResolvedValueOnce({
++        kind: 'text',
++        name: 'guide.md',
++        source: '# Guide\n\n**Ready**',
++        canOpen: true,
++      })
++      .mockResolvedValueOnce({
++        kind: 'text',
++        name: 'results.csv',
++        source: 'Name,Value\n"A,B",4\n' + 'C,8\n'.repeat(55),
++        canOpen: true,
++      })
++    await render('[Guide](guide.md)\n[Sales](results.csv)')
++    await click('Preview file')
++    expect(host.querySelector('.rich-response-artifact .ai-md-h')?.textContent).toBe('Guide')
++    expect(host.querySelector('.rich-response-artifact .ai-md strong')?.textContent).toBe('Ready')
++    await click('Preview file')
++    expect(host.querySelector('table tr:nth-child(2) td')?.textContent).toBe('A,B')
++    expect(host.querySelectorAll('table tr').length).toBe(50)
++    expect(host.textContent).toContain('Showing a limited preview')
++  })
++  it('recognizes only supported URLs and scoped path references', () => {
++    expect(fileReference('artifact:graphs/%E5%88%86%E6%9E%90%20A.md')).toBe('graphs/分析 A.md')
++    for (const ref of [
++      '../a.txt',
++      'artifact:%2e%2e/foo',
++      'file:///x',
++      'artifact:https://example.org',
++      '//server/a',
++      '%00x',
++      'data:text/html,x',
++    ]) {
++      expect(fileReference(ref)).toBeUndefined()
++    }
++    for (const url of [
++      'javascript:alert(1)',
++      'https://user:pass@example.org',
++      'https://example.org\\other',
++    ]) {
++      expect(externalUrl(url)).toBeUndefined()
++    }
++    expect(rasterDataUrl(png)).toBe(true)
++    expect(rasterDataUrl('data:image/png;base64,PGh0bWw+')).toBe(false)
++    expect(rasterDataUrl('data:image/svg+xml;base64,PHN2Zz4=')).toBe(false)
++  })
++})
+diff --git a/apps/shell/tests/visual-block.test.ts b/apps/shell/tests/visual-block.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9e33739d0b1fdec8504b0eaf22112462ae944c89
+--- /dev/null
++++ b/apps/shell/tests/visual-block.test.ts
+@@ -0,0 +1,97 @@
++/** @vitest-environment jsdom */
++import { createElement } from 'react'
++import { renderToStaticMarkup } from 'react-dom/server'
++import { describe, expect, it } from 'vitest'
++import { staticHtmlDocument } from '../src/renderer/src/chat/rich/visualDocument'
++import { mermaidImageSource } from '../src/renderer/src/chat/rich/visualMermaid'
++import { VisualBlock } from '../src/renderer/src/chat/rich/VisualBlock'
++
++const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html')
++describe('inline chat previews', () => {
++  it('gives responsive Mermaid output its intrinsic viewBox dimensions', () => {
++    const diagram =
++      '<svg xmlns="http://www.w3.org/2000/svg" width="100%" style="max-width: 241px; color: red" viewBox="-2.5 -8 241.75 72"><title>Flow</title></svg>'
++    const svg = new DOMParser()
++      .parseFromString(mermaidImageSource(diagram), 'image/svg+xml')
++      .querySelector('svg')!
++    expect(svg.getAttribute('width')).toBe('241.75')
++    expect(svg.getAttribute('height')).toBe('72')
++    expect(svg.getAttribute('viewBox')).toBe('-2.5 -8 241.75 72')
++    expect(svg.style.maxWidth).toBe('')
++    expect(svg.style.color).toBe('red')
++  })
++  it('keeps HTML structure, body styles, and an adjacent CSS fence', () => {
++    const preview = parse(
++      staticHtmlDocument(
++        '<html><head><style>.tile{padding:1em}</style></head><body class="dashboard"><h2>Sales</h2><div class="tile">42</div></body></html>',
++        '.dashboard .tile{color:blue}',
++      ),
++    )
++    expect(preview.body.className).toBe('dashboard')
++    expect(preview.querySelector('.tile')?.textContent).toBe('42')
++    expect(preview.querySelector('h2')?.textContent).toBe('Sales')
++    expect(
++      [...preview.querySelectorAll('style')].map((item) => item.textContent).join('\n'),
++    ).toContain('.dashboard .tile{color:blue}')
++    expect(preview.head.textContent).toContain('.tile{padding:1em}')
++  })
++  it('separates the HTML preview from source and uses an opaque unscripted frame', () => {
++    const source = '<strong>Quarterly report</strong>'
++    const dom = parse(
++      renderToStaticMarkup(createElement(VisualBlock, { kind: 'html', source, lang: 'en' })),
++    )
++    const frame = dom.querySelector('iframe')!
++    const resize = dom.querySelector('figcaption button')!
++    expect(resize.textContent).toBe('Expand preview')
++    expect(resize.getAttribute('aria-expanded')).toBe('false')
++    expect(resize.getAttribute('aria-controls')).toBe(frame.parentElement?.id)
++    expect(frame.getAttribute('sandbox')).toBe('')
++    expect(frame.getAttribute('referrerpolicy')).toBe('no-referrer')
++    const doc = parse(frame.getAttribute('srcdoc')!)
++    expect(doc.body.querySelector('strong')?.textContent).toBe('Quarterly report')
++    expect(dom.querySelector('details code')?.textContent).toBe(source)
++  })
++  it('preserves local presentation and strips network links, frames, forms, scripts and handlers', () => {
++    const doc = parse(
++      staticHtmlDocument(
++        '<meta http-equiv="refresh" content="0;url=https://example.org"><base href="file:///"><script>window.x=1</script><a href="https://example.org" onclick="alert(1)">Text</a><form action="/"><button>Post</button></form><iframe src="https://example.org"></iframe><img src="https://example.org/i" srcset="https://example.org/2 2x"><img src="data:image/png;base64,AAAA" alt="Plot"><input type="file">',
++        '</style><img src=x>',
++      ),
++    )
++    expect(
++      doc.querySelector(
++        'base, script, form, iframe, [onclick], [href], [srcset], meta[http-equiv=refresh]',
++      ),
++    ).toBeNull()
++    expect(doc.querySelectorAll('img')).toHaveLength(2)
++    expect(doc.querySelector('[alt="Plot"]')?.getAttribute('src')).toContain('data:image/png')
++    expect(doc.querySelector('img')?.hasAttribute('src')).toBe(false)
++    expect(doc.querySelector('input')?.disabled).toBe(true)
++    expect(doc.querySelector('meta[http-equiv]')?.getAttribute('content')).toContain(
++      "default-src 'none'",
++    )
++    expect(doc.querySelector('meta[http-equiv]')?.getAttribute('content')).toContain(
++      "form-action 'none'",
++    )
++  })
++  it('displays inline SVG in image mode and preserves its accessible label', () => {
++    const doc = parse(
++      staticHtmlDocument(
++        '<div><svg viewBox="0 0 10 10"><title>Trend</title><rect width="10" height="10" /></svg></div>',
++      ),
++    )
++    expect(doc.querySelector('svg')).toBeNull()
++    const image = doc.querySelector('img')!
++    expect(image.alt).toBe('Trend')
++    expect(image.getAttribute('src')).toMatch(/^data:image\/svg\+xml/)
++  })
++  it('bounds preview size and shows the original source on failure', () => {
++    const large = 'x'.repeat(180001)
++    expect(() => staticHtmlDocument(large)).toThrow()
++    const dom = parse(
++      renderToStaticMarkup(createElement(VisualBlock, { kind: 'html', source: large, lang: 'en' })),
++    )
++    expect(dom.querySelector('iframe')).toBeNull()
++    expect(dom.querySelector('code')?.textContent).toBe(large)
++  })
++})
+diff --git a/docs/general-agent.md b/docs/general-agent.md
+index 3d5defdd64d5a7a010a0a9463775fabdf11ec316..70c0febd2d56aa0e25c5359ae30b46b2aed675dd 100644
+--- a/docs/general-agent.md
++++ b/docs/general-agent.md
+@@ -36,6 +36,23 @@ Pi should request permission to create the file and to execute a command. The ex
+ 
+ > Read package.json, find the command for the unit tests, run the relevant tests, and report the result. Ask before making any edits.
+ 
++## Inline responses in Workspace Chat and General Agent
++
++Both desktop chats can mix text, tables, diagrams, images and file previews in one assistant reply. The task steps stay in the collapsible activity section above the reply. You can try this request in either chat.
++
++> Show the release process as a Mermaid flowchart. Under it, add a table of owners and a styled HTML status card. Link the existing release-notes file so I can preview it here.
++
++| Content       | How the assistant includes it                                                                                                                                                                                                                                                                                                                  |
++| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
++| Diagram       | A fenced `mermaid` block displays a diagram. Flowcharts, sequence diagrams and pie charts are examples. Expand **Source** to inspect the definition.                                                                                                                                                                                           |
++| HTML and CSS  | A fenced `html` block displays a static preview. Put CSS in a `<style>` element or in an adjacent `css` fence. Choose **Expand preview** for a taller view, or drag the bottom edge. The preview supports embedded raster images and inline SVG. Scripts, external resources, navigation and form submission are disabled inside this preview. |
++| Table or code | Markdown pipe tables display as tables. Ordinary code fences display the source, including commands and scripts.                                                                                                                                                                                                                               |
++| Image         | `![Chart](figures/chart.png)` displays an available local image. A fenced `svg` block displays a vector image. For an HTTPS image, choose **Load image from** next to its host name.                                                                                                                                                           |
++| Web link      | `[Documentation](https://example.org/guide)` opens the page in the default browser when clicked.                                                                                                                                                                                                                                               |
++| File artifact | Put `[Release notes](artifact:release-notes.md)` on its own line to show a file card. **Preview file** displays the current contents for supported types, including formatted Markdown, CSV/TSV tables, text, images, diagrams and HTML. **Open file** opens supported documents, including PDFs and Office files, in Nawa.                    |
++
++Workspace Chat resolves local references against the files selected for that request and the outputs recorded by completed file actions. The relevant workspace folders must still be registered. General Agent resolves local references inside the working folder recorded for that turn. Use `%20` for a space in a path. If a file changes on disk, opening its preview again shows the updated contents. If a diagram fails to render, its source remains available.
++
+ ## Models and execution scope
+ 
+ A local llama.cpp server needs a model and chat template that support tool calling. Save its OpenAI-compatible base URL, such as `http://127.0.0.1:8080/v1`, and the alias the server actually exposes. Set its context and output limits to fit the running server. For local OpenAI-compatible profiles with at most 8,192 context tokens, Nawa scales Pi’s output reserve to the available context. This allows a 4,096-token profile to produce an ordinary reply. Pi can also use supported remote API profiles. Model credentials are resolved in Electron main and passed privately to the worker. Results and file contents from approved tools can become context for the active model. Choosing a different provider for a later turn can send previous conversation context to that provider.
+@@ -57,7 +74,7 @@ From the repository root:
+ ```powershell
+ npm test -w @nawa/shell -- general-agent
+ npm run build:all
+-npm run test:e2e -- general-agent-pi.spec.ts
++npm run test:e2e -- general-agent-pi.spec.ts chat-inline-response.spec.ts
+ ```
+ 
+ The focused tests cover model selection, IPC trust, recovery, approval and denial, mid-command cancellation, session continuation and renderer behavior. The Electron acceptance test starts a loopback model fixture, asks the real Pi SDK to execute a platform command, checks that its file does not exist before approval, then checks the file and the output returned to Pi.
+diff --git a/e2e/chat-inline-response.spec.ts b/e2e/chat-inline-response.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d840073796b29e30354de82773f3f0d9a0115820
+--- /dev/null
++++ b/e2e/chat-inline-response.spec.ts
+@@ -0,0 +1,255 @@
++import { expect, test, type Locator } from '@playwright/test'
++import { createServer } from 'node:http'
++import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
++import { tmpdir } from 'node:os'
++import { join } from 'node:path'
++import { closeAndSaveVideo, launchShell, type LaunchedApp } from './helpers'
++
++const pixel = Buffer.from(
++  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jh1sAAAAASUVORK5CYII=',
++  'base64',
++)
++const richAnswer = [
++  '### Delivery report',
++  '',
++  '| Check | Result |',
++  '| --- | --- |',
++  '| Review | Ready |',
++  '',
++  '```mermaid',
++  'flowchart LR',
++  '  draft[Draft] --> review[Review]',
++  '```',
++  '',
++  '```html',
++  '<section class="report"><strong>Release ready</strong></section>',
++  '```',
++  '',
++  '```css',
++  '.report { color: rgb(24, 90, 110); padding: 12px; }',
++  '```',
++  '',
++  '![Local proof](proof.png)',
++  '',
++  '[Read the report](artifact:report.txt)',
++  '',
++  '[Review notes](artifact:notes.md)',
++  '',
++  '[Sales CSV](artifact:sales.csv)',
++  '',
++  '[Sales TSV](artifact:summary.tsv)',
++  '',
++  '[Project website](https://example.org/project)',
++  '',
++  '![Hosted proof](https://assets.example.org/demo.png)',
++  '',
++  'End of report.',
++].join('\n')
++
++test('Workspace and General Agent render the same inline report, including after reopening', async () => {
++  test.setTimeout(120_000)
++  const root = await mkdtemp(join(tmpdir(), 'nawa-inline-response-'))
++  const documents = join(root, 'Documents')
++  await mkdir(documents)
++  async function seed(folder: string) {
++    await writeFile(join(folder, 'proof.png'), pixel)
++    await writeFile(join(folder, 'report.txt'), 'The saved report is ready for review.')
++    await writeFile(join(folder, 'notes.md'), '# Notes\n\n**Approved for testing**')
++    await writeFile(join(folder, 'sales.csv'), 'Region,Result\n"Tokyo, Japan",17\n')
++    await writeFile(join(folder, 'summary.tsv'), 'Region\tResult\nOsaka\t23\n')
++  }
++  await seed(documents)
++  const piQuestion = 'Display the inline release report in General Agent.'
++  const workspaceQuestion = 'Display the inline release report in Workspace Chat.'
++  const prompts: { conversation: string; instructions: string }[] = []
++  const model = createServer(async (req, res) => {
++    const chunks = []
++    for await (const chunk of req) chunks.push(Buffer.from(chunk))
++    const body = JSON.parse(Buffer.concat(chunks).toString())
++    prompts.push({
++      conversation: JSON.stringify(
++        body.messages?.filter((m: { role: string }) => m.role === 'user'),
++      ),
++      instructions: JSON.stringify(
++        body.messages?.filter(
++          (m: { role: string }) => m.role === 'system' || m.role === 'developer',
++        ),
++      ),
++    })
++    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
++    for (const [content, finish_reason] of [
++      [richAnswer.slice(0, 96), null],
++      [richAnswer.slice(96), null],
++      ['', 'stop'],
++    ]) {
++      res.write(
++        'data: ' +
++          JSON.stringify({
++            id: 'report',
++            object: 'chat.completion.chunk',
++            created: 1,
++            model: 'local-test',
++            choices: [{ index: 0, delta: { role: 'assistant', content }, finish_reason }],
++          }) +
++          '\n\n',
++      )
++    }
++    res.end('data: [DONE]\n\n')
++  })
++  let launched: LaunchedApp | undefined
++  try {
++    await new Promise<void>((resolve) => model.listen(0, '127.0.0.1', resolve))
++    const address = model.address()
++    if (!address || typeof address === 'string') throw new Error('Missing loopback model.')
++    launched = await launchShell({
++      onboardingSeen: true,
++      settings: { defaultSaveDir: documents },
++      videoDir: 'chat-inline-response',
++    })
++    const { page } = launched
++    if (await page.evaluate(async () => (await window.nawaRuntimeSetup!.inspect()).offer))
++      await page
++        .getByRole('dialog')
++        .filter({ has: page.locator('.runtime-setup') })
++        .locator('header button')
++        .click()
++    const session = await page.evaluate(
++      async (baseUrl) => {
++        const settings = await window.aiOffice.getAiSettings()
++        settings.chatModels = [
++          {
++            id: 'inline-report',
++            name: 'Inline report',
++            provider: 'custom',
++            config: { baseUrl, model: 'local-test', apiKey: '' },
++          },
++        ]
++        settings.defaultChatModelId = 'inline-report'
++        await window.aiOffice.setAiSettings(settings)
++        window.dispatchEvent(new Event('nawa:models-changed'))
++        const { id, cwd } = await window.nawaGeneralAgent.create()
++        return { id, cwd }
++      },
++      'http://127.0.0.1:' + address.port + '/v1',
++    )
++    await seed(session.cwd)
++    let remoteLoads = 0
++    await page.route('https://assets.example.org/demo.png', async (route) => {
++      remoteLoads++
++      await route.fulfill({ contentType: 'image/png', body: pixel })
++    })
++    async function checkReply(reply: Locator) {
++      await expect(reply).toContainText('End of report.')
++      await expect(reply.getByRole('cell', { name: 'Ready' })).toBeVisible()
++      await expect(reply.getByRole('link', { name: 'Project website' })).toHaveAttribute(
++        'href',
++        'https://example.org/project',
++      )
++      await expect
++        .poll(() =>
++          reply
++            .locator('img[alt="Local proof"]')
++            .evaluateAll((images) =>
++              images.some((el) => (el as HTMLImageElement).naturalWidth === 1),
++            ),
++        )
++        .toBe(true)
++      const html = reply.frameLocator('iframe[sandbox=""]').first()
++      await expect(html.getByText('Release ready', { exact: true })).toHaveCSS(
++        'color',
++        'rgb(24, 90, 110)',
++      )
++      const diagram = reply.getByRole('figure', { name: 'Mermaid diagram' })
++      await diagram.scrollIntoViewIfNeeded()
++      await expect
++        .poll(() =>
++          diagram
++            .getByRole('img', { name: 'Mermaid diagram' })
++            .evaluateAll((images) =>
++              images.some((img) => (img as HTMLImageElement).naturalWidth > 1),
++            ),
++        )
++        .toBe(true)
++      const openArtifact = async (name: string) => {
++        const card = reply.getByRole('region', { name, exact: true })
++        await card.getByRole('button', { name: 'Preview file' }).click()
++        return card
++      }
++      const card = await openArtifact('Read the report')
++      await expect(card).toContainText('The saved report is ready for review.')
++      await expect(card.getByRole('button', { name: 'Open file' })).toBeEnabled()
++      const notes = await openArtifact('Review notes')
++      await expect(notes.locator('.ai-md strong')).toHaveText('Approved for testing')
++      const csv = await openArtifact('Sales CSV')
++      await expect(csv.getByRole('cell', { name: 'Tokyo, Japan' })).toBeVisible()
++      await expect(csv.getByRole('cell', { name: '17' })).toBeVisible()
++      const tsv = await openArtifact('Sales TSV')
++      await expect(tsv.getByRole('cell', { name: 'Osaka' })).toBeVisible()
++      await expect(tsv.getByRole('cell', { name: '23' })).toBeVisible()
++    }
++    await page.getByTestId('shell-destination-agent').click()
++    const pi = page.locator('.pi-chat')
++    await pi.getByRole('textbox', { name: 'Message Pi…' }).fill(piQuestion)
++    await pi.getByRole('button', { name: 'Send message' }).click()
++    const piReply = pi.locator('[data-chat-rich-response]').last()
++    await checkReply(piReply)
++    await expect(pi.getByRole('combobox', { name: 'Agent conversations' })).toHaveValue(session.id)
++    expect(remoteLoads).toBe(0)
++
++    await page.getByTestId('shell-destination-files').click()
++    await page.getByRole('treeitem', { name: 'Documents', exact: true }).click()
++    for (const name of ['report.txt', 'proof.png', 'notes.md', 'sales.csv', 'summary.tsv'])
++      await page.locator('.ex-file-row').filter({ hasText: name }).getByRole('checkbox').check()
++    const ws = page.locator('.nawa-workspace-control-panel')
++    if (!(await ws.isVisible()))
++      await page.locator('.ex-file-controls .ex-assistant-toggle').click()
++    await ws
++      .getByRole('combobox', { name: 'Chat model', exact: true })
++      .selectOption('inline-report')
++    await ws.getByRole('textbox', { name: 'Message Nawa' }).fill(workspaceQuestion)
++    await ws.getByRole('button', { name: 'Send', exact: true }).click()
++    const workspaceReply = ws.locator('[data-chat-rich-response]').last()
++    await checkReply(workspaceReply)
++    expect(remoteLoads).toBe(0)
++    await ws.getByRole('button', { name: /Load image from/ }).click()
++    await expect.poll(() => remoteLoads).toBe(1)
++    // The HTTPS server supplies no Access-Control-Allow-Origin header.
++    await expect
++      .poll(() =>
++        workspaceReply
++          .locator('img[alt="Hosted proof"]')
++          .evaluateAll((images) =>
++            images.some((img) => (img as HTMLImageElement).naturalWidth === 1),
++          ),
++      )
++      .toBe(true)
++    for (const question of [piQuestion, workspaceQuestion]) {
++      const requests = prompts.filter((prompt) => prompt.conversation.includes(question))
++      expect(requests.length).toBeGreaterThan(0)
++      expect(
++        requests.some(
++          (prompt) =>
++            prompt.instructions.includes('fenced mermaid diagram') &&
++            prompt.instructions.includes('artifact:relative/path'),
++        ),
++      ).toBe(true)
++    }
++    const modelCalls = prompts.length
++    await page.reload()
++    await checkReply(workspaceReply)
++    await expect(ws.getByRole('button', { name: /Load image from/ })).toBeVisible()
++    await page.getByTestId('shell-destination-agent').click()
++    await expect(pi.getByRole('combobox', { name: 'Agent conversations' })).toHaveValue(session.id)
++    await pi.getByRole('button', { name: 'New agent chat' }).click()
++    await expect(pi.locator('[data-chat-rich-response]')).toHaveCount(0)
++    await pi.getByRole('combobox', { name: 'Agent conversations' }).selectOption(session.id)
++    await checkReply(piReply)
++    await expect(pi.getByRole('button', { name: /Load image from/ })).toBeVisible()
++    expect(remoteLoads).toBe(1)
++    expect(prompts).toHaveLength(modelCalls)
++  } finally {
++    if (launched) await closeAndSaveVideo(launched, 'chat-inline-response')
++    model.closeAllConnections()
++    await new Promise<void>((done) => model.close(() => done()))
++  }
++})
+diff --git a/package-lock.json b/package-lock.json
+index 643763d279d6f9efa13f912d29a03ad05c3d93bf..5949a0840927bfd94528d9712fa9ae515b68be54 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -337,6 +337,7 @@
+         "electron-builder": "^26.0.12",
+         "electron-updater": "^6.8.9",
+         "electron-vite": "^5.0.0",
++        "mermaid": "^11.17.2",
+         "officecrypto-tool": "^0.0.19",
+         "react": "^19.2.4",
+         "react-dom": "^19.2.4",
+diff --git a/packages/ui/src/Markdown.tsx b/packages/ui/src/Markdown.tsx
+index 573773c6835106f9fde8f05e6d56af56fb947a21..149a5cd8e49519342b51c21db38c94b37315a2b8 100644
+--- a/packages/ui/src/Markdown.tsx
++++ b/packages/ui/src/Markdown.tsx
+@@ -6,9 +6,8 @@ import { Fragment, type ReactNode } from 'react'
+  * Tolerates partial (streaming) input — anything unrecognized renders as
+  * plain text.
+  *
+- * Markdown links stay literal text unless the host passes a nav (single `nav`
+- * prop or a `navs` list) whose scheme the href carries — then they become
+- * in-app navigation links. External URLs never turn into clickable links here.
++ * Hosts can opt in to in-app navigation or provide their own link and image
++ * rendering. References without an available handler remain plain text.
+  */
+ 
+ export interface MarkdownNav {
+@@ -23,6 +22,15 @@ export interface MarkdownImage {
+   resolve?: (href: string) => string | undefined
+ }
+ 
++/** Only hosts that can display a reference should return a node. */
++export interface MarkdownReference {
++  label: string
++  href: string
++  image: boolean
++  standalone: boolean
++}
++type RenderReference = (reference: MarkdownReference) => ReactNode
++
+ /** first nav whose scheme prefixes href; undefined keeps the link dead text */
+ function matchNav(navs: readonly MarkdownNav[], href: string): MarkdownNav | undefined {
+   return navs.find((n) => href.startsWith(n.scheme))
+@@ -44,24 +52,51 @@ function renderInline(
+   text: string,
+   navs: readonly MarkdownNav[],
+   images?: MarkdownImage,
++  renderReference?: RenderReference,
+ ): ReactNode[] {
+   const out: ReactNode[] = []
+   let last = 0
+   let key = 0
++  function appendText(part: string) {
++    if (!renderReference || !part.includes('://')) {
++      out.push(part)
++      return
++    }
++    let cursor = 0
++    for (const match of part.matchAll(/https?:\/\/[^\s<>"'`]+/gi)) {
++      const start = match.index!
++      if (start && /[\w/]/.test(part[start - 1]!)) continue
++      let href = match[0].replace(/[.,;:!?]+$/, '')
++      if (href.endsWith(')') && (href.match(/\)/g)?.length ?? 0) > (href.match(/\(/g)?.length ?? 0))
++        href = href.slice(0, -1)
++      const node = renderReference({ label: href, href, image: false, standalone: false })
++      if (node == null) continue
++      out.push(part.slice(cursor, start), <Fragment key={key++}>{node}</Fragment>)
++      cursor = start + href.length
++    }
++    out.push(part.slice(cursor))
++  }
+   for (const m of text.matchAll(INLINE_RE)) {
+     const i = m.index ?? 0
+-    if (i > last) out.push(text.slice(last, i))
++    if (i > last) appendText(text.slice(last, i))
+     const tok = m[0] ?? ''
+     if (tok.startsWith('`')) out.push(<code key={key++}>{tok.slice(1, -1)}</code>)
+     else if (tok.startsWith('**')) out.push(<strong key={key++}>{tok.slice(2, -2)}</strong>)
+     else if (tok.startsWith('![')) {
+-      // An image sharing a line with prose, a list step or a table cell — not
+-      // just a line of its own. parseBlocks only ever made a *whole* line an
+-      // image block, so anything with text around it reached this pass, and
+-      // this pass had no image case and printed the source. Without a resolver
+-      // — every chat panel passes none — the literal stands, which is exactly
+-      // what those panels rendered before.
+       const img = IMG_RE.exec(tok)
++      const custom =
++        img &&
++        renderReference?.({
++          label: img[1] || '',
++          href: img[2]!,
++          image: true,
++          standalone: false,
++        })
++      if (custom != null) {
++        out.push(<Fragment key={key++}>{custom}</Fragment>)
++        last = i + tok.length
++        continue
++      }
+       const src = img ? images?.resolve?.(img[2] ?? '') : undefined
+       if (img && src) {
+         out.push(
+@@ -87,12 +122,21 @@ function renderInline(
+           </a>,
+         )
+       } else {
+-        out.push(tok) // non-nav links keep today's literal rendering
++        const custom =
++          !hit && link
++            ? renderReference?.({
++                label: link[1]!,
++                href,
++                image: false,
++                standalone: false,
++              })
++            : undefined
++        out.push(custom != null ? <Fragment key={key++}>{custom}</Fragment> : tok)
+       }
+     } else out.push(<em key={key++}>{tok.slice(1, -1)}</em>)
+     last = i + tok.length
+   }
+-  if (last < text.length) out.push(text.slice(last))
++  if (last < text.length) appendText(text.slice(last))
+   return out
+ }
+ 
+@@ -106,6 +150,7 @@ type MdBlock =
+   | { kind: 'table'; align: CellAlign[]; head: string[]; rows: string[][] }
+   | { kind: 'code'; lines: string[] }
+   | { kind: 'img'; alt: string; href: string }
++  | { kind: 'link'; label: string; href: string; line: string }
+ 
+ const FENCE_RE = /^\s*(`{3,}|~{3,})/
+ const DELIM_CELL_RE = /^\s*:?-+:?\s*$/
+@@ -148,7 +193,7 @@ function parseDelimiterRow(line: string): CellAlign[] | null {
+   })
+ }
+ 
+-function parseBlocks(text: string): MdBlock[] {
++function parseBlocks(text: string, customReferences: boolean): MdBlock[] {
+   const blocks: MdBlock[] = []
+   let cur: MdBlock | null = null
+   const flush = (): void => {
+@@ -180,6 +225,12 @@ function parseBlocks(text: string): MdBlock[] {
+       blocks.push({ kind: 'img', alt: img[1] ?? '', href: img[2] ?? '' })
+       continue
+     }
++    const link = customReferences && LINK_RE.exec(line.trim())
++    if (link) {
++      flush()
++      blocks.push({ kind: 'link', label: link[1]!, href: link[2]!, line })
++      continue
++    }
+     if (FENCE_RE.test(line)) {
+       flush()
+       cur = { kind: 'code', lines: [] }
+@@ -246,28 +297,52 @@ export function Markdown({
+   nav,
+   navs,
+   images,
++  renderReference,
+ }: {
+   text: string
+   nav?: MarkdownNav
+   navs?: readonly MarkdownNav[]
+   images?: MarkdownImage
++  renderReference?: RenderReference
+ }): React.JSX.Element {
+   // the legacy single nav rides along with the newer list; first scheme
+   // match wins, and hosts never pass overlapping schemes anyway
+   const navList: readonly MarkdownNav[] = nav ? [nav, ...(navs ?? [])] : (navs ?? [])
+   return (
+     <div className="ai-md">
+-      {parseBlocks(text).map((b, i) => {
++      {parseBlocks(text, !!renderReference).map((b, i) => {
+         if (b.kind === 'h') {
+           // level class lets hosts scale heading sizes (chat keeps them equal;
+           // the manual styles h2/h3 distinctly)
+           return (
+             <p key={i} className={`ai-md-h ai-md-h${b.level}`}>
+-              {renderInline(b.text, navList, images)}
++              {renderInline(b.text, navList, images, renderReference)}
+             </p>
+           )
+         }
++        if (b.kind === 'link') {
++          const custom = !matchNav(navList, b.href)
++            ? renderReference?.({
++                href: b.href,
++                label: b.label,
++                image: false,
++                standalone: true,
++              })
++            : undefined
++          return custom != null ? (
++            <Fragment key={i}>{custom}</Fragment>
++          ) : (
++            <p key={i}>{renderInline(b.line, navList, images)}</p>
++          )
++        }
+         if (b.kind === 'img') {
++          const custom = renderReference?.({
++            href: b.href,
++            label: b.alt,
++            image: true,
++            standalone: true,
++          })
++          if (custom != null) return <Fragment key={i}>{custom}</Fragment>
+           const src = images?.resolve?.(b.href)
+           // No resolver, or one that misses: render the line as written. Six of
+           // the AI panels pass no resolver at all, and swallowing a line
+@@ -277,7 +352,9 @@ export function Markdown({
+           return <img key={i} className="ai-md-img" src={src} alt={b.alt} loading="lazy" />
+         }
+         if (b.kind === 'ul' || b.kind === 'ol') {
+-          const items = b.items.map((it, j) => <li key={j}>{renderInline(it, navList, images)}</li>)
++          const items = b.items.map((it, j) => (
++            <li key={j}>{renderInline(it, navList, images, renderReference)}</li>
++          ))
+           return b.kind === 'ul' ? <ul key={i}>{items}</ul> : <ol key={i}>{items}</ol>
+         }
+         if (b.kind === 'code') {
+@@ -297,7 +374,7 @@ export function Markdown({
+                   <tr>
+                     {b.head.map((c, j) => (
+                       <th key={j} style={cellStyle(j)}>
+-                        {renderInline(c, navList, images)}
++                        {renderInline(c, navList, images, renderReference)}
+                       </th>
+                     ))}
+                   </tr>
+@@ -307,7 +384,7 @@ export function Markdown({
+                     <tr key={r}>
+                       {row.map((c, j) => (
+                         <td key={j} style={cellStyle(j)}>
+-                          {renderInline(c, navList, images)}
++                          {renderInline(c, navList, images, renderReference)}
+                         </td>
+                       ))}
+                     </tr>
+@@ -322,7 +399,7 @@ export function Markdown({
+             {b.lines.map((ln, j) => (
+               <Fragment key={j}>
+                 {j > 0 && <br />}
+-                {renderInline(ln, navList, images)}
++                {renderInline(ln, navList, images, renderReference)}
+               </Fragment>
+             ))}
+           </p>
+diff --git a/packages/ui/src/index.ts b/packages/ui/src/index.ts
+index d575d92c0dd92c7aa31be894badbe5a776e763fd..0b4b41deecc7d89fd1ae86a6cac94c7d299afbee 100644
+--- a/packages/ui/src/index.ts
++++ b/packages/ui/src/index.ts
+@@ -83,7 +83,7 @@ export {
+ } from './ribbon-collapse'
+ export { AiTypingIndicator } from './AiTypingIndicator'
+ export { IconSend, IconStop, IconEnter, IconArrowUp, type IconProps } from './icons'
+-export { Markdown, type MarkdownNav } from './Markdown'
++export { Markdown, type MarkdownNav, type MarkdownReference } from './Markdown'
+ export { FILE_NAV_SCHEME, createFileNav, fileNavHref, parseFileNavHref } from './file-nav'
+ export { isSymbolFontFamily } from './symbol-fonts'
+ export {
+diff --git a/packages/xlsx-gateway/src/gateway/csv-import.ts b/packages/xlsx-gateway/src/gateway/csv-import.ts
+index 02128b904cf987db7bd875bea5e94faec10ed2bd..aed06d0db842945e7d1499d252a3aa1030222472 100644
+--- a/packages/xlsx-gateway/src/gateway/csv-import.ts
++++ b/packages/xlsx-gateway/src/gateway/csv-import.ts
+@@ -9,11 +9,14 @@ import { DEFAULT_THEME_XML } from './xlsx-default-theme'
+ import { MINIMAL_STYLESHEET_XML } from './xlsx-default-styles'
+ import { validateSheetName } from './xlsx-sheets'
+ 
+-const DELIMITERS = [',', ';', '\t'] as const
+-
+-/** Excel's sheet bounds; anything past them cannot land in a workbook anyway. */
+-export const MAX_CSV_ROWS = 1_048_576
+-export const MAX_CSV_COLS = 16_384
++import { parseCsv, sniffDelimiter, splitSepDeclaration } from './csv-parse'
++export {
++  parseCsv,
++  sniffDelimiter,
++  splitSepDeclaration,
++  MAX_CSV_ROWS,
++  MAX_CSV_COLS,
++} from './csv-parse'
+ 
+ // Excel writes CSV in the system's legacy charset, not UTF-8 (GBK on Chinese
+ // Windows, Shift_JIS on Japanese), so decoding everything as UTF-8 turns every
+@@ -108,118 +111,6 @@ export function decodeCsvBuffer(bytes: Uint8Array, preferred?: string): string {
+   return best
+ }
+ 
+-/// Excel's own hint line: a first line of exactly `sep=<char>` names the
+-/// delimiter and is not data. Excel writes it for CSV exports in locales
+-/// that use ";" and honours it on open.
+-const SEP_DECLARATION = /^\uFEFF?sep=(.)\r?\n/i
+-
+-export function splitSepDeclaration(text: string): { text: string; delimiter?: string } {
+-  const match = SEP_DECLARATION.exec(text)
+-  if (!match) return { text }
+-  return { text: text.slice(match[0].length), delimiter: match[1]! }
+-}
+-
+-/// Counts delimiter occurrences outside quotes over the first lines and
+-/// picks the most frequent one; ties favor the comma. A `sep=` line wins.
+-export function sniffDelimiter(input: string): string {
+-  const { text, delimiter } = splitSepDeclaration(input)
+-  if (delimiter !== undefined) return delimiter
+-  const sample = text
+-    .slice(0, 64 * 1024)
+-    .split(/\r?\n/)
+-    .slice(0, 20)
+-  const counts = new Map<string, number>(DELIMITERS.map((d) => [d, 0]))
+-  // Quote state carries across lines: a quoted field may span line breaks,
+-  // and delimiters inside it must never be counted.
+-  let quoted = false
+-  for (const line of sample) {
+-    for (let index = 0; index < line.length; index += 1) {
+-      const character = line[index]
+-      if (character === undefined) continue
+-      if (character === '"') {
+-        // An escaped quote ("") stays inside the quoted field; only a lone
+-        // quote toggles quoting, mirroring parseCsv below.
+-        if (quoted && line[index + 1] === '"') {
+-          index += 1
+-        } else {
+-          quoted = !quoted
+-        }
+-      } else if (!quoted && counts.has(character)) {
+-        counts.set(character, (counts.get(character) ?? 0) + 1)
+-      }
+-    }
+-  }
+-  let best: string = DELIMITERS[0]
+-  let bestCount = -1
+-  for (const delimiter of DELIMITERS) {
+-    const count = counts.get(delimiter) ?? 0
+-    if (count > bestCount) {
+-      best = delimiter
+-      bestCount = count
+-    }
+-  }
+-  return best
+-}
+-
+-export function parseCsv(input: string, delimiter = sniffDelimiter(input)): string[][] {
+-  const stripped = splitSepDeclaration(input).text
+-  const text = stripped.startsWith('﻿') ? stripped.slice(1) : stripped
+-  const rows: string[][] = []
+-  const fail = (msg: string): never => {
+-    throw new Error(`CSV import rejected: ${msg}`)
+-  }
+-  let row: string[] = []
+-  let field = ''
+-  const pushField = (): void => {
+-    row.push(field)
+-    if (row.length > MAX_CSV_COLS) fail(`too many columns (cap ${MAX_CSV_COLS})`)
+-    field = ''
+-  }
+-  const pushRow = (): void => {
+-    rows.push(row)
+-    if (rows.length > MAX_CSV_ROWS) fail(`too many rows (cap ${MAX_CSV_ROWS})`)
+-    row = []
+-  }
+-  let quoted = false
+-  for (let index = 0; index < text.length; index += 1) {
+-    const character = text[index]
+-    if (quoted) {
+-      if (character === '"') {
+-        if (text[index + 1] === '"') {
+-          field += '"'
+-          index += 1
+-        } else {
+-          quoted = false
+-        }
+-      } else if (character === '\r') {
+-        if (text[index + 1] === '\n') index += 1
+-        field += '\n'
+-      } else {
+-        field += character
+-      }
+-      continue
+-    }
+-    if (character === '"' && field === '') {
+-      quoted = true
+-    } else if (character === delimiter) {
+-      pushField()
+-    } else if (character === '\n' || character === '\r') {
+-      if (character === '\r' && text[index + 1] === '\n') index += 1
+-      pushField()
+-      pushRow()
+-    } else {
+-      field += character
+-    }
+-  }
+-  if (field !== '' || row.length > 0) {
+-    pushField()
+-    pushRow()
+-  }
+-  // A trailing newline produces one empty row — drop it.
+-  while (rows.length > 0 && rows[rows.length - 1]?.every((cell) => cell === '')) rows.pop()
+-  return rows
+-}
+-
+ /// Plain decimal numbers only (".5", "1." and "-.5" count, as in Excel); leading
+ /// zeros ("007") and a "+" sign ("+86") stay text so codes and phone numbers
+ /// survive the import. Integers past Excel's 15-digit precision stay text too,
+diff --git a/packages/xlsx-gateway/src/gateway/csv-parse.ts b/packages/xlsx-gateway/src/gateway/csv-parse.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..43038fef9d837bb14f505795a5a088e970d70a2e
+--- /dev/null
++++ b/packages/xlsx-gateway/src/gateway/csv-parse.ts
+@@ -0,0 +1,117 @@
++const DELIMITERS = [',', ';', '\t'] as const
++
++/** Excel's sheet bounds; anything past them cannot land in a workbook anyway. */
++export const MAX_CSV_ROWS = 1_048_576
++export const MAX_CSV_COLS = 16_384
++
++/// Excel's own hint line: a first line of exactly `sep=<char>` names the
++/// delimiter and is not data. Excel writes it for CSV exports in locales
++/// that use ";" and honours it on open.
++const SEP_DECLARATION = /^\uFEFF?sep=(.)\r?\n/i
++
++export function splitSepDeclaration(text: string): { text: string; delimiter?: string } {
++  const match = SEP_DECLARATION.exec(text)
++  if (!match) return { text }
++  return { text: text.slice(match[0].length), delimiter: match[1]! }
++}
++
++/// Counts delimiter occurrences outside quotes over the first lines and
++/// picks the most frequent one; ties favor the comma. A `sep=` line wins.
++export function sniffDelimiter(input: string): string {
++  const { text, delimiter } = splitSepDeclaration(input)
++  if (delimiter !== undefined) return delimiter
++  const sample = text
++    .slice(0, 64 * 1024)
++    .split(/\r?\n/)
++    .slice(0, 20)
++  const counts = new Map<string, number>(DELIMITERS.map((d) => [d, 0]))
++  // Quote state carries across lines: a quoted field may span line breaks,
++  // and delimiters inside it must never be counted.
++  let quoted = false
++  for (const line of sample) {
++    for (let index = 0; index < line.length; index += 1) {
++      const character = line[index]
++      if (character === undefined) continue
++      if (character === '"') {
++        // An escaped quote ("") stays inside the quoted field; only a lone
++        // quote toggles quoting, mirroring parseCsv below.
++        if (quoted && line[index + 1] === '"') {
++          index += 1
++        } else {
++          quoted = !quoted
++        }
++      } else if (!quoted && counts.has(character)) {
++        counts.set(character, (counts.get(character) ?? 0) + 1)
++      }
++    }
++  }
++  let best: string = DELIMITERS[0]
++  let bestCount = -1
++  for (const delimiter of DELIMITERS) {
++    const count = counts.get(delimiter) ?? 0
++    if (count > bestCount) {
++      best = delimiter
++      bestCount = count
++    }
++  }
++  return best
++}
++
++export function parseCsv(input: string, delimiter = sniffDelimiter(input)): string[][] {
++  const stripped = splitSepDeclaration(input).text
++  const text = stripped.startsWith('﻿') ? stripped.slice(1) : stripped
++  const rows: string[][] = []
++  const fail = (msg: string): never => {
++    throw new Error(`CSV import rejected: ${msg}`)
++  }
++  let row: string[] = []
++  let field = ''
++  const pushField = (): void => {
++    row.push(field)
++    if (row.length > MAX_CSV_COLS) fail(`too many columns (cap ${MAX_CSV_COLS})`)
++    field = ''
++  }
++  const pushRow = (): void => {
++    rows.push(row)
++    if (rows.length > MAX_CSV_ROWS) fail(`too many rows (cap ${MAX_CSV_ROWS})`)
++    row = []
++  }
++  let quoted = false
++  for (let index = 0; index < text.length; index += 1) {
++    const character = text[index]
++    if (quoted) {
++      if (character === '"') {
++        if (text[index + 1] === '"') {
++          field += '"'
++          index += 1
++        } else {
++          quoted = false
++        }
++      } else if (character === '\r') {
++        if (text[index + 1] === '\n') index += 1
++        field += '\n'
++      } else {
++        field += character
++      }
++      continue
++    }
++    if (character === '"' && field === '') {
++      quoted = true
++    } else if (character === delimiter) {
++      pushField()
++    } else if (character === '\n' || character === '\r') {
++      if (character === '\r' && text[index + 1] === '\n') index += 1
++      pushField()
++      pushRow()
++    } else {
++      field += character
++    }
++  }
++  if (field !== '' || row.length > 0) {
++    pushField()
++    pushRow()
++  }
++  // A trailing newline produces one empty row — drop it.
++  while (rows.length > 0 && rows[rows.length - 1]?.every((cell) => cell === '')) rows.pop()
++  return rows
++}
+diff --git a/packaging/renderer-budgets.json b/packaging/renderer-budgets.json
+index 9f8874f47a847b681444d353a0eef4df1e313963..2b1605130684754fd89e453af00aba72f20123d5 100644
+--- a/packaging/renderer-budgets.json
++++ b/packaging/renderer-budgets.json
+@@ -1,5 +1,9 @@
+ {
+-  "shell": { "entryBytes": 1200000, "totalBytes": 1650000 },
++  "shell": {
++    "entryBytes": 1200000,
++    "totalBytes": 1650000,
++    "optionalAssets": { "chat-mermaid.html": 3900000 }
++  },
+   "docs": { "entryBytes": 4000000, "totalBytes": 5600000 },
+   "sheets": { "entryBytes": 12000000, "totalBytes": 17500000 },
+   "slides": { "entryBytes": 2800000, "totalBytes": 2800000 },
+diff --git a/tools/check-renderer-budgets.mjs b/tools/check-renderer-budgets.mjs
+index 6eb58da61e0a723a7f0c5b4fa7a166cc8baaaa3f..53c9d478b264d644c154ea630f9ea0db8d9fd070 100644
+--- a/tools/check-renderer-budgets.mjs
++++ b/tools/check-renderer-budgets.mjs
+@@ -19,6 +19,13 @@ for (const [app, budget] of Object.entries(budgets)) {
+   console.log(
+     `${app}: entry ${(entryBytes / 1e6).toFixed(2)} MB; all JS ${(totalBytes / 1e6).toFixed(2)} MB`,
+   )
++  for (const [name, limit] of Object.entries(budget.optionalAssets ?? {})) {
++    const bytes = statSync(join(renderer, name)).size
++    const assets = (report[app].optionalAssets ??= {})
++    assets[name] = bytes
++    console.log(`${app}: on-demand ${name} ${bytes} bytes`)
++    if (bytes > limit) failures.push(`${app}: ${name} exceeds its reviewed asset budget`)
++  }
+   if (entryBytes > budget.entryBytes || totalBytes > budget.totalBytes)
+     failures.push(`${app}: exceeds its reviewed renderer budget`)
+ }

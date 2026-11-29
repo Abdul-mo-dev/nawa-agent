@@ -505,6 +505,45 @@ class HistoryStore {
       ),
     }
   }
+  // Match the exact request in the active continuation. Neither the current tree selection
+  // nor an arbitrary path mentioned in model text can grant file access.
+  artifactSelection(conversationId, messageId) {
+    const row = this.row(conversationId)
+    const request = this.db
+      .prepare(
+        `
+      SELECT json_extract(nullif(metadata_json,''), '$.request.id') AS id
+      FROM messages WHERE conversation_id=? AND id=? AND role='assistant'
+    `,
+      )
+      .get(conversationId, messageId)
+    if (!request?.id) throw new Error('This response has no saved file selection.')
+    const members = this.db
+      .prepare(
+        `
+      SELECT role, json_extract(metadata_json,'$.scope') AS scope,
+        json_extract(metadata_json,'$.request.phase') AS phase,
+        json_extract(metadata_json,'$.request.action') AS action
+      FROM messages WHERE conversation_id=? AND json_extract(nullif(metadata_json,''),'$.request.id')=?
+      ORDER BY ordinal
+    `,
+      )
+      .all(conversationId, request.id)
+    const user = members.find((item) => item.role === 'user' && item.phase === 'user')
+    const scope = user?.scope && normalizeScope(JSON.parse(user.scope))
+    if (!scope) throw new Error('This response has no saved file selection.')
+    const files = new Set(scope.files)
+    for (const item of members) {
+      if (item.role !== 'assistant' || item.phase !== 'receipt' || !item.action) continue
+      const action = JSON.parse(item.action)
+      if (action.status === 'partial') continue
+      if (action.operation === 'create' || action.operation === 'update') files.add(action.path)
+      else if (action.destination && ['move', 'rename', 'copy'].includes(action.operation))
+        files.add(action.destination)
+    }
+    return { base: scope.opened || row.folder || null, files: [...files] }
+  }
+
   get(id) {
     const row = this.row(id)
     const messages = this.db
@@ -1492,6 +1531,9 @@ async function startWorker() {
           break
         case 'create':
           result = store.create(payload)
+          break
+        case 'artifactSelection':
+          result = store.artifactSelection(payload.id, payload.messageId)
           break
         case 'get':
           result = store.get(payload.id)

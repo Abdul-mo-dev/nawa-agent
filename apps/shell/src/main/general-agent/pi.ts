@@ -1,4 +1,5 @@
 import { Worker } from 'node:worker_threads'
+import { chatOutputGuidance } from '../../shared/chat-output-guidance'
 import workerPath from './pi-worker.mjs?asset'
 
 export interface PiModel {
@@ -57,7 +58,7 @@ export async function runPiTurn({
   ...workerData
 }: PiTurn): Promise<void> {
   signal.throwIfAborted()
-  const worker = new Worker(workerPath, { workerData })
+  const worker = new Worker(workerPath, { workerData: { ...workerData, chatOutputGuidance } })
   let deadline: NodeJS.Timeout | undefined
   let callbackFailure: Error | undefined
   const cancel = () => {

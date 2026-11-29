@@ -96,7 +96,15 @@ export function FolderGlyph({ size = 22, open = false }: { size?: number; open?:
     </svg>
   )
 }
-export function DocumentIcon({ ext = '', size = 26 }: { ext?: string; size?: number }) {
+export function DocumentIcon({
+  ext = '',
+  size = 26,
+  showExtension = false,
+}: {
+  ext?: string
+  size?: number
+  showExtension?: boolean
+}) {
   const e = ext.toLowerCase()
   const family = /^(docx?|docm|dotx?|odt|rtf)$/.test(e)
     ? 'word'
@@ -111,7 +119,7 @@ export function DocumentIcon({ ext = '', size = 26 }: { ext?: string; size?: num
             : /^(html?|json|xml|js|ts|css)$/.test(e)
               ? 'code'
               : 'other'
-  const mark = {
+  const familyMark = {
     word: 'W',
     sheet: 'X',
     slide: 'P',
@@ -120,6 +128,7 @@ export function DocumentIcon({ ext = '', size = 26 }: { ext?: string; size?: num
     code: '</>',
     other: e.slice(0, 3).toUpperCase() || 'TXT',
   }[family]
+  const mark = showExtension && e ? e.slice(0, 8).toUpperCase() : familyMark
   return (
     <svg
       className={`ex-document-icon ex-file-${family}`}
@@ -156,6 +165,8 @@ export function DocumentIcon({ ext = '', size = 26 }: { ext?: string; size?: num
         fontFamily="Segoe UI, Arial, sans-serif"
         fontWeight="650"
         fontSize={mark.length > 2 ? '7.5' : '12'}
+        textLength={mark.length > 4 ? 18 : undefined}
+        lengthAdjust={mark.length > 4 ? 'spacingAndGlyphs' : undefined}
       >
         {mark}
       </text>

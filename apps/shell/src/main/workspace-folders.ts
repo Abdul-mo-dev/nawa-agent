@@ -130,7 +130,8 @@ export class WorkspaceFolderStore {
     }
   }
 
-  private ready(): Promise<void> {
+  /** Load the persisted root list before using its synchronous accessors. */
+  ready(): Promise<void> {
     if (!this.loaded) {
       this.loaded = this.initialize().catch((error) => {
         this.loaded = null

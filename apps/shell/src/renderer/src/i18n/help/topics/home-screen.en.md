@@ -30,3 +30,7 @@ For a question across files, select the sources in Files and open **Workspace ch
 For an unsaved document or a selection in its editor, use **File Chat** beside the open document. The assistant beside an image or email describes its file preview.
 
 For code, scripts or commands, open **General agent** and check its working folder and model. Expand a turn's activity to inspect tool steps and results. A pending request stays above the composer even when the activity is collapsed. Review the command and its arguments, then choose **Allow once** or **Deny**. **Stop task** stops the run. Executed tools use your desktop account's permissions.
+
+## View content inside a reply
+
+Workspace Chat and General Agent can show Mermaid diagrams, styled HTML, tables, images and file cards together in a reply. Use the **Source** icon below a diagram or HTML preview to see how it was made. File cards show the file extension and start expanded. Use the **Open file** icon to open a supported document in Nawa. An image hosted on a website shows its host name and loads when you choose it.

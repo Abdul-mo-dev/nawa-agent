@@ -34,6 +34,24 @@ export function registerGeneralAgentIpc(getWindow: () => BrowserWindow | null) {
     }
   })
   app.once('will-quit', () => service?.store.close())
+  const getService = () =>
+    (service ??= new GeneralAgentService(
+      new GeneralAgentStore(join(app.getPath('userData'), 'general-agent')),
+      async (turn) => {
+        const { runPiTurn } = await import('./pi')
+        turn.signal.throwIfAborted()
+        await runPiTurn(turn)
+      },
+      (profileId, chatId) => generalAgentModel(readDesktopAiSettings(), profileId, chatId),
+      (id) => {
+        try {
+          if (owner && !owner.isDestroyed()) owner.send(GENERAL_AGENT_CHANGED, id)
+        } catch {
+          // A closing renderer can lose its frame between the check and delivery.
+          // Reopening loads the latest SQLite snapshot.
+        }
+      },
+    ))
   ipcMain.handle(GENERAL_AGENT_CHANNEL, async (event, action: unknown, ...args: unknown[]) => {
     const window = getWindow()
     if (
@@ -53,32 +71,16 @@ export function registerGeneralAgentIpc(getWindow: () => BrowserWindow | null) {
         if (details.isMainFrame && !details.isSameDocument) stopAll()
       })
     }
-    service ??= new GeneralAgentService(
-      new GeneralAgentStore(join(app.getPath('userData'), 'general-agent')),
-      async (turn) => {
-        const { runPiTurn } = await import('./pi')
-        turn.signal.throwIfAborted()
-        await runPiTurn(turn)
-      },
-      (profileId, chatId) => generalAgentModel(readDesktopAiSettings(), profileId, chatId),
-      (id) => {
-        try {
-          if (owner && !owner.isDestroyed()) owner.send(GENERAL_AGENT_CHANGED, id)
-        } catch {
-          // A closing renderer can lose its frame between the check and delivery.
-          // Reopening loads the latest SQLite snapshot.
-        }
-      },
-    )
+    const active = getService()
     if (draining) throw new Error('Nawa is stopping the general agent.')
-    if (action === 'list') return service.list()
-    if (action === 'create') return service.create()
+    if (action === 'list') return active.list()
+    if (action === 'create') return active.create()
     const [id, value, option] = args
     if (typeof id !== 'string' || !/^[\da-f-]{36}$/i.test(id))
       throw new Error('Invalid general chat ID.')
     switch (action) {
       case 'get':
-        return service.get(id)
+        return active.get(id)
       case 'getHistory':
       case 'getToolDetails':
         if (
@@ -87,10 +89,10 @@ export function registerGeneralAgentIpc(getWindow: () => BrowserWindow | null) {
         )
           throw new Error('Invalid general agent receipt ID.')
         return action === 'getHistory'
-          ? service.store.history(id, value)
-          : service.store.getToolDetails(id, value)
+          ? active.store.history(id, value)
+          : active.store.getToolDetails(id, value)
       case 'pickFolder': {
-        const chat = service.requireIdle(id)
+        const chat = active.requireIdle(id)
         const picked = await dialog.showOpenDialog(window, {
           defaultPath: chat.cwd,
           properties: ['openDirectory'],
@@ -101,17 +103,19 @@ export function registerGeneralAgentIpc(getWindow: () => BrowserWindow | null) {
           event.senderFrame !== window.webContents.mainFrame
         )
           throw new Error('The Nawa workspace closed while choosing a folder.')
-        if (!picked.canceled && picked.filePaths[0]) service.setFolder(id, picked.filePaths[0])
-        return service.get(id)
+        if (!picked.canceled && picked.filePaths[0]) active.setFolder(id, picked.filePaths[0])
+        return active.get(id)
       }
       case 'send':
-        return service.send(id, value, option)
+        return active.send(id, value, option)
       case 'stop':
-        return service.stop(id)
+        return active.stop(id)
       case 'decide':
-        return service.decide(id, value, option)
+        return active.decide(id, value, option)
       default:
         throw new Error('Unknown general agent action.')
     }
   })
+  return (chatId: string, userEntryId: string) =>
+    getService().store.artifactFolder(chatId, userEntryId)
 }

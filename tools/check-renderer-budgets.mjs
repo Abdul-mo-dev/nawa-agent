@@ -19,6 +19,13 @@ for (const [app, budget] of Object.entries(budgets)) {
   console.log(
     `${app}: entry ${(entryBytes / 1e6).toFixed(2)} MB; all JS ${(totalBytes / 1e6).toFixed(2)} MB`,
   )
+  for (const [name, limit] of Object.entries(budget.optionalAssets ?? {})) {
+    const bytes = statSync(join(renderer, name)).size
+    const assets = (report[app].optionalAssets ??= {})
+    assets[name] = bytes
+    console.log(`${app}: on-demand ${name} ${bytes} bytes`)
+    if (bytes > limit) failures.push(`${app}: ${name} exceeds its reviewed asset budget`)
+  }
   if (entryBytes > budget.entryBytes || totalBytes > budget.totalBytes)
     failures.push(`${app}: exceeds its reviewed renderer budget`)
 }

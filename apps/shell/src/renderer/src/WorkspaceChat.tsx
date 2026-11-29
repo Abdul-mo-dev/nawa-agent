@@ -20,7 +20,6 @@ import { createPortal } from 'react-dom'
 import { ChatHeaderTarget } from './explorer/chat-header'
 import {
   AiComposer,
-  Markdown,
   ChatModelPicker,
   ChatPanelHeader,
   ChatOptionsMenu,
@@ -58,6 +57,7 @@ import {
   type PrepareSelection,
 } from './workspace-chat-run'
 import { ActivityTimeline } from './chat/activity/ActivityTimeline'
+import { RichResponse } from './chat/rich/RichResponse'
 import { Icon } from './explorer/Icons'
 import {
   ConversationBuffer,
@@ -97,16 +97,21 @@ const messageText = (cause: unknown) => (cause instanceof Error ? cause.message 
 /** Unchanged transcript rows do not re-render Markdown for every streamed token. */
 const DirectoryMessage = memo(function DirectoryMessage({
   message,
+  chatId,
+  filesReady,
   onReview,
   onCitation,
   actions,
 }: {
   message: HistoryMessage
+  chatId: string
+  filesReady: boolean
   onReview?: () => void
   onCitation: (citation: DirectoryCitation) => void
   actions?: (renderMessage?: (editor: ReactNode) => ReactNode) => ReactNode
 }) {
   const { s } = useSidebarText()
+  const { lang } = useI18n()
   // Activity has its own quiet row, never an empty message attributed to Nawa.
   // This also fixes the display of activity-only records already saved in history.
   if (!message.text && !message.activity) return null
@@ -120,8 +125,11 @@ const DirectoryMessage = memo(function DirectoryMessage({
     >
       <div dir="auto">
         {message.role === 'assistant' ? (
-          <Markdown
+          <RichResponse
             text={message.text}
+            lang={lang}
+            scope={{ mode: 'workspace', chatId, messageId: message.id }}
+            filesReady={filesReady}
             nav={{
               scheme: 'RAG:',
               isAllowed: (href) => !!message.citations?.some((c) => c.id === href),
@@ -1098,7 +1106,9 @@ function DirectoryChat({
           {messages.slice(-visibleMessages).map((message) => (
             <DirectoryMessage
               key={message.id}
+              chatId={session.id}
               message={message}
+              filesReady={!message.streaming && buffer.hasSavedRequest(message)}
               onCitation={openCitation}
               actions={(renderMessage) => {
                 const index = messages.indexOf(message)

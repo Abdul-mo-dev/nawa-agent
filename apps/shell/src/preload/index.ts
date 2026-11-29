@@ -2,6 +2,7 @@ import { exposeChatSkills } from '@nawa/agent-core/chat-skills-api'
 // Modified for Nawa: product branding and upgrade compatibility.
 import './conversation-history'
 import './general-agent'
+import './chat-artifacts'
 import './sources'
 import './file-preview'
 import './rag'

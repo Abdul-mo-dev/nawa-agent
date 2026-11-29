@@ -19,6 +19,12 @@ export class ConversationBuffer {
   }
   get dirty(): boolean { return this.generation !== this.savedGeneration }
   get error(): string | null { return this.failure }
+  hasSavedRequest(message: ConversationRecord['messages'][number]): boolean {
+    const saved = this.savedMessages.get(message.id)
+    return !!saved &&
+      saved.request?.id === message.request?.id &&
+      saved.request?.outcome === message.request?.outcome
+  }
   private emit(): void { for (const callback of this.listeners) callback() }
   edit(change: (record: ConversationRecord) => ConversationRecord): void {
     const next = change(this.record)

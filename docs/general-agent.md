@@ -36,6 +36,23 @@ Pi should request permission to create the file and to execute a command. The ex
 
 > Read package.json, find the command for the unit tests, run the relevant tests, and report the result. Ask before making any edits.
 
+## Inline responses in Workspace Chat and General Agent
+
+Both desktop chats can mix text, tables, diagrams, images and file previews in one assistant reply. HTML previews and file cards start expanded. File cards show the file extension in their icon. The task steps stay in the collapsible activity section above the reply. You can try this request in either chat.
+
+> Show the release process as a Mermaid flowchart. Under it, add a table of owners and a styled HTML status card. Link the existing release-notes file so I can preview it here.
+
+| Content       | How the assistant includes it                                                                                                                                                                                                                                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Diagram       | A fenced `mermaid` block displays a diagram. Flowcharts, sequence diagrams and pie charts are examples. Use the **Source** icon to inspect the definition.                                                                                                                                                                                 |
+| HTML and CSS  | A fenced `html` block displays a static preview. Put CSS in a `<style>` element or in an adjacent `css` fence. Use the resize icon or drag the bottom edge to change the height. The preview supports embedded raster images and inline SVG. Scripts, external resources, navigation and form submission are disabled inside this preview. |
+| Table or code | Markdown pipe tables display as tables. Ordinary code fences display the source, including commands and scripts.                                                                                                                                                                                                                           |
+| Image         | `![Chart](figures/chart.png)` displays an available local image. A fenced `svg` block displays a vector image. For an HTTPS image, choose **Load image from** next to its host name.                                                                                                                                                       |
+| Web link      | `[Documentation](https://example.org/guide)` opens the page in the default browser when clicked.                                                                                                                                                                                                                                           |
+| File artifact | Put `[Release notes](artifact:release-notes.md)` on its own line to show a file card. Inline previews support formatted Markdown, CSV/TSV tables, text, images, diagrams and HTML. The **Open file** icon opens supported documents, including PDFs and Office files, in Nawa.                                                             |
+
+Workspace Chat resolves local references against the files selected for that request and the outputs recorded by completed file actions. The relevant workspace folders must still be registered. General Agent resolves local references inside the working folder recorded for that turn. Use `%20` for a space in a path. If a file changes on disk, opening its preview again shows the updated contents. If a diagram fails to render, its source remains available.
+
 ## Models and execution scope
 
 A local llama.cpp server needs a model and chat template that support tool calling. Save its OpenAI-compatible base URL, such as `http://127.0.0.1:8080/v1`, and the alias the server actually exposes. Set its context and output limits to fit the running server. For local OpenAI-compatible profiles with at most 8,192 context tokens, Nawa scales Pi’s output reserve to the available context. This allows a 4,096-token profile to produce an ordinary reply. Pi can also use supported remote API profiles. Model credentials are resolved in Electron main and passed privately to the worker. Results and file contents from approved tools can become context for the active model. Choosing a different provider for a later turn can send previous conversation context to that provider.
@@ -57,7 +74,7 @@ From the repository root:
 ```powershell
 npm test -w @nawa/shell -- general-agent
 npm run build:all
-npm run test:e2e -- general-agent-pi.spec.ts
+npm run test:e2e -- general-agent-pi.spec.ts chat-inline-response.spec.ts
 ```
 
 The focused tests cover model selection, IPC trust, recovery, approval and denial, mid-command cancellation, session continuation and renderer behavior. The Electron acceptance test starts a loopback model fixture, asks the real Pi SDK to execute a platform command, checks that its file does not exist before approval, then checks the file and the output returned to Pi.

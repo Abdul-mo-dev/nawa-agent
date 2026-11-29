@@ -37,7 +37,8 @@ const resourceLoader = {
   getSystemPrompt: () =>
     'You are Nawa’s general desktop assistant. Help with ordinary questions as well as multi-step tasks, coding, and scripts. Use tools when they help. Every tool call needs user approval. If the user declines, respect the decision. Report what actually ran, what changed, and any verification still needed.',
   getSystemPromptSource: () => undefined,
-  getAppendSystemPrompt: () => [],
+  getAppendSystemPrompt: () =>
+    workerData.chatOutputGuidance ? [workerData.chatOutputGuidance] : [],
   getAppendSystemPromptSources: () => [],
   extendResources() {},
   async reload() {},
