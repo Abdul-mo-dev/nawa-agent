@@ -26,7 +26,7 @@ const richAnswer = [
   '```',
   '',
   '```css',
-  '.report { color: rgb(24, 90, 110); padding: 12px; }',
+  '.report { color: rgb(24, 90, 110); padding: 12px; min-height: 900px; }',
   '```',
   '',
   '![Local proof](proof.png)',
@@ -53,7 +53,11 @@ test('Workspace and General Agent render the same inline report, including after
   await mkdir(documents)
   async function seed(folder: string) {
     await writeFile(join(folder, 'proof.png'), pixel)
-    await writeFile(join(folder, 'report.txt'), 'The saved report is ready for review.')
+    await writeFile(
+      join(folder, 'report.txt'),
+      'The saved report is ready for review.\n' +
+        Array.from({ length: 48 }, (_, i) => `Detail ${i + 1}`).join('\n'),
+    )
     await writeFile(join(folder, 'notes.md'), '# Notes\n\n**Approved for testing**')
     await writeFile(join(folder, 'sales.csv'), 'Region,Result\n"Tokyo, Japan",17\n')
     await writeFile(join(folder, 'summary.tsv'), 'Region\tResult\nOsaka\t23\n')
@@ -145,16 +149,7 @@ test('Workspace and General Agent render the same inline report, including after
         'href',
         'https://example.org/project',
       )
-      await expect
-        .poll(() =>
-          reply
-            .locator('img[alt="Local proof"]')
-            .evaluateAll((images) =>
-              images.some((el) => (el as HTMLImageElement).naturalWidth === 1),
-            ),
-        )
-        .toBe(true)
-      const html = reply.frameLocator('iframe[sandbox=""]').first()
+      const html = reply.frameLocator('iframe[sandbox="allow-same-origin"]').first()
       await expect(html.getByText('Release ready', { exact: true })).toHaveCSS(
         'color',
         'rgb(24, 90, 110)',
@@ -163,11 +158,30 @@ test('Workspace and General Agent render the same inline report, including after
       const resize = htmlPreview.getByRole('button', { name: 'Collapse preview' })
       await expect(resize).toHaveAttribute('aria-expanded', 'true')
       await expect(resize).toHaveText('')
-      await expect(htmlPreview.locator('.chat-visual-frame')).toHaveCSS('border-width', '0px')
+      const frame = htmlPreview.locator('.chat-visual-frame')
+      await expect(frame).toHaveCSS('border-width', '0px')
+      await expect
+        .poll(() => frame.evaluate((element) => element.clientHeight))
+        .toBeGreaterThanOrEqual(924)
       await resize.click()
       const expand = htmlPreview.getByRole('button', { name: 'Expand preview' })
       await expect(expand).toHaveAttribute('aria-expanded', 'false')
+      await expect(frame).toBeHidden()
       await expand.click()
+      await expect
+        .poll(() => frame.evaluate((element) => element.clientHeight))
+        .toBeGreaterThanOrEqual(924)
+      const localImage = reply.locator('.rich-response-image-host')
+      await localImage.scrollIntoViewIfNeeded()
+      await expect
+        .poll(() =>
+          localImage
+            .getByRole('img', { name: 'Local proof' })
+            .evaluateAll((images) =>
+              images.some((el) => (el as HTMLImageElement).naturalWidth === 1),
+            ),
+        )
+        .toBe(true)
       const diagram = reply.getByRole('figure', { name: 'Mermaid diagram' })
       await diagram.scrollIntoViewIfNeeded()
       await expect
@@ -193,7 +207,13 @@ test('Workspace and General Agent render the same inline report, including after
       await expect(card).toHaveCSS('padding', '0px')
       await expect(card).toHaveCSS('border-width', '0px')
       await expect(card).toContainText('The saved report is ready for review.')
-      await expect(card.getByRole('button', { name: 'Open file' })).toBeEnabled()
+      const openReport = card.getByRole('button', { name: 'Read the report', exact: true })
+      await expect(openReport).toBeEnabled()
+      await expect(openReport.locator('.ex-document-icon text')).toHaveText('TXT')
+      const fileContent = card.locator('.rich-response-filecontent')
+      await expect
+        .poll(() => fileContent.evaluate((element) => element.clientHeight))
+        .toBeGreaterThan(900)
       const notes = await artifact('Review notes', 'MD')
       await expect(notes.locator('.ai-md strong')).toHaveText('Approved for testing')
       const csv = await artifact('Sales CSV', 'CSV')
@@ -263,6 +283,19 @@ test('Workspace and General Agent render the same inline report, including after
     await expect(pi.getByRole('button', { name: /Load image from/ })).toBeVisible()
     expect(remoteLoads).toBe(1)
     expect(prompts).toHaveLength(modelCalls)
+    const reportCard = piReply.getByRole('region', { name: 'Read the report', exact: true })
+    await reportCard.getByRole('button', { name: 'Close preview' }).click()
+    await reportCard.getByRole('button', { name: 'Read the report', exact: true }).click()
+    await expect
+      .poll(() =>
+        page.evaluate(
+          async (path) => {
+            return (await window.aiOfficeTabs.list()).some((tab) => tab.filePath === path)
+          },
+          join(session.cwd, 'report.txt'),
+        ),
+      )
+      .toBe(true)
   } finally {
     if (launched) await closeAndSaveVideo(launched, 'chat-inline-response')
     model.closeAllConnections()

@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { OPENABLE_FILE_EXTENSIONS } from '@nawa/file-formats'
 import { Markdown, type MarkdownNav, type MarkdownReference } from '@nawa/ui'
 import type { Lang } from '@nawa/i18n'
 import { parseCsv } from '@nawa/xlsx-gateway/gateway/csv-parse'
@@ -233,54 +234,55 @@ function FileArtifact({ name, reference, scope, filesReady, lang }: FileProps) {
   const bodyId = useId()
   const [host, visible] = useNearViewport<HTMLElement>()
   const { preview, failed, retry } = useFilePreview(scope, reference, open && filesReady && visible)
-  const extension = /\.([^.\\/]+)$/.exec(reference)?.[1]
+  const extension = /\.([^.\\/]+)$/.exec(reference)?.[1]?.toLowerCase() ?? ''
+  const fileName = name || reference
+  const canOpen =
+    scope && filesReady && (preview?.canOpen ?? OPENABLE_FILE_EXTENSIONS.includes(extension))
   const toggleLabel = open ? t.close : t.preview
   return (
-    <section
-      ref={host}
-      className="rich-response-artifact"
-      data-chat-artifact
-      aria-label={name || reference}
-    >
+    <section ref={host} className="rich-response-artifact" data-chat-artifact aria-label={fileName}>
       <div className="rich-response-filebar">
-        <DocumentIcon ext={extension} size={28} showExtension />
-        <div className="rich-response-filetitle">
-          <strong dir="auto" title={reference}>
-            {name || reference}
-          </strong>
-          {name && name !== reference && <bdi className="rich-response-filename">{reference}</bdi>}
-        </div>
-        <div className="rich-response-fileactions">
-          {open && preview?.canOpen && scope && (
-            <button
-              className="rich-response-icon-button"
-              type="button"
-              aria-label={t.open}
-              title={t.open}
-              onClick={() => {
-                setOpenError(false)
-                void window.nawaChatArtifacts.open(scope, reference).catch(() => setOpenError(true))
-              }}
-            >
-              <Icon name="open" size={16} />
-            </button>
-          )}
-          <button
-            type="button"
-            className="rich-response-icon-button"
-            aria-label={toggleLabel}
-            title={toggleLabel}
-            aria-controls={bodyId}
-            aria-expanded={open}
-            onClick={() => {
-              setOpenError(false)
-              setOpen((value) => !value)
-            }}
-          >
-            <Icon name={open ? 'minus' : 'plus'} size={16} />
-          </button>
-        </div>
+        <button
+          type="button"
+          className="rich-response-filebutton"
+          aria-label={fileName}
+          title={canOpen ? t.open : undefined}
+          disabled={!canOpen}
+          onClick={() => {
+            const artifacts = window.nawaChatArtifacts
+            if (!scope || !artifacts) {
+              setOpenError(true)
+              return
+            }
+            setOpenError(false)
+            void artifacts.open(scope, reference).catch(() => setOpenError(true))
+          }}
+        >
+          <DocumentIcon ext={extension} size={28} showExtension />
+          <span className="rich-response-filetitle">
+            <strong dir="auto">{fileName}</strong>
+            {name && name !== reference && (
+              <bdi className="rich-response-filename">{reference}</bdi>
+            )}
+          </span>
+        </button>
+        <button
+          type="button"
+          className="rich-response-icon-button rich-response-disclosure"
+          aria-label={toggleLabel}
+          title={toggleLabel}
+          aria-controls={bodyId}
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+        >
+          <Icon name="down" size={16} />
+        </button>
       </div>
+      {openError && (
+        <span role="status" className="rich-response-note">
+          {t.openFailed}
+        </span>
+      )}
       <div id={bodyId} className="rich-response-artifact-body" hidden={!open}>
         {open && (
           <>
@@ -291,11 +293,6 @@ function FileArtifact({ name, reference, scope, filesReady, lang }: FileProps) {
               <PreviewBody preview={preview} lang={lang} />
             ) : (
               <FileStatus failed={failed} retry={retry} t={t} />
-            )}
-            {openError && (
-              <span role="status" className="rich-response-note">
-                {t.openFailed}
-              </span>
             )}
           </>
         )}
@@ -350,7 +347,7 @@ function LocalImage({
         )}
         {preview && preview.kind !== 'image' && !(standalone && preview.kind === 'svg') && (
           <button type="button" className="rich-response-load" onClick={expand}>
-            <Icon name="plus" size={16} />
+            <Icon name="down" size={16} />
             <span>{name || t.preview}</span>
           </button>
         )}

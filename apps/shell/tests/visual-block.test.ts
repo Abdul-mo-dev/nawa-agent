@@ -35,7 +35,7 @@ describe('inline chat previews', () => {
     ).toContain('.dashboard .tile{color:blue}')
     expect(preview.head.textContent).toContain('.tile{padding:1em}')
   })
-  it('separates the HTML preview from source and uses an opaque unscripted frame', () => {
+  it('separates the HTML preview from source and uses a sandboxed frame without scripts', () => {
     const source = '<strong>Quarterly report</strong>'
     const dom = parse(
       renderToStaticMarkup(createElement(VisualBlock, { kind: 'html', source, lang: 'en' })),
@@ -45,10 +45,10 @@ describe('inline chat previews', () => {
     expect(resize.getAttribute('aria-label')).toBe('Collapse preview')
     expect(resize.getAttribute('aria-expanded')).toBe('true')
     expect(resize.textContent).toBe('')
-    expect(resize.querySelector('svg')).toBeTruthy()
-    expect(frame.parentElement?.dataset.expanded).toBe('true')
+    expect(resize.querySelector('path')?.getAttribute('d')).toBe('m5 9 7 7 7-7')
+    expect(frame.parentElement?.hidden).toBe(false)
     expect(resize.getAttribute('aria-controls')).toBe(frame.parentElement?.id)
-    expect(frame.getAttribute('sandbox')).toBe('')
+    expect(frame.getAttribute('sandbox')).toBe('allow-same-origin')
     expect(frame.getAttribute('referrerpolicy')).toBe('no-referrer')
     const doc = parse(frame.getAttribute('srcdoc')!)
     expect(doc.body.querySelector('strong')?.textContent).toBe('Quarterly report')

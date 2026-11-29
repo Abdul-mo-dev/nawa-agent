@@ -33,4 +33,4 @@ For code, scripts or commands, open **General agent** and check its working fold
 
 ## View content inside a reply
 
-Workspace Chat and General Agent can show Mermaid diagrams, styled HTML, tables, images and file cards together in a reply. Use the **Source** icon below a diagram or HTML preview to see how it was made. File cards show the file extension and start expanded. Use the **Open file** icon to open a supported document in Nawa. An image hosted on a website shows its host name and loads when you choose it.
+Workspace Chat and General Agent can show Mermaid diagrams, styled HTML, tables, images and file cards together in a reply. Use the **Source** icon below a diagram or HTML preview to see how it was made. File cards start expanded. Click the file icon or name to open a supported document in Nawa. Use the arrow to collapse or expand the preview. An image hosted on a website shows its host name and loads when you choose it.

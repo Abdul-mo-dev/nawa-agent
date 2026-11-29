@@ -96,6 +96,7 @@ export function VisualBlock({ kind, source, css = '', lang }: Props) {
   const t = labels[lang]
   const host = useRef<HTMLElement>(null)
   const previewFrame = useRef<HTMLDivElement>(null)
+  const htmlFrame = useRef<HTMLIFrameElement>(null)
   const previewId = useId()
   const [expanded, setExpanded] = useState(true)
   const dark = useDark()
@@ -155,6 +156,45 @@ export function VisualBlock({ kind, source, css = '', lang }: Props) {
       return null
     }
   }, [kind, source, css, dark])
+  useEffect(() => {
+    const frame = previewFrame.current
+    const iframe = htmlFrame.current
+    if (!doc || !expanded || !frame || !iframe) return
+
+    const fit = () => {
+      // The script-free sandbox grants the renderer access for layout measurements.
+      const root = iframe.contentDocument?.documentElement
+      if (!root || !frame.clientWidth) return
+      // Measure from the base height so a long preview can also shrink after reflow.
+      frame.style.removeProperty('height')
+      frame.style.height = `${root.scrollHeight}px`
+    }
+    let content: Document | null = null
+    const onLoad = () => {
+      content?.removeEventListener('toggle', fit, true)
+      content = iframe.contentDocument
+      content?.addEventListener('toggle', fit, true)
+      fit()
+    }
+    let width = 0
+    let resizeFrame = 0
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry && entry.contentRect.width !== width) {
+        width = entry.contentRect.width
+        cancelAnimationFrame(resizeFrame)
+        resizeFrame = requestAnimationFrame(fit)
+      }
+    })
+    observer.observe(frame)
+    iframe.addEventListener('load', onLoad)
+    onLoad()
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(resizeFrame)
+      iframe.removeEventListener('load', onLoad)
+      content?.removeEventListener('toggle', fit, true)
+    }
+  }, [doc, expanded])
   const current =
     image?.kind === kind && image.source === source && image.dark === dark ? image : undefined
   const error = doc === null || current?.error || (!!current?.url && failedUrl === current.url)
@@ -173,18 +213,14 @@ export function VisualBlock({ kind, source, css = '', lang }: Props) {
         {kind === 'html' && doc && (
           <button
             type="button"
-            className="rich-response-icon-button"
+            className="rich-response-icon-button rich-response-disclosure"
             aria-label={resizeLabel}
             title={resizeLabel}
             aria-controls={previewId}
             aria-expanded={expanded}
-            onClick={() => {
-              // Reset a manually dragged height when switching between preset sizes.
-              previewFrame.current?.style.removeProperty('height')
-              setExpanded((value) => !value)
-            }}
+            onClick={() => setExpanded((value) => !value)}
           >
-            <Icon name={expanded ? 'restore' : 'expand'} size={16} />
+            <Icon name="down" size={16} />
           </button>
         )}
       </figcaption>
@@ -196,16 +232,12 @@ export function VisualBlock({ kind, source, css = '', lang }: Props) {
       ) : (
         <>
           {kind === 'html' && doc && (
-            <div
-              className="chat-visual-frame"
-              id={previewId}
-              ref={previewFrame}
-              data-expanded={expanded}
-            >
+            <div className="chat-visual-frame" id={previewId} ref={previewFrame} hidden={!expanded}>
               <iframe
+                ref={htmlFrame}
                 className="chat-visual-html"
                 title={t.html}
-                sandbox=""
+                sandbox="allow-same-origin"
                 referrerPolicy="no-referrer"
                 srcDoc={doc}
               />

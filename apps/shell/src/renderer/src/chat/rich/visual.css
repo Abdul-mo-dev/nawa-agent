@@ -22,21 +22,13 @@
 .chat-visual > details > summary::-webkit-details-marker {
   display: none;
 }
-.chat-visual pre {
-  overflow: auto;
-  max-height: 24rem;
-}
 .chat-visual-frame {
   inline-size: 100%;
   block-size: 5rem;
   min-block-size: 3.5rem;
-  max-block-size: max(12rem, 80vh);
   overflow: hidden;
   resize: vertical;
   box-sizing: border-box;
-}
-.chat-visual-frame[data-expanded='true'] {
-  block-size: clamp(12rem, 45vh, 32rem);
 }
 .chat-visual-html {
   display: block;
@@ -49,7 +41,6 @@
   inline-size: auto;
   max-inline-size: 100%;
   block-size: auto;
-  max-block-size: 32rem;
   object-fit: contain;
 }
 .chat-visual-engine {

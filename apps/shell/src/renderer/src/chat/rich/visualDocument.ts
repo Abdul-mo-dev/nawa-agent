@@ -13,7 +13,7 @@ const previewPolicy =
 const limits = { characters: 180000, nodes: 4500, depth: 70 }
 
 function cssText(css: string) {
-  // Raw-text elements are parsed a second time when the opaque iframe loads.
+  // Raw-text elements are parsed a second time when the sandboxed iframe loads.
   return css.replace(/</g, '\\3c ')
 }
 
@@ -37,7 +37,7 @@ function copyAttrs(element: Element, clean: Element) {
 }
 
 /** Both documents have no browsing context. No model-controlled URL is loaded
- * during parsing, and the opaque iframe receives only the static presentation. */
+ * during parsing, and the sandboxed iframe receives only the static presentation. */
 export function staticHtmlDocument(source: string, css = '', dark = false): string {
   if (source.length + css.length > limits.characters) throw new Error('Preview too large')
   const input = document.implementation.createHTMLDocument('')
