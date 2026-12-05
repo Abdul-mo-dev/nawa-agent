@@ -265,6 +265,15 @@ export const strings = {
     intgCliPartTitle: 'CLI · command line + skill',
     intgCliPartDesc:
       'For assistants that can run terminal commands (Claude Code, Codex, Cursor and others). Once the skill is installed, the assistant calls the nawa command line itself to create, convert, read and edit files; you never type a command.',
+    intgAgentMcpTitle: 'General Agent MCP servers',
+    intgAgentMcpDesc:
+      'Edit mcp.json in your text editor to add a remote HTTP endpoint or a local command. Save the file to use the servers on the next task. Checking the configuration does not connect to a server.',
+    intgAgentMcpShow: 'Show configuration file',
+    intgAgentMcpCheck: 'Check configuration',
+    intgAgentMcpEnabled: 'Enabled servers: {names}',
+    intgAgentMcpEmpty:
+      'No servers enabled. To try the example, remove disabled from its entry in mcp.json.',
+    intgAgentMcpError: 'Could not access the General Agent MCP configuration.',
     intgMcpPartTitle: 'MCP',
     intgMcpPartDesc:
       'MCP is the common protocol AI assistants use to call external tools. Use it when your assistant cannot run commands (Claude Desktop, for example) or when you want it to drive the Nawa window directly. Pick either of the two ways below.',
@@ -677,6 +686,15 @@ export const strings = {
     intgCliPartTitle: 'CLI · コマンドライン + skill',
     intgCliPartDesc:
       'ターミナルコマンドを実行できるアシスタント（Claude Code、Codex、Cursor など）向け。skill をインストールすると、アシスタントが自分で nawa コマンドラインを呼び出してファイルを作成・変換・読み取り・編集します。コマンドを入力する必要はありません。',
+    intgAgentMcpTitle: '汎用エージェントの MCP サーバー',
+    intgAgentMcpDesc:
+      'テキストエディターで mcp.json を開き、HTTP エンドポイントまたはローカルコマンドを追加してください。保存すると次のタスクから使用できます。設定の確認時にはサーバーに接続しません。',
+    intgAgentMcpShow: '設定ファイルを表示',
+    intgAgentMcpCheck: '設定を確認',
+    intgAgentMcpEnabled: '有効なサーバー：{names}',
+    intgAgentMcpEmpty:
+      '有効なサーバーはありません。サンプルを試すには、mcp.json のサンプル項目から disabled を削除してください。',
+    intgAgentMcpError: '汎用エージェントの MCP 設定を開けませんでした。',
     intgMcpPartTitle: 'MCP',
     intgMcpPartDesc:
       'MCP は AI アシスタントが外部ツールを呼び出すための共通プロトコルです。アシスタントがコマンドを実行できない場合（Claude Desktop など）や、Nawa のウィンドウを直接操作させたい場合に使います。下の 2 つの方法からどちらか 1 つを選んでください。',
@@ -1089,6 +1107,15 @@ export const strings = {
     intgCliPartTitle: 'CLI · سطر الأوامر + skill',
     intgCliPartDesc:
       'للمساعدين الذين يستطيعون تنفيذ أوامر الطرفية (Claude Code وCodex وCursor وغيرها). بعد تثبيت skill، يستدعي المساعد سطر أوامر nawa بنفسه لإنشاء الملفات وتحويلها وقراءتها وتحريرها؛ لن تكتب أي أمر.',
+    intgAgentMcpTitle: 'خوادم MCP للوكيل العام',
+    intgAgentMcpDesc:
+      'افتح mcp.json في محرر النصوص وأضف عنوان HTTP أو أمرًا محليًا. احفظ الملف لاستخدام الخوادم في المهمة التالية. التحقق من الإعدادات لا يتصل بالخوادم.',
+    intgAgentMcpShow: 'إظهار ملف الإعدادات',
+    intgAgentMcpCheck: 'التحقق من الإعدادات',
+    intgAgentMcpEnabled: 'الخوادم المفعّلة: {names}',
+    intgAgentMcpEmpty:
+      'لا توجد خوادم مفعّلة. لتجربة المثال، احذف disabled من إعداداته في mcp.json.',
+    intgAgentMcpError: 'تعذّر الوصول إلى إعدادات MCP للوكيل العام.',
     intgMcpPartTitle: 'MCP',
     intgMcpPartDesc:
       'MCP هو البروتوكول المشترك الذي يستخدمه مساعدو الذكاء الاصطناعي لاستدعاء أدوات خارجية. استخدمه إذا كان مساعدك لا يستطيع تنفيذ الأوامر (مثل Claude Desktop) أو إذا أردت أن يتحكم في نافذة Nawa مباشرة. اختر إحدى الطريقتين أدناه.',

@@ -59,3 +59,21 @@ Under **Local HTTP server** the app can run the server itself — an enable swit
 | `nawa <file>` | open a file                |
 | `nawa mcp`    | start the local MCP server |
 | `nawa --help` | every command and flag     |
+
+## MCP servers for General Agent
+
+In **Settings → Integrations → General Agent MCP servers**, choose **Show configuration file**. Open the selected `mcp.json` in a text editor. The file belongs to your Nawa desktop profile and applies across General Agent conversations. The sample server starts disabled.
+
+Add each server under `mcpServers`. A Streamable HTTP server uses a `url` and optional `headers`. A local stdio server uses an executable `command`, optional `args` and optional `env`. The following example enables DeepWiki.
+
+```json
+{
+  "mcpServers": {
+    "deepwiki": { "url": "https://mcp.deepwiki.com/mcp" }
+  }
+}
+```
+
+For a local server, an entry can be `{"command":"node","args":["C:/tools/my-server.mjs"]}`. Store each argument separately and use an installed executable. Set `"disabled": true` in an entry to turn it off. Keep the file private if you add credentials to its headers or environment.
+
+Save the file, then choose **Check configuration** to see the enabled server names. This reads the file locally. Ask General Agent to find tools on a named server in your next message and review its requested actions.

@@ -9,6 +9,8 @@ const invoke = (action: string, ...args: unknown[]) =>
   ipcRenderer.invoke(GENERAL_AGENT_CHANNEL, action, ...args)
 
 const api: GeneralAgentApi = {
+  showMcpConfig: () => invoke('showMcpConfig'),
+  checkMcpConfig: () => invoke('checkMcpConfig'),
   list: () => invoke('list'),
   create: () => invoke('create'),
   get: (id) => invoke('get', id),

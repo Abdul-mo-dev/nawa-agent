@@ -8,6 +8,10 @@ const summaries: Record<string, string> = {
   read: 'Read file',
   write: 'Write file',
   edit: 'Edit file',
+  web_search: 'Search the web',
+  web_fetch: 'Read web page',
+  mcp_list_tools: 'Discover MCP tools',
+  mcp_call_tool: 'Call MCP tool',
 }
 
 interface AgentTurn {

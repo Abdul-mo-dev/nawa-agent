@@ -37,6 +37,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  vi.unstubAllGlobals()
 })
 
 async function flush(): Promise<void> {
@@ -134,6 +135,17 @@ async function openIntegrations(
 }
 
 describe('Settings → Integrations', () => {
+  it('reveals and validates the General Agent configuration only on request', async () => {
+    const showMcpConfig = vi.fn(async () => {})
+    const checkMcpConfig = vi.fn(async () => ['deepwiki'])
+    vi.stubGlobal('nawaGeneralAgent', { showMcpConfig, checkMcpConfig })
+    await openIntegrations({ status: async () => baseStatus() })
+    expect(checkMcpConfig).not.toHaveBeenCalled()
+    await click(buttonWithText('Show configuration file'))
+    expect(showMcpConfig).toHaveBeenCalledOnce()
+    await click(buttonWithText('Check configuration'))
+    expect(host.textContent).toContain('Enabled servers: deepwiki')
+  })
   it('lists detected agents with their state and offers the matching actions', async () => {
     await openIntegrations({ status: async () => baseStatus(), copyText: async () => {} })
     const rows = [...host.querySelectorAll('.set-intg-row')]

@@ -4,21 +4,20 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
 
 /** Anonymous Search MCP: the keyless Parallel path, also the default fallback before DuckDuckGo. */
-export async function parallelMcpSearch(query: string): Promise<unknown> {
+export async function parallelMcpSearch(query: string, signal?: AbortSignal): Promise<unknown> {
   const controller = new AbortController()
   // Bound the entire handshake + tool call, including streamed response bodies.
   const timer = setTimeout(() => controller.abort(), 15000)
+  const linked = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal
   const client = new Client({ name: 'nawa', version: '0.1.0' })
   const transport = new StreamableHTTPClientTransport(new URL('https://search.parallel.ai/mcp'), {
     fetch: (input, init) =>
       fetch(input, {
         ...init,
-        signal: AbortSignal.any(
-          init?.signal ? [controller.signal, init.signal] : [controller.signal],
-        ),
+        signal: AbortSignal.any(init?.signal ? [linked, init.signal] : [linked]),
       }),
   })
-  const options = { signal: controller.signal, timeout: 15000 }
+  const options = { signal: linked, timeout: 15000 }
   try {
     // SDK's sessionId getter includes undefined; its Transport interface uses an
     // optional string instead, which conflicts with sheets' exact optional types.
@@ -44,7 +43,7 @@ export async function parallelMcpSearch(query: string): Promise<unknown> {
     return null
   } finally {
     try {
-      if (transport.sessionId && !controller.signal.aborted) await transport.terminateSession()
+      if (transport.sessionId && !linked.aborted) await transport.terminateSession()
     } catch {
       // Cleanup failure must not discard usable search results.
     } finally {

@@ -2,6 +2,7 @@
 import { mcpLaunch, type McpLaunch } from '@nawa/cli/mcp-launch'
 import { useCallback, useEffect, useState } from 'react'
 import type { TFunc } from './locale'
+import { GeneralAgentMcpSettings } from './general-agent/McpSettings'
 import { McpServerSection } from './McpServerSection'
 import type {
   AgentId,
@@ -170,6 +171,7 @@ export function IntegrationsPane({
     return (
       <>
         <h3 className="set-pane-title">{t('setSecIntegrations')}</h3>
+        <GeneralAgentMcpSettings t={t} />
         <div className="set-field-desc">{t('intgLoading')}</div>
       </>
     )
@@ -202,6 +204,7 @@ export function IntegrationsPane({
   return (
     <>
       <h3 className="set-pane-title">{t('setSecIntegrations')}</h3>
+      <GeneralAgentMcpSettings t={t} />
 
       <section className="set-intg-hero">
         <div className="set-intg-hero-title">{t('intgHeroTitle')}</div>

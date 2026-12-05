@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, afterEach, it, expect, vi } from 'vitest'
@@ -8,10 +8,12 @@ const mocks = vi.hoisted(() => ({
   handler: vi.fn(),
   app: { isPackaged: false, on: vi.fn(), once: vi.fn(), getPath: vi.fn(), quit: vi.fn() },
   picker: vi.fn(),
+  showItemInFolder: vi.fn(),
   run: vi.fn(),
 }))
 vi.mock('electron', () => ({
   app: mocks.app,
+  shell: { showItemInFolder: mocks.showItemInFolder },
   ipcMain: { handle: mocks.handler },
   dialog: { showOpenDialog: mocks.picker },
 }))
@@ -92,4 +94,25 @@ it('only changes cwd via the native picker, denies pending tools on main-frame r
   complete()
   await vi.waitFor(() => expect(mocks.app.quit).toHaveBeenCalledOnce())
   expect((await call('get', chat.id)).running).toBe(false)
+})
+
+it('reveals only the fixed MCP config and returns only enabled server names to Settings', async () => {
+  const { call } = shell()
+  expect(await call('checkMcpConfig')).toEqual([])
+  await call('showMcpConfig', '/ignored/project/path')
+  const config = join(directory, 'general-agent', 'mcp.json')
+  expect(mocks.showItemInFolder).toHaveBeenCalledWith(config)
+  writeFileSync(
+    config,
+    JSON.stringify({
+      mcpServers: {
+        docs: {
+          url: 'https://example.org/mcp',
+          headers: { Authorization: 'Bearer fixture-secret' },
+        },
+      },
+    }),
+  )
+  expect(await call('checkMcpConfig')).toEqual(['docs'])
+  expect(mocks.run).not.toHaveBeenCalled()
 })

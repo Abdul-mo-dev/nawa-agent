@@ -58,6 +58,8 @@ beforeEach(async () => {
     approvals: [],
   }
   api = {
+    showMcpConfig: vi.fn(),
+    checkMcpConfig: vi.fn(),
     list: vi.fn(async () => []),
     getHistory: vi.fn(async () => ({ entries: [] })),
     getToolDetails: vi.fn(async () => ({ input: '{"path":"hello.ts"}', output: 'tool result' })),

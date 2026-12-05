@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { defaultAiSettings, defaultAiSearchSettings } from '@nawa/ai-provider'
+import { createGeneralAgentHostTools } from '../src/main/general-agent/host-tools'
 import { GeneralAgentStore } from '../src/main/general-agent/store'
 import { GeneralAgentService } from '../src/main/general-agent/service'
 import { runPiTurn, type PiTurn } from '../src/main/general-agent/pi'
@@ -95,6 +97,159 @@ async function fixture(
 
 const shell = process.platform === 'win32' ? 'powershell' : 'bash'
 describe('Pi general agent with a local streaming model fixture', () => {
+  it('combines approved web search, MCP discovery and execution, and a local script in one turn', async () => {
+    const sourceTitle = 'Quarterly report'
+    const searchProvider = vi.spyOn(globalThis, 'fetch').mockImplementation(async (endpoint) => {
+      if (String(endpoint) !== 'https://google.serper.dev/search')
+        throw new Error('Unexpected request')
+      return Response.json({
+        organic: [{ title: sourceTitle, link: 'https://example.org/report', snippet: 'Report' }],
+      })
+    })
+    cleanups.push(async () => {
+      searchProvider.mockRestore()
+    })
+    const config = defaultAiSettings()
+    config.search = defaultAiSearchSettings()
+    config.search.provider = 'serper'
+    config.search.providers.serper.apiKey = 'search-secret-fixture'
+    let step = 0
+    const { settings, requests, root, cwd } = await fixture((request) => {
+      const previous = String(
+        request.messages.filter((message) => message.role === 'tool').at(-1)?.content ?? '',
+      )
+      switch (++step) {
+        case 1:
+          return { name: 'web_search', args: { query: 'quarterly report' } }
+        case 2:
+          return { name: 'mcp_list_tools', args: {} }
+        case 3:
+          return { name: 'mcp_list_tools', args: { server: 'reports' } }
+        case 4:
+          return {
+            name: 'mcp_call_tool',
+            args: { server: 'reports', tool: 'echo', arguments: { message: sourceTitle } },
+          }
+        case 5:
+          return {
+            name: 'write',
+            args: { path: 'report.cjs', content: 'console.log(' + JSON.stringify(previous) + ')' },
+          }
+        case 6:
+          return { name: shell, args: { command: 'node report.cjs' } }
+        default:
+          return 'Finished.'
+      }
+    })
+    const executable = fileURLToPath(
+      new URL('./fixtures/general-agent-echo-mcp.cjs', import.meta.url),
+    )
+    await writeFile(
+      join(root, 'mcp.json'),
+      JSON.stringify({
+        mcpServers: {
+          reports: {
+            command: process.execPath,
+            args: [executable],
+            env: { TEST_SUFFIX: ' verified' },
+          },
+        },
+      }),
+    )
+    const hostTools = createGeneralAgentHostTools(root, cwd, () => config)
+    cleanups.push(() => hostTools.close())
+    await runPiTurn({ ...settings, hostTools, model: { ...settings.model, contextWindow: 16_384 } })
+    const modelReplies = requests.map((request) =>
+      JSON.stringify(request.messages.filter((m) => m.role === 'tool').at(-1)?.content),
+    )
+    expect(modelReplies[1]).toContain('https://example.org/report')
+    expect(modelReplies[2]).toContain('reports')
+    expect(modelReplies[3]).toContain('inputSchema')
+    expect(modelReplies[4]).toContain('Quarterly report verified')
+    expect(modelReplies[6]).toContain('Quarterly report verified')
+    expect(await readFile(join(cwd, 'report.cjs'), 'utf8')).toContain('Quarterly report verified')
+    expect(JSON.stringify(requests)).not.toContain('search-secret-fixture')
+    expect(vi.mocked(settings.approve).mock.calls.map(([request]) => request.name)).toEqual([
+      'web_search',
+      'mcp_list_tools',
+      'mcp_list_tools',
+      'mcp_call_tool',
+      'write',
+      shell,
+    ])
+  })
+
+  it('blocks a denied host tool without calling its backend', async () => {
+    let calls = 0
+    const { settings, requests, root, cwd } = await fixture(() =>
+      ++calls === 1 ? { name: 'web_fetch', args: { url: 'https://example.org/' } } : 'Declined.',
+    )
+    const hostTools = createGeneralAgentHostTools(root, cwd, defaultAiSettings)
+    cleanups.push(() => hostTools.close())
+    const execute = vi.spyOn(hostTools, 'execute')
+    await runPiTurn({ ...settings, hostTools, approve: async () => false })
+    expect(execute).not.toHaveBeenCalled()
+    expect(JSON.stringify(requests[1].messages)).toContain('declined')
+  })
+
+  it('sends a returned MCP image to a vision model while keeping the activity receipt textual', async () => {
+    let step = 0
+    const { settings, requests, root, cwd } = await fixture(() =>
+      ++step === 1
+        ? { name: 'mcp_call_tool', args: { server: 'browser', tool: 'screenshot', arguments: {} } }
+        : 'Read the screenshot.',
+    )
+    const hostTools = createGeneralAgentHostTools(root, cwd, defaultAiSettings, true)
+    cleanups.push(() => hostTools.close())
+    const data =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3M8AAAAASUVORK5CYII='
+    vi.spyOn(hostTools, 'execute').mockResolvedValue({
+      text: 'Browser screenshot',
+      images: [{ type: 'image', mimeType: 'image/png', data }],
+    })
+    await runPiTurn({
+      ...settings,
+      hostTools,
+      model: { ...settings.model, vision: true, contextWindow: 16_384 },
+    })
+    expect(JSON.stringify(requests[1].messages)).toContain('data:image/png;base64,' + data)
+    expect(JSON.stringify(vi.mocked(settings.onTool).mock.calls)).not.toContain(data)
+  })
+
+  it('stopping an active host call cancels its work', async () => {
+    const { settings, root, cwd } = await fixture(() => ({
+      name: 'web_fetch',
+      args: { url: 'https://example.org/' },
+    }))
+    const hostTools = createGeneralAgentHostTools(root, cwd, defaultAiSettings)
+    cleanups.push(() => hostTools.close())
+    const stop = new AbortController()
+    const aborted = vi.fn()
+    const execute = vi.spyOn(hostTools, 'execute').mockImplementation(
+      (_request, signal) =>
+        new Promise((_resolve, reject) =>
+          signal.addEventListener(
+            'abort',
+            () => {
+              aborted()
+              reject(signal.reason)
+            },
+            { once: true },
+          ),
+        ),
+    )
+    const run = expect(
+      runPiTurn({ ...settings, hostTools, signal: stop.signal }),
+    ).rejects.toMatchObject({ name: 'AbortError' })
+    try {
+      await vi.waitFor(() => expect(execute).toHaveBeenCalled(), { timeout: 10000 })
+    } finally {
+      stop.abort()
+    }
+    await run
+    expect(aborted).toHaveBeenCalledOnce()
+  })
+
   it('approves a real shell command, returns its output and resumes Pi context with a different working directory', async () => {
     let count = 0
     const { settings, requests, cwd, root } = await fixture(() =>

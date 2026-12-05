@@ -7,12 +7,13 @@ const en = {
   open: 'Open general agent',
   history: 'Agent conversations',
   newChat: 'New agent chat',
-  empty: 'Ask Pi to write code, run a script, analyze data, or help with another task.',
+  empty:
+    'Ask Pi to research a topic, run a script, use a connected service, or help with another task.',
   folder: 'Working folder',
   chooseFolder: 'Choose working folder',
   defaultFolder: 'New folder for this chat',
   permissions:
-    'Tools start in the working folder and run with your account’s permissions. Review paths and commands before allowing a tool.',
+    'Local commands run with your account’s permissions. For web and connected tools, review the query, URL or server arguments before allowing the request.',
   diskChanges:
     'For changes to an unsaved document, use File Chat in its editor. Commands act on the saved file.',
   openDocumentConflict:
@@ -42,12 +43,12 @@ const translations: Record<Lang, Labels> = {
     open: '汎用エージェントを開く',
     history: 'エージェントの会話履歴',
     newChat: '新しいエージェントチャット',
-    empty: 'コード作成、スクリプト実行、データ分析などを Pi に依頼できます。',
+    empty: '調べもの、スクリプトの実行、接続済みサービスの操作などを Pi に依頼できます。',
     folder: '作業フォルダー',
     chooseFolder: '作業フォルダーを選択',
     defaultFolder: 'このチャット専用のフォルダー',
     permissions:
-      'ツールは作業フォルダーから開始し、あなたのアカウントの権限で実行されます。許可する前にパスやコマンドを確認してください。',
+      'ローカルコマンドはあなたのアカウント権限で実行されます。ウェブや接続済みツールの利用を許可する前に、検索語、URL、サーバーに渡す引数を確認してください。',
     diskChanges:
       '未保存の文書を変更するには、エディターのファイルチャットを使用してください。コマンドはディスク上のファイルを操作します。',
     openDocumentConflict:
@@ -75,12 +76,12 @@ const translations: Record<Lang, Labels> = {
     history: 'محادثات الوكيل',
     newChat: 'محادثة وكيل جديدة',
     empty:
-      'اطلب من Pi كتابة الشيفرة أو تشغيل برنامج نصي أو تحليل البيانات أو المساعدة في مهمة أخرى.',
+      'اطلب من Pi البحث في موضوع أو تشغيل برنامج نصي أو استخدام خدمة متصلة أو مساعدتك في مهمة أخرى.',
     folder: 'مجلد العمل',
     chooseFolder: 'اختر مجلد العمل',
     defaultFolder: 'مجلد خاص بهذه المحادثة',
     permissions:
-      'تبدأ الأدوات من مجلد العمل وتعمل بصلاحيات حسابك. راجع المسارات والأوامر قبل السماح بتشغيل الأداة.',
+      'تعمل الأوامر المحلية بصلاحيات حسابك. راجع عبارة البحث أو الرابط أو المُدخلات المرسلة إلى الخادم قبل السماح بطلبات الويب والأدوات المتصلة.',
     diskChanges:
       'لتعديل مستند غير محفوظ، استخدم محادثة الملف في محرره. تعمل الأوامر على الملف المحفوظ.',
     openDocumentConflict: 'هذا الملف مفتوح في محرر. استخدم محادثة الملف لتعديل محتواه غير المحفوظ.',

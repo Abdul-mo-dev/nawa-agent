@@ -1,8 +1,9 @@
-import { app, dialog, ipcMain, type BrowserWindow, type WebContents } from 'electron'
+import { app, dialog, ipcMain, shell, type BrowserWindow, type WebContents } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readDesktopAiSettings } from '@nawa/electron-utils/desktop-ai-ipc'
 import { GENERAL_AGENT_CHANGED, GENERAL_AGENT_CHANNEL } from '../../shared/general-agent-api'
+import { prepareAgentMcpConfig, readAgentMcpServers } from './mcp-config'
 import { generalAgentModel } from './model'
 import { GeneralAgentService } from './service'
 import { GeneralAgentStore } from './store'
@@ -39,8 +40,19 @@ export function registerGeneralAgentIpc(getWindow: () => BrowserWindow | null) {
       new GeneralAgentStore(join(app.getPath('userData'), 'general-agent')),
       async (turn) => {
         const { runPiTurn } = await import('./pi')
+        const { createGeneralAgentHostTools } = await import('./host-tools')
         turn.signal.throwIfAborted()
-        await runPiTurn(turn)
+        const hostTools = createGeneralAgentHostTools(
+          join(app.getPath('userData'), 'general-agent'),
+          turn.cwd,
+          readDesktopAiSettings,
+          turn.model.vision,
+        )
+        try {
+          await runPiTurn({ ...turn, hostTools })
+        } finally {
+          await hostTools.close()
+        }
       },
       (profileId, chatId) => generalAgentModel(readDesktopAiSettings(), profileId, chatId),
       (id) => {
@@ -71,8 +83,17 @@ export function registerGeneralAgentIpc(getWindow: () => BrowserWindow | null) {
         if (details.isMainFrame && !details.isSameDocument) stopAll()
       })
     }
-    const active = getService()
     if (draining) throw new Error('Nawa is stopping the general agent.')
+    if (action === 'showMcpConfig' || action === 'checkMcpConfig') {
+      const directory = join(app.getPath('userData'), 'general-agent')
+      if (action === 'showMcpConfig') {
+        const file = await prepareAgentMcpConfig(directory)
+        shell.showItemInFolder(file)
+        return
+      }
+      return (await readAgentMcpServers(directory)).map(({ name }) => name)
+    }
+    const active = getService()
     if (action === 'list') return active.list()
     if (action === 'create') return active.create()
     const [id, value, option] = args

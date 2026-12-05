@@ -68,6 +68,7 @@ async function serperWebSearch(
   key: string,
   query: string,
   maxResults: number,
+  signal?: AbortSignal,
 ): Promise<WebSearchResponse | null> {
   if (!key) return null
   try {
@@ -102,6 +103,7 @@ async function serperWebSearch(
           ? { results, answer, method: 'serper' }
           : { results, method: 'serper' }
       },
+      signal,
     )
   } catch {
     return null
@@ -116,6 +118,7 @@ async function serplyWebSearch(
   key: string,
   query: string,
   maxResults: number,
+  signal?: AbortSignal,
 ): Promise<WebSearchResponse | null> {
   if (!key) return null
   try {
@@ -140,6 +143,7 @@ async function serplyWebSearch(
         }
         return results.length ? { results, method: 'serply' } : null
       },
+      signal,
     )
   } catch {
     return null
@@ -150,6 +154,7 @@ async function tavilyWebSearch(
   key: string,
   query: string,
   maxResults: number,
+  signal?: AbortSignal,
 ): Promise<WebSearchResponse | null> {
   if (!key) return null
   try {
@@ -187,6 +192,7 @@ async function tavilyWebSearch(
           ? { results, answer, method: 'tavily' }
           : { results, method: 'tavily' }
       },
+      signal,
     )
   } catch {
     return null
@@ -202,6 +208,7 @@ async function parallelWebSearch(
   key: string,
   query: string,
   maxResults: number,
+  signal?: AbortSignal,
 ): Promise<WebSearchResponse | null> {
   key = key.trim()
   try {
@@ -215,11 +222,12 @@ async function parallelWebSearch(
           body: JSON.stringify({ search_queries: [query], mode: 'fast' }),
         },
         async (resp) => (resp.ok ? asRecord(await resp.json()) : null),
+        signal,
       )
       if (!responseData) return null
       data = responseData
     } else {
-      data = asRecord(await parallelMcpSearch(query))
+      data = asRecord(await parallelMcpSearch(query, signal))
     }
     const raw: unknown[] = Array.isArray(data.results) ? data.results : []
     const results: WebSearchResult[] = []
@@ -256,6 +264,7 @@ async function exaWebSearch(
   key: string,
   query: string,
   maxResults: number,
+  signal?: AbortSignal,
 ): Promise<WebSearchResponse | null> {
   if (!key) return null
   try {
@@ -291,6 +300,7 @@ async function exaWebSearch(
         }
         return results.length ? { results, method: 'exa' } : null
       },
+      signal,
     )
   } catch {
     return null
@@ -307,6 +317,7 @@ async function firecrawlWebSearch(
   key: string,
   query: string,
   maxResults: number,
+  signal?: AbortSignal,
 ): Promise<WebSearchResponse | null> {
   if (!key) return null
   try {
@@ -338,6 +349,7 @@ async function firecrawlWebSearch(
         }
         return results.length ? { results, method: 'firecrawl' } : null
       },
+      signal,
     )
   } catch {
     return null
@@ -366,16 +378,17 @@ export async function webSearch(
   query: string,
   maxResults = 6,
   options: boolean | SearchOptions = true,
+  signal?: AbortSignal,
 ): Promise<WebSearchResponse> {
   const o = normalizeOptions(options)
   const { query: q, max } = normalizeSearchArgs(query, maxResults, 6)
   const keyed = {
-    serper: () => serperWebSearch(o.serperKey, q, max),
-    serply: () => serplyWebSearch(o.serplyKey, q, max),
-    tavily: () => tavilyWebSearch(o.tavilyKey, q, max),
-    parallel: () => parallelWebSearch(o.parallelKey, q, max),
-    exa: () => exaWebSearch(o.exaKey, q, max),
-    firecrawl: () => firecrawlWebSearch(o.firecrawlKey, q, max),
+    serper: () => serperWebSearch(o.serperKey, q, max, signal),
+    serply: () => serplyWebSearch(o.serplyKey, q, max, signal),
+    tavily: () => tavilyWebSearch(o.tavilyKey, q, max, signal),
+    parallel: () => parallelWebSearch(o.parallelKey, q, max, signal),
+    exa: () => exaWebSearch(o.exaKey, q, max, signal),
+    firecrawl: () => firecrawlWebSearch(o.firecrawlKey, q, max, signal),
   }
   const order = [
     o.prefer,
@@ -384,12 +397,15 @@ export async function webSearch(
     ),
   ]
   for (const id of order) {
+    signal?.throwIfAborted()
     const r = await keyed[id]()
+    signal?.throwIfAborted()
     if (r) return r
   }
   try {
-    return { results: await duckWebSearch(q, max), method: 'duckduckgo' }
+    return { results: await duckWebSearch(q, max, signal), method: 'duckduckgo' }
   } catch (err) {
+    signal?.throwIfAborted()
     // an unreachable backend must not read as an empty result set
     return { results: [], method: 'error', error: `duckduckgo: ${String(err)}` }
   }
@@ -542,7 +558,11 @@ const BROWSER_HEADERS = {
   'Accept-Language': 'en-US,en;q=0.9',
 }
 
-async function duckWebSearch(query: string, maxResults: number): Promise<WebSearchResult[]> {
+async function duckWebSearch(
+  query: string,
+  maxResults: number,
+  signal?: AbortSignal,
+): Promise<WebSearchResult[]> {
   // DuckDuckGo HTML endpoint (lightweight, no key needed)
   const html = await fetchWithTimeout(
     `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`,
@@ -551,6 +571,7 @@ async function duckWebSearch(query: string, maxResults: number): Promise<WebSear
       if (!resp.ok) throw new Error(`http ${resp.status}`)
       return await resp.text()
     },
+    signal,
   )
   const results: WebSearchResult[] = []
   const re = /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g
@@ -612,11 +633,15 @@ async function fetchWithTimeout<T>(
   url: string,
   init: RequestInit & { timeoutMs?: number },
   consume: (response: Response) => Promise<T>,
+  signal?: AbortSignal,
 ): Promise<T> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), init.timeoutMs ?? 15000)
   try {
-    const response = await fetch(url, { ...init, signal: controller.signal })
+    const response = await fetch(url, {
+      ...init,
+      signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
+    })
     return await consume(response)
   } finally {
     clearTimeout(timer)

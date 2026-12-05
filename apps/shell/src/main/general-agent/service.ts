@@ -231,7 +231,11 @@ export class GeneralAgentService {
               return Promise.resolve(false)
             }
             const approvalId = randomUUID()
-            const target = request.input.path ?? request.input.directory
+            const target =
+              request.input.path ??
+              request.input.directory ??
+              request.input.url ??
+              request.input.server
             const targets =
               typeof target === 'string' && target ? [target.slice(0, 320)] : undefined
             this.store.updateTool(receipt.id, { status: 'waiting', targets }, { input: details })

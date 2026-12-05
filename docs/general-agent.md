@@ -1,6 +1,6 @@
 # General agent chat
 
-General agent is a desktop chat for questions, coding, scripts and multi-step work. Pi owns the model/tool loop. You can start on an empty Home screen, and each chat gets a working folder automatically. The official Pi coding-agent SDK is an npm dependency of the shell. The desktop app loads it when a turn starts.
+General Agent is a desktop assistant for research, scripts, connected services, coding and other multi-step work. Pi chooses tools as the task progresses and sees their actual results. You can start on an empty Home screen, and each chat gets a working folder automatically. The desktop shell uses the official Pi coding-agent SDK.
 
 ## Start a conversation
 
@@ -27,6 +27,19 @@ npm ci
 | Execute a command or script | Pi uses its PowerShell tool on Windows and Bash tool on Linux/macOS. It can call installed programs such as Git, npm, Node.js or Python. A local script uses the interpreter and dependencies available to the Nawa account. |
 | Verify a result             | Pi receives command output and failures, then can request further checks. The transcript shows tool activity and assistant text.                                                                                             |
 | Continue later              | Nawa reopens the visible conversation and Pi restores its native session, including tool calls and results.                                                                                                                  |
+
+### Web research and connected services
+
+| Tool             | When Pi uses it                                                                                                                                                                                 |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `web_search`     | Find public sources with Nawa's configured search provider and existing fallbacks. Results include titles, URLs and snippets.                                                                   |
+| `web_fetch`      | Read a public HTTP or HTTPS page. Returns its final URL, title, extracted text and links. HTML is read statically.                                                                              |
+| `mcp_list_tools` | With no arguments, list the MCP servers enabled in this desktop profile. Supply a server name to connect and discover tools and their input schemas. Large catalogs and schemas support paging. |
+| `mcp_call_tool`  | Invoke one server tool with the selected server, tool name and arguments shown in the approval. Its result or error goes back to Pi.                                                            |
+
+Set up services under **Settings → Integrations → General Agent MCP servers**. Nawa supports local stdio and remote Streamable HTTP servers. For browser interaction such as clicking controls or using an authenticated site, configure a browser MCP with that capability. The page reader has no signed-in browser session. See [General Agent MCP setup](general-agent-mcp.md).
+
+For example, ask “Find the public release notes for the package in this folder, compare the changes with the version in its manifest, and save a Markdown summary with source links.” Pi can combine a file read, a search, page reads and a file write in one conversation. Opening Settings or asking a question that needs no external tools does not connect to an MCP server. Each turn closes the MCP connections and local servers it opened when it ends.
 
 Try this in a fresh chat:
 

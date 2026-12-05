@@ -47,6 +47,8 @@ export interface AgentChat extends AgentChatSummary, AgentHistoryPage {
   approvals: AgentApproval[]
 }
 export interface GeneralAgentApi {
+  showMcpConfig(): Promise<void>
+  checkMcpConfig(): Promise<string[]>
   list(): Promise<AgentChatSummary[]>
   create(): Promise<AgentChat>
   get(id: string): Promise<AgentChat>
