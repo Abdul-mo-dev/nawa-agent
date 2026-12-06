@@ -53,8 +53,8 @@ export const sidebarArabic: Record<string, string> = {
   Index: 'فهرسة',
   'Indexing selected files': 'جارٍ فهرسة الملفات المحددة',
   'Indexing details': 'تفاصيل الفهرسة',
-  'Select files in the main panel, then click Index.':
-    'حدد الملفات في اللوحة الرئيسية، ثم انقر على فهرسة.',
+  'Choose files from the Files panel, then click Index.':
+    'اختر الملفات من لوحة الملفات، ثم انقر على فهرسة.',
   'Select files inside the opened directory.': 'حدد الملفات داخل المجلد المفتوح.',
   'Embed selected files and prepare their tables for data analysis.':
     'أنشئ تضمينات الملفات المحددة وجهز جداولها لتحليل البيانات.',
@@ -72,9 +72,9 @@ export const sidebarArabic: Record<string, string> = {
   'Chat options': 'خيارات المحادثة',
   'Workspace settings': 'إعدادات مساحة العمل',
   'Back to chat': 'العودة إلى المحادثة',
-  'Select files in the main panel, then ask a question.':
-    'حدد الملفات في اللوحة الرئيسية، ثم اطرح سؤالك.',
-  'Select files in the main panel.': 'حدد الملفات في اللوحة الرئيسية.',
+  'Choose files from the Files panel, then ask a question.':
+    'اختر الملفات من لوحة الملفات، ثم اطرح سؤالك.',
+  'Choose files from the Files panel.': 'اختر الملفات من لوحة الملفات.',
   'Ask about your files…': 'اسأل عن ملفاتك…',
   'Selection changed. This answer uses the files selected when you sent your question.':
     'تغير التحديد. تستخدم هذه الإجابة الملفات المحددة عند إرسال سؤالك.',
@@ -838,6 +838,11 @@ const workspaceChatStrings: Record<string, Record<string, string>> = {
     'Conversation details': '会話の詳細',
     'Chat context': 'チャットの対象',
     'Choose files in workspace': 'ワークスペースでファイルを選択',
+    'Choose files from the Files panel, then ask a question.':
+      'ファイルパネルでファイルを選択してから、質問してください。',
+    'Choose files from the Files panel, then click Index.':
+      'ファイルパネルでファイルを選択してから、インデックスをクリックしてください。',
+    'Choose files from the Files panel.': 'ファイルパネルでファイルを選択してください。',
   },
 }
 export function sidebarText(

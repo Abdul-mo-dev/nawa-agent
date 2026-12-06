@@ -1,6 +1,7 @@
 // Modified for Nawa: product branding and upgrade compatibility.
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSidebarText } from './explorer/sidebar-i18n'
+import { usePanelActivity } from './explorer/panel-state'
 import type { AiSettings, AiProviderId } from '@nawa/ai-provider'
 import {
   REDACTED_AI_KEY,
@@ -12,23 +13,52 @@ import {
 import type { AiCatalogEntry } from '../../shared/home-api'
 import './chat-models-settings.css'
 import { ModelPolicyEditor } from './ModelPolicyEditor'
-import type { AiModelPolicy } from '@nawa/ai-provider/browser'
+import { ModelReadiness } from './ModelReadiness'
+import type { AiChatResponse, AiGeneralAgentTest, AiModelPolicy } from '@nawa/ai-provider/browser'
+
+interface ModelTestRequest {
+  cancel?: () => Promise<void>
+}
 
 export function ChatModelsEditor({
   settings,
   catalog,
   onChange,
   onTested,
+  onGeneralAgentTested,
 }: {
   settings: AiSettings
   catalog: AiCatalogEntry[]
   onChange: (settings: AiSettings) => void
   onTested?: (id: string, tested: NonNullable<AiModelPolicy['tested']>) => void
+  onGeneralAgentTested?: (id: string, tested: AiGeneralAgentTest) => void
 }) {
   const { s } = useSidebarText()
   const [expanded, setExpanded] = useState<string | null>(null)
   const [testing, setTesting] = useState<string | null>(null)
+  const [testingAgent, setTestingAgent] = useState(false)
+  const [agentTests, setAgentTests] = useState<Record<string, AiGeneralAgentTest>>({})
   const [testMessage, setTestMessage] = useState<{ id: string; text: string } | null>(null)
+  const activeTest = useRef<ModelTestRequest | null>(null)
+  useEffect(
+    () => () => {
+      const request = activeTest.current
+      activeTest.current = null
+      // Hiding Settings keeps this component mounted; only a real unmount stops its probe.
+      if (request?.cancel) void request.cancel().catch(() => undefined)
+    },
+    [],
+  )
+  usePanelActivity(
+    'provider',
+    'saved-model-test',
+    testing
+      ? {
+          kind: 'busy',
+          text: s(testingAgent ? 'Testing General Agent…' : 'Testing Workspace…'),
+        }
+      : null,
+  )
   const models = settings.chatModels ?? []
   const update = (id: string, patch: Partial<AiChatModel>) => {
     setTestMessage(null)
@@ -207,6 +237,7 @@ export function ChatModelsEditor({
                   className="set-btn"
                   disabled={!!testing}
                   onClick={async () => {
+                    if (activeTest.current) return
                     const error = validateChatModels({
                       ...settings,
                       chatModels: [model],
@@ -216,30 +247,80 @@ export function ChatModelsEditor({
                       setTestMessage({ id: model.id, text: error })
                       return
                     }
+                    const request: ModelTestRequest = {}
+                    activeTest.current = request
+                    const api = window.aiOffice
                     setTesting(model.id)
                     setTestMessage(null)
                     try {
-                      const result = await window.aiOffice.testAiSettings(
-                        applyChatModel(settings, model.id),
-                      )
+                      const result: AiChatResponse = await api
+                        .testAiSettings(applyChatModel(settings, model.id))
+                        .catch((cause) => ({
+                          ok: false,
+                          error: cause instanceof Error ? cause.message : String(cause),
+                        }))
+                      if (activeTest.current !== request) return
                       if (result.capabilities) onTested?.(model.id, result.capabilities)
-                      setTestMessage({
-                        id: model.id,
-                        text: result.ok
-                          ? 'Tool calling verified.'
-                          : result.error || 'Connection failed.',
-                      })
+                      setTestMessage(
+                        result.ok
+                          ? null
+                          : {
+                              id: model.id,
+                              text: `${s('Workspace')}: ${result.error || s('Connection failed.')}`,
+                            },
+                      )
+                      setTestingAgent(true)
+                      request.cancel = () => api.cancelGeneralAgentModelTest()
+                      const agentTest = await api.testGeneralAgentModel(
+                        applyChatModel(
+                          result.capabilities
+                            ? {
+                                ...settings,
+                                chatModels: settings.chatModels?.map((item) =>
+                                  item.id === model.id
+                                    ? {
+                                        ...item,
+                                        config: {
+                                          ...item.config,
+                                          policy: {
+                                            ...item.config.policy,
+                                            tested: result.capabilities,
+                                          },
+                                        },
+                                      }
+                                    : item,
+                                ),
+                              }
+                            : settings,
+                          model.id,
+                        ),
+                      )
+                      if (activeTest.current !== request) return
+                      request.cancel = undefined
+                      setAgentTests((current) => ({ ...current, [model.id]: agentTest }))
+                      onGeneralAgentTested?.(model.id, agentTest)
                     } catch (cause) {
-                      setTestMessage({
-                        id: model.id,
-                        text: cause instanceof Error ? cause.message : String(cause),
-                      })
+                      if (activeTest.current === request)
+                        setTestMessage({
+                          id: model.id,
+                          text: cause instanceof Error ? cause.message : String(cause),
+                        })
                     } finally {
-                      setTesting(null)
+                      if (activeTest.current === request) {
+                        activeTest.current = null
+                        setTesting(null)
+                        setTestingAgent(false)
+                      }
                     }
                   }}
                 >
-                  {s(testing === model.id ? 'Testing…' : 'Test model')}
+                  {s(
+                    testing === model.id
+                      ? testingAgent
+                        ? 'Testing General Agent…'
+                        : 'Testing Workspace…'
+                      : 'Test model',
+                  )}
                 </button>
                 <button
                   type="button"
@@ -259,7 +340,33 @@ export function ChatModelsEditor({
                 </button>
               </div>
             </fieldset>
+            {testing === model.id && testingAgent && (
+              <button
+                type="button"
+                className="set-btn"
+                onClick={() => {
+                  const request = activeTest.current
+                  if (!request?.cancel) return
+                  void request.cancel().catch((cause) => {
+                    if (activeTest.current === request)
+                      setTestMessage({
+                        id: model.id,
+                        text: cause instanceof Error ? cause.message : String(cause),
+                      })
+                  })
+                }}
+              >
+                {s('Stop test')}
+              </button>
+            )}
             {testMessage?.id === model.id && <p role="status">{s(testMessage.text)}</p>}
+            {expanded === model.id && model.config.model.trim() && (
+              <ModelReadiness
+                settings={settings}
+                profileId={model.id}
+                test={agentTests[model.id]}
+              />
+            )}
           </details>
         )
       })}

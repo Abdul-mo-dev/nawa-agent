@@ -5,16 +5,15 @@ Run from the repository root:
 ```sh
 node tools/sidebar-review/test.mjs
 node tools/sidebar-review/file-status-test.mjs
-node tools/sidebar-review/layout-test.mjs
-node tools/sidebar-review/settings-panel-test.mjs
+node tools/sidebar-review/unified-shell-test.mjs
 node tools/sidebar-review/employee-count-test.mjs
 ```
 
 Requires the installed workspace dependencies and Playwright Chromium. The sidebar, file-status and layout checks bundle the real components with esbuild and serve the fixture on an isolated local HTTP server. This handles CommonJS dependencies the same way as the desktop bundle and avoids dependence on Vite's development cache. Checks use synthetic desktop API responses; they do not read user files, write application settings, or call model providers.
 
-The settings-panel check covers Settings inside the file editing panel, workspace navigation, retained drafts, unsaved-change protection, chat focus restoration, and compact English/light and Arabic/dark layouts. Screenshots are written to `.task/settings-panel-review/`. `e2e/settings-panel.spec.ts` additionally checks native editor visibility and the editor's model-settings shortcut in Electron.
+The unified shell check renders the real Explorer and conversation. It covers the persistent 60px icon rail, adjacent Home/Files/Settings sections, Agent and Workspace shortcuts with retained drafts, a document tree spanning multiple roots, Files header shortcuts and filtering, and a separate History popover that preserves the main panel's bounds. History has one menu with Mode, Status, and Folder filters, combined reset, and nested Escape/focus behavior. Settings drafts, discard protection, restored Settings, model-test lifecycle, and width clamping remain covered. English/light and Arabic/dark checks cover compact overlays, rail adjacency, readable Settings navigation, and native editor layout measurements. The fixture captures the real renderer layout bridge; it does not create Electron `WebContentsView` instances. `e2e/settings-panel.spec.ts` checks native editor visibility, bounds, filename placement beside Save, and the editor's model-settings shortcut in Electron.
 
-The layout check renders the full Explorer workspace and chat. It covers the top icon navigation, collapsed navigation, search expansion, selection, sorting, folder shortcuts, chat shortcut isolation, history in the header, context selection, multiline composer growth, model selection, history/settings focus restoration, both dock sides, 300px and expanded chat, narrow windows, and Arabic/dark mode. Screenshots and measured bounds are written to `.task/workspace-layout-review/`.
+Screenshots and measured bounds are written to `.task/unified-shell-review/`. The old `layout-test.mjs` and `settings-panel-test.mjs` commands remain compatible aliases of this one maintained suite; run the unified command once instead of all three. To use an existing Chromium installation, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its executable path.
 
 The sidebar checks use the current Knowledge → AI & Models → Configure chat flow. Conversation-history actions use the current Trash label. Activity and employee-count checks use the same isolated bundle server as the layout checks.
 

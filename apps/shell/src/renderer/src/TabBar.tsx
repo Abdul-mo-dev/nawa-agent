@@ -447,6 +447,8 @@ export function TabBar() {
       <div
         className={`tab-strip ${dragVisual ? 'dragging' : ''} ${dockX !== null ? 'dock-target' : ''}`}
         ref={stripRef}
+        role="tablist"
+        aria-label={t('tabList')}
         // the strip, not the grabbed tab, owns the pointer capture: a torn-off
         // tab's element unmounts mid-gesture, and the moves must keep coming
         onPointerMove={handleDragMove}
@@ -458,6 +460,7 @@ export function TabBar() {
           <div className="tab-dock-indicator" style={{ left: dockX }} aria-hidden="true" />
         )}
         {tabs.map((tab, index) => {
+          const compactDocument = tab.kind !== 'home' && tab.kind !== 'help'
           // live transforms: the grabbed tab tracks the pointer; tabs between
           // the origin and the current target slide aside by the grabbed width
           let dragStyle: CSSProperties | undefined
@@ -473,11 +476,39 @@ export function TabBar() {
           return (
             <div
               key={tab.id}
-              className={`tab-item ${tab.kind === 'home' ? 'tab-home' : ''} ${tab.active ? 'active' : ''} ${dragVisual?.id === tab.id ? 'drag-source' : ''}`}
-              // long file names ellipsize in the strip — hover reveals the
-              // full title (the close button's own tooltip still wins there)
-              title={tab.title}
+              className={`tab-item ${tab.kind === 'home' ? 'tab-home' : ''} ${compactDocument ? 'tab-document' : ''} ${renaming?.id === tab.id ? 'tab-renaming' : ''} ${tab.active ? 'active' : ''} ${dragVisual?.id === tab.id ? 'drag-source' : ''}`}
+              // Filenames live beside Save in each document ribbon. The icon
+              // tab keeps the full identity for hover, keyboard and tab menus.
+              title={tab.filePath || tab.title}
+              role="tab"
+              aria-label={tab.title}
+              aria-selected={tab.active}
+              tabIndex={tab.active ? 0 : -1}
               style={dragStyle}
+              onKeyDown={(event) => {
+                if (event.target !== event.currentTarget) return
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  void window.aiOfficeTabs.activate(tab.id)
+                  return
+                }
+                if (event.key === 'F2' && tab.filePath) {
+                  event.preventDefault()
+                  setRenaming({ id: tab.id, value: tab.title })
+                  return
+                }
+                const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+                if (!step && event.key !== 'Home' && event.key !== 'End') return
+                event.preventDefault()
+                const next =
+                  event.key === 'Home'
+                    ? 0
+                    : event.key === 'End'
+                      ? tabs.length - 1
+                      : (index + step * (rtl ? -1 : 1) + tabs.length) % tabs.length
+                void window.aiOfficeTabs.activate(tabs[next].id)
+                stripRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus()
+              }}
               onContextMenu={(event) => {
                 event.preventDefault()
                 if (tab.id === 'home') return
@@ -572,11 +603,11 @@ export function TabBar() {
                   }}
                   onBlur={commitRename}
                 />
-              ) : (
+              ) : !compactDocument ? (
                 <span className="tab-title" dir="auto">
                   {tab.title}
                 </span>
-              )}
+              ) : null}
               {tab.closable && (
                 <button
                   className="tab-close"

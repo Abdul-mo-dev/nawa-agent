@@ -43,6 +43,35 @@ export interface AiProviderConfig {
   policy?: AiModelPolicy | undefined
 }
 
+/** An explicit observation of General Agent's Pi route, independent of the provider probe. */
+export interface AiGeneralAgentTest {
+  version: 1
+  route: 'pi'
+  adapter: string
+  identity: string
+  /** Opaque binding to the resolved Pi route and effective request configuration. */
+  configurationFingerprint?: string | undefined
+  at: number
+  status: 'passed' | 'failed' | 'error' | 'unsupported'
+  connection: 'responded' | 'unconfirmed'
+  runtime: { kind: 'managed'; fingerprint: string } | { kind: 'external' }
+  reason?:
+    | 'configuration'
+    | 'tool-call'
+    | 'tool-result'
+    | 'request-failed'
+    | 'timeout'
+    | 'cancelled'
+    | 'unsupported'
+    | undefined
+}
+
+export interface AiGeneralAgentReadiness {
+  status: 'untested' | 'stale' | AiGeneralAgentTest['status']
+  staleReason?: 'configuration' | 'runtime' | 'expired' | undefined
+  test?: AiGeneralAgentTest | undefined
+}
+
 /** Per-connection policy; saved profiles carry their own limits and capabilities. */
 export interface AiModelPolicy {
   mode?: 'local' | 'cloud' | undefined
@@ -52,6 +81,7 @@ export interface AiModelPolicy {
   vision?: boolean | undefined
   /** Explicit endpoint capability. Omitted profiles preserve the server's reasoning default. */
   reasoning?: AiReasoningPolicy | undefined
+  generalAgentTest?: AiGeneralAgentTest | undefined
   tested?:
     | {
         identity: string

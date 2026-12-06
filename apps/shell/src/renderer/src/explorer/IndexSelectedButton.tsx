@@ -1,9 +1,9 @@
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import { useContext, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { isWithin, pathKey } from './model'
 import { fileCapabilities } from '../../../shared/file-capabilities'
 import { Icon } from './Icons'
 import { PanelDialog } from './PanelDialog'
-import { usePanelActivity } from './panel-state'
+import { PanelVisibility, usePanelActivity } from './panel-state'
 import { useSidebarText } from './sidebar-i18n'
 
 export interface SelectedFileActions {
@@ -17,18 +17,26 @@ export function IndexSelectedButton({
   onOpenSettings,
   actionsRef,
   onBusyChange,
+  onDetailsOpenChange,
 }: {
   folder: string | null
   selectedFiles: string[]
   onOpenSettings(): void
   actionsRef?: Ref<SelectedFileActions>
   onBusyChange?(busy: boolean): void
+  onDetailsOpenChange?(open: boolean): void
 }) {
   const { s } = useSidebarText()
+  const visible = useContext(PanelVisibility)
   const [submitting, setSubmitting] = useState(false),
     [running, setRunning] = useState(false)
   const [errors, setErrors] = useState<string[]>([]),
     [detailsOpen, setDetailsOpen] = useState(false)
+  useEffect(() => {
+    if (!detailsOpen || !visible) return
+    onDetailsOpenChange?.(true)
+    return () => onDetailsOpenChange?.(false)
+  }, [detailsOpen, visible, onDetailsOpenChange])
   const working = useRef(false),
     alive = useRef(true),
     refresh = useRef<() => void>(() => {})
@@ -161,7 +169,7 @@ export function IndexSelectedButton({
   const hint = busy
     ? 'Indexing selected files. Progress is shown in the file table.'
     : !paths.length || !folder
-      ? 'Select files in the main panel, then click Index.'
+      ? 'Choose files from the Files panel, then click Index.'
       : paths.length > 256
         ? 'Select at most 256 files.'
         : !valid

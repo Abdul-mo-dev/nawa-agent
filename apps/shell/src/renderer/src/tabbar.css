@@ -118,6 +118,24 @@ html[dir='rtl'] .tab-bar-caption-spacer {
   padding-inline-end: 27px;
 }
 
+.tab-item.tab-document {
+  flex: 0 0 62px;
+  min-width: 62px;
+  justify-content: center;
+  padding-inline: 10px;
+  gap: 8px;
+}
+
+.tab-item.tab-document.tab-renaming {
+  flex-basis: 220px;
+  min-width: 180px;
+}
+
+.tab-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+
 /* thin separator between adjacent inactive tabs */
 .tab-item:not(.active):not(:first-child)::before {
   content: '';

@@ -30,19 +30,25 @@ const listing = (path: string, children: string[] = []): FolderListing => ({
 let root: Root, host: HTMLDivElement, directories: ReturnType<typeof useDirectories>
 let list: ReturnType<typeof vi.fn<(path: string) => Promise<FolderListing>>>
 const navigate = vi.fn()
+const openFile = vi.fn()
 const scrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView')
 function Harness({
   current = folder,
   selectedPath,
   revision = 0,
+  allRoots,
+  documents = false,
 }: {
   current?: FolderRoot
   selectedPath?: string
   revision?: number
+  allRoots?: FolderRoot[]
+  documents?: boolean
 }) {
   directories = useDirectories()
   return createElement(DirectoryTree, {
-    root: current,
+    ...(allRoots ? { roots: allRoots } : { root: current }),
+    ...(documents ? { onOpenFile: openFile } : {}),
     selectedPath,
     revision,
     get: directories.get,
@@ -54,6 +60,7 @@ function Harness({
 beforeEach(() => {
   localStorage.clear()
   navigate.mockClear()
+  openFile.mockClear()
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
     value: vi.fn(),
     configurable: true,
@@ -256,11 +263,12 @@ it('removes the chevron when the refreshed listing has no children and keeps key
   }
 })
 
-
 it('does not render a chevron or placeholder for known leaf folders', async () => {
   list.mockImplementation(async (path) => {
     const result = listing(path, path === folder.path ? [child] : [])
-    result.folders.forEach((entry) => { entry.hasSubfolders = false })
+    result.folders.forEach((entry) => {
+      entry.hasSubfolders = false
+    })
     return result
   })
   await render({ selectedPath: child })
@@ -270,4 +278,109 @@ it('does not render a chevron or placeholder for known leaf folders', async () =
   expect(host.textContent).not.toContain('No subfolders')
   await act(async () => reports.click())
   expect(navigate).toHaveBeenCalledWith(child)
+})
+
+it('shows every registered root and nested document in one keyboard tree with independent expansion', async () => {
+  const other: FolderRoot = { path: 'D:\\Documents', name: 'Documents', usable: true }
+  const report = {
+    path: `${folder.path}\\report.txt`,
+    name: 'report.txt',
+    ext: 'txt',
+    mtimeMs: 0,
+    sizeBytes: 32,
+  }
+  const budget = { ...report, path: `${child}\\budget.xlsx`, name: 'budget.xlsx', ext: 'xlsx' }
+  const plan = { ...report, path: `${other.path}\\plan.md`, name: 'plan.md', ext: 'md' }
+  list.mockImplementation(async (path) => {
+    const result = listing(path, path === folder.path ? [child] : [])
+    result.folders.forEach((entry) => {
+      entry.hasSubfolders = false
+    })
+    result.files = path === folder.path ? [report] : path === child ? [budget] : [plan]
+    return result
+  })
+  await render({ allRoots: [folder, other], documents: true })
+  expect(host.querySelectorAll('[role="tree"]')).toHaveLength(1)
+  expect(
+    [...host.querySelectorAll('[role="treeitem"]')].map((row) => row.getAttribute('aria-label')),
+  ).toEqual(['Workspace', 'Reports', 'report.txt', 'Documents', 'plan.md'])
+  expect(list.mock.calls.map(([path]) => path)).toEqual([folder.path, other.path])
+  const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+    callback(0)
+    return 0
+  })
+  try {
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[aria-label="Expand folder · Reports"]')!.click(),
+    )
+    expect(host.querySelector('[role="treeitem"][aria-label="budget.xlsx"]')).not.toBeNull()
+    const budgetRow = host.querySelector<HTMLElement>(
+      '[role="treeitem"][aria-label="budget.xlsx"]',
+    )!
+    expect(budgetRow.getAttribute('aria-level')).toBe('3')
+    expect(budgetRow.hasAttribute('aria-expanded')).toBe(false)
+    await act(async () => budgetRow.click())
+    expect(openFile).toHaveBeenLastCalledWith(budget.path)
+    await act(async () =>
+      budgetRow.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })),
+    )
+    expect(openFile).toHaveBeenCalledTimes(1)
+    expect(navigate).not.toHaveBeenCalled()
+    const reportRow = host.querySelector<HTMLElement>('[role="treeitem"][aria-label="report.txt"]')!
+    await act(async () => reportRow.focus())
+    await act(async () =>
+      reportRow.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })),
+    )
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Documents')
+    await act(async () =>
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'End', bubbles: true }),
+      ),
+    )
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('plan.md')
+    await act(async () =>
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+      ),
+    )
+    expect(openFile).toHaveBeenLastCalledWith(plan.path)
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[aria-label="Collapse folder · Workspace"]')!.click(),
+    )
+    expect(host.querySelector('[role="treeitem"][aria-label="report.txt"]')).toBeNull()
+    expect(host.querySelector('[role="treeitem"][aria-label="plan.md"]')).not.toBeNull()
+  } finally {
+    frame.mockRestore()
+  }
+})
+
+it('bounds large folder rows, reveals more on request, and keeps a restored selection reachable', async () => {
+  const files = Array.from({ length: 10_000 }, (_, index) => ({
+    path: `${folder.path}\\document-${String(index).padStart(5, '0')}.txt`,
+    name: `document-${String(index).padStart(5, '0')}.txt`,
+    ext: 'txt',
+    mtimeMs: 0,
+    sizeBytes: 1,
+    starred: false,
+  }))
+  list.mockImplementation(async (path) => ({ ...listing(path), files }))
+  await render({ documents: true, selectedPath: files.at(-1)!.path })
+  expect(host.querySelectorAll('[role="treeitem"][data-kind="file"]')).toHaveLength(51)
+  expect(host.querySelector('[aria-label="document-09999.txt"]')).not.toBeNull()
+  const more = host.querySelector<HTMLButtonElement>('[aria-label="Load more · Workspace"]')!
+  expect(more.textContent).toContain('9949')
+  const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+    callback(0)
+    return 0
+  })
+  try {
+    await act(async () => more.click())
+    expect(host.querySelectorAll('[role="treeitem"][data-kind="file"]')).toHaveLength(101)
+    expect(more.textContent).toContain('9899')
+    expect(host.querySelector('[aria-label="document-00099.txt"]')).not.toBeNull()
+    expect(host.querySelector('[aria-label="document-09999.txt"]')).not.toBeNull()
+    expect(list).toHaveBeenCalledTimes(1)
+  } finally {
+    frame.mockRestore()
+  }
 })

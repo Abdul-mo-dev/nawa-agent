@@ -1,7 +1,69 @@
-import type { AiModelPolicy, AiProviderConfig, AiProviderId, AiSettings } from './types'
+import type {
+  AiGeneralAgentTest,
+  AiModelPolicy,
+  AiProviderConfig,
+  AiProviderId,
+  AiSettings,
+} from './types'
 import { isLocalModelConnection } from './local-endpoint'
 import { AI_PROVIDER_VISION, modelLacksVision } from './model-vision'
 import { normalizeReasoningPolicy, validateReasoningPolicy } from './reasoning-policy'
+
+export function normalizeGeneralAgentTest(raw: unknown): AiGeneralAgentTest | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const value = raw as AiGeneralAgentTest
+  if (
+    value.version !== 1 ||
+    value.route !== 'pi' ||
+    typeof value.adapter !== 'string' ||
+    !value.adapter ||
+    value.adapter.length > 100 ||
+    typeof value.identity !== 'string' ||
+    value.identity.length > 8192 ||
+    (value.configurationFingerprint !== undefined &&
+      (typeof value.configurationFingerprint !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(value.configurationFingerprint))) ||
+    (value.status === 'passed' && !value.configurationFingerprint) ||
+    !Number.isFinite(value.at) ||
+    value.at <= 0 ||
+    value.at > 8.64e15 ||
+    !['passed', 'failed', 'error', 'unsupported'].includes(value.status) ||
+    !['responded', 'unconfirmed'].includes(value.connection) ||
+    !value.runtime ||
+    !['managed', 'external'].includes(value.runtime.kind) ||
+    (value.runtime.kind === 'managed' &&
+      (typeof value.runtime.fingerprint !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(value.runtime.fingerprint))) ||
+    (value.reason !== undefined &&
+      ![
+        'configuration',
+        'tool-call',
+        'tool-result',
+        'request-failed',
+        'timeout',
+        'cancelled',
+        'unsupported',
+      ].includes(value.reason))
+  )
+    return undefined
+  return {
+    version: 1,
+    route: 'pi',
+    adapter: value.adapter,
+    identity: value.identity,
+    ...(value.configurationFingerprint
+      ? { configurationFingerprint: value.configurationFingerprint }
+      : {}),
+    at: value.at,
+    status: value.status,
+    connection: value.connection,
+    runtime:
+      value.runtime.kind === 'managed'
+        ? { kind: 'managed', fingerprint: value.runtime.fingerprint }
+        : { kind: 'external' },
+    ...(value.reason ? { reason: value.reason } : {}),
+  }
+}
 
 export function normalizeModelPolicy(raw: unknown): AiModelPolicy | undefined {
   if (!raw || typeof raw !== 'object') return undefined
@@ -25,6 +87,9 @@ export function normalizeModelPolicy(raw: unknown): AiModelPolicy | undefined {
     ...(normalizeReasoningPolicy(value.reasoning)
       ? { reasoning: normalizeReasoningPolicy(value.reasoning) }
       : {}),
+    ...(normalizeGeneralAgentTest(value.generalAgentTest)
+      ? { generalAgentTest: normalizeGeneralAgentTest(value.generalAgentTest) }
+      : {}),
     ...(value.tested &&
     typeof value.tested.identity === 'string' &&
     value.tested.identity.length <= 8192 &&
@@ -45,12 +110,51 @@ export function normalizeModelPolicy(raw: unknown): AiModelPolicy | undefined {
 
 /** Non-secret binding prevents a result for one model/endpoint being reused for another. */
 export function modelCapabilityIdentity(provider: AiProviderId, config: AiProviderConfig): string {
+  const policy = normalizeModelPolicy(config.policy)
+  const local = isLocalModelConnection(provider, { ...config, policy })
+  const context = policy?.contextTokens ?? (local ? 16384 : 65536)
+  const output = Math.max(
+    1024,
+    Math.min(policy?.outputTokens ?? (local ? 4096 : 8192), 131072, Math.floor(context / 2)),
+  )
+  let endpoint = config.baseUrl?.trim().replace(/\/$/, '') ?? ''
+  try {
+    const url = new URL(endpoint)
+    url.username = ''
+    url.password = ''
+    url.hash = ''
+    for (const key of [...url.searchParams.keys()])
+      if (key.toLowerCase() !== 'api-version') url.searchParams.set(key, '[redacted]')
+    endpoint = url.toString().replace(/\/$/, '')
+  } catch {
+    /* Validation reports invalid endpoints; identity must remain non-throwing. */
+    endpoint = endpoint ? '[invalid endpoint]' : ''
+  }
   return JSON.stringify([
+    2,
     provider,
     config.model.trim(),
-    config.baseUrl?.trim().replace(/\/$/, '') ?? '',
+    endpoint,
     config.cliPath?.trim() ?? '',
+    local,
+    context,
+    output,
+    policy?.outputField ?? '',
+    policy?.vision ?? null,
+    policy?.reasoning ?? null,
   ])
+}
+
+/** Opaque query values are never stored, so synchronous provider-policy caches cannot bind them. */
+export function canReuseModelCapabilityTest(config: AiProviderConfig): boolean {
+  if (!config.baseUrl) return true
+  try {
+    return [...new URL(config.baseUrl).searchParams.keys()].every(
+      (key) => key.toLowerCase() === 'api-version',
+    )
+  } catch {
+    return false
+  }
 }
 
 export function modelPolicyOf(
@@ -72,6 +176,7 @@ export function modelPolicyOf(
     Math.min(Math.floor(requested), 131072, Math.floor(contextTokens / 2)),
   )
   const tested =
+    canReuseModelCapabilityTest(config) &&
     policy?.tested?.identity === modelCapabilityIdentity(provider, config)
       ? policy.tested
       : undefined

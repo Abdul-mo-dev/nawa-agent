@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, createElement } from 'react'
+import { act, createElement, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { LAST_LOCATION_KEY } from '../src/renderer/src/explorer/model'
@@ -11,6 +11,15 @@ import {
   ShellNavigation,
 } from '../src/renderer/src/navigation/ShellNavigation'
 import type { AgentChatSummary } from '../src/shared/general-agent-api'
+import { LocaleProvider } from '../src/renderer/src/locale'
+import {
+  initialShellPanel,
+  rememberShellPanel,
+  SHELL_PANEL_KEY,
+  SHELL_SECTION_PANEL_ID,
+  toggleShellPanel,
+  type ShellPanel,
+} from '../src/renderer/src/navigation/shell-panel-state'
 
 const session = (id: string, runState?: AgentChatSummary['runState']): AgentChatSummary => ({
   id,
@@ -20,6 +29,12 @@ const session = (id: string, runState?: AgentChatSummary['runState']): AgentChat
   updatedAt: 1,
   runState,
 })
+const navigationDefaults = {
+  chatMode: 'workspace' as const,
+  historyOpen: false,
+  onShowAgent: () => {},
+  onToggleHistory: () => {},
+}
 let box: HTMLDivElement, root: Root
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -31,6 +46,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount())
   box.remove()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 it('restores desktop destinations and the existing Explorer folder preference where supported', () => {
@@ -54,25 +70,177 @@ it('shows an actionable waiting state in the permanent navigation while an edito
   await act(async () =>
     root.render(
       createElement(ShellNavigation, {
+        ...navigationDefaults,
         activity: run,
-        collapsed: true,
-        onOpen: open,
-        onToggleNavigation: vi.fn(),
-        onSettings: vi.fn(),
+        panel: null,
+        onTogglePanel: open,
+        onShowChat: vi.fn(),
         onHelp: vi.fn(),
         onOpenActivity: openActivity,
       }),
     ),
   )
   const folders = box.querySelector<HTMLButtonElement>('[data-testid="shell-destination-files"]')!
-  expect(folders.getAttribute('aria-label')).toContain('Files')
-  expect(folders.getAttribute('aria-label')).toContain('Waiting for you')
-  expect(box.querySelector('[data-testid="shell-destination-agent"]')).toBeNull()
+  expect(folders.getAttribute('aria-label')).toBe('Files')
+  expect(folders.getAttribute('aria-expanded')).toBe('false')
+  expect(
+    box.querySelector('[data-testid="shell-destination-agent"]')?.getAttribute('aria-label'),
+  ).toBe('Agent chat')
+  expect(box.querySelector('[data-testid="shell-destination-search"]')).toBeNull()
   expect(box.querySelector('[aria-current="page"]')).toBeNull()
   await act(async () => folders.click())
   expect(open).toHaveBeenCalledWith('files')
-  await act(async () => box.querySelector<HTMLButtonElement>('.ex-run-state')!.click())
+  const activity = box.querySelector<HTMLButtonElement>('[data-testid="shell-activity"]')!
+  expect(activity.getAttribute('aria-label')).toBe('Waiting for you')
+  await act(async () => activity.click())
   expect(openActivity).toHaveBeenCalledOnce()
+})
+it('keeps section state independent of the rail history popup and chat shortcuts', async () => {
+  const showChat = vi.fn(),
+    showAgent = vi.fn()
+  function Navigation() {
+    const [panel, setPanel] = useState<ShellPanel>(null)
+    const [historyOpen, setHistoryOpen] = useState(false)
+    const [chatMode, setChatMode] = useState<'workspace' | 'agent'>('workspace')
+    return createElement(ShellNavigation, {
+      panel,
+      historyOpen,
+      chatMode,
+      onTogglePanel: (next) => setPanel((current) => toggleShellPanel(current, next)),
+      onToggleHistory: () => setHistoryOpen((open) => !open),
+      onShowAgent: () => {
+        setChatMode('agent')
+        showAgent()
+      },
+      onShowChat: () => {
+        setChatMode('workspace')
+        showChat()
+      },
+      onHelp: vi.fn(),
+    })
+  }
+  await act(async () => root.render(createElement(Navigation)))
+  const button = (name: string) =>
+    box.querySelector<HTMLButtonElement>(`[data-testid="shell-destination-${name}"]`)!
+  expect(box.querySelectorAll('[aria-controls="shell-section-panel"]')).toHaveLength(3)
+  for (const name of ['files', 'home', 'settings']) {
+    await act(async () => button(name).click())
+    expect(
+      box.querySelectorAll('[aria-controls="shell-section-panel"][aria-expanded="true"]'),
+    ).toHaveLength(1)
+    expect(button(name).getAttribute('aria-expanded')).toBe('true')
+    expect(button(name).getAttribute('aria-controls')).toBe(SHELL_SECTION_PANEL_ID)
+  }
+  await act(async () => button('history').click())
+  expect(button('history').getAttribute('aria-expanded')).toBe('true')
+  expect(button('history').getAttribute('aria-haspopup')).toBe('dialog')
+  expect(button('history').hasAttribute('aria-controls')).toBe(false)
+  expect(button('settings').getAttribute('aria-expanded')).toBe('true')
+  await act(async () => button('history').click())
+  expect(button('history').getAttribute('aria-expanded')).toBe('false')
+  expect(button('settings').getAttribute('aria-expanded')).toBe('true')
+  await act(async () => button('settings').click())
+  expect(box.querySelectorAll('[aria-expanded="true"]')).toHaveLength(0)
+  await act(async () => button('agent').click())
+  expect(button('agent').getAttribute('aria-pressed')).toBe('true')
+  expect(showAgent).toHaveBeenCalledOnce()
+  expect(showChat).not.toHaveBeenCalled()
+  await act(async () =>
+    box.querySelector<HTMLButtonElement>('[data-testid="shell-show-chat"]')!.click(),
+  )
+  expect(button('agent').getAttribute('aria-pressed')).toBe('false')
+  expect(showChat).toHaveBeenCalledOnce()
+})
+it('moves keyboard focus in the icon rail without activating a section', async () => {
+  const open = vi.fn()
+  await act(async () =>
+    root.render(
+      createElement(ShellNavigation, {
+        ...navigationDefaults,
+        panel: null,
+        onTogglePanel: open,
+        onShowChat: vi.fn(),
+        onHelp: vi.fn(),
+      }),
+    ),
+  )
+  const buttons = [...box.querySelectorAll<HTMLButtonElement>('[data-rail-control]')]
+  buttons[0].focus()
+  const press = (key: string) =>
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+    )
+  await act(async () => {
+    press('ArrowDown')
+  })
+  expect(document.activeElement).toBe(buttons[1])
+  await act(async () => {
+    press('End')
+  })
+  expect(document.activeElement).toBe(buttons.at(-1))
+  await act(async () => {
+    press('ArrowDown')
+  })
+  expect(document.activeElement).toBe(buttons[0])
+  await act(async () => {
+    press('ArrowUp')
+  })
+  expect(document.activeElement).toBe(buttons.at(-1))
+  await act(async () => {
+    press('Home')
+  })
+  expect(document.activeElement).toBe(buttons[0])
+  expect(open).not.toHaveBeenCalled()
+})
+it.each([
+  ['ja', '会話履歴', 'ワークスペース'],
+  ['ar', 'سجل المحادثات', 'محادثة مساحة العمل'],
+] as const)('labels the icon-only rail accessibly in %s', async (initial, history, chat) => {
+  await act(async () =>
+    root.render(
+      createElement(LocaleProvider, {
+        initial,
+        children: createElement(ShellNavigation, {
+          ...navigationDefaults,
+          panel: null,
+          onTogglePanel: vi.fn(),
+          onShowChat: vi.fn(),
+          onHelp: vi.fn(),
+        }),
+      }),
+    ),
+  )
+  expect(
+    box.querySelector('[data-testid="shell-destination-history"]')?.getAttribute('aria-label'),
+  ).toBe(history)
+  expect(box.querySelector('[data-testid="shell-show-chat"]')?.getAttribute('aria-label')).toBe(
+    chat,
+  )
+})
+it('restores the adjacent section and honors an explicitly closed panel over legacy settings', () => {
+  expect(initialShellPanel()).toBeNull()
+  rememberDestination('files')
+  expect(initialShellPanel()).toBe('files')
+  rememberShellPanel('settings')
+  expect(initialShellPanel()).toBe('settings')
+  localStorage.setItem(SHELL_PANEL_KEY, 'history')
+  expect(initialShellPanel()).toBeNull()
+  localStorage.setItem(SHELL_PANEL_KEY, 'search')
+  expect(initialShellPanel()).toBeNull()
+  rememberShellPanel(null)
+  expect(initialShellPanel()).toBeNull()
+  localStorage.setItem(SHELL_PANEL_KEY, 'invalid')
+  expect(initialShellPanel()).toBeNull()
+})
+it('keeps navigation available when preference storage throws', () => {
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw new Error('Storage blocked')
+  })
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('Storage blocked')
+  })
+  expect(initialShellPanel()).toBeNull()
+  expect(() => rememberShellPanel('files')).not.toThrow()
 })
 it('opens a saved Pi session, a new draft, or a recent document from Home using their distinct owners', async () => {
   const entry = {

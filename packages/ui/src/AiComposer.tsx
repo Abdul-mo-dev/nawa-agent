@@ -6,6 +6,11 @@ import { useAiPanelPrefs } from './ai-panel-prefs-store'
 // Keep in sync with the CSS `max-height` on `.ai-input-box textarea` (7 lines à 24px)
 const MAX_TEXTAREA_HEIGHT = 168
 
+/** One horizontally scrollable row for a chat's model, sources and optional tools. */
+export function ChatComposerToolbar({ children }: { children: React.ReactNode }) {
+  return <div className="nawa-composer-toolbar">{children}</div>
+}
+
 /**
  * The AI panel input box shared by docs and sheets: auto-growing textarea
  * (Enter sends, Shift+Enter newline, Esc stops) plus a footer with optional

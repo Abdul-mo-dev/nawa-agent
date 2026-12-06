@@ -259,6 +259,50 @@ it('binds capability results to endpoint/model and does not assume Custom vision
   ).toContain('half')
 })
 
+it('invalidates provider observations when effective limits, reasoning or output protocol change', () => {
+  const identity = modelCapabilityIdentity('custom', local)
+  const tested = { identity, at: 1, tools: true }
+  for (const patch of [
+    { contextTokens: 32768 },
+    { outputTokens: 2048 },
+    { outputField: 'max_completion_tokens' as const },
+    {
+      reasoning: {
+        protocol: 'llama-cpp' as const,
+        levels: ['low' as const],
+        defaultLevel: 'low' as const,
+      },
+    },
+  ]) {
+    expect(
+      modelPolicyOf('custom', { ...local, policy: { ...patch, tested } }).tools,
+    ).toBeUndefined()
+  }
+  expect(
+    modelCapabilityIdentity('custom', { ...local, apiKey: 'do-not-store-this-key' }),
+  ).not.toContain('do-not-store-this-key')
+})
+
+it('does not reuse a capability verdict when opaque endpoint query values cannot be bound', () => {
+  const config = { ...local, baseUrl: `${local.baseUrl}?deployment=secret-routing` }
+  const tested = { identity: modelCapabilityIdentity('custom', config), at: 1, tools: false }
+  expect(modelPolicyOf('custom', { ...config, policy: { tested } }).tools).toBeUndefined()
+  expect(
+    modelPolicyOf('custom', {
+      ...config,
+      baseUrl: `${local.baseUrl}?deployment=another-routing`,
+      policy: { tested },
+    }).tools,
+  ).toBeUndefined()
+  const versioned = { ...local, baseUrl: `${local.baseUrl}?api-version=2025` }
+  expect(
+    modelPolicyOf('custom', {
+      ...versioned,
+      policy: { tested: { ...tested, identity: modelCapabilityIdentity('custom', versioned) } },
+    }).tools,
+  ).toBe(false)
+})
+
 it.each([
   ['minimax', 'MiniMax-M3', true],
   ['minimax', 'MiniMax-M2.7', false],

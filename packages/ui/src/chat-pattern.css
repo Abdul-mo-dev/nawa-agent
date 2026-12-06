@@ -1,0 +1,75 @@
+.nawa-editor-chat-scroll {
+  position: relative;
+  isolation: isolate;
+}
+.nawa-editor-chat-pattern {
+  --nawa-editor-pattern-color: var(--accent);
+  --nawa-editor-pattern-opacity: var(--ornament-opacity-subtle);
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  z-index: -1;
+  inline-size: min(60%, 240px);
+  block-size: min(30%, 140px);
+  overflow: hidden;
+  color: var(--nawa-editor-pattern-color);
+  opacity: var(--nawa-editor-pattern-opacity);
+  mask-image: radial-gradient(ellipse at right top, var(--text) 20%, transparent 100%);
+  pointer-events: none;
+  user-select: none;
+}
+.nawa-editor-chat-pattern[data-color='neutral'] {
+  --nawa-editor-pattern-color: var(--text-secondary);
+}
+.nawa-editor-chat-pattern[data-intensity='balanced'] {
+  --nawa-editor-pattern-opacity: var(--ornament-opacity-balanced);
+}
+.nawa-editor-chat-pattern[data-intensity='strong'] {
+  --nawa-editor-pattern-opacity: var(--ornament-opacity-strong);
+}
+.nawa-editor-chat-pattern .nawa-pattern-artwork {
+  position: absolute;
+  inset-block-start: -105px;
+  inset-inline-end: -105px;
+  display: block;
+  inline-size: 340px;
+  block-size: 340px;
+  pointer-events: none;
+}
+.nawa-editor-pattern-space {
+  position: relative;
+  isolation: isolate;
+  flex: 1 0 0;
+  min-inline-size: 0;
+  min-block-size: 0;
+  margin-block-start: -16px;
+  container: nawa-editor-pattern-space / size;
+  pointer-events: none;
+}
+.nawa-editor-pattern-space > .nawa-editor-chat-pattern {
+  inset-block-start: auto;
+  inset-block-end: 0;
+  inline-size: min(100%, 300px);
+  block-size: min(100%, 220px);
+  mask-image: radial-gradient(ellipse at right bottom, var(--text) 20%, transparent 100%);
+}
+.nawa-editor-pattern-space .nawa-pattern-artwork {
+  inset-block-start: auto;
+  inset-block-end: -110px;
+}
+.nawa-editor-chat-pattern:dir(rtl) {
+  mask-image: radial-gradient(ellipse at left top, var(--text) 20%, transparent 100%);
+}
+.nawa-editor-pattern-space > .nawa-editor-chat-pattern:dir(rtl) {
+  mask-image: radial-gradient(ellipse at left bottom, var(--text) 20%, transparent 100%);
+}
+@container nawa-editor-pattern-space (max-height: 63px) {
+  .nawa-editor-chat-pattern {
+    display: none;
+  }
+}
+@media (forced-colors: active), print {
+  .nawa-editor-chat-pattern {
+    display: none;
+  }
+}

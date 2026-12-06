@@ -3194,7 +3194,7 @@ export function App() {
   const inkCount = useMemo(() => (slide ? inkNodesOf(slide).length : 0), [slide])
   const clearInk = useCallback(() => arrangeActions.clearInk(ctxRef.current), [])
 
-  const _fileName = slide ? path?.split('/').pop() || t('appUntitledPresentation') : undefined
+  const fileName = slide ? path?.split(/[\\/]/).pop() || t('appUntitledPresentation') : undefined
 
   // Nawa CLI (`open --slide/--el`, `selection`): the shell evaluates this hook
   useEffect(() => {
@@ -3219,6 +3219,8 @@ export function App() {
         canUndo={histState.canUndo}
         canRedo={histState.canRedo}
         dirty={dirty}
+        fileName={fileName}
+        filePath={path}
         editing={!!editing || !!editingCell}
         autoSave={autoSave}
         onAutoSaveChange={setAutoSave}

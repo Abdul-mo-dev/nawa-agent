@@ -8,11 +8,18 @@ Nawa is an office workspace built on an [upstream open-source project](NOTICE). 
 
 ## What Nawa provides
 
-The desktop opens on Home. Use the existing **Workspace folders** section to browse folders in the shared directory panel; there is no separate Workspace folders navigation tab. The sidebar lists folders; the main panel lists their files. Choose **Workspace chat** or **General agent** in the composer, and choose a model above the composer on the right. **Conversation history**, directly below Workspace folders, opens beside the sidebar for the selected chat mode. Search finds files across registered folders, and each open document keeps its own editor tab and File Chat.
+The desktop opens on chat in one persistent layout. The 60px icon rail's **Nawa** and **Agent** shortcuts return to the current Workspace or General Agent conversation and draft. **Home**, **Files** and **Settings** share one adjacent panel; selecting its active icon closes it. Drag the panel edge to resize it on desktop. In a narrow window, the panel overlays the main area.
+
+**Files** shows all registered folders and their nested folders and documents in one tree. Open a document directly from the tree, or select a folder to use its file list and selection controls. Recent and Starred shortcuts sit beside the Files heading; Add folder, Remove workspace folder and the visible **Filter files** field keep browsing controls together.
+
+**Conversation history** opens a popover beside the rail while preserving the open section and document. Search saved chats and combine **Mode**, **Status** and **Folder** in one **Filters** dropdown. The categories retain independent selections; **Reset filters** keeps the search text.
+
+Workspace Chat, General Agent and File Chat share the same composer layout and appearance settings, including Pattern. Chat mode, model and task controls stay close to the draft. Opening a document keeps the rail available and shows its filename beside **Save**; compact document tabs and their tooltips identify the open files.
 
 - Open directories, select files and ask questions across the selected sources.
 - Workspace Chat and General Agent display Mermaid diagrams, styled HTML, tables, images and file artifacts directly in their replies. [Inline response guide](docs/general-agent.md#inline-responses-in-workspace-chat-and-general-agent).
 - General Agent and editor drafts restore their selected settings and attachments. All eight chat surfaces share reading-position and Jump to latest behavior. Workspace streaming preserves settled message rows; shared editor activity stays compact until expanded. [Conversation behavior](docs/chat-management.md).
+- General Agent records known output files in its task details, retains specific file checks and detects changed outputs. Saved models have separate Workspace and Pi readiness observations. [Results and model testing](docs/general-agent.md).
 - Read and edit an open document through its own assistant and editor tools.
 - Review proposed directory file changes before saving them.
 - Prepare selected files for knowledge search and table analysis.

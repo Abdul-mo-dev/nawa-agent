@@ -117,6 +117,7 @@ import type { Analytics, AnalyticsKeys } from './analytics'
 import { handleDroppedFiles } from './dropped-files'
 import { collectLaunchPaths } from './launch-paths'
 import { registerDesktopAiIpc } from '@nawa/electron-utils/desktop-ai-ipc'
+import { registerModelReadinessIpc } from './general-agent/model-readiness-ipc'
 import { registerDesktopAiSearchIpc } from '@nawa/ai-search/desktop-ipc'
 
 import {
@@ -326,6 +327,7 @@ import { normalizeFileSearchSettings, probeDecision, SearchReranker } from './fi
 import { listKnowledgeFiles, readKnowledgeFilePage, searchKnowledgeBase } from './knowledge-base'
 import { runHeadlessExport, type HeadlessExporters } from './headless-export'
 import { TabManager } from './tab-manager'
+import { isDocumentTabKind } from './editor-lifecycle'
 import { installShellCloseGuard } from './window-close-guard'
 import {
   activateDetached,
@@ -404,6 +406,12 @@ if (headlessArgv.kind !== 'none' || headlessAiSettings) {
 // relative to apps/shell in the monorepo layout.
 const SIDECAR_EXE = process.platform === 'win32' ? 'xlsx-sidecar.exe' : 'xlsx-sidecar'
 const APPS_ROOT = join(app.getAppPath(), '..')
+const bundledCliRunner = createCliRunner({
+  executable: process.execPath,
+  entry: app.isPackaged
+    ? join(process.resourcesPath, 'cli', 'nawa.cjs')
+    : join(APPS_ROOT, '..', 'packages', 'cli', 'dist', 'nawa.cjs'),
+})
 const DOCS_OUT = app.isPackaged
   ? join(process.resourcesPath, 'modules', 'docs')
   : join(APPS_ROOT, 'docs', 'out')
@@ -1620,10 +1628,18 @@ function registerHomeIpc(): void {
     settingsPath: APP_SETTINGS_PATH,
     isHomeSender: (sender) =>
       !shellWindow?.isDestroyed() && shellWindow?.webContents.id === sender.id,
+    isEditorSender: (sender) => {
+      const tab = tabManager?.describeWebContents(sender.id)
+      return !!(tab && isDocumentTabKind(tab.kind)) || !!detachedWindowForWebContents(sender.id)
+    },
     assertSender: assertDirectoryStagePicker,
   })
   const localModels = registerLocalModelsIpc(
     (sender) => !shellWindow?.isDestroyed() && shellWindow?.webContents.id === sender.id,
+  )
+  registerModelReadinessIpc(
+    (sender) => !shellWindow?.isDestroyed() && shellWindow?.webContents.id === sender.id,
+    localModels,
   )
   registerRuntimeSetupIpc(
     (sender) => !shellWindow?.isDestroyed() && shellWindow?.webContents.id === sender.id,
@@ -1655,11 +1671,14 @@ function registerHomeIpc(): void {
     workspaces.authorizeFolder,
     workspaces.authorizeResource,
     workspaces.selectedTools,
+    { cli: bundledCliRunner },
   )
 
   registerChatArtifactsIpc({
     getWindow: () => shellWindow,
     agentFolder,
+    listResults: agentFolder.listResults,
+    checkResult: agentFolder.checkResult,
     workspaceSelection: workspaces.artifactSelection,
     roots: workspaces.paths,
     openDocument: openDocumentPath,
@@ -3581,7 +3600,7 @@ ipcMain.handle('ai:open-model-settings', (event) => {
   if (win.isMinimized()) win.restore()
   win.show()
   win.focus()
-  tabManager?.openHomeTab()
+  // Settings lives beside the current document in the shared shell.
   win.webContents.send(HOME_CHANNELS.openSettings, { section: 'aiModel' })
 })
 registerProjectIpc()
@@ -3844,12 +3863,7 @@ app.whenReady().then(async () => {
     // the headless create_*/read_* tools delegate to the bundled Nawa CLI
     // (the same engines, no second implementation); it runs on the app's own
     // Node runtime via ELECTRON_RUN_AS_NODE
-    cliRunner: createCliRunner({
-      executable: process.execPath,
-      entry: app.isPackaged
-        ? join(process.resourcesPath, 'cli', 'nawa.cjs')
-        : join(APPS_ROOT, '..', 'packages', 'cli', 'dist', 'nawa.cjs'),
-    }),
+    cliRunner: bundledCliRunner,
     // lets the content tools take a `document` argument (tab id or path) and edit
     // a tab the *user* has open, with no create_session involved
     resolveTarget: createOpenTargetResolver({

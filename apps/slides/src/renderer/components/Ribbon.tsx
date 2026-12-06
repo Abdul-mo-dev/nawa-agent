@@ -16,6 +16,7 @@ import type { AnimEffectKind, GradientFillSpec, TransitionKind } from '../../sha
 import type { ChartStyleInfo } from '@nawa/pptx-render'
 import {
   useDismissablePopover,
+  DocumentTitle,
   useRibbonCollapse,
   Dropdown,
   THEME_COLORS,
@@ -1083,6 +1084,8 @@ export function Ribbon({
   canUndo,
   canRedo,
   dirty,
+  fileName,
+  filePath,
   editing,
   autoSave,
   onAutoSaveChange,
@@ -1236,7 +1239,7 @@ export function Ribbon({
   onFlip,
   canDistribute,
 }: Props) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const contextTab = contextTabForElement(contextElementType ?? null)
   const autoContextTab = autoContextTabForElement(contextElementType ?? null)
 
@@ -1797,6 +1800,7 @@ export function Ribbon({
         >
           <IconSave size={16} />
         </button>
+        <DocumentTitle name={fileName} path={filePath} dirty={dirty} lang={lang} />
         {/* onMouseDown+preventDefault like the format buttons: keep contentEditable focus so undo/redo reaches
             the active text edit. onClick with detail===0 covers keyboard activation (Enter/Space emit only click). */}
         <button

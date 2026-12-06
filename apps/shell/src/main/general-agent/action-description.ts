@@ -28,6 +28,8 @@ export function describeAgentAction(
       return { kind: 'writeFile', target: path }
     case 'edit':
       return { kind: 'editFile', target: path }
+    case 'record_output':
+      return { kind: 'recordOutput', target: path }
     case 'create_docx':
     case 'create_xlsx':
     case 'create_pptx':

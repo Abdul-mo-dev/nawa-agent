@@ -1,13 +1,17 @@
 import {
+  useCallback,
   useContext,
+  useEffect,
+  useState,
   type ComponentProps,
   type ReactNode,
   type Ref,
   type RefObject,
+  type SetStateAction,
   type UIEventHandler,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { AiComposer, ChatPanelHeader, CHAT_LABELS } from '@nawa/ui'
+import { AiComposer, ChatComposerToolbar, ChatPanelHeader, CHAT_LABELS } from '@nawa/ui'
 import { useI18n } from '../locale'
 import { useSidebarText } from '../explorer/sidebar-i18n'
 import { ChatHeaderTarget } from '../explorer/chat-header'
@@ -15,6 +19,31 @@ import { ChatModeSelector } from '../explorer/chat-mode'
 import { Icon } from '../explorer/Icons'
 import { ChatResourceRow, ChatResourceMenu } from './ChatResources'
 import { EmptySpacePattern, PatternBlankSpace } from '../appearance/EmptySpacePattern'
+import './conversation-layout.css'
+
+/** The navigation rail controls shell history; standalone chats keep their local popup. */
+export function useChatHistoryState(active = true) {
+  const target = useContext(ChatHeaderTarget)
+  const [localOpen, setLocalOpen] = useState(false)
+  const controlled = target?.historyOpen !== undefined
+  const onOpenChange = target?.onHistoryOpenChange
+  const open = active && (controlled ? target?.historyOpen === true : localOpen)
+  const setOpen = useCallback(
+    (next: SetStateAction<boolean>) => {
+      if (controlled) {
+        // A hidden runtime must not dismiss the shared history owned by the shell.
+        if (active) onOpenChange?.(typeof next === 'function' ? next(open) : next)
+      } else setLocalOpen(next)
+    },
+    [active, controlled, onOpenChange, open],
+  )
+  useEffect(() => {
+    if (!active || controlled) return
+    onOpenChange?.(localOpen)
+    return () => onOpenChange?.(false)
+  }, [active, controlled, localOpen, onOpenChange])
+  return [open, setOpen] as const
+}
 
 /** Presentation only. Runtime adapters retain ownership of execution, storage and permissions. */
 export function UniversalChatPanel({
@@ -59,8 +88,10 @@ export function UniversalChatPanel({
   const target = useContext(ChatHeaderTarget)
   return (
     <section
-      className={`ws-chat workspace-chat-main nawa-chat-panel${runtime === 'agent' ? ' pi-chat' : ''}`}
+      className={`ws-chat workspace-chat-main nawa-chat-panel nawa-conversation-surface${runtime === 'agent' ? ' pi-chat' : ''}`}
       aria-label={label}
+      data-runtime={runtime ?? 'workspace'}
+      data-empty={empty}
     >
       {headingRef && (
         <h2 ref={headingRef} tabIndex={-1} className="ex-sr-only">
@@ -97,7 +128,7 @@ export function UniversalChatPanel({
         onScroll={onScroll}
       >
         {patterns && <EmptySpacePattern placement="chat" active={empty} />}
-        {transcriptNotice}
+        {transcriptNotice && <div className="nawa-conversation-notices">{transcriptNotice}</div>}
         <div
           ref={contentRef}
           className="ws-chat-log nawa-chat-pattern-log"
@@ -110,7 +141,9 @@ export function UniversalChatPanel({
         </div>
       </div>
       {scrollControl && <div className="nawa-chat-scroll-control">{scrollControl}</div>}
-      <footer className="ws-chat-footer">{footer}</footer>
+      <footer className="ws-chat-footer">
+        <div className="nawa-conversation-footer-content">{footer}</div>
+      </footer>
     </section>
   )
 }
@@ -132,22 +165,26 @@ export function ChatHistoryControl({
 }) {
   const { lang } = useI18n()
   const label = CHAT_LABELS[lang].history
-  const sidebar = useContext(ChatHeaderTarget)?.historyPlacement === 'sidebar'
+  const target = useContext(ChatHeaderTarget)
+  const sidebar = target?.historyPlacement === 'sidebar'
+  const controlled = target?.historyOpen !== undefined
   return (
     <div className="nawa-directory-history-anchor" ref={anchorRef}>
-      <button
-        type="button"
-        className={sidebar ? 'nawa-chat-history ex-nav-item' : 'nawa-chat-history ex-tool'}
-        aria-label={label}
-        title={label}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={onToggle}
-        disabled={disabled}
-      >
-        <Icon name="recent" size={16} />
-        {sidebar && <span className="ex-nav-label">{label}</span>}
-      </button>
+      {!controlled && (
+        <button
+          type="button"
+          className={sidebar ? 'nawa-chat-history ex-nav-item' : 'nawa-chat-history ex-tool'}
+          aria-label={label}
+          title={label}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={onToggle}
+          disabled={disabled}
+        >
+          <Icon name="recent" size={16} />
+          {sidebar && <span className="ex-nav-label">{label}</span>}
+        </button>
+      )}
       {children}
       {status && (
         <span role="status" className="ex-sr-only">
@@ -197,8 +234,11 @@ export function UniversalChatComposer({
   const { s } = useSidebarText()
   return (
     <fieldset className="ws-chat-composer" disabled={disabled}>
-      <ChatResourceRow key={resourceKey} {...resources} />
-      {extraControls && <div className="nawa-composer-extra-controls">{extraControls}</div>}
+      <ChatComposerToolbar>
+        <ChatModeSelector />
+        <ChatResourceRow key={resourceKey} {...resources} />
+        {extraControls}
+      </ChatComposerToolbar>
       {notice}
       {attachments}
       <AiComposer
@@ -219,11 +259,6 @@ export function UniversalChatComposer({
             onAddFolder={onAddFolder}
           />
         }
-        footerStart={
-          <div className="nawa-composer-controls">
-            <ChatModeSelector />
-          </div>
-        }
       />
     </fieldset>
   )
@@ -234,7 +269,7 @@ export function ChatEmpty({ children }: { children?: ReactNode }) {
   return (
     <div className="ws-chat-empty">
       <h2>{s('Ask Nawa')}</h2>
-      <p>{children ?? s('Select files in the main panel, then ask a question.')}</p>
+      <p>{children ?? s('Choose files from the Files panel, then ask a question.')}</p>
     </div>
   )
 }

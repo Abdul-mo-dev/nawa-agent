@@ -223,7 +223,7 @@ test.describe('docs mirrored margins', () => {
       // the exported PDF opens in its own tab: return to the document, close the
       // preview the export opened, then Normal from the dialog clears the shift
       const shellPage = await waitForPageWithUrl(launched.app, 'shell/out')
-      await shellPage.locator('.tab-bar .tab-item', { hasText: 'mirror.docx' }).click()
+      await shellPage.getByRole('tab', { name: 'mirror.docx', exact: true }).click()
       await expect(page.locator('.pagination-preview')).toBeVisible()
       await page.keyboard.press('Escape')
       await expect(page.locator('.pagination-preview')).toBeHidden()

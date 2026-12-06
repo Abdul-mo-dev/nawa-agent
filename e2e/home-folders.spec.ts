@@ -105,7 +105,7 @@ test.describe('home folders panel', () => {
         existsSync(dir) && readdirSync(dir).some((file) => file.endsWith(extension))
       await expect.poll(() => hasFile(join(root, 'Personal'), '.pdf')).toBe(true)
       expect(hasFile(root, '.pdf')).toBe(false)
-      await expect(page.locator('.tab-bar .tab-item', { hasText: '.pdf' })).toBeVisible()
+      await expect(page.getByRole('tab', { name: /\.pdf$/i })).toBeVisible()
 
       await page.locator('.tab-bar .tab-item.tab-home').click()
       await expect(page.locator('.ex-content-heading h1')).toHaveText('Personal')

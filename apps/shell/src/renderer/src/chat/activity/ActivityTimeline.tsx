@@ -11,6 +11,8 @@ import { chatUxLabels } from '../../i18n/strings-chat-ux'
 import { agentOutcomeLabels } from '../../i18n/strings-agent-outcome'
 import { AgentTaskContextDetails } from '../../general-agent/AgentTaskContext'
 import { AgentOutcomeSummary } from './AgentOutcomeSummary'
+import { ArtifactResults, useArtifactResults } from '../results/ArtifactResults'
+import { agentResultsLabels } from '../../i18n/strings-agent-results'
 import './activity.css'
 
 const elapsed = (start: number, end: number) => {
@@ -218,6 +220,8 @@ export const ActivityTimeline = memo(function ActivityTimeline({
   const taskLabels = agentTaskLabels(lang)
   const ux = chatUxLabels(lang)
   const outcomeLabels = agentOutcomeLabels(lang)
+  const results = useArtifactResults()
+  const resultLabels = agentResultsLabels(lang)
   const [expanded, setExpanded] = useState(false)
   const [now, setNow] = useState(Date.now())
   const [copy, setCopy] = useState('')
@@ -271,13 +275,20 @@ export const ActivityTimeline = memo(function ActivityTimeline({
       </div>
     ) : null
   return (
-    <section className="directory-activity" aria-label={s('Request activity')}>
+    <section
+      ref={results?.anchorRef}
+      className="directory-activity"
+      aria-label={s('Request activity')}
+    >
       <div className="directory-activity-heading">
         <button
           type="button"
           className="directory-activity-toggle"
           aria-expanded={open}
-          onClick={() => setExpanded(!open)}
+          onClick={() => {
+            setExpanded(!open)
+            results?.setExpanded(!open)
+          }}
         >
           <span className={`directory-activity-indicator is-${activity.status}`} aria-hidden="true">
             {activity.status === 'running' ? (
@@ -304,6 +315,9 @@ export const ActivityTimeline = memo(function ActivityTimeline({
               s(label)
             )}
           </span>
+          {!!results?.count && (
+            <span>{resultLabels.count.replace('{count}', String(results.count))}</span>
+          )}
           {activity.startedAt !== undefined && (activity.finishedAt !== undefined || running) && (
             <time aria-hidden="true">
               {elapsed(activity.startedAt, activity.finishedAt ?? now)}
@@ -333,6 +347,7 @@ export const ActivityTimeline = memo(function ActivityTimeline({
       )}
       {open && (
         <div className="directory-activity-content">
+          <ArtifactResults />
           {activity.taskOutcome && !running && (
             <p className="agent-outcome-verification">{outcomeLabels.verificationNote}</p>
           )}

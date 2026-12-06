@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./ai-panel-prefs": "./src/ai-panel-prefs.ts",
+    "./appearance-preferences": "./src/appearance-preferences.ts",
     "./tokens.css": "./src/tokens.css",
     "./ui-direction.css": "./src/ui-direction.css",
     "./screentip.css": "./src/screentip.css",

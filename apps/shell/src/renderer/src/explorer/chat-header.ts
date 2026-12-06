@@ -1,4 +1,4 @@
-import { createContext, type ReactNode } from 'react'
+import { createContext, type ReactNode, type RefObject } from 'react'
 
 /** Chat retains ownership of its actions while the panel supplies their placement. */
 export const ChatHeaderTarget = createContext<{
@@ -10,6 +10,10 @@ export const ChatHeaderTarget = createContext<{
   sharedHistory?: 'owner' | 'consumer'
   onOpenSharedHistory?: () => void
   historyRequest?: number
+  /** The shell owns the history trigger; standalone editor popups remain optional. */
+  historyPanel?: HTMLElement | null
+  historyAnchor?: RefObject<HTMLElement | null>
+  historyOpen?: boolean
   historyPlacement?: 'below' | 'sidebar'
   onShowChat?: () => void
   onHistoryOpenChange?: (open: boolean) => void

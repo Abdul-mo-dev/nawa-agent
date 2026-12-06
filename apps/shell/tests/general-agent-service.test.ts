@@ -422,7 +422,20 @@ it('keeps many large tool inputs out of snapshots, serves full pending arguments
   await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
   const chat = agent.get(id)
   expect(chat.entries.filter((entry) => entry.role === 'tool')).toHaveLength(12)
-  expect(JSON.stringify(chat).length).toBeLessThan(10_000)
+  // Results add bounded file metadata; the transcript's original payload budget
+  // must still hold independently of that metadata and the lazy tool arguments.
+  const outputs = chat.entries.flatMap((entry) => entry.activity?.outputs ?? [])
+  expect(outputs).toHaveLength(12)
+  expect(JSON.stringify(outputs).length).toBeLessThan(12_000)
+  expect(JSON.stringify(outputs)).not.toContain(input.content.slice(0, 1000))
+  const transcript = {
+    ...chat,
+    entries: chat.entries.map((entry) => ({
+      ...entry,
+      ...(entry.activity ? { activity: { ...entry.activity, outputs: undefined } } : {}),
+    })),
+  }
+  expect(JSON.stringify(transcript).length).toBeLessThan(10_000)
   expect(JSON.parse(store.getToolDetails(id, chat.entries.at(-1)!.id).input!)).toEqual(input)
   expect(chat.entries.at(-1)?.activity?.targets).toEqual(['notes'])
 })

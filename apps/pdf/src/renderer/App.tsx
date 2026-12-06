@@ -157,6 +157,7 @@ import type { CharStyle } from './color-runs'
 import { platformShortcuts } from '@nawa/i18n'
 import {
   Dropdown,
+  DocumentTitle,
   aiPanelInitiallyOpen,
   rememberAiPanelOpen,
   useDismissablePopover,
@@ -7182,6 +7183,7 @@ export default function App() {
           >
             <IconSave />
           </button>
+          <DocumentTitle name={fileName} path={filePath} dirty={dirty} lang={lang} />
           <button
             className="qa-btn"
             data-tip={`${t('undo')} (${platformShortcuts('⌘Z')})`}

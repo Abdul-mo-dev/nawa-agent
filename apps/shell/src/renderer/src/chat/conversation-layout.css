@@ -1,0 +1,134 @@
+/* Shell conversations use one reading column in both runtimes. Editor chats keep their dock. */
+.nawa-main-chat > .nawa-workspace-chat-header > .nawa-chat-header-actions {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+
+.ws-chat.workspace-chat-main.nawa-chat-panel.nawa-conversation-surface {
+  --nawa-conversation-width: 800px;
+  --nawa-conversation-gutter: clamp(16px, 3cqi, 32px);
+  flex: 1 1 0;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: hidden;
+  background: var(--color-bg-page);
+}
+
+.nawa-conversation-surface.workspace-chat-main.nawa-chat-panel > .ws-chat-scroll {
+  flex: 1 1 0;
+  min-block-size: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable both-edges;
+  background: var(--color-bg-page);
+}
+
+.nawa-conversation-surface.workspace-chat-main.nawa-chat-panel > .ws-chat-scroll > .ws-chat-log,
+.nawa-conversation-surface.workspace-chat-main.nawa-chat-panel > .ws-chat-notice,
+.nawa-conversation-surface.workspace-chat-main.nawa-chat-panel > .chat-session-toolbar,
+.nawa-conversation-surface .nawa-conversation-notices,
+.nawa-conversation-surface .nawa-conversation-footer-content {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: calc(var(--nawa-conversation-width) + 2 * var(--nawa-conversation-gutter));
+  min-inline-size: 0;
+  margin-inline: auto;
+  padding-inline: var(--nawa-conversation-gutter);
+}
+
+.nawa-conversation-surface.workspace-chat-main.nawa-chat-panel > .ws-chat-scroll > .ws-chat-log {
+  gap: 24px;
+  padding-block: 28px 32px;
+  background: transparent;
+}
+
+.nawa-conversation-surface .nawa-chat-pattern-log > .nawa-pattern-blank-space {
+  margin-block-start: -24px;
+}
+
+.nawa-conversation-surface.workspace-chat-main.nawa-chat-panel > .ws-chat-scroll .ws-chat-user {
+  max-inline-size: min(85%, 640px);
+  padding: 10px 16px;
+  border-radius: 20px;
+}
+
+.nawa-conversation-surface.workspace-chat-main.nawa-chat-panel
+  > .ws-chat-scroll
+  .ws-chat-assistant {
+  line-height: 1.7;
+}
+
+.nawa-conversation-surface.workspace-chat-main .ws-chat-empty {
+  inline-size: 100%;
+  max-inline-size: 480px;
+  padding-block: 28px;
+}
+
+.nawa-conversation-surface.workspace-chat-main .ws-chat-empty h2 {
+  margin-block: 0 12px;
+  font-size: clamp(23px, 4cqi, 30px);
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.nawa-conversation-surface.workspace-chat-main .ws-chat-empty p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+
+/* The composer stays in normal flex flow, leaving scroll ownership with the transcript. */
+.nawa-conversation-surface.workspace-chat-main.nawa-chat-panel > .ws-chat-footer {
+  flex: 0 1 auto;
+  min-block-size: 0;
+  max-block-size: 60%;
+  padding-block: 8px max(16px, env(safe-area-inset-bottom));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable both-edges;
+  background: var(--color-bg-page);
+}
+
+.nawa-conversation-surface.workspace-chat-main.nawa-chat-panel .ws-chat-composer {
+  padding: 0;
+  background: transparent;
+}
+
+.nawa-conversation-surface .nawa-conversation-footer-content > .ws-chat-notice,
+.nawa-conversation-surface .nawa-conversation-notices > .ws-chat-notice,
+.nawa-conversation-surface .nawa-conversation-notices > .workspace-scope-help {
+  margin-inline: 0;
+}
+
+.nawa-conversation-surface.pi-chat .pi-approval {
+  margin-inline: 0;
+  border-radius: 12px;
+}
+
+@media (max-height: 600px) {
+  .nawa-conversation-surface.workspace-chat-main.nawa-chat-panel > .ws-chat-footer {
+    padding-block: 4px 8px;
+  }
+  .nawa-conversation-surface.workspace-chat-main .ws-chat-empty {
+    padding-block: 12px;
+  }
+}
+
+.nawa-workspace-chat-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.nawa-workspace-chat-title > svg {
+  flex: none;
+}
+.nawa-workspace-chat-title > span {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

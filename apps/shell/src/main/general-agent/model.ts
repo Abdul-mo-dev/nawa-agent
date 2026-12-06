@@ -30,8 +30,7 @@ export function generalAgentModel(
   if (provider !== 'custom' && !config.apiKey.trim())
     throw new Error(`Set the ${provider} API key in Nawa Settings.`)
   const policy = modelPolicyOf(provider, config, settings.maxOutputTokens)
-  if (policy.tools === false)
-    throw new Error('This model failed the tool-calling test. Choose a tool-capable model.')
+  // The provider probe uses another execution route. Its result must not block Pi.
   const api = {
     'openai-compatible': 'openai-completions',
     anthropic: 'anthropic-messages',

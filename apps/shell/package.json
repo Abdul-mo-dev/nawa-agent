@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@nawa/file-formats": "*",
+    "@nawa/file-parse": "*",
     "@nawa/agent-core": "*",
     "@nawa/ai-provider": "*",
     "@nawa/ai-search": "*",

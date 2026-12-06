@@ -5,6 +5,7 @@ import type { AgentChatSummary } from '../../../shared/general-agent-api'
 import { Icon } from '../explorer/Icons'
 import { useSidebarText } from '../explorer/sidebar-i18n'
 import { useHistoryPopup, type HistoryPlacement } from '../history/history-popup'
+import { historyRunStatusLabel } from '../history/run-status'
 import { useI18n } from '../locale'
 import { generalAgentLabels } from './labels'
 import '../history/history.css'
@@ -14,6 +15,7 @@ export function AgentHistoryPanel({
   currentId,
   anchorRef,
   placement = 'sidebar',
+  panelTarget,
   onOpen,
   onClose,
   onNew,
@@ -22,6 +24,7 @@ export function AgentHistoryPanel({
   currentId: string | null
   anchorRef: RefObject<HTMLElement | null>
   placement?: HistoryPlacement
+  panelTarget?: HTMLElement | null
   onOpen: (id: string) => void
   onClose: () => void
   onNew?: () => void
@@ -36,6 +39,7 @@ export function AgentHistoryPanel({
     placement,
     rtl: lang === 'ar',
     onClose,
+    enabled: !panelTarget,
   })
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase()
@@ -43,28 +47,36 @@ export function AgentHistoryPanel({
       ? sessions.filter((item) => `${item.title}\n${item.cwd}`.toLocaleLowerCase().includes(needle))
       : sessions
   }, [query, sessions])
-  if (!position) return null
+  if (!position && !panelTarget) return null
   return createPortal(
     <div
       ref={panelRef}
-      className="nawa-history-panel nawa-agent-history-panel"
-      role="dialog"
+      className={
+        'nawa-history-panel nawa-agent-history-panel' + (panelTarget ? ' is-embedded' : '')
+      }
+      role={panelTarget ? 'region' : 'dialog'}
       aria-label={agent.history}
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
-      style={{ position: 'fixed', boxSizing: 'border-box', ...position, zIndex: 1000 }}
+      style={
+        panelTarget
+          ? undefined
+          : { position: 'fixed', boxSizing: 'border-box', ...position, zIndex: 1000 }
+      }
     >
-      <div className="nawa-history-heading">
-        <strong>{agent.history}</strong>
-        <button
-          type="button"
-          className="nawa-history-icon"
-          aria-label={s('Close history')}
-          title={s('Close history')}
-          onClick={onClose}
-        >
-          <Icon name="close" size={16} />
-        </button>
-      </div>
+      {!panelTarget && (
+        <div className="nawa-history-heading">
+          <strong>{agent.history}</strong>
+          <button
+            type="button"
+            className="nawa-history-icon"
+            aria-label={s('Close history')}
+            title={s('Close history')}
+            onClick={onClose}
+          >
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+      )}
       <div className="nawa-history-filters">
         <input
           type="search"
@@ -108,14 +120,12 @@ export function AgentHistoryPanel({
               <span title={session.cwd}>
                 <bdi>{session.cwd}</bdi>
               </span>
-              {session.runState && (
-                <span>{session.runState === 'waiting' ? agent.waiting : agent.running}</span>
-              )}
+              {session.runState && <span>{s(historyRunStatusLabel(session.runState)!)}</span>}
             </button>
           </div>
         ))}
       </div>
     </div>,
-    document.body,
+    panelTarget ?? document.body,
   )
 }

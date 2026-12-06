@@ -67,7 +67,8 @@ function localReference(value: unknown): string {
   return path
 }
 
-export async function authorizedArtifact(access: ArtifactAccess, value: unknown): Promise<string> {
+/** Resolve the saved scope before touching disk; also supports recording a missing output. */
+export function artifactPath(access: ArtifactAccess, value: unknown): string {
   const reference = localReference(value)
   let path = isAbsolute(reference)
     ? resolve(reference)
@@ -93,6 +94,11 @@ export async function authorizedArtifact(access: ArtifactAccess, value: unknown)
     throw new Error('File is outside this conversation’s scope.')
   // Reject network/device paths even if a remote folder was manually registered for Explorer.
   if (/^[\\/]{2}/.test(path)) throw new Error('Remote artifact paths are unavailable.')
+  return path
+}
+
+export async function authorizedArtifact(access: ArtifactAccess, value: unknown): Promise<string> {
+  const path = artifactPath(access, value)
   await authorizePath(access.roots, path)
   return path
 }

@@ -23,6 +23,7 @@ import {
   UniversalChatComposer,
   ChatHistoryControl,
   ChatEmpty,
+  useChatHistoryState,
 } from './chat/UniversalChatPanel'
 import {
   ChatPanelHeader,
@@ -120,8 +121,8 @@ function HistoryWorkspace(props: WorkspaceChatProps) {
   }, [props.navigationReady])
   const [mountVersion, setMountVersion] = useState(0)
   const [historyVersion, setHistoryVersion] = useState(0)
-  const [historyOpen, setHistoryOpen] = useState(false)
   const historyActive = headerTarget?.active !== false || headerTarget?.sharedHistory === 'owner'
+  const [historyOpen, setHistoryOpen] = useChatHistoryState(historyActive)
   const handledHistoryRequest = useRef(0)
   const sharedHistoryRequest = headerTarget?.historyRequest ?? 0
   const prepareHistory = headerTarget?.onPrepareHistory
@@ -135,16 +136,10 @@ function HistoryWorkspace(props: WorkspaceChatProps) {
     handledHistoryRequest.current = sharedHistoryRequest
     prepareHistory?.()
     setHistoryOpen(true)
-  }, [sharedHistoryRequest, prepareHistory, headerTarget?.sharedHistory])
-  const onHistoryOpenChange = headerTarget?.onHistoryOpenChange
-  useEffect(() => {
-    if (!historyActive) return
-    onHistoryOpenChange?.(historyOpen)
-    return () => onHistoryOpenChange?.(false)
-  }, [historyActive, historyOpen, onHistoryOpenChange])
+  }, [sharedHistoryRequest, prepareHistory, headerTarget?.sharedHistory, setHistoryOpen])
   useEffect(() => {
     if (!historyActive) setHistoryOpen(false)
-  }, [historyActive])
+  }, [historyActive, setHistoryOpen])
   const historyAnchorRef = useRef<HTMLDivElement>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -334,47 +329,52 @@ function HistoryWorkspace(props: WorkspaceChatProps) {
     // A request is a navigation command. Do not reopen it on every session update.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.request?.key, !!session])
-  const historyPanel = historyOpen ? (
-    <HistoryPanel
-      folder={props.folder}
-      anchorRef={historyAnchorRef}
-      placement={headerTarget?.historyPlacement}
-      currentId={session?.id ?? ''}
-      currentAgentId={props.currentAgentId}
-      workspaceActive={headerTarget?.active !== false}
-      version={historyVersion}
-      onOpen={async (id) => {
-        const openedFile = await openChat(id)
-        setHistoryOpen(false)
-        props.onActivateWorkspaceMode?.()
-        if (!openedFile) headerTarget?.onShowChat?.()
-      }}
-      onOpenAgent={
-        props.onOpenAgentHistory
-          ? (id) => {
-              setHistoryOpen(false)
-              props.onOpenAgentHistory?.(id)
-            }
-          : undefined
-      }
-      onRename={renameChat}
-      onDelete={deleteChat}
-      recentlyDeletedId={lastDeletedId}
-      onArchive={(id, archived) => historyAction(() => window.nawaHistory.archive(id, archived))}
-      onRestore={(id) =>
-        historyAction(async () => {
-          await window.nawaHistory.restore(id)
-          if (lastDeletedId === id) setLastDeletedId(null)
-        })
-      }
-      onPurge={(id) => historyAction(() => window.nawaHistory.purge(id))}
-      onClose={() => setHistoryOpen(false)}
-    />
-  ) : null
+  const historyPanel =
+    historyOpen &&
+    (headerTarget?.historyOpen === undefined ||
+      headerTarget.historyPanel ||
+      headerTarget.historyAnchor) ? (
+      <HistoryPanel
+        folder={props.folder}
+        anchorRef={headerTarget?.historyAnchor ?? historyAnchorRef}
+        placement={headerTarget?.historyPlacement}
+        panelTarget={headerTarget?.historyPanel}
+        currentId={session?.id ?? ''}
+        currentAgentId={props.currentAgentId}
+        workspaceActive={headerTarget?.active !== false}
+        version={historyVersion}
+        onOpen={async (id) => {
+          const openedFile = await openChat(id)
+          setHistoryOpen(false)
+          props.onActivateWorkspaceMode?.()
+          if (!openedFile) headerTarget?.onShowChat?.()
+        }}
+        onOpenAgent={
+          props.onOpenAgentHistory
+            ? (id) => {
+                setHistoryOpen(false)
+                props.onOpenAgentHistory?.(id)
+              }
+            : undefined
+        }
+        onRename={renameChat}
+        onDelete={deleteChat}
+        recentlyDeletedId={lastDeletedId}
+        onArchive={(id, archived) => historyAction(() => window.nawaHistory.archive(id, archived))}
+        onRestore={(id) =>
+          historyAction(async () => {
+            await window.nawaHistory.restore(id)
+            if (lastDeletedId === id) setLastDeletedId(null)
+          })
+        }
+        onPurge={(id) => historyAction(() => window.nawaHistory.purge(id))}
+        onClose={() => setHistoryOpen(false)}
+      />
+    ) : null
   if (!session)
     return (
       <section
-        className="ws-chat workspace-chat-main nawa-chat-panel"
+        className="ws-chat workspace-chat-main nawa-chat-panel nawa-conversation-surface"
         aria-label={s('Nawa conversation history')}
       >
         {headerTarget?.sharedHistory === 'owner' &&
@@ -417,8 +417,10 @@ function HistoryWorkspace(props: WorkspaceChatProps) {
           {s('Hide chat')}
         </button>
         <footer className="ws-chat-footer">
-          <div className="ws-chat-composer">
-            <ChatModeSelector />
+          <div className="nawa-conversation-footer-content">
+            <div className="ws-chat-composer">
+              <ChatModeSelector />
+            </div>
           </div>
         </footer>
       </section>

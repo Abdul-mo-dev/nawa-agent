@@ -125,7 +125,7 @@ test('linked notes navigate to headings and blocks, retain their root, and expos
         filePath: targetPath,
       })) as typeof dialog.showSaveDialog
     }, moved)
-    await shell.locator('.tab-item', { hasText: 'Target' }).click()
+    await shell.getByRole('tab', { name: /Target/ }).click()
     await expect(shell.locator('.tab-item.active')).toContainText('Target')
     await target.getByRole('button', { name: /Save As/ }).click()
     await expect(target.locator('.status-file')).toHaveText('Relocated.md')
@@ -163,7 +163,7 @@ test('wiki completion and sanitized note creation save valid literals and block 
       .click({ modifiers: ['ControlOrMeta'] })
     await notePage(launched.app, 'a_b.md')
     expect(await readFile(join(root, 'a_b.md'), 'utf8')).toBe('')
-    await shell.locator('.tab-item', { hasText: 'Index' }).click()
+    await shell.getByRole('tab', { name: /Index/ }).click()
     await expect(shell.locator('.tab-item.active')).toContainText('Index')
     await expect(index.locator('.doc-editor')).toContainText('[[a_b|Create note]]')
     await index.locator('.doc-editor p', { hasText: 'Completion area' }).selectText()

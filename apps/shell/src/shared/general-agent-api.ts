@@ -2,6 +2,7 @@ import type { ResourceSelection } from './resource-selection'
 import type { ActivityStatus } from './directory-activity'
 import type { AgentTaskContext, AgentTaskOptions } from './general-agent-context'
 import type { AgentPolicyApproval } from './general-agent-policy'
+import type { ChatArtifactReceipt } from './chat-artifacts'
 import type {
   AgentActionDescriptor,
   AgentModelRetry,
@@ -47,6 +48,8 @@ export interface AgentEntryActivity {
   action?: AgentActionDescriptor
   retry?: AgentModelRetry
   outcome?: AgentTaskOutcome
+  /** Known local outputs only; arbitrary command text and read targets are never inferred. */
+  outputs?: ChatArtifactReceipt[]
 }
 export interface AgentEntry {
   id: string

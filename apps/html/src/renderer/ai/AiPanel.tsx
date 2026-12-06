@@ -1,4 +1,4 @@
-import { ChatToolActivity, ChatScrollArea, useChatScroll } from '@nawa/ui'
+import { ChatToolActivity, ChatScrollArea, ChatComposerToolbar, useChatScroll } from '@nawa/ui'
 import { useChatSkills, ChatSkillsMenu, ChatSkillChips } from '@nawa/ui'
 import { imageGenerationAvailable } from '@nawa/ai-provider/browser'
 // Modified for Nawa: product branding and upgrade compatibility.
@@ -1212,7 +1212,7 @@ export function AiPanel({
       </ChatPanelHeader>
 
       {chatManagement.toolbar}
-      <ChatScrollArea scroll={chatScroll} lang={lang}>
+      <ChatScrollArea scroll={chatScroll} lang={lang} empty={chat.length === 0}>
         {chat.length === 0 && (
           <div className="ai-chat-empty">
             <div className="ai-chat-empty-title">
@@ -1472,12 +1472,24 @@ export function AiPanel({
           </div>
         )}
         {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
-        {chatManagement.sources}
+        <ChatComposerToolbar>
+          {chatManagement.sources}
+          {chatSkills.available && <ChatSkillsMenu draft={chatSkills} lang={lang} />}
+          <ChatModelPicker
+            lang={lang}
+            onOpenSettings={window.htmlApi?.openAiModelSettings}
+            loadSettings={loadChatModelSettings}
+            onChange={(id) => {
+              setRendererChatModel(id)
+              chatManagement.draftContextChanged()
+            }}
+            initialId={getRendererChatModel()}
+            disabled={busy}
+            compact
+          />
+        </ChatComposerToolbar>
         {chatSkills.available && (
-          <div className="chat-skills-draft">
-            <ChatSkillChips ids={chatSkills.selected} lang={lang} onRemove={chatSkills.toggle} />
-            <ChatSkillsMenu draft={chatSkills} lang={lang} />
-          </div>
+          <ChatSkillChips ids={chatSkills.selected} lang={lang} onRemove={chatSkills.toggle} />
         )}
         <AiComposer
           layout="inline"
@@ -1512,18 +1524,6 @@ export function AiPanel({
           onPasteText={onPasteText}
           footerStart={
             <>
-              <ChatModelPicker
-                lang={lang}
-                onOpenSettings={window.htmlApi?.openAiModelSettings}
-                loadSettings={loadChatModelSettings}
-                onChange={(id) => {
-                  setRendererChatModel(id)
-                  chatManagement.draftContextChanged()
-                }}
-                initialId={getRendererChatModel()}
-                disabled={busy}
-                compact
-              />
               <button
                 type="button"
                 className="ai-attach-btn"

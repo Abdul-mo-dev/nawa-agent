@@ -102,7 +102,7 @@ test('Markdown File menu exports paginated PNG files with formula and local imag
     })
     // PDF export may open another tab; select the Markdown editor again.
     const shellPage = await waitForPageWithUrl(launched.app, 'shell/out')
-    await shellPage.locator('.tab-bar .tab-item', { hasText: 'report.md' }).click()
+    await shellPage.getByRole('tab', { name: 'report.md', exact: true }).click()
     await exportMenu(launched.app, 'Export as Images…')
     await expect(page.locator('.status-export')).toHaveCount(0)
     expect((await readdir(dir)).filter((name) => name.startsWith('report-images-'))).toEqual(

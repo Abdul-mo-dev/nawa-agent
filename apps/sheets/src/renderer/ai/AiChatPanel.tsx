@@ -1,4 +1,4 @@
-import { ChatToolActivity, ChatScrollArea, useChatScroll } from '@nawa/ui'
+import { ChatToolActivity, ChatScrollArea, ChatComposerToolbar, useChatScroll } from '@nawa/ui'
 import { ChatSkillsMenu, ChatSkillChips, type ChatSkillsDraft } from '@nawa/ui'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { ChatPanelHeader, ChatNewButton } from '@nawa/ui'
@@ -508,7 +508,11 @@ export function AiChatPanel({
       </ChatPanelHeader>
 
       {chatToolbar}
-      <ChatScrollArea scroll={chatScroll} lang={lang}>
+      <ChatScrollArea
+        scroll={chatScroll}
+        lang={lang}
+        empty={chat.length === 0 && historicChat.length === 0}
+      >
         {/* Past conversation (read-only transcript), shown continuously with the current turn */}
         {historicChat.length > 0 && (
           <>
@@ -659,12 +663,24 @@ export function AiChatPanel({
 
       <div className="ai-composer">
         {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
-        {chatSources}
+        <ChatComposerToolbar>
+          {chatSources}
+          {chatSkills.available && <ChatSkillsMenu draft={chatSkills} lang={lang} />}
+          <ChatModelPicker
+            lang={lang}
+            onOpenSettings={window.desktopApi?.openAiModelSettings}
+            loadSettings={loadChatModelSettings}
+            onChange={(id) => {
+              setRendererChatModel(id)
+              onDraftContextChange()
+            }}
+            initialId={getRendererChatModel()}
+            disabled={aiBusy}
+            compact
+          />
+        </ChatComposerToolbar>
         {chatSkills.available && (
-          <div className="chat-skills-draft">
-            <ChatSkillChips ids={chatSkills.selected} lang={lang} onRemove={chatSkills.toggle} />
-            <ChatSkillsMenu draft={chatSkills} lang={lang} />
-          </div>
+          <ChatSkillChips ids={chatSkills.selected} lang={lang} onRemove={chatSkills.toggle} />
         )}
         <AiComposer
           layout="inline"
@@ -798,18 +814,6 @@ export function AiChatPanel({
 
           footerStart={
             <>
-              <ChatModelPicker
-                lang={lang}
-                onOpenSettings={window.desktopApi?.openAiModelSettings}
-                loadSettings={loadChatModelSettings}
-                onChange={(id) => {
-                  setRendererChatModel(id)
-                  onDraftContextChange()
-                }}
-                initialId={getRendererChatModel()}
-                disabled={aiBusy}
-                compact
-              />
               <button
                 className="ai-attach-btn"
                 onClick={onPickAttachments}

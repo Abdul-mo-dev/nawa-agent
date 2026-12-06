@@ -54,7 +54,7 @@ test('redaction stays in the current tab and accumulates on its working copy', a
     await expect(editor.locator('.textLayer')).toContainText('SECRET-TWO')
     expect(await editor.evaluate(() => window.pdfApi.consumePending())).toBe(copy)
     const shellPage = await waitForPageWithUrl(launched.app, 'shell/out')
-    await expect(shellPage.locator('.tab-title').filter({ hasText: 'redacted.pdf' })).toBeVisible()
+    await expect(shellPage.getByRole('tab', { name: 'redacted.pdf', exact: true })).toBeVisible()
     await launched.app.evaluate(({ dialog }) => {
       dialog.showSaveDialog = async () => {
         throw new Error('Unexpected second Save As')

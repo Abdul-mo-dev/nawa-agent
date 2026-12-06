@@ -1,6 +1,8 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import type {
   AiChatResponse,
+  AiGeneralAgentTest,
+  AiGeneralAgentReadiness,
   AiMediaProviderConfig,
   AiMediaProviderId,
   AiMediaProviderMeta,
@@ -349,6 +351,9 @@ export interface HomeApi extends WorkspaceApi {
   getCustomModels(baseUrl: string, apiKey?: string, profileId?: string): Promise<CodexModelCatalog>
   /** one-shot round trip against the given (possibly unsaved) settings — the settings-UI connection test */
   testAiSettings(settings: AiSettings): Promise<AiChatResponse>
+  testGeneralAgentModel(settings: AiSettings): Promise<AiGeneralAgentTest>
+  getGeneralAgentReadiness(settings: AiSettings): Promise<AiGeneralAgentReadiness>
+  cancelGeneralAgentModelTest(): Promise<void>
   /** image generation / media analysis provider catalog */
   getAiMediaProviders(): AiMediaProviderMeta[]
 

@@ -8,8 +8,9 @@ import {
 } from '../src/renderer/src/explorer/IndexSelectedButton'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { DEFAULT_RAG_SETTINGS } from '../src/shared/rag-api'
+import { WorkspaceControlPanel } from '../src/renderer/src/explorer/WorkspaceControlPanel'
 
-function fixture() {
+function fixture(inFilesPanel = false) {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true
@@ -31,7 +32,8 @@ function fixture() {
   const indexSelected = vi.fn(async () => ({ running: false }))
   const prepareSelected = vi.fn(async () => ({ failedFiles: 0, blockedTables: 0 }))
   const save = vi.fn(),
-    openSettings = vi.fn()
+    openSettings = vi.fn(),
+    overlayChange = vi.fn()
   Object.assign(window, {
     nawaRag: { settings, indexSelected, progress: async () => ({ running }), onChanged, save },
     nawaAnalytics: {
@@ -41,29 +43,46 @@ function fixture() {
       saveSettings: save,
     },
   })
-  const host = document.createElement('div')
-  document.body.append(host)
+  const host = document.createElement('div'),
+    filesHost = document.createElement('div')
+  document.body.append(host, filesHost)
   const root = createRoot(host),
     folder = 'C:\\Docs',
     first = folder + '\\sales.xlsx',
     second = folder + '\\notes.docx'
   const actionsRef = createRef<SelectedFileActions>()
-  const render = (paths = [first, second]) =>
+  const render = (paths = [first, second], filesVisible = true) =>
     act(async () =>
       root.render(
         createElement(
           LocaleProvider,
           { initial: 'en' },
-          createElement(IndexSelectedButton, {
-            folder,
-            selectedFiles: paths,
-            onOpenSettings: openSettings,
-            actionsRef,
-          }),
+          inFilesPanel
+            ? createElement(WorkspaceControlPanel, {
+                presentation: 'main',
+                visible: false,
+                filesVisible,
+                folder,
+                selectedFiles: paths,
+                onOpenSettings: openSettings,
+                indexTarget: filesHost,
+                fileActionsRef: actionsRef,
+                onFileOverlayChange: overlayChange,
+                closeLabel: 'Hide chat',
+                onClose: () => {},
+                assistant: null,
+              })
+            : createElement(IndexSelectedButton, {
+                folder,
+                selectedFiles: paths,
+                onOpenSettings: openSettings,
+                actionsRef,
+              }),
         ),
       ),
     )
-  const button = () => host.querySelector<HTMLButtonElement>('.nawa-index-selected')!
+  const button = () =>
+    (inFilesPanel ? filesHost : host).querySelector<HTMLButtonElement>('.nawa-index-selected')!
   const click = () =>
     act(async () => {
       button().click()
@@ -71,6 +90,7 @@ function fixture() {
   const close = () => {
     act(() => root.unmount())
     host.remove()
+    filesHost.remove()
   }
   const busy = (value: boolean) =>
     act(async () => {
@@ -79,6 +99,7 @@ function fixture() {
     })
   return {
     host,
+    filesHost,
     folder,
     first,
     second,
@@ -92,6 +113,7 @@ function fixture() {
     prepareSelected,
     save,
     openSettings,
+    overlayChange,
     actionsRef,
   }
 }
@@ -138,6 +160,41 @@ it('prepares tables when embeddings are unconfigured and provides a direct setti
   } finally {
     f.close()
   }
+})
+
+it('opens indexing details from Files while chat is hidden and releases native-editor suspension', async () => {
+  const f = fixture(true)
+  try {
+    f.indexSelected.mockRejectedValue(new Error('Embedding connection failed.'))
+    await f.render()
+    await f.click()
+    expect(f.host.querySelector('aside')?.hidden).toBe(true)
+    const openDetails = () =>
+      act(async () => f.filesHost.querySelector<HTMLButtonElement>('.nawa-index-warning')!.click())
+    await openDetails()
+    expect(document.querySelector('dialog[open]')?.textContent).toContain(
+      'Embedding connection failed.',
+    )
+    expect(f.overlayChange).toHaveBeenLastCalledWith(true)
+
+    await f.render(undefined, false)
+    expect(document.querySelector('dialog[open]')).toBeNull()
+    expect(f.overlayChange).toHaveBeenLastCalledWith(false)
+
+    await f.render()
+    expect(document.querySelector('dialog[open]')).not.toBeNull()
+    expect(f.overlayChange).toHaveBeenLastCalledWith(true)
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>('dialog[open] header button')!.click(),
+    )
+    expect(document.querySelector('dialog[open]')).toBeNull()
+    expect(f.overlayChange).toHaveBeenLastCalledWith(false)
+    await openDetails()
+    expect(f.overlayChange).toHaveBeenLastCalledWith(true)
+  } finally {
+    f.close()
+  }
+  expect(f.overlayChange).toHaveBeenLastCalledWith(false)
 })
 
 it('keeps the invocation scope when selection changes and prevents duplicate clicks', async () => {

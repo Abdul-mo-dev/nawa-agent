@@ -69,7 +69,7 @@ test.describe('sheets: opening a .tsv', () => {
       expect(Number(await cell(sheets, 'D2'))).toBe(1915)
 
       const shell = await waitForPageWithUrl(launched.app, 'shell/out')
-      await expect(shell.locator('.tab-title').filter({ hasText: 'uniprot.tsv' })).toBeVisible()
+      await expect(shell.getByRole('tab', { name: 'uniprot.tsv', exact: true })).toBeVisible()
       await expect(sheets.locator('.ribbon-tabs [role="status"]')).toHaveCount(0)
       await expect(sheets.locator('.status-msg')).toHaveCount(1)
       await expect(sheets.locator('.status-msg')).not.toContainText('Error invoking')

@@ -251,24 +251,6 @@
 .workspace-chat-main .nawa-composer-model .nawa-chat-model-label select:hover {
   background: var(--bg-hover);
 }
-@container nawa-chat (max-width: 440px) {
-  .workspace-chat-main.nawa-chat-panel .ai-input-box.ai-input-inline {
-    grid-template-columns: 30px minmax(0, 1fr) 38px;
-    grid-template-areas: 'draft draft draft' 'add model send';
-    border-radius: 24px;
-  }
-  .workspace-chat-main.nawa-chat-panel
-    .ai-input-box.ai-input-inline:has(> .ai-composer-context:not(:empty)) {
-    grid-template-areas: 'context context context' 'draft draft draft' 'add model send';
-  }
-  .workspace-chat-main.nawa-chat-panel .ai-input-box.ai-input-inline textarea {
-    margin: 4px 6px;
-    width: calc(100% - 12px);
-  }
-  .workspace-chat-main .nawa-chat-mode {
-    max-width: 180px;
-  }
-}
 .nawa-chat-context-menu {
   position: absolute;
   z-index: 90;

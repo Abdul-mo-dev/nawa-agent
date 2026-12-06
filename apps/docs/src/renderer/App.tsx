@@ -19,6 +19,7 @@ import { DOMParser as PmDOMParser, type Mark as PmMark, Slice as PmSlice } from 
 import { NodeSelection, TextSelection, type Command, type Transaction } from '@tiptap/pm/state'
 import {
   Dropdown,
+  DocumentTitle,
   ImageViewer,
   aiPanelInitiallyOpen,
   rememberAiPanelOpen,
@@ -6818,6 +6819,12 @@ export function App() {
         >
           <IconSave size={16} />
         </button>
+        <DocumentTitle
+          name={doc?.fileName}
+          path={doc?.filePath}
+          dirty={hasUnsavedChanges}
+          lang={lang}
+        />
         <button
           className="qa-btn"
           data-tip={t('appUndo')}
@@ -6849,7 +6856,17 @@ export function App() {
       </>
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hasDoc, hasUnsavedChanges, autoSave, editor, save, lang, histState],
+    [
+      hasDoc,
+      hasUnsavedChanges,
+      autoSave,
+      editor,
+      save,
+      lang,
+      histState,
+      doc?.fileName,
+      doc?.filePath,
+    ],
   )
 
   // ---- Multiple Pages: the grid is a function of zoom × pane width ----

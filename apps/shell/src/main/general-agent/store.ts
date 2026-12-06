@@ -19,6 +19,7 @@ import type {
   AgentToolDetails,
 } from '../../shared/general-agent-api'
 import { summarizeAgentOutcome } from '../../shared/general-agent-outcome'
+import type { ChatArtifactReceipt } from '../../shared/chat-artifacts'
 
 const summaryColumns = 'id, title, cwd, modelId, updatedAt, archivedAt, trashedAt'
 export const MAX_VIEW = 2_000_000
@@ -299,6 +300,67 @@ export class GeneralAgentStore {
     return row.cwd
   }
 
+  /** Read only this turn's host records, including results outside the visible history page. */
+  artifactReceipts(chatId: string, userEntryId: string): ChatArtifactReceipt[] {
+    this.summary(chatId)
+    const user = this.db
+      .prepare("SELECT seq FROM entries WHERE chatId=? AND id=? AND role='user'")
+      .get(chatId, userEntryId)
+    if (!user) throw new Error('Task results are unavailable.')
+    const rows = this.db
+      .prepare(
+        `SELECT id,activity FROM entries WHERE chatId=? AND role='tool' AND seq>?
+       AND seq<COALESCE((SELECT MIN(seq) FROM entries WHERE chatId=? AND role='user' AND seq>?),9223372036854775807)
+       AND json_type(activity,'$.outputs')='array' ORDER BY seq`,
+      )
+      .all(chatId, Number(user.seq), chatId, Number(user.seq))
+    return rows.flatMap((row) => {
+      const activity = JSON.parse(String(row.activity)) as AgentEntryActivity
+      return (activity.outputs ?? []).filter(
+        (output) =>
+          output &&
+          typeof output.id === 'string' &&
+          typeof output.reference === 'string' &&
+          output.toolEntryId === row.id,
+      )
+    })
+  }
+
+  updateArtifactReceipt(
+    chatId: string,
+    userEntryId: string,
+    receipt: ChatArtifactReceipt,
+    initialObservation = false,
+  ): void {
+    this.transaction(() => {
+      const outputs = this.artifactReceipts(chatId, userEntryId)
+      const found = outputs.find(
+        (output) => output.id === receipt.id && output.toolEntryId === receipt.toolEntryId,
+      )
+      if (!found || found.reference !== receipt.reference)
+        throw new Error('Task result is no longer available.')
+      if (initialObservation && found.checks.length) return
+      if (
+        !initialObservation &&
+        outputs
+          .filter(
+            (output) => resourcePathKey(output.reference) === resourcePathKey(found.reference),
+          )
+          .at(-1)?.id !== found.id
+      )
+        throw new Error(
+          'This output was updated by a later tool. Refresh the results and check it again.',
+        )
+      const row = this.db
+        .prepare("SELECT activity FROM entries WHERE chatId=? AND id=? AND role='tool'")
+        .get(chatId, receipt.toolEntryId)
+      const activity = JSON.parse(String(row!.activity)) as AgentEntryActivity
+      this.updateTool(receipt.toolEntryId, {
+        outputs: activity.outputs!.map((output) => (output.id === receipt.id ? receipt : output)),
+      })
+    })
+  }
+
   getToolDetails(id: string, entryId: string): AgentToolDetails {
     this.summary(id)
     const row = this.db
@@ -372,7 +434,7 @@ export class GeneralAgentStore {
     resources?: ResourceSelection,
     context?: import('../../shared/general-agent-context').AgentTaskContext,
   ) {
-    this.transaction(() => {
+    return this.transaction(() => {
       // The service has already acquired this turn's shared run lease.
       this.assertEditable(id, true)
       if (!this.db.prepare('SELECT 1 FROM entries WHERE chatId=? LIMIT 1').get(id))
@@ -380,7 +442,7 @@ export class GeneralAgentStore {
           .prepare("UPDATE chats SET title=? WHERE id=? AND title='New chat'")
           .run(prompt.replace(/\s+/g, ' ').slice(0, 80), id)
       const now = Date.now()
-      this.append(id, 'user', prompt, undefined, {
+      const userEntryId = this.append(id, 'user', prompt, undefined, {
         status: 'running',
         startedAt: now,
         model: modelId,
@@ -394,6 +456,7 @@ export class GeneralAgentStore {
           'UPDATE chats SET running=1, modelId=?,updatedAt=?,cwd=COALESCE(?,cwd),cwdKey=COALESCE(?,cwdKey) WHERE id=?',
         )
         .run(modelId, now, cwd ?? null, cwd === undefined ? null : resourcePathKey(cwd), id)
+      return userEntryId
     })
   }
 

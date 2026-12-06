@@ -1,0 +1,384 @@
+/* One shell owns navigation and section placement. Editors keep their document themes. */
+.explorer.nawa-shell {
+  --ex-bg: var(--surface);
+  --ex-chrome: var(--surface-subtle);
+  --ex-nav: var(--surface-subtle);
+  --ex-surface: var(--surface);
+  --ex-text: var(--text-primary);
+  --ex-muted: var(--text-secondary);
+  --ex-line: var(--border-subtle);
+  --ex-strong: var(--color-border-strong);
+  --ex-hover: var(--bg-hover);
+  --ex-selected: var(--active-bg);
+  --ex-selected-border: var(--border-strong);
+  --shell-rail-width: 60px;
+  min-width: 0;
+  background: var(--surface);
+}
+.nawa-shell .nawa-shell-body {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: var(--shell-rail-width) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.nawa-shell.has-section:not(.is-compact-shell) .nawa-shell-body {
+  grid-template-columns: var(--shell-rail-width) var(--shell-panel-width) 4px minmax(0, 1fr);
+}
+.nawa-shell-body > .nawa-shell-rail {
+  grid-area: 1 / 1;
+  z-index: 30;
+  height: 100%;
+}
+.nawa-shell-section {
+  grid-area: 1 / 2;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  container: shell-section / inline-size;
+}
+.nawa-shell-section[hidden],
+.nawa-section-view[hidden] {
+  display: none !important;
+}
+.nawa-section-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 58px;
+  padding: 10px 14px 10px 18px;
+}
+.nawa-section-header h2 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.nawa-section-header .nawa-section-close {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+.nawa-section-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.nawa-shell-body > .nawa-section-splitter {
+  grid-area: 1 / 3;
+  width: 4px;
+  min-width: 4px;
+  background: var(--surface-subtle);
+  border-inline-end: 1px solid var(--border-subtle);
+}
+.nawa-shell-body > .nawa-section-splitter:hover,
+.nawa-shell-body > .nawa-section-splitter:focus-visible {
+  background: var(--border-strong);
+}
+.nawa-shell .nawa-shell-main {
+  grid-area: 1 / 2;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  background: var(--surface);
+}
+.nawa-shell.has-section:not(.is-compact-shell) .nawa-shell-main {
+  grid-area: 1 / 4;
+}
+.nawa-shell-main .nawa-main-chat {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: var(--ex-bg);
+}
+.nawa-main-chat > .nawa-workspace-chat-header {
+  min-height: 58px;
+  padding: 10px 22px;
+  border-bottom: 0;
+  background: var(--ex-bg);
+}
+.nawa-main-chat .nawa-workspace-chat-title {
+  font-size: 15px;
+  font-weight: 500;
+}
+.nawa-main-chat .nawa-workspace-chat-header .ai-header-btn {
+  width: 34px;
+  height: 34px;
+  flex-basis: 34px;
+  border-radius: 9px;
+}
+
+/* Folder navigation and file content share one section instead of separate sidebars. */
+.nawa-files-header-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
+}
+.nawa-files-header-actions .ex-tool {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+.nawa-file-filter-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 0 12px 10px;
+}
+.nawa-file-filter-row > .ex-tool {
+  flex: none;
+  width: 30px;
+  min-width: 30px;
+  height: 32px;
+  border-radius: 7px;
+}
+.nawa-file-filter {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-secondary);
+}
+.nawa-file-filter:focus-within {
+  outline: 2px solid var(--ex-accent);
+  outline-offset: 1px;
+}
+.nawa-file-filter input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+}
+.nawa-files-panel .ex-tree-scroll {
+  flex: 0 1 auto;
+  min-height: 44px;
+  max-height: min(34vh, 300px);
+  padding: 0 9px 9px;
+}
+.nawa-files-panel .ex-tree-row {
+  min-height: 32px;
+  border-radius: 7px;
+}
+.nawa-files-panel .ex-address-row {
+  display: flex;
+  flex-wrap: wrap;
+  flex: none;
+  min-height: 0;
+  gap: 6px;
+  padding: 8px 12px;
+  border-block: 1px solid var(--border-subtle);
+  background: transparent;
+}
+.nawa-files-panel .ex-history {
+  flex: none;
+}
+.nawa-file-breadcrumbs {
+  flex: 1;
+  min-width: 0;
+  min-height: 30px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.nawa-files-panel .ex-files-screen {
+  flex: 1;
+  min-height: 100px;
+  min-width: 0;
+}
+.nawa-files-panel .ex-content-heading {
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px;
+}
+.nawa-files-panel .ex-content-heading h1 {
+  font-size: 13px;
+}
+.nawa-files-panel .ex-heading-icon {
+  display: none;
+}
+.nawa-files-panel .ex-file-controls {
+  gap: 1px;
+  margin-inline-start: auto;
+}
+.nawa-files-panel .ex-new-button span {
+  display: none;
+}
+.nawa-files-panel .ex-file-list {
+  padding-inline: 9px;
+}
+.nawa-files-panel .ex-row-layout {
+  grid-template-columns: 22px minmax(0, 1fr) 28px 28px;
+  column-gap: 4px;
+  min-width: 0;
+}
+.nawa-files-panel :is(.ex-column-modified, .ex-column-type, .ex-column-size) {
+  display: none;
+}
+.nawa-files-panel .ex-file-row {
+  border-radius: 7px;
+}
+.nawa-files-panel .ex-file-label {
+  font-size: 12px;
+}
+.nawa-files-panel .ex-empty {
+  padding: 18px 14px;
+  gap: 9px;
+  min-height: 0;
+  overflow: auto;
+}
+.nawa-files-panel .ex-empty > .ex-folder-glyph {
+  width: 44px;
+  height: 44px;
+}
+.nawa-files-panel .ex-empty h2 {
+  font-size: 15px;
+}
+.nawa-files-panel .ex-empty p {
+  font-size: 12px;
+}
+.nawa-files-panel .ex-empty-actions {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.nawa-files-panel .ex-status {
+  padding-inline: 12px;
+  background: transparent;
+  font-size: 11px;
+  gap: 5px;
+}
+
+/* Settings keeps its existing behavior inside the bounded section. */
+.nawa-shell-section .set-header {
+  display: none;
+}
+.nawa-shell-section .set-panel,
+.nawa-shell-section .set-pane {
+  background: transparent;
+}
+.nawa-shell-section .set-body {
+  flex-direction: column;
+}
+.nawa-shell-section .set-panel .set-nav {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+  padding: 0 12px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  overflow: visible;
+}
+.nawa-shell-section .set-panel .set-nav-item {
+  min-width: 0;
+  width: 100%;
+  gap: 7px;
+  padding: 8px;
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.nawa-shell-section .set-nav-label {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.nawa-shell-section .set-pane {
+  padding: 14px;
+  overscroll-behavior: contain;
+}
+.nawa-shell-section .set-field {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 0;
+}
+.nawa-shell-section .set-field-text {
+  flex-basis: 100%;
+}
+.nawa-shell-section .set-field:has(.set-switch) {
+  flex-wrap: nowrap;
+}
+.nawa-shell-section .set-field:has(.set-switch) .set-field-text {
+  flex: 1;
+}
+.nawa-shell-section :is(.set-input, .set-dd, .set-field-stack) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.nawa-shell-section
+  :is(.nawa-model-fields, .nawa-local-grid, .nawa-data-settings-grid, .nawa-rag-grid) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.nawa-shell-section .set-btn {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
+  min-height: 32px;
+}
+.nawa-shell-section
+  :is(.set-pane-footer, .nawa-model-actions, .nawa-models-title, .set-close-prompt) {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.nawa-shell-section .set-close-prompt {
+  padding: 12px;
+}
+
+/* Compact windows use the same section as an overlay, leaving the rail reachable. */
+.nawa-shell.is-compact-shell .nawa-shell-section {
+  grid-area: 1 / 1 / -1 / -1;
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--shell-rail-width);
+  width: min(var(--shell-panel-width), calc(100% - var(--shell-rail-width)));
+  z-index: 25;
+  border-inline-end: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-modal-strong);
+}
+.nawa-section-backdrop {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: var(--shell-rail-width) 0;
+  z-index: 20;
+  padding: 0;
+  border: 0;
+  background: var(--color-bg-overlay);
+}
+@media (max-width: 540px) {
+  .nawa-main-chat > .nawa-workspace-chat-header {
+    padding-inline: 12px;
+  }
+}

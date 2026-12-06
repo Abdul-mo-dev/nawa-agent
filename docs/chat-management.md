@@ -2,11 +2,15 @@
 
 The workspace and six editor panels share message actions, turn boundaries, export helpers, and queue controls. Editor panels use `useEditorConversations` with adapters for their existing send functions and agent loops. The workspace retains its evidence-aware SQLite history adapter.
 
+The desktop starts with chat in the main area. The persistent 60px icon rail has direct shortcuts to the current Workspace and General Agent conversations and drafts. Home, Files and Settings share one adjacent panel; the active icon closes it. The panel resizes on desktop and overlays the main area in a narrow window. Files brings all registered roots, nested folders and documents into one tree, with a visible file filter and Recent/Starred shortcuts beside its heading. Opening a document uses the main area for its editor and File Chat while the rail remains available. Its filename appears beside Save, and compact document tabs retain file tooltips.
+
+Shell conversation history opens as a popover beside the rail, preserving the selected section and document layout. Search stays visible. One Filters dropdown groups independent Mode, Status and Folder choices; Reset filters clears those choices while preserving the search text. Escape closes the filter dropdown first, then the history popover, returning focus to the corresponding trigger. Editor history stays with its document.
+
 ## Behavior
 
 - Send appends a question and its response. A turn includes the question, response segments, and tool receipts.
 - Questions keep their actions below the bubble. Only the final visible assistant segment in each exchange shows answer actions, after the reply finishes; intermediate text and tool segments do not add action rows.
-- Directory and file editors use the shared Nawa header, conversation selector above the transcript, typography, message geometry, and composer styling. Model controls stay in the composer; directory indexing and knowledge tools remain separate context controls.
+- Workspace, General Agent and file chats share the Nawa header, typography, message geometry, rounded composer and live appearance settings, including Pattern. Source/version, model and optional skill/task controls form one compact row above the draft; narrow panels scroll that row. Shell chat mode joins the same row. Shell conversation selection uses the history popover; file editors keep their conversation selector. Directory indexing and knowledge tools remain context controls in Files.
 - Chat backgrounds follow the main Nawa application background in light, dark, and system themes. Every editor and image/email preview has a draggable inner edge; widths are remembered and constrained to leave room for the file.
 - Answered questions show Copy and Edit. Branch and Delete stay with the final answer; unanswered questions retain these recovery actions.
 - Edit and resend saves the original continuation and starts a new version before the edited question. Abandoned replies never enter the new model context.

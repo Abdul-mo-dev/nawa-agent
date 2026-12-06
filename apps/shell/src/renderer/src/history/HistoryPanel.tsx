@@ -12,6 +12,9 @@ import { useHistoryPopup, type HistoryPlacement } from './history-popup'
 import { resourcePathKey } from '../../../shared/resource-selection'
 import { useWorkspaceRuns } from '../chat/useWorkspaceRuns'
 import { historyPrefix, mergeHistoryPrefix, type UnifiedHistoryRow } from './history-query'
+import { historyRunStatusLabel } from './run-status'
+import { HistoryFilters, type HistoryFilterGroup } from './HistoryFilters'
+import { historyLabels } from '../i18n/strings-history'
 
 export function HistoryPanel({
   folder,
@@ -31,6 +34,7 @@ export function HistoryPanel({
   recentlyDeletedId,
   folderFilterEnabled = true,
   placement = 'below',
+  panelTarget,
 }: {
   folder: string | null
   anchorRef: RefObject<HTMLElement | null>
@@ -49,10 +53,12 @@ export function HistoryPanel({
   recentlyDeletedId?: string | null
   folderFilterEnabled?: boolean
   placement?: HistoryPlacement
+  panelTarget?: HTMLElement | null
 }) {
   const { s } = useSidebarText()
   const { lang } = useI18n(),
     labels = CHAT_LABELS[lang]
+  const filterLabels = historyLabels(lang)
   const [view, setView] = useState<'active' | 'archived' | 'trash'>('active')
   const [refresh, setRefresh] = useState(0)
   const [deletedId, setDeletedId] = useState<{ id: string; mode: 'workspace' | 'agent' } | null>(
@@ -110,6 +116,7 @@ export function HistoryPanel({
     placement,
     rtl: lang === 'ar',
     onClose,
+    enabled: !panelTarget,
   })
   useEffect(() => {
     if (!folderFilterEnabled) return
@@ -292,28 +299,94 @@ export function HistoryPanel({
       setPending(false)
     }
   }
-  if (!position) return null
+  const resetFilterPage = () => {
+    setOffset(0)
+    setRows([])
+    setAgentRows([])
+    setDeleteId(null)
+    setRenameId(null)
+    setActionsOpenId(null)
+  }
+  const filterGroups: HistoryFilterGroup[] = []
+  if (includeAgent)
+    filterGroups.push({
+      id: 'mode',
+      label: filterLabels.mode,
+      value: modeFilter,
+      options: [
+        { value: 'all', label: filterLabels.allModes },
+        { value: 'workspace', label: agentLabels.workspace },
+        { value: 'agent', label: agentLabels.agent },
+      ],
+      onChange: (value) => {
+        setModeFilter(value as typeof modeFilter)
+        resetFilterPage()
+      },
+    })
+  filterGroups.push({
+    id: 'status',
+    label: filterLabels.status,
+    value: view,
+    options: [
+      { value: 'active', label: labels.active },
+      { value: 'archived', label: labels.archived },
+      { value: 'trash', label: labels.trash },
+    ],
+    onChange: (value) => {
+      setView(value as typeof view)
+      resetFilterPage()
+    },
+  })
+  if (folderFilterEnabled)
+    filterGroups.push({
+      id: 'folder',
+      label: filterLabels.folder,
+      value: folderFilter,
+      options: [
+        { value: '__all__', label: filterLabels.allFolders },
+        ...folderOptions.map((option) => ({
+          value: option.id,
+          label: option.path ? option.name : filterLabels.workspaceSelection,
+          title: option.path ?? filterLabels.workspaceSelection,
+        })),
+      ],
+      onChange: (value) => {
+        setFolderFilter(value)
+        resetFilterPage()
+      },
+    })
+  const activeFilterCount =
+    Number(includeAgent && modeFilter !== 'all') +
+    Number(view !== 'active') +
+    Number(folderFilterEnabled && folderFilter !== '__all__')
+  if (!position && !panelTarget) return null
   return createPortal(
     <div
       ref={panelRef}
-      className="nawa-history-panel"
-      role="dialog"
+      className={'nawa-history-panel' + (panelTarget ? ' is-embedded' : '')}
+      role={panelTarget ? 'region' : 'dialog'}
       aria-label={s('Conversation history')}
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
-      style={{ position: 'fixed', boxSizing: 'border-box', ...position, zIndex: 1000 }}
+      style={
+        panelTarget
+          ? undefined
+          : { position: 'fixed', boxSizing: 'border-box', ...position, zIndex: 1000 }
+      }
     >
-      <div className="nawa-history-heading">
-        <strong>{s('Conversation history')}</strong>
-        <button
-          type="button"
-          className="nawa-history-icon"
-          aria-label={s('Close history')}
-          title={s('Close history')}
-          onClick={onClose}
-        >
-          <Icon name="close" size={16} />
-        </button>
-      </div>
+      {!panelTarget && (
+        <div className="nawa-history-heading">
+          <strong>{s('Conversation history')}</strong>
+          <button
+            type="button"
+            className="nawa-history-icon"
+            aria-label={s('Close history')}
+            title={s('Close history')}
+            onClick={onClose}
+          >
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+      )}
       <div className="nawa-history-filters">
         <input
           type="search"
@@ -327,60 +400,16 @@ export function HistoryPanel({
             setOffset(0)
           }}
         />
-        {includeAgent && (
-          <select
-            aria-label={agentLabels.mode}
-            value={modeFilter}
-            onChange={(event) => {
-              setModeFilter(event.currentTarget.value as typeof modeFilter)
-              setOffset(0)
-              setRows([])
-              setAgentRows([])
-            }}
-          >
-            <option value="all">{labels.history}</option>
-            <option value="workspace">{agentLabels.workspace}</option>
-            <option value="agent">{agentLabels.agent}</option>
-          </select>
-        )}
-        <select
-          aria-label={labels.history}
-          value={view}
-          onChange={(event) => {
-            setView(event.target.value as typeof view)
-            setOffset(0)
-            setRows([])
-            setAgentRows([])
-            setDeleteId(null)
-            setRenameId(null)
+        <HistoryFilters
+          groups={filterGroups}
+          activeCount={activeFilterCount}
+          onReset={() => {
+            setModeFilter('all')
+            setView('active')
+            if (folderFilterEnabled) setFolderFilter('__all__')
+            resetFilterPage()
           }}
-        >
-          <option value="active">{labels.active}</option>
-          <option value="archived">{labels.archived}</option>
-          <option value="trash">{labels.trash}</option>
-        </select>
-        {folderFilterEnabled && (
-          <select
-            aria-label={s('Conversation folder')}
-            value={folderFilter}
-            onChange={(event) => {
-              setFolderFilter(event.target.value)
-              setOffset(0)
-              setRows([])
-              setAgentRows([])
-              setDeleteId(null)
-              setRenameId(null)
-              setActionsOpenId(null)
-            }}
-          >
-            <option value="__all__">{s('All folders')}</option>
-            {folderOptions.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.name}
-              </option>
-            ))}
-          </select>
-        )}
+        />
       </div>
       {error && (
         <p role="alert">
@@ -473,23 +502,11 @@ export function HistoryPanel({
                     row.mode === 'agent'
                       ? row.runState
                       : workspaceRuns.find((run) => run.id === row.id)?.status
-                  return (
-                    status && (
-                      <span>
-                        {status === 'waiting'
-                          ? s('Approval needed')
-                          : status === 'save-failed'
-                            ? s('Save needs attention')
-                            : status === 'saving'
-                              ? s('Saving conversation')
-                              : s('Response in progress')}
-                      </span>
-                    )
-                  )
+                  return status && <span>{s(historyRunStatusLabel(status)!)}</span>
                 })()}
                 {folderFilter === '__all__' && (
-                  <span title={row.folder || 'Workspace'}>
-                    {row.folder || 'Workspace selection'}
+                  <span title={row.folder || filterLabels.workspaceSelection}>
+                    <bdi>{row.folder || filterLabels.workspaceSelection}</bdi>
                   </span>
                 )}
               </button>
@@ -700,6 +717,6 @@ export function HistoryPanel({
         </span>
       </div>
     </div>,
-    document.body,
+    panelTarget ?? document.body,
   )
 }

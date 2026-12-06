@@ -5,6 +5,8 @@ import { GeneralAgentMcpClient } from './mcp-client'
 import { readAgentMcpServers, type AgentMcpServer } from './mcp-config'
 import type { PiTurn } from './pi'
 import { ToolRegistry } from '../tools/registry'
+import { lstat } from 'node:fs/promises'
+import { authorizedArtifact } from '../chat-artifacts'
 
 function parameters(properties: Record<string, object>, required: string[] = []) {
   return { type: 'object', properties, required, additionalProperties: false }
@@ -12,6 +14,12 @@ function parameters(properties: Record<string, object>, required: string[] = [])
 
 const server = { type: 'string', minLength: 1, maxLength: 128 }
 const definitions = [
+  {
+    name: 'record_output',
+    description:
+      'Record and fingerprint an existing local output file in this task’s Results section. Use after a script or command produces a deliverable. Supply a path inside this task’s working folder. Recording checks readability; it does not create files or prove that the task succeeded. Native write, edit and create Office tools record their outputs automatically.',
+    parameters: parameters({ path: { type: 'string', minLength: 1, maxLength: 4096 } }, ['path']),
+  },
   {
     name: 'web_search',
     description: 'Search the public web by topic. Returns titles, source URLs and snippets.',
@@ -132,6 +140,14 @@ export function createGeneralAgentHostTools(
       registry.get(name)
       if (nativeNames.has(name)) return native!.execute({ id, name, input }, signal)
       switch (name) {
+        case 'record_output': {
+          const path = await authorizedArtifact({ base: cwd, roots: [cwd] }, input.path)
+          const info = await lstat(path)
+          signal.throwIfAborted()
+          if (!info.isFile() || info.nlink !== 1)
+            throw new Error('Choose a regular local output file.')
+          return JSON.stringify({ path, recorded: true })
+        }
         case 'web_search': {
           const limit = Number(input.maxResults ?? 5)
           const response = await webSearch(

@@ -26,6 +26,7 @@ export const ar = {
   listFolder: 'عرض محتويات المجلد',
   writeFile: 'كتابة ملف',
   editFile: 'تحرير ملف',
+  recordOutput: 'تسجيل ملف ناتج',
   createDocument: 'إنشاء مستند',
   readDocument: 'قراءة مستند',
   editDocument: 'تحرير مستند',

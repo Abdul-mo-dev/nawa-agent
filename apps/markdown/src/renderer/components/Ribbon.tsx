@@ -5,6 +5,7 @@ import type { Editor } from '@tiptap/core'
 import { useEditorState } from '@tiptap/react'
 import {
   Dropdown,
+  DocumentTitle,
   RibbonCollapseButton,
   RibbonExpandButton,
   useDismissablePopover,
@@ -43,6 +44,8 @@ interface Props {
   editor: Editor | null
   disabled: boolean
   dirty: boolean
+  fileName?: string | null | undefined
+  filePath?: string | null | undefined
   onSave: () => void
   onSaveAs: () => void
   onFind: () => void
@@ -199,6 +202,8 @@ export function Ribbon({
   editor,
   disabled,
   dirty,
+  fileName,
+  filePath,
   onSave,
   onSaveAs,
   onFind,
@@ -232,7 +237,7 @@ export function Ribbon({
   redactEnabled,
   onToggleRedact,
 }: Props) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const collapse = useRibbonCollapse('mdapp.ribbonCollapsed', {
     collapse: t('ribbonCollapse'),
     expand: t('ribbonExpand'),
@@ -348,6 +353,7 @@ export function Ribbon({
         >
           <IconSave size={16} />
         </button>
+        <DocumentTitle name={fileName} path={filePath} dirty={dirty} lang={lang} />
         <button
           type="button"
           className="qa-btn qa-save-as"

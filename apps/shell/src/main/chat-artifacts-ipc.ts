@@ -1,7 +1,12 @@
 import { app, ipcMain, shell, type BrowserWindow } from 'electron'
+import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { CHAT_ARTIFACT_CHANNEL, type ChatArtifactScope } from '../shared/chat-artifacts'
+import {
+  CHAT_ARTIFACT_CHANNEL,
+  type ChatArtifactScope,
+  type ChatArtifactResult,
+} from '../shared/chat-artifacts'
 import {
   authorizedArtifact,
   checkOpenable,
@@ -13,6 +18,8 @@ import {
 interface Options {
   getWindow(): BrowserWindow | null
   agentFolder(chatId: string, messageId: string): string
+  listResults?(chatId: string, messageId: string): Promise<ChatArtifactResult[]>
+  checkResult?(chatId: string, messageId: string, resultId: string): Promise<ChatArtifactResult>
   workspaceSelection(
     chatId: string,
     messageId: string,
@@ -68,16 +75,42 @@ export function registerChatArtifactsIpc(options: Options): void {
       }
       assertSender()
       if (action === 'external') return shell.openExternal(chatExternalUrl(scope))
-      if (action !== 'preview' && action !== 'open') throw new Error('Unknown artifact action.')
+      if (!['preview', 'open', 'reveal', 'list', 'check'].includes(String(action)))
+        throw new Error('Unknown artifact action.')
       validateScope(scope)
+      if (action === 'list' || action === 'check') {
+        if (scope.mode !== 'agent') {
+          if (action === 'list') return []
+          throw new Error('Recorded output checks are available for General Agent tasks.')
+        }
+        if (
+          action === 'check' &&
+          (typeof reference !== 'string' || !/^[\da-f-]{36}$/i.test(reference))
+        )
+          throw new Error('Invalid task result ID.')
+        const result =
+          action === 'list'
+            ? ((await options.listResults?.(scope.chatId, scope.messageId)) ?? [])
+            : options.checkResult
+              ? await options.checkResult(scope.chatId, scope.messageId, reference as string)
+              : undefined
+        assertSender()
+        if (result === undefined) throw new Error('Output checks are unavailable.')
+        return result
+      }
       const access = await accessFor(scope)
       const path = await authorizedArtifact(access, reference)
-      if (action === 'open') {
-        await checkOpenable(path)
+      if (action === 'open' || action === 'reveal') {
+        if (action === 'open') await checkOpenable(path)
+        else {
+          const info = await lstat(path)
+          if (!info.isFile() || info.nlink !== 1) throw new Error('Select a regular file.')
+        }
         const current = await authorizedArtifact(await accessFor(scope), reference)
         assertSender()
-        if (current !== path || !options.openDocument(path))
-          throw new Error('The file could not be opened.')
+        if (current !== path) throw new Error('The file scope changed.')
+        if (action === 'reveal') shell.showItemInFolder(path)
+        else if (!options.openDocument(path)) throw new Error('The file could not be opened.')
         return
       }
       const result = await previewArtifact(path, access.roots)

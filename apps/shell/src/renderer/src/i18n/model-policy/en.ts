@@ -41,4 +41,45 @@ export const en = {
     'Native analysis supports XLSX, XLSM, CSV, TSV and JSON tables.',
   'Codex output limits are advisory; large tool responses are rejected before execution.':
     'Codex output limits are advisory; large tool responses are rejected before execution.',
+  'Model readiness': 'Model readiness',
+  'General Agent: tool round trip passed.': 'General Agent: tool round trip passed.',
+  'General Agent: tool round trip did not pass.': 'General Agent: tool round trip did not pass.',
+  'General Agent: the test could not complete.': 'General Agent: the test could not complete.',
+  'General Agent needs an API model; this CLI connection is unavailable for Pi.':
+    'General Agent needs an API model; this CLI connection is unavailable for Pi.',
+  'General Agent: the saved test is out of date — retest.':
+    'General Agent: the saved test is out of date — retest.',
+  'General Agent: not tested.': 'General Agent: not tested.',
+  'The saved General Agent test could not be checked.':
+    'The saved General Agent test could not be checked.',
+  'Checking the saved test…': 'Checking the saved test…',
+  'Check this model connection and reasoning settings.':
+    'Check this model connection and reasoning settings.',
+  'The model did not return the requested valid tool call.':
+    'The model did not return the requested valid tool call.',
+  'The model did not complete the tool-result round trip.':
+    'The model did not complete the tool-result round trip.',
+  'The request failed. Check the connection, server logs and model configuration, then retry.':
+    'The request failed. Check the connection, server logs and model configuration, then retry.',
+  'The test timed out. This does not mean the model lacks tool support.':
+    'The test timed out. This does not mean the model lacks tool support.',
+  'The test was stopped.': 'The test was stopped.',
+  'Workspace: tool round trip passed.': 'Workspace: tool round trip passed.',
+  'Workspace: tool round trip did not pass.': 'Workspace: tool round trip did not pass.',
+  'Workspace: configuration changed — retest.': 'Workspace: configuration changed — retest.',
+  'Workspace: not tested.': 'Workspace: not tested.',
+  'Last tested': 'Last tested',
+  'The model responded during this test.': 'The model responded during this test.',
+  'A model response was not confirmed.': 'A model response was not confirmed.',
+  'The endpoint’s underlying model revision is unknown. Retest after changing its model or template.':
+    'The endpoint’s underlying model revision is unknown. Retest after changing its model or template.',
+  'This test used the managed local server configuration recorded at the time.':
+    'This test used the managed local server configuration recorded at the time.',
+  'Testing General Agent…': 'Testing General Agent…',
+  'Testing Workspace…': 'Testing Workspace…',
+  'Stop test': 'Stop test',
+  'Workspace: the last test passed; retest after endpoint changes.':
+    'Workspace: the last test passed; retest after endpoint changes.',
+  'Workspace: the last test failed; retest after endpoint changes.':
+    'Workspace: the last test failed; retest after endpoint changes.',
 }

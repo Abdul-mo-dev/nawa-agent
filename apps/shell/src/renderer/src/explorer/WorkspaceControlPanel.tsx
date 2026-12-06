@@ -1,5 +1,14 @@
 // Modified for Nawa: product branding and upgrade compatibility.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { AiPanelSideButton, ChatPanelHeader } from '@nawa/ui'
 import { useI18n } from '../locale'
@@ -18,10 +27,14 @@ import { ChatModeContext, type ChatMode } from './chat-mode'
 import './workspace-control-panel.css'
 
 interface Props {
+  presentation?: 'main' | 'inspector'
   mode?: ChatMode
   onModeChange?(mode: ChatMode): void
   agent?: ReactNode
   historyTarget?: HTMLElement | null
+  historyPanel?: HTMLElement | null
+  historyAnchor?: RefObject<HTMLElement | null>
+  historyOpen?: boolean
   onShowChat?(): void
   onHistoryOpenChange?(open: boolean): void
   visible?: boolean
@@ -32,8 +45,10 @@ interface Props {
   folder: string | null
   selectedFiles?: string[]
   indexTarget?: HTMLElement | null
+  filesVisible?: boolean
   fileActionsRef?: Ref<SelectedFileActions>
   onIndexBusyChange?(busy: boolean): void
+  onFileOverlayChange?(open: boolean): void
   assistant: ReactNode
   onOpenSettings(): void
   onClose(): void
@@ -43,6 +58,7 @@ export function WorkspaceControlPanel(props: Props) {
   const { s, dir } = useSidebarText()
   const { lang } = useI18n()
   const visible = props.visible !== false
+  const primary = props.presentation === 'main'
   const labels = generalAgentLabels(lang)
   const mode = props.mode ?? 'workspace'
   const [expanded, setExpanded] = useState(false)
@@ -73,17 +89,19 @@ export function WorkspaceControlPanel(props: Props) {
           <Icon name="settings" size={16} />
           {s('Knowledge settings')}
         </button>
-        <AiPanelSideButton
-          menuItem
-          lang={lang}
-          onMove={(side) => {
-            onDone()
-            return window.aiOffice.setAiPanelPrefs({ side })
-          }}
-        />
+        {!primary && (
+          <AiPanelSideButton
+            menuItem
+            lang={lang}
+            onMove={(side) => {
+              onDone()
+              return window.aiOffice.setAiPanelPrefs({ side })
+            }}
+          />
+        )}
       </>
     ),
-    [lang, onOpenSettings, s],
+    [lang, onOpenSettings, s, primary],
   )
   const headerTarget = useMemo(
     () =>
@@ -93,12 +111,18 @@ export function WorkspaceControlPanel(props: Props) {
             history: historyHost,
             options: optionsTarget,
             panelActions,
-            historyPlacement: props.historyTarget ? ('sidebar' as const) : ('below' as const),
+            historyPlacement:
+              props.historyTarget || props.historyAnchor
+                ? ('sidebar' as const)
+                : ('below' as const),
             onShowChat: props.onShowChat,
             onHistoryOpenChange: props.onHistoryOpenChange,
             onPrepareHistory: prepareHistory,
             onOpenSharedHistory: openSharedHistory,
             historyRequest,
+            historyPanel: props.historyPanel,
+            historyAnchor: props.historyAnchor,
+            historyOpen: props.historyOpen,
           }
         : null,
     [
@@ -112,9 +136,12 @@ export function WorkspaceControlPanel(props: Props) {
       prepareHistory,
       openSharedHistory,
       historyRequest,
+      props.historyPanel,
+      props.historyAnchor,
+      props.historyOpen,
     ],
   )
-  const drawer = !!props.drawer || expanded
+  const drawer = !primary && (!!props.drawer || expanded)
   const [activities, setActivities] = useState<Record<string, PanelActivity>>({})
   const publish = useCallback((_tab: unknown, source: string, activity: PanelActivity | null) => {
     setActivities((previous) => {
@@ -198,13 +225,14 @@ export function WorkspaceControlPanel(props: Props) {
   }, [visible, drawer, props.settingsOpen])
   const index = (
     <div className="nawa-workspace-index">
-      <PanelVisibility.Provider value={visible}>
+      <PanelVisibility.Provider value={props.filesVisible ?? visible}>
         <IndexSelectedButton
           folder={props.folder}
           selectedFiles={props.selectedFiles ?? []}
           onOpenSettings={props.onOpenSettings}
           actionsRef={props.fileActionsRef}
           onBusyChange={props.onIndexBusyChange}
+          onDetailsOpenChange={props.onFileOverlayChange}
         />
       </PanelVisibility.Provider>
     </div>
@@ -218,7 +246,7 @@ export function WorkspaceControlPanel(props: Props) {
         ref={pane}
         hidden={!visible}
         dir={dir}
-        className={`ex-inspector nawa-workspace-control-panel nawa-panel-theme${drawer ? ' is-drawer' : ''}${expanded ? ' is-expanded' : ''}`}
+        className={`ex-inspector nawa-workspace-control-panel nawa-panel-theme${primary ? ' nawa-main-chat' : ''}${drawer ? ' is-drawer' : ''}${!primary && expanded ? ' is-expanded' : ''}`}
         role={drawer ? 'dialog' : undefined}
         aria-modal={drawer && visible ? true : undefined}
         aria-label={s('Chat')}
@@ -229,32 +257,40 @@ export function WorkspaceControlPanel(props: Props) {
           leadingControl={
             <>
               <span className="nawa-workspace-chat-title">
-                {mode === 'agent' ? labels.agent : labels.workspace}
+                {mode === 'agent' && <Icon name="sparkles" size={18} />}
+                <span>{mode === 'agent' ? labels.agent : labels.workspace}</span>
               </span>
-              <div ref={setNewChatTarget} className="nawa-workspace-chat-actions" />
+              {!primary && <div ref={setNewChatTarget} className="nawa-workspace-chat-actions" />}
             </>
           }
-          onCollapse={props.onClose}
+          newChatControl={
+            primary ? (
+              <div ref={setNewChatTarget} className="nawa-workspace-chat-actions" />
+            ) : undefined
+          }
+          onCollapse={primary ? undefined : props.onClose}
           collapseLabel={props.closeLabel}
         >
           <div
             ref={setHistoryTarget}
             className="nawa-workspace-history"
-            hidden={!!props.historyTarget}
+            hidden={primary || !!props.historyTarget}
           />
           {props.indexTarget === undefined
             ? index
             : props.indexTarget && createPortal(index, props.indexTarget)}
-          <button
-            type="button"
-            className="ai-header-btn nawa-workspace-expand"
-            aria-label={s(expanded ? 'Dock panel' : 'Expand panel')}
-            title={s(expanded ? 'Dock panel' : 'Expand panel')}
-            aria-expanded={expanded}
-            onClick={() => setExpanded((value) => !value)}
-          >
-            <Icon name={expanded ? 'restore' : 'expand'} size={16} />
-          </button>
+          {!primary && (
+            <button
+              type="button"
+              className="ai-header-btn nawa-workspace-expand"
+              aria-label={s(expanded ? 'Dock panel' : 'Expand panel')}
+              title={s(expanded ? 'Dock panel' : 'Expand panel')}
+              aria-expanded={expanded}
+              onClick={() => setExpanded((value) => !value)}
+            >
+              <Icon name={expanded ? 'restore' : 'expand'} size={16} />
+            </button>
+          )}
           <div ref={setOptionsTarget} className="nawa-workspace-chat-options" />
         </ChatPanelHeader>
         <div className="nawa-workspace-body">
@@ -271,7 +307,7 @@ export function WorkspaceControlPanel(props: Props) {
                   headerTarget && {
                     ...headerTarget,
                     active: mode === 'workspace',
-                    sharedHistory: props.historyTarget ? 'owner' : undefined,
+                    sharedHistory: props.historyTarget || primary ? 'owner' : undefined,
                   }
                 }
               >
@@ -292,7 +328,7 @@ export function WorkspaceControlPanel(props: Props) {
                     headerTarget && {
                       ...headerTarget,
                       active: mode === 'agent',
-                      sharedHistory: props.historyTarget ? 'consumer' : undefined,
+                      sharedHistory: props.historyTarget || primary ? 'consumer' : undefined,
                     }
                   }
                 >

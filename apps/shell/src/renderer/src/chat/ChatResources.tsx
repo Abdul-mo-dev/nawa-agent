@@ -72,7 +72,7 @@ export function ChatResourceMenu({
           placement="above"
           onClose={() => setOpen(false)}
         >
-          <p>{s('Select files in the main panel, then ask a question.')}</p>
+          <p>{s('Choose files from the Files panel, then ask a question.')}</p>
           {!!paths.length && (
             <ul className="nawa-chat-context-files">
               {paths.map((path) => (

@@ -21,6 +21,7 @@ export interface AgentActionDescriptor {
     | 'listFolder'
     | 'writeFile'
     | 'editFile'
+    | 'recordOutput'
     | 'createDocument'
     | 'readDocument'
     | 'editDocument'

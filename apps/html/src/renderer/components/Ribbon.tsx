@@ -1,6 +1,7 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { useEffect, useRef, useState } from 'react'
 import {
+  DocumentTitle,
   RibbonCollapseButton,
   RibbonExpandButton,
   useDismissablePopover,
@@ -63,6 +64,8 @@ const VIEW_ICON: Record<ViewMode, (p: { size?: number }) => React.JSX.Element> =
 interface Props {
   disabled: boolean
   dirty: boolean
+  fileName?: string | null | undefined
+  filePath?: string | null | undefined
   onSave: () => void
   onSaveAs: () => void
   onFind: () => void
@@ -133,7 +136,7 @@ const TABLE_PICKER_COLS = 10
 const ICON = 20
 
 export function Ribbon(p: Props) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const collapse = useRibbonCollapse('htmlapp.ribbonCollapsed', {
     collapse: t('ribbonCollapse'),
     expand: t('ribbonExpand'),
@@ -218,6 +221,7 @@ export function Ribbon(p: Props) {
         >
           <IconSave size={16} />
         </button>
+        <DocumentTitle name={p.fileName} path={p.filePath} dirty={p.dirty} lang={lang} />
         <button
           type="button"
           className="qa-btn qa-save-as"

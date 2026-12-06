@@ -1,4 +1,4 @@
-import { ChatToolActivity, ChatScrollArea, useChatScroll } from '@nawa/ui'
+import { ChatToolActivity, ChatScrollArea, ChatComposerToolbar, useChatScroll } from '@nawa/ui'
 import { insertMindMapPicture } from './mind-map-insert'
 import { MindMapCard } from '@nawa/ui'
 import type { MindMapTreeNode } from '@nawa/agent-core'
@@ -1373,7 +1373,11 @@ export function AiPanel({
       </ChatPanelHeader>
 
       {chatManagement.toolbar}
-      <ChatScrollArea scroll={chatScroll} lang={lang}>
+      <ChatScrollArea
+        scroll={chatScroll}
+        lang={lang}
+        empty={chat.length === 0 && historicChat.length === 0}
+      >
         {/* past conversation (read-only transcript, not fed to the model), shown continuously with the current turn */}
         {historicChat.length > 0 && (
           <>
@@ -1572,22 +1576,34 @@ export function AiPanel({
           onSend={sendQueue}
           onFocus={(qid) => onQueueFocus?.(qid)}
         />
-        <div className="ai-composer-tools">
-          <button
-            className={`ai-track-btn${trackChanges ? ' on' : ''}`}
-            onClick={toggleTrackChanges}
-            data-tip={trackChanges ? t('aiTrackOnTitle') : t('aiTrackOffTitle')}
-          >
-            <span className="ai-track-dot" aria-hidden />
-            {t('aiTrackChanges')}
-          </button>
-        </div>
-        {chatManagement.sources}
-        {chatSkills.available && (
-          <div className="chat-skills-draft">
-            <ChatSkillChips ids={chatSkills.selected} lang={lang} onRemove={chatSkills.toggle} />
-            <ChatSkillsMenu draft={chatSkills} lang={lang} />
+        <ChatComposerToolbar>
+          <div className="ai-composer-tools">
+            <button
+              className={`ai-track-btn${trackChanges ? ' on' : ''}`}
+              onClick={toggleTrackChanges}
+              data-tip={trackChanges ? t('aiTrackOnTitle') : t('aiTrackOffTitle')}
+            >
+              <span className="ai-track-dot" aria-hidden />
+              {t('aiTrackChanges')}
+            </button>
           </div>
+          {chatManagement.sources}
+          {chatSkills.available && <ChatSkillsMenu draft={chatSkills} lang={lang} />}
+          <ChatModelPicker
+            lang={lang}
+            onOpenSettings={window.desktop?.openAiModelSettings}
+            loadSettings={loadChatModelSettings}
+            onChange={(id) => {
+              setRendererChatModel(id)
+              chatManagement.draftContextChanged()
+            }}
+            initialId={getRendererChatModel()}
+            disabled={busy}
+            compact
+          />
+        </ChatComposerToolbar>
+        {chatSkills.available && (
+          <ChatSkillChips ids={chatSkills.selected} lang={lang} onRemove={chatSkills.toggle} />
         )}
         <AiComposer
           layout="inline"
@@ -1725,18 +1741,6 @@ export function AiPanel({
           onPasteFiles={(files) => void onPasteFiles(files)}
           footerStart={
             <>
-              <ChatModelPicker
-                lang={lang}
-                onOpenSettings={window.desktop?.openAiModelSettings}
-                loadSettings={loadChatModelSettings}
-                onChange={(id) => {
-                  setRendererChatModel(id)
-                  chatManagement.draftContextChanged()
-                }}
-                initialId={getRendererChatModel()}
-                disabled={busy}
-                compact
-              />
               <button
                 className="ai-attach-btn"
                 onClick={pickAttachments}

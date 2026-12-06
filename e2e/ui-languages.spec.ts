@@ -173,10 +173,12 @@ test('Arabic tabs reorder in their mirrored visual order', async () => {
   try {
     await page.evaluate((path) => window.aiOffice.openPath(path), firstFile)
     await page.evaluate((path) => window.aiOffice.openPath(path), secondFile)
-    const titles = page.locator('.tab-item:not(.tab-home) .tab-title')
-    await expect(titles).toHaveText(['first.md', 'second.md'])
-    const first = (await page.locator('.tab-item').filter({ hasText: 'first.md' }).boundingBox())!
-    const second = (await page.locator('.tab-item').filter({ hasText: 'second.md' }).boundingBox())!
+    const fileTabs = page.locator('.tab-document')
+    const names = () =>
+      fileTabs.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-label')))
+    await expect.poll(names).toEqual(['first.md', 'second.md'])
+    const first = (await page.getByRole('tab', { name: 'first.md', exact: true }).boundingBox())!
+    const second = (await page.getByRole('tab', { name: 'second.md', exact: true }).boundingBox())!
     const home = (await page.locator('.tab-home').boundingBox())!
     expect(home.x).toBeGreaterThan(first.x)
     expect(first.x).toBeGreaterThan(second.x)
@@ -184,7 +186,7 @@ test('Arabic tabs reorder in their mirrored visual order', async () => {
     await page.mouse.down()
     await page.mouse.move(second.x + second.width / 4, first.y + first.height / 2, { steps: 12 })
     await page.mouse.up()
-    await expect(titles).toHaveText(['second.md', 'first.md'])
+    await expect.poll(names).toEqual(['second.md', 'first.md'])
     expect((await page.locator('.tab-home').boundingBox())!.x).toBeCloseTo(home.x, 0)
     await page.screenshot({ path: screenshotPath('arabic-tab-order') })
   } finally {

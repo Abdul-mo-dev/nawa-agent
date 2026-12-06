@@ -11,9 +11,11 @@ import type {
 } from '../../shared/local-models-api'
 import { validateLocalModels, localModelArguments } from '../../shared/local-model-command'
 import { ModelDownloads } from './downloads'
+import { isLoopbackApiUrl, type AiGeneralAgentTest } from '@nawa/ai-provider'
 
 interface Runtime {
   view: LocalModelRuntime
+  generation: string
   child?: ChildProcess
   abort: AbortController
 }
@@ -97,6 +99,55 @@ export class LocalModelsService {
       download: { ...this.downloads.progress },
     }
   }
+  /** Passive local evidence only. An unmanaged endpoint's model revision is unknown. */
+  async readinessFingerprint(
+    baseUrl: string,
+    model: string,
+  ): Promise<AiGeneralAgentTest['runtime']> {
+    if (!isLoopbackApiUrl(baseUrl)) return { kind: 'external' }
+    const url = new URL(baseUrl)
+    if (url.protocol !== 'http:' || !['/v1', '/v1/'].includes(url.pathname))
+      return { kind: 'external' }
+    const config = await this.load()
+    const profile = config.profiles.find(
+      (item) =>
+        item.kind === 'chat' &&
+        item.port === Number(url.port || 80) &&
+        (item.alias || item.id) === model,
+    )
+    const runtime = profile && this.runtimes.get(profile.id)
+    if (!profile || !runtime?.child || runtime.view.state !== 'running') return { kind: 'external' }
+    const paths = [
+      config.executablePath,
+      profile.modelPath,
+      ...profile.arguments
+        .filter((arg) => arg.enabled && ['--chat-template-file', '--mmproj'].includes(arg.name))
+        .map((arg) => arg.value),
+    ]
+    const files = await Promise.all(
+      paths.map(async (path) => {
+        try {
+          const info = await stat(path, { bigint: true })
+          return [
+            path,
+            String(info.dev),
+            String(info.ino),
+            String(info.size),
+            String(info.mtimeNs),
+            String(info.ctimeNs),
+          ]
+        } catch {
+          return [path, 'unavailable']
+        }
+      }),
+    )
+    return {
+      kind: 'managed',
+      fingerprint: createHash('sha256')
+        .update(JSON.stringify([config.executablePath, profile, runtime.generation, files]))
+        .digest('hex'),
+    }
+  }
   save(raw: unknown, expected: unknown): Promise<LocalModelsSnapshot> {
     const run = async () => {
       if (this.closed) throw new Error('Nawa is shutting down.')
@@ -145,6 +196,7 @@ export class LocalModelsService {
       throw new Error('This runtime is already active.')
     const runtime: Runtime = {
       view: { id, state: 'starting', logs: '' },
+      generation: randomUUID(),
       abort: new AbortController(),
     }
     this.runtimes.set(id, runtime)

@@ -25,6 +25,7 @@ export const en = {
   listFolder: 'List folder',
   writeFile: 'Write file',
   editFile: 'Edit file',
+  recordOutput: 'Record output file',
   createDocument: 'Create document',
   readDocument: 'Read document',
   editDocument: 'Edit document',

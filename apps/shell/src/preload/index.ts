@@ -25,6 +25,8 @@ import type {
   AiSettings,
   AiStreamChunk,
   AiChatResponse,
+  AiGeneralAgentTest,
+  AiGeneralAgentReadiness,
   CodexModelCatalog,
 } from '@nawa/ai-provider/browser'
 import { installDropOpenBridge } from '@nawa/electron-utils/drop-open'
@@ -589,6 +591,18 @@ const homeApi: HomeApi = {
           error: typeof raw.error === 'string' ? raw.error : 'Connection failed',
           capabilities: raw.capabilities,
         }
+  },
+  async testGeneralAgentModel(settings) {
+    return (await ipcRenderer.invoke('ai:general-agent-test', settings)) as AiGeneralAgentTest
+  },
+  async getGeneralAgentReadiness(settings) {
+    return (await ipcRenderer.invoke(
+      'ai:general-agent-readiness',
+      settings,
+    )) as AiGeneralAgentReadiness
+  },
+  async cancelGeneralAgentModelTest() {
+    await ipcRenderer.invoke('ai:general-agent-cancel')
   },
   getAiMediaProviders() {
     return AI_MEDIA_PROVIDERS

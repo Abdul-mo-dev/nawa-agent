@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { Lang } from '@nawa/i18n'
 import type { ChatScrollController } from './use-chat-scroll'
 import { chatScrollLabels } from './strings-chat-scroll'
+import { ChatPattern } from './ChatPattern'
 import './chat-scroll.css'
 
 export function JumpToLatest({ lang, onClick }: { lang: Lang; onClick(): void }) {
@@ -26,10 +27,12 @@ export function JumpToLatest({ lang, onClick }: { lang: Lang; onClick(): void })
 export function ChatScrollArea({
   scroll,
   lang,
+  empty = false,
   children,
 }: {
   scroll: ChatScrollController
   lang: Lang
+  empty?: boolean
   children: ReactNode
 }) {
   return (
@@ -42,6 +45,7 @@ export function ChatScrollArea({
         <div className="nawa-chat-scroll-content" ref={scroll.contentRef}>
           {children}
         </div>
+        <ChatPattern empty={empty} />
       </div>
       {scroll.showJumpToLatest && (
         <div className="nawa-chat-scroll-control">

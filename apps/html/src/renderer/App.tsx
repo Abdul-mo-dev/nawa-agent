@@ -1564,6 +1564,8 @@ export default function App() {
       <Ribbon
         disabled={status !== 'ready'}
         dirty={dirty}
+        fileName={path?.split(/[\\/]/).pop() || provisionalNameRef.current}
+        filePath={path}
         onSave={() => void doSave('save')}
         onSaveAs={() => void doSave('saveAs')}
         onFind={() => openFind(false)}

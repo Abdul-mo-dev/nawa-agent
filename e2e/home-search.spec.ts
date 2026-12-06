@@ -128,7 +128,7 @@ test.describe('home file search', () => {
       await box.fill('meeting')
       await expect(rows).toHaveCount(1)
       await rows.first().click()
-      await expect(page.locator('.tab-bar .tab-item', { hasText: 'meeting-notes' })).toBeVisible({
+      await expect(page.getByRole('tab', { name: /meeting-notes/ })).toBeVisible({
         timeout: 20_000,
       })
     } finally {

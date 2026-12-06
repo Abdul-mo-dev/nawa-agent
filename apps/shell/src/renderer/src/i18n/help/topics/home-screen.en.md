@@ -2,34 +2,34 @@
 
 # Home, workspace folders and chat
 
-The pinned Home tab hosts the desktop workspace. Choose a destination in the navigation pane, even when a document is open. Your document stays in its editor tab with its unsaved changes. Settings and the User Guide are accessible from the navigation.
+The desktop starts on chat. A persistent 60px icon rail opens Home, Files or Settings in one adjacent panel, even when a document is open. Selecting another section switches that panel; selecting its active icon closes it. Drag its edge to resize it in a wide window. In a narrow window, it overlays the main area. Nawa returns to the current Workspace conversation, and Agent returns to the current General Agent conversation or running task. Documents retain their tabs and unsaved changes, and the User Guide is available at the bottom of the rail.
 
 ## Start or resume work
 
 - **Home** offers **Open folder**, **New document**, **Open file** and **New agent chat**. Returning users can reopen recent files, starred files and agent conversations. Reopening a conversation restores its history and model; the opened folder supplies the working directory for its next task.
-- **Workspace folders** opens the shared directory and chat workspace. The sidebar tree shows folders only. Clicking a folder opens its file list in the main panel. Use the root selector, Back, Forward, Up and the address bar to browse. Removing a workspace folder removes its shortcut and leaves the files on disk.
-- **Search** finds files across registered folders using names and indexed text. Choose a result to open it. **Use in Workspace Chat** on an eligible result selects the file and opens its assistant. When you return to Search, your query is still there.
-- **Conversation history**, directly below Workspace folders, opens beside the sidebar and shows conversations for the selected chat mode. The running or waiting indicator beside Workspace folders returns to the agent conversation that needs attention. You can visit another screen while the request waits.
+- **Files** displays all registered folders, nested folders and documents in one tree. Select a document to open it, or a folder to show its file list and actions. Recent and Starred shortcuts sit beside the heading. Add folder and Remove workspace folder appear above the visible Filter files field. Use the tree, breadcrumb buttons, Back, Forward and Up to browse. Removing a workspace folder removes its shortcut and leaves the files on disk.
+- **Conversation history** opens a popover beside the rail and keeps the current section and document in place. Search saved chats and open **Filters** for the labelled **Mode**, **Status** and **Folder** groups. Each group keeps its own selection. **Reset filters** returns to all modes, active conversations and all folders while retaining your search. Escape closes an open filter menu first, then history; clicking outside history also dismisses it.
+- **Agent** returns directly to the current agent conversation, draft or task. The running or waiting indicator leads to the conversation that needs attention. Use New chat when you want a separate conversation.
 
 ## Use the shared chat panel
 
-Choose **Workspace chat** or **General agent** in the composer. Both modes use the same opened-directory panel and the same docked or expanded chat layout. Each keeps its own conversation and draft. The model selector sits above the composer on the right. General Agent uses the opened folder for the next task, or its own chat folder when no directory is open. Browsing another folder does not change the working directory of a task already running.
+Choose **Workspace chat** or **General agent** in the composer, or use their rail shortcuts. Both modes keep their own conversation and draft when you switch modes or open a section. Workspace, General Agent and File Chat share the rounded draft area, attachment and send/stop controls, and live appearance settings including Pattern. Model, source/version and optional task controls sit in one compact row above the draft; narrow panels scroll that row. General Agent uses the opened folder for the next task, or its own chat folder when no directory is open. Browsing another folder does not change the working directory of a task already running.
 
 ## Work with files
 
-**Filter this folder** narrows the current list by name. Select several rows with checkboxes, Ctrl/Command-click or Shift-click. A file's context menu offers appropriate actions such as open, copy, cut, paste, rename, duplicate or move to the Recycle Bin. To move files, cut them, open the destination and paste. You can also drag them to a workspace folder. Restore deleted items using the operating system's trash or Recycle Bin.
+**Filter files** narrows the current list by name. Select several rows with checkboxes, Ctrl/Command-click or Shift-click. A file's context menu offers appropriate actions such as open, copy, cut, paste, rename, duplicate or move to the Recycle Bin. To move files, cut them, open the destination and paste. You can also drag them to a workspace folder. Restore deleted items using the operating system's trash or Recycle Bin.
 
 On Home, **Recent** lists files you have opened. **Remove from list** clears a history entry and keeps the file on disk. Use the file context menu to mark favorites. In **Starred**, use **Move to group…** or **Remove from group** to organize favorites, and the group filter to find them.
 
 ## Create and open documents
 
-On Home, **New document** opens a blank word-processing document. In Workspace folders, **New** also offers folders, spreadsheets, presentations, Markdown, HTML and PDF. The current folder or default save folder supplies the starting location. Most new documents are written on first save. A new PDF creates a blank file immediately.
+On Home, **New document** opens a blank word-processing document. In Files, **New** also offers folders, spreadsheets, presentations, Markdown, HTML and PDF. The current folder or default save folder supplies the starting location. Most new documents are written on first save. A new PDF creates a blank file immediately.
 
-**Open file** brings up the system file picker. You can open multiple supported files or drop them into the window. Each document has its own editor tab.
+**Open file** brings up the system file picker. You can open multiple supported files or drop them into the window. Each document has its own compact editor tab. Hover over its tab icon or open the file list to identify it; the active document's filename appears beside **Save** in its editor.
 
 ## Choose the appropriate chat
 
-For a question across files, select the sources in the main directory panel and choose **Workspace chat** in the composer. Each request keeps the selection it used. Use the selection controls for indexing or table preparation. Review proposed file operations in the conversation.
+For a question across files, select the sources in the Files panel and choose **Workspace chat** in the composer. Each request keeps the selection it used. Use the selection controls for indexing or table preparation. Review proposed file operations in the conversation.
 
 For an unsaved document or a selection in its editor, use **File Chat** beside the open document. The assistant beside an image or email describes its file preview.
 

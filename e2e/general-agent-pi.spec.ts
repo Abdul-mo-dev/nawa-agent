@@ -142,7 +142,7 @@ test('General agent on empty Home asks before executing a command, then returns 
     await expect(timeline.locator('.directory-step.is-completed')).toHaveCount(1)
     if (await page.locator('.nawa-workspace-control-panel.is-drawer').isVisible())
       await page.locator('.nawa-workspace-chat-header .ai-panel-collapse').click()
-    await page.locator('.tab-bar .tab-item', { hasText: 'layout-note.md' }).click()
+    await page.getByRole('tab', { name: 'layout-note.md', exact: true }).click()
     await expect(editor.locator('.doc-editor')).toContainText('unsaved text')
     expect(await readFile(note, 'utf8')).toBe('# Layout note\n')
     await editor.keyboard.press(process.platform === 'darwin' ? 'Meta+s' : 'Control+s')

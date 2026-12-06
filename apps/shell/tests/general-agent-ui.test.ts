@@ -8,6 +8,7 @@ import { ChatModeContext } from '../src/renderer/src/explorer/chat-mode'
 import type { AgentChat, GeneralAgentApi } from '../src/shared/general-agent-api'
 import type { AgentDraftSettings } from '../src/shared/general-agent-draft'
 import { defaultAiSettings } from '@nawa/ai-provider'
+import type { ChatArtifactResult } from '../src/shared/chat-artifacts'
 
 const sessionsChanged = vi.fn()
 const modeChanged = vi.fn()
@@ -663,16 +664,17 @@ it('keeps the draft and prevents execution when the opened folder cannot be appl
   expect(host.querySelector('textarea')?.value).toBe('Create a summary in this workspace')
 })
 
-it('selects chat mode inside the composer and keeps the model in the row above it', async () => {
+it('keeps chat mode, model and optional controls together above the composer', async () => {
   const mode = host.querySelector<HTMLSelectElement>('select[aria-label="Chat mode"]')!
   const model = host.querySelector<HTMLSelectElement>('select[aria-label="Chat model"]')!
   const composer = host.querySelector('.ai-input-box')!
-  expect(composer.contains(mode)).toBe(true)
+  const toolbar = host.querySelector('.nawa-composer-toolbar')!
+  expect(toolbar.contains(mode)).toBe(true)
+  expect(toolbar.contains(model)).toBe(true)
+  expect(composer.contains(mode)).toBe(false)
   expect(composer.contains(model)).toBe(false)
   expect(model.closest('.nawa-composer-model')).not.toBeNull()
-  expect(host.querySelector('.chat-composer-sources')!.compareDocumentPosition(composer)).toBe(
-    Node.DOCUMENT_POSITION_FOLLOWING,
-  )
+  expect(toolbar.compareDocumentPosition(composer)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   await select('Chat mode', 'workspace')
   expect(modeChanged).toHaveBeenCalledWith('workspace')
   expect(api.create).not.toHaveBeenCalled()
@@ -1169,4 +1171,116 @@ it('does not create an empty history item solely for inherited model and workspa
   await restoreNewDraft(prior, '/current-workspace')
   await act(async () => button('New agent chat').click())
   expect(api.create).not.toHaveBeenCalled()
+})
+
+it('restores recorded task outputs independently of the answer after interruption', async () => {
+  const output: ChatArtifactResult = {
+    id: 'recorded-output',
+    reference: '/tasks/report.md',
+    name: 'report.md',
+    operation: 'written',
+    tool: 'write',
+    toolEntryId: 'write-result',
+    recordedAt: 1,
+    checks: [],
+    availability: 'available',
+    canOpen: true,
+  }
+  vi.stubGlobal('nawaChatArtifacts', {
+    list: vi.fn(async () => [output]),
+    check: vi.fn(async () => output),
+    preview: vi.fn(async () => ({
+      kind: 'text',
+      name: 'report.md',
+      source: '# Report',
+      canOpen: true,
+    })),
+    open: vi.fn(async () => {}),
+    openExternal: vi.fn(async () => {}),
+  })
+  record.entries = [
+    {
+      id: 'output-turn',
+      role: 'user',
+      text: 'Write a report',
+      activity: { status: 'cancelled', cwd: '/tasks' },
+    },
+    {
+      id: 'write-result',
+      role: 'tool',
+      tool: 'write',
+      text: '',
+      activity: { status: 'completed', outputs: [output], revision: 1 },
+    },
+    { id: 'answer', role: 'assistant', text: 'Stopped after the write completed.' },
+  ]
+  await renderPanel(undefined, { key: 200, id: 'session' })
+  const toggle = host.querySelector<HTMLButtonElement>('.directory-activity-toggle')!
+  expect(toggle.textContent).toContain('Results · 1')
+  await act(async () => toggle.click())
+  expect(host.querySelector('[data-result-id="recorded-output"]')).not.toBeNull()
+  expect(window.nawaChatArtifacts.list).toHaveBeenCalledWith({
+    mode: 'agent',
+    chatId: 'session',
+    messageId: 'output-turn',
+  })
+  expect(api.send).not.toHaveBeenCalled()
+})
+
+it('uses the recorded origin turn when the history page starts after its user message', async () => {
+  const output: ChatArtifactResult = {
+    id: 'paged-output',
+    reference: '/original-folder/report.md',
+    name: 'report.md',
+    operation: 'created',
+    tool: 'write',
+    toolEntryId: 'paged-write',
+    turnId: 'original-user-turn',
+    recordedAt: 1,
+    checks: [],
+    availability: 'available',
+    canOpen: true,
+  }
+  const open = vi.fn(async () => {})
+  vi.stubGlobal('nawaChatArtifacts', {
+    list: vi.fn(async () => [output]),
+    check: vi.fn(async () => output),
+    preview: vi.fn(async () => ({
+      kind: 'text',
+      name: 'report.md',
+      source: '# Report',
+      canOpen: true,
+    })),
+    open,
+    openExternal: vi.fn(async () => {}),
+  })
+  record.cwd = '/different-current-folder'
+  record.before = 'earlier-page'
+  record.entries = [
+    {
+      id: 'paged-write',
+      role: 'tool',
+      tool: 'write',
+      text: '',
+      activity: { status: 'completed', outputs: [output], revision: 1 },
+    },
+    { id: 'paged-answer', role: 'assistant', text: '[Report](/original-folder/report.md)' },
+  ]
+  await renderPanel(undefined, { key: 201, id: 'session' })
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('.directory-activity-toggle')!.click(),
+  )
+  expect(window.nawaChatArtifacts.list).toHaveBeenCalledWith({
+    mode: 'agent',
+    chatId: 'session',
+    messageId: 'original-user-turn',
+  })
+  expect(host.querySelectorAll('[data-chat-artifact]')).toHaveLength(1)
+  expect(host.querySelector('.agent-results')?.textContent).toContain('report.md')
+  await act(async () => button('Report').click())
+  expect(open).toHaveBeenCalledWith(
+    { mode: 'agent', chatId: 'session', messageId: 'original-user-turn' },
+    '/original-folder/report.md',
+  )
+  expect(api.send).not.toHaveBeenCalled()
 })

@@ -11,6 +11,7 @@ import {
 } from '@nawa/ai-provider/browser'
 import {
   AiComposer,
+  ChatComposerToolbar,
   AiTypingIndicator,
   ChatModelPicker,
   Markdown,
@@ -561,9 +562,23 @@ function PreviewConversation({
         </p>
       )}
       <div className="ws-chat-composer">
-        <div className="chat-composer-sources">
+        <ChatComposerToolbar>
           <SourceStatusBar paths={[preview.path]} disabled={busy} />
-        </div>
+          <ChatModelPicker
+            lang={lang}
+            onOpenSettings={onOpenModels}
+            loadSettings={() => window.aiOffice.getAiSettings()}
+            initialId={data.modelId}
+            storageKey={`nawa.preview-model:${preview.path}`}
+            onChange={(modelId) =>
+              buffer.edit((current) =>
+                current.modelId === modelId ? current : { ...current, modelId },
+              )
+            }
+            disabled={busy}
+            compact
+          />
+        </ChatComposerToolbar>
         <AiComposer
           layout="inline"
           leadingControl={
@@ -609,22 +624,6 @@ function PreviewConversation({
             void send()
           }}
           onStop={stop}
-          footerStart={
-            <ChatModelPicker
-              lang={lang}
-              onOpenSettings={onOpenModels}
-              loadSettings={() => window.aiOffice.getAiSettings()}
-              initialId={data.modelId}
-              storageKey={`nawa.preview-model:${preview.path}`}
-              onChange={(modelId) =>
-                buffer.edit((current) =>
-                  current.modelId === modelId ? current : { ...current, modelId },
-                )
-              }
-              disabled={busy}
-              compact
-            />
-          }
         />
       </div>
     </aside>

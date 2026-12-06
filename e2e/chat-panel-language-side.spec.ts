@@ -285,7 +285,7 @@ test('chat positions mirror with language changes and synchronize between direct
         },
       })
     }, fixture)
-    const fileTab = page.locator('.tab-item').filter({ hasText: 'justify-pagegap-fr.docx' })
+    const fileTab = page.getByRole('tab', { name: 'justify-pagegap-fr.docx', exact: true })
     await fileTab.locator('.tab-close').click()
     await expect(fileTab).toHaveCount(0)
     await page.evaluate((path) => window.aiOffice.openPath(path), fixture)
@@ -346,7 +346,7 @@ test('chat positions mirror with language changes and synchronize between direct
     await expect(editor.locator('html')).toHaveAttribute('dir', 'ltr')
     await directoryPanelAction(page, panel, AI_PANEL_SIDE_LABELS.en.right)
     await expect(editor.locator('html')).toHaveAttribute('data-ai-panel-side', 'right')
-    await page.locator('.tab-item').filter({ hasText: 'justify-pagegap-fr.docx' }).click()
+    await page.getByRole('tab', { name: 'justify-pagegap-fr.docx', exact: true }).click()
     await fileComposerMenus(editor, false)
     expect((await dock.boundingBox())!.x).toBeGreaterThan((await content.boundingBox())!.x)
     await expect(fileDraft).toHaveValue('File chat draft survives language and side changes')

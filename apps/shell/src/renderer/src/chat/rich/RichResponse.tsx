@@ -1,4 +1,13 @@
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { OPENABLE_FILE_EXTENSIONS } from '@nawa/file-formats'
 import { Markdown, type MarkdownNav, type MarkdownReference } from '@nawa/ui'
 import type { Lang } from '@nawa/i18n'
@@ -8,6 +17,7 @@ import { DocumentIcon, Icon } from '../../explorer/Icons'
 import { VisualBlock } from './VisualBlock'
 import { externalUrl, fileReference, rasterDataUrl, splitResponse } from './rich-response'
 import { richResponseLabels } from './rich-response-labels'
+import { RecordedResultsContext } from '../results/recorded-results-context'
 import './rich-response.css'
 
 type Labels = (typeof richResponseLabels)[Lang]
@@ -227,9 +237,17 @@ function PreviewBody({ preview, lang }: { preview: ChatArtifactPreview; lang: La
   return <VisualBlock kind={preview.kind} source={preview.source} lang={lang} />
 }
 
-function FileArtifact({ name, reference, scope, filesReady, lang }: FileProps) {
+export function FileArtifact({
+  name,
+  reference,
+  scope,
+  filesReady,
+  lang,
+  initiallyOpen = true,
+  openable,
+}: FileProps & { initiallyOpen?: boolean; openable?: boolean }) {
   const t = richResponseLabels[lang]
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(initiallyOpen)
   const [openError, setOpenError] = useState(false)
   const bodyId = useId()
   const [host, visible] = useNearViewport<HTMLElement>()
@@ -237,7 +255,10 @@ function FileArtifact({ name, reference, scope, filesReady, lang }: FileProps) {
   const extension = /\.([^.\\/]+)$/.exec(reference)?.[1]?.toLowerCase() ?? ''
   const fileName = name || reference
   const canOpen =
-    scope && filesReady && (preview?.canOpen ?? OPENABLE_FILE_EXTENSIONS.includes(extension))
+    scope &&
+    filesReady &&
+    openable !== false &&
+    (preview?.canOpen ?? OPENABLE_FILE_EXTENSIONS.includes(extension))
   const toggleLabel = open ? t.close : t.preview
   return (
     <section ref={host} className="rich-response-artifact" data-chat-artifact aria-label={fileName}>
@@ -273,6 +294,7 @@ function FileArtifact({ name, reference, scope, filesReady, lang }: FileProps) {
           title={toggleLabel}
           aria-controls={bodyId}
           aria-expanded={open}
+          disabled={!filesReady}
           onClick={() => setOpen((value) => !value)}
         >
           <Icon name="down" size={16} />
@@ -298,6 +320,34 @@ function FileArtifact({ name, reference, scope, filesReady, lang }: FileProps) {
         )}
       </div>
     </section>
+  )
+}
+
+function RecordedFileLink({ name, reference, scope, filesReady, lang }: FileProps) {
+  const [failed, setFailed] = useState(false)
+  const t = richResponseLabels[lang]
+  return (
+    <>
+      <button
+        type="button"
+        className="rich-response-link"
+        title={reference}
+        disabled={!filesReady}
+        onClick={() => {
+          if (!scope || !window.nawaChatArtifacts) return
+          setFailed(false)
+          void window.nawaChatArtifacts.open(scope, reference).catch(() => setFailed(true))
+        }}
+      >
+        {name || reference}
+      </button>
+      {failed && (
+        <span role="status" className="rich-response-note">
+          {' '}
+          {t.openFailed}
+        </span>
+      )}
+    </>
   )
 }
 
@@ -361,6 +411,7 @@ function LocalImage({
 
 function ResponseMarkdown({ text, lang, scope, filesReady = true, nav }: Props) {
   const t = richResponseLabels[lang]
+  const recorded = useContext(RecordedResultsContext)
   const [selected, setSelected] = useState<{ reference: string; name: string }>()
   const renderReference = useCallback(
     ({ label, href, image, standalone }: MarkdownReference) => {
@@ -382,6 +433,17 @@ function ResponseMarkdown({ text, lang, scope, filesReady = true, nav }: Props) 
       const props = { reference, name: label, scope, filesReady, lang }
       const key = JSON.stringify([scope.mode, scope.chatId, scope.messageId, reference])
       if (image) return <LocalImage key={key} {...props} standalone={standalone} expand={expand} />
+      const result = recorded?.find(scope, reference)
+      if (result) {
+        const link = (
+          <RecordedFileLink
+            {...props}
+            reference={result.reference}
+            filesReady={filesReady && result.available}
+          />
+        )
+        return standalone ? <p key={key}>{link}</p> : link
+      }
       if (standalone) return <FileArtifact key={key} {...props} />
       return (
         <button
@@ -395,12 +457,12 @@ function ResponseMarkdown({ text, lang, scope, filesReady = true, nav }: Props) 
         </button>
       )
     },
-    [lang, t, scope, filesReady, selected?.reference],
+    [lang, t, scope, filesReady, selected?.reference, recorded],
   )
   return (
     <>
       <Markdown text={text} nav={nav} renderReference={renderReference} />
-      {selected && (
+      {selected && !(scope && recorded?.find(scope, selected.reference)) && (
         <FileArtifact
           key={selected.reference}
           {...selected}

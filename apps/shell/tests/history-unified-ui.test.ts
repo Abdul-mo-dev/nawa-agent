@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { HistoryPanel } from '../src/renderer/src/history/HistoryPanel'
 import type { ConversationSummary } from '../src/shared/conversation-api'
 import type { AgentChatSummary } from '../src/shared/general-agent-api'
+import { LocaleProvider } from '../src/renderer/src/locale'
 
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>, anchor: HTMLButtonElement
 const workspace: ConversationSummary = {
@@ -43,6 +44,21 @@ const settle = () =>
   act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 25))
   })
+const openFilters = () =>
+  act(async () => {
+    const trigger = document.querySelector<HTMLButtonElement>('.nawa-history-filter-trigger')!
+    trigger.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    trigger.click()
+  })
+const filterOptions = (group: string) => [
+  ...document.querySelectorAll<HTMLButtonElement>(`[data-filter-group="${group}"]`),
+]
+const selectFilter = (group: string, value: string) =>
+  act(async () =>
+    filterOptions(group)
+      .find((option) => option.dataset.filterValue === value)!
+      .click(),
+  )
 const clickMenu = async (rowId: string, label: string) => {
   const row = document
     .querySelector(`[data-conversation-id="${rowId}"]`)!
@@ -121,7 +137,38 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-it('orders both modes together, marks their active run, and normalizes duplicate Windows folders', () => {
+it('keeps embedded history beside chat without popup chrome or outside-click dismissal', async () => {
+  const panelTarget = document.createElement('aside')
+  const composer = document.createElement('textarea')
+  document.body.append(panelTarget, composer)
+  const onClose = vi.fn()
+  try {
+    await act(async () =>
+      root.render(createElement(HistoryPanel, { ...props(), panelTarget, onClose })),
+    )
+    await settle()
+    const panel = panelTarget.querySelector<HTMLElement>('.nawa-history-panel')!
+    expect(panel).not.toBeNull()
+    expect(panel.getAttribute('role')).toBe('region')
+    expect(panel.classList.contains('is-embedded')).toBe(true)
+    expect(panel.style.position).toBe('')
+    expect(panel.querySelector('.nawa-history-heading')).toBeNull()
+    expect(panel.querySelector('[data-conversation-id="a1"]')).not.toBeNull()
+    await act(async () => {
+      composer.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+      composer.focus()
+    })
+    expect(onClose).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(composer)
+    expect(panelTarget.contains(panel)).toBe(true)
+  } finally {
+    await act(async () => root.render(null))
+    panelTarget.remove()
+    composer.remove()
+  }
+})
+
+it('orders both modes together, marks their active run, and normalizes duplicate Windows folders', async () => {
   expect(
     [...document.querySelectorAll<HTMLElement>('[data-conversation-id]')].map(
       (row) => row.dataset.conversationId,
@@ -133,17 +180,16 @@ it('orders both modes together, marks their active run, and normalizes duplicate
   expect(document.querySelector('[data-conversation-id="w"]')!.textContent).toContain(
     'Approval needed',
   )
-  const folders = [
-    ...document.querySelectorAll<HTMLOptionElement>(
-      'select[aria-label="Conversation folder"] option',
-    ),
-  ]
+  await openFilters()
+  const folders = filterOptions('folder')
   expect(
     folders.filter(
-      (option) => option.value.toLowerCase().replaceAll('\\', '/').replace(/\/$/, '') === 'c:/work',
+      (option) =>
+        option.dataset.filterValue!.toLowerCase().replaceAll('\\', '/').replace(/\/$/, '') ===
+        'c:/work',
     ),
   ).toHaveLength(1)
-  expect(folders.some((option) => option.value === 'D:\\AgentOnly')).toBe(true)
+  expect(folders.some((option) => option.dataset.filterValue === 'D:\\AgentOnly')).toBe(true)
 })
 
 it('routes agent management actions through its guarded backend API', async () => {
@@ -168,16 +214,159 @@ it('keeps healthy General Agent history available when workspace history fails',
 })
 
 it('refreshes folder metadata for archived and trashed views', async () => {
-  const view = document.querySelector<HTMLSelectElement>(
-    'select[aria-label="Conversation history"]',
-  )!
-  await act(async () => {
-    view.value = 'archived'
-    view.dispatchEvent(new Event('change', { bubbles: true }))
-  })
+  await openFilters()
+  await selectFilter('status', 'archived')
   await settle()
   expect(window.nawaHistory.listFolders).toHaveBeenLastCalledWith({ view: 'archived' })
   expect(window.nawaGeneralAgent.query).toHaveBeenLastCalledWith(
     expect.objectContaining({ view: 'archived' }),
+  )
+  await selectFilter('status', 'trash')
+  await settle()
+  expect(window.nawaHistory.listFolders).toHaveBeenLastCalledWith({ view: 'trash' })
+})
+
+it('combines independent category selections in one dropdown and resets filters without clearing search', async () => {
+  expect(document.querySelectorAll('.nawa-history-panel select')).toHaveLength(0)
+  expect(document.querySelectorAll('.nawa-history-filter-trigger')).toHaveLength(1)
+  await openFilters()
+  expect(
+    [...document.querySelectorAll('.nawa-history-filter-menu [role="group"]')].map((group) =>
+      group.getAttribute('aria-label'),
+    ),
+  ).toEqual(['Mode', 'Status', 'Folder'])
+  await selectFilter('mode', 'agent')
+  await selectFilter('status', 'archived')
+  await selectFilter('folder', 'D:\\AgentOnly')
+  await settle()
+  expect(window.nawaGeneralAgent.query).toHaveBeenLastCalledWith(
+    expect.objectContaining({ view: 'archived', folder: 'D:\\AgentOnly' }),
+  )
+  expect(
+    [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        '.nawa-history-filter-menu [aria-checked="true"]',
+      ),
+    ].map((button) => button.dataset.filterValue),
+  ).toEqual(['agent', 'archived', 'D:\\AgentOnly'])
+  const search = document.querySelector<HTMLInputElement>(
+    '.nawa-history-panel input[type="search"]',
+  )!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      search,
+      'latest',
+    )
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('.nawa-history-filter-reset')!.click(),
+  )
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 180)))
+  expect(search.value).toBe('latest')
+  expect(window.nawaGeneralAgent.query).toHaveBeenLastCalledWith({
+    query: 'latest',
+    view: 'active',
+    offset: 0,
+    limit: 50,
+  })
+  expect(window.nawaHistory.list).toHaveBeenLastCalledWith({
+    query: 'latest',
+    view: 'active',
+    offset: 0,
+  })
+  expect(
+    [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        '.nawa-history-filter-menu [aria-checked="true"]',
+      ),
+    ].map((button) => button.dataset.filterValue),
+  ).toEqual(['all', 'active', '__all__'])
+})
+
+it('dismisses only the filter dropdown on its first Escape and returns focus through both triggers', async () => {
+  const onClose = vi.fn()
+  await act(async () => root.render(createElement(HistoryPanel, { ...props(), onClose })))
+  await openFilters()
+  expect(document.activeElement?.getAttribute('role')).toBe('menuitemradio')
+  await act(async () =>
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
+    ),
+  )
+  expect((document.activeElement as HTMLButtonElement).dataset.filterValue).toBe('workspace')
+  await selectFilter('mode', 'agent')
+  const reset = document.querySelector<HTMLButtonElement>('.nawa-history-filter-reset')!
+  await act(async () => {
+    reset.focus()
+    reset.click()
+  })
+  // Disabling this focused button after reset sends Chromium focus to <body>,
+  // causing Escape to bypass the nested menu and dismiss history as well.
+  expect(reset.disabled).toBe(false)
+  expect(document.activeElement).toBe(reset)
+  await act(async () =>
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    ),
+  )
+  expect(document.querySelector('.nawa-history-filter-menu')).toBeNull()
+  expect(onClose).not.toHaveBeenCalled()
+  expect(document.activeElement).toBe(document.querySelector('.nawa-history-filter-trigger'))
+  await act(async () =>
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    ),
+  )
+  expect(onClose).toHaveBeenCalledOnce()
+  expect(document.activeElement).toBe(anchor)
+})
+
+it('keeps rows and avoids refetching when default Reset or an already-selected filter is clicked', async () => {
+  const before = [...document.querySelectorAll<HTMLElement>('[data-conversation-id]')].map(
+    (row) => row.dataset.conversationId,
+  )
+  const workspaceRequests = vi.mocked(window.nawaHistory.list).mock.calls.length
+  const agentRequests = vi.mocked(window.nawaGeneralAgent.query).mock.calls.length
+  await openFilters()
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('.nawa-history-filter-reset')!.click(),
+  )
+  await selectFilter('mode', 'all')
+  await selectFilter('status', 'active')
+  await selectFilter('folder', '__all__')
+  await settle()
+  expect(
+    [...document.querySelectorAll<HTMLElement>('[data-conversation-id]')].map(
+      (row) => row.dataset.conversationId,
+    ),
+  ).toEqual(before)
+  expect(window.nawaHistory.list).toHaveBeenCalledTimes(workspaceRequests)
+  expect(window.nawaGeneralAgent.query).toHaveBeenCalledTimes(agentRequests)
+})
+
+it.each([
+  ['ja', '履歴の絞り込み', ['モード', '状態', 'フォルダー']],
+  ['ar', 'عوامل تصفية السجل', ['الوضع', 'الحالة', 'المجلد']],
+] as const)('localizes every filter category in %s', async (lang, label, categories) => {
+  await act(async () =>
+    root.render(
+      createElement(LocaleProvider, {
+        initial: lang,
+        children: createElement(HistoryPanel, props()),
+      }),
+    ),
+  )
+  await settle()
+  const trigger = document.querySelector<HTMLButtonElement>('.nawa-history-filter-trigger')!
+  expect(trigger.getAttribute('aria-label')).toBe(label)
+  await openFilters()
+  expect(
+    [...document.querySelectorAll('.nawa-history-filter-menu [role="group"]')].map((group) =>
+      group.getAttribute('aria-label'),
+    ),
+  ).toEqual(categories)
+  expect(document.querySelector('.nawa-history-panel')?.getAttribute('dir')).toBe(
+    lang === 'ar' ? 'rtl' : 'ltr',
   )
 })

@@ -17,6 +17,8 @@ import { decodeAgentTaskOptions } from '../../shared/general-agent-context'
 import { prepareGeneralAgentContext } from './task-context'
 import { ChatSkillsStore } from '../chat-skills-store'
 import { createScopedReadTools } from './approval-policy'
+import { GeneralAgentResults } from './output-results'
+import type { ArtifactCheckOptions } from './output-checks'
 
 /** No HTTP bridge or editor preload exposes this capability. */
 export function registerGeneralAgentIpc(
@@ -24,6 +26,7 @@ export function registerGeneralAgentIpc(
   authorizeWorkspaceFolder?: (folder: string) => Promise<string>,
   authorizeResource?: (path: string, kind: 'file' | 'directory') => Promise<void>,
   selectedTools?: (selection: ResourceSelection, signal: AbortSignal) => ScopedHostTools,
+  artifactChecks: ArtifactCheckOptions = {},
 ) {
   const shellUrl = new URL(
     (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) ||
@@ -31,6 +34,7 @@ export function registerGeneralAgentIpc(
   )
   shellUrl.hash = ''
   let service: GeneralAgentService | undefined
+  let results: GeneralAgentResults | undefined
   let owner: WebContents | undefined
   let ownerDocument = 0
   const preparing = new Map<string, AbortController>()
@@ -41,7 +45,12 @@ export function registerGeneralAgentIpc(
     if (preparing.has(id))
       throw new Error('Wait for this task preparation to finish or stop it first.')
   }
-  const stopAll = () => service?.stopAll()
+  const stopAll = () => {
+    const pending = [service?.stopAll(), results?.stopAll()].filter(
+      (work): work is Promise<unknown> => work !== undefined,
+    )
+    if (pending.length) return Promise.allSettled(pending)
+  }
   let draining = false
   let shutdownRequested = false
   app.on('before-quit', (event) => {
@@ -349,6 +358,17 @@ export function registerGeneralAgentIpc(
         throw new Error('Unknown general agent action.')
     }
   })
-  return (chatId: string, userEntryId: string) =>
-    getService().store.artifactFolder(chatId, userEntryId)
+  const resultService = () => {
+    if (shutdownRequested) throw new Error('Nawa is stopping file checks.')
+    return (results ??= new GeneralAgentResults(getService().store, artifactChecks))
+  }
+  return Object.assign(
+    (chatId: string, userEntryId: string) => getService().store.artifactFolder(chatId, userEntryId),
+    {
+      listResults: (chatId: string, userEntryId: string) =>
+        resultService().list(chatId, userEntryId),
+      checkResult: (chatId: string, userEntryId: string, resultId: string) =>
+        resultService().check(chatId, userEntryId, resultId),
+    },
+  )
 }

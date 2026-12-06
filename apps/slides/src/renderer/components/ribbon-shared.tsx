@@ -281,7 +281,9 @@ export interface Props {
   /** Undo/redo stack occupancy (pushed from the main process): the QAT buttons grey out when empty */
   canUndo: boolean
   canRedo: boolean
-  /** Open file name (shown on the right of the tab row; the title bar row was removed) */
+  /** Document identity appears immediately after Save in the ribbon. */
+  fileName?: string | undefined
+  filePath?: string | null | undefined
   dirty: boolean
   editing: boolean
   autoSave: boolean

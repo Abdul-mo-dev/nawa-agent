@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test'
 import { launchShell, closeAndSaveVideo } from './helpers'
 
-for (const [lang, removedLabel, backLabel] of [
-  ['en', 'Ask AI', 'Back'],
-  ['ja', 'AIに質問', '戻る'],
-  ['ar', 'اسأل الذكاء الاصطناعي', 'رجوع'],
+for (const [lang, removedLabel] of [
+  ['en', 'Ask AI'],
+  ['ja', 'AIに質問'],
+  ['ar', 'اسأل الذكاء الاصطناعي'],
 ] as const) {
-  test(`${lang}: folder navigation and history share one sidebar across chat modes`, async () => {
+  test(`${lang}: rail chat shortcuts and section menus preserve both conversation drafts`, async () => {
     const launched = await launchShell({
       onboardingSeen: true,
       lang,
@@ -14,52 +14,94 @@ for (const [lang, removedLabel, backLabel] of [
     })
     const { page } = launched
     try {
-      const navigation = page.locator('.ex-quick-nav')
-      await expect(navigation.locator('[data-testid^="shell-destination-"]')).toHaveCount(2)
-      await expect(page.getByTestId('shell-destination-agent')).toHaveCount(0)
-      await expect(page.locator('.ex-navigation > .ex-chat-history-slot .nawa-chat-history')).toBeVisible()
+      const rail = page.getByTestId('shell-icon-rail')
+      const panel = page.locator('#shell-section-panel')
+      const main = page.locator('.nawa-shell-main')
+      const sections = ['home', 'files', 'settings']
+      const historyButton = page.getByTestId('shell-destination-history')
+      const historyPopup = page.locator('.nawa-history-panel')
+      await expect(rail).toBeVisible()
+      await expect(panel).toBeHidden()
+      await expect(rail.locator('[data-testid^="shell-destination-"]')).toHaveCount(5)
+      await expect(page.getByTestId('shell-destination-agent')).toBeVisible()
+      await expect(page.getByTestId('shell-destination-search')).toHaveCount(0)
+      await expect(page.locator('.ex-workspace-search')).toHaveCount(0)
       await expect(page.getByRole('button', { name: removedLabel, exact: true })).toHaveCount(0)
+      await expect(main.locator('.nawa-chat-history')).toHaveCount(0)
+
+      const activeChat = main.locator('.nawa-workspace-panel:not([hidden])')
+      const mode = activeChat.locator('.nawa-chat-mode')
+      const drafts = {
+        agent: 'Preserve the agent draft while changing sections',
+        workspace: 'Preserve the workspace draft while changing sections',
+      }
+      for (const value of ['agent', 'workspace'] as const) {
+        await mode.selectOption(value)
+        await expect(mode).toHaveValue(value)
+        const composer = activeChat.locator('textarea')
+        await composer.fill(drafts[value])
+        const textarea = await composer.elementHandle()
+        for (const destination of sections) {
+          const button = page.getByTestId('shell-destination-' + destination)
+          await button.click()
+          await expect(panel).toBeVisible()
+          await expect(panel).toHaveAttribute('data-section', destination)
+          await expect(
+            rail.locator('[aria-controls="shell-section-panel"][aria-expanded="true"]'),
+          ).toHaveCount(1)
+          await expect(button).toHaveAttribute('aria-expanded', 'true')
+          await expect(composer).toHaveValue(drafts[value])
+          expect(await textarea!.evaluate((node) => node.isConnected)).toBe(true)
+          await button.click()
+          await expect(panel).toBeHidden()
+          await expect(composer).toHaveValue(drafts[value])
+        }
+        await page.getByTestId('shell-destination-files').click()
+        const bounds = (await main.boundingBox())!
+        await historyButton.click()
+        await expect(historyPopup).toBeVisible()
+        await expect(historyPopup).toHaveAttribute('role', 'dialog')
+        await expect(panel).toHaveAttribute('data-section', 'files')
+        const whileOpen = (await main.boundingBox())!
+        expect(whileOpen.x).toBeCloseTo(bounds.x, 0)
+        expect(whileOpen.width).toBeCloseTo(bounds.width, 0)
+        await expect(composer).toHaveValue(drafts[value])
+        await historyPopup.locator('input[type="search"]').focus()
+        await page.keyboard.press('Escape')
+        await expect(historyPopup).toHaveCount(0)
+        await expect(historyButton).toBeFocused()
+        await expect(panel).toHaveAttribute('data-section', 'files')
+        await page.getByTestId('shell-destination-files').click()
+      }
+
+      await page.getByTestId('shell-destination-agent').click()
+      await expect(mode).toHaveValue('agent')
+      await expect(activeChat.locator('textarea')).toHaveValue(drafts.agent)
+      await page.getByTestId('shell-show-chat').click()
+      await expect(mode).toHaveValue('workspace')
+      await expect(activeChat.locator('textarea')).toHaveValue(drafts.workspace)
+
       await page.getByTestId('shell-destination-files').click()
-      await page.locator('.ex-file-options').click()
+      await panel.locator('.ex-file-options').click()
       await expect(page.locator('.ex-menu')).toBeVisible()
       await expect(page.getByRole('menuitem', { name: 'Original home', exact: true })).toHaveCount(
         0,
       )
       await page.keyboard.press('Escape')
-
-      const mode = page.locator('.nawa-workspace-panel:not([hidden]) .ai-input-box .nawa-chat-mode')
-      for (const value of ['agent', 'workspace']) {
-        await mode.selectOption(value)
-        await expect(mode).toHaveValue(value)
-        await expect(page.getByTestId('shell-destination-files')).toHaveAttribute(
-          'aria-current',
-          'page',
-        )
-        await expect(page.locator('.ex-navigation')).toBeVisible()
-      }
-      for (const destination of ['files', 'home']) {
-        const button = page.getByTestId('shell-destination-' + destination)
-        await button.click()
-        await expect(button).toHaveAttribute('aria-current', 'page')
-        await expect(page.getByTestId('nawa-explorer')).toBeVisible()
-        await expect(page.locator('.ex-navigation')).toBeVisible()
-      }
-
-      // Search keeps the workspace navigation and provides a visible exit.
-      await page.getByTestId('shell-destination-search').click()
-      await expect(page.locator('.ex-workspace-search')).toBeVisible()
-      await expect(page.locator('.ex-navigation')).toBeVisible()
-      await expect(page.getByTestId('shell-destination-search')).toHaveAttribute(
-        'aria-current',
-        'page',
-      )
-      await expect(page.getByRole('button', { name: removedLabel, exact: true })).toHaveCount(0)
-      await expect(page.locator('.kb-ask')).toHaveCount(0)
-      await page.getByRole('button', { name: backLabel, exact: true }).click()
+      const filter = panel.locator('#shell-file-filter')
+      await filter.fill('document')
+      await page.getByTestId('shell-destination-home').click()
       await expect(page.getByTestId('shell-home')).toBeVisible()
-      await expect(page.locator('.ex-workspace-search')).toBeHidden()
-      await expect(page.locator('.ex-quick-nav')).toBeVisible()
-      await expect(page.getByTestId('shell-destination-search')).toBeFocused()
+      await page.getByTestId('shell-destination-files').click()
+      await expect(filter).toHaveValue('document')
+      await filter.press('Escape')
+      await expect(filter).toHaveValue('')
+      await expect(panel).toBeVisible()
+      await filter.press('Escape')
+      await expect(panel).toBeHidden()
+      await expect(page.getByTestId('shell-destination-files')).toBeFocused()
+      await expect(main).toBeVisible()
+      await expect(rail).toBeVisible()
     } finally {
       await closeAndSaveVideo(launched, `sidebar-navigation-${lang}`)
     }

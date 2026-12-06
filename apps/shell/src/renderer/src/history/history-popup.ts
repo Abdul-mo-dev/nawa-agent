@@ -33,14 +33,14 @@ export function historyPopupPosition({
 }): Position {
   const margin = 12
   const gap = 8
-  let width = Math.max(0, Math.min(560, viewportWidth - margin * 2))
+  let width = Math.max(0, Math.min(420, viewportWidth - margin * 2))
   const maxHeight = Math.max(0, Math.min(560, viewportHeight * 0.7, viewportHeight - margin * 2))
   const beside = placement === 'sidebar'
   const edge = sidebar ?? anchor
   if (beside) {
     const available = rtl ? edge.left - gap - margin : viewportWidth - edge.right - gap - margin
     // At narrow widths the popup may overlap navigation so its contents remain usable.
-    if (available >= 280) width = Math.min(width, available)
+    if (available >= 240) width = Math.min(width, available)
   }
   const left = beside
     ? rtl
@@ -73,11 +73,13 @@ export function useHistoryPopup({
   placement,
   rtl,
   onClose,
+  enabled = true,
 }: {
   anchorRef: RefObject<HTMLElement | null>
   placement: HistoryPlacement
   rtl: boolean
   onClose: () => void
+  enabled?: boolean
 }) {
   const panelRef = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState<Position | null>(null)
@@ -86,9 +88,13 @@ export function useHistoryPopup({
   const focused = useRef(false)
   const positioned = position !== null
   const update = useCallback(() => {
+    if (!enabled) return
     const anchor = anchorRef.current
     if (!anchor) return
-    const navigation = anchor.closest('.ex-navigation') ?? anchor.closest('.ex-quick-nav')
+    const navigation =
+      anchor.closest('.nawa-shell-rail') ??
+      anchor.closest('.ex-navigation') ??
+      anchor.closest('.ex-quick-nav')
     const next = historyPopupPosition({
       anchor: anchor.getBoundingClientRect(),
       sidebar: navigation?.getBoundingClientRect(),
@@ -106,15 +112,18 @@ export function useHistoryPopup({
         ? old
         : next,
     )
-  }, [anchorRef, placement, rtl])
+  }, [anchorRef, enabled, placement, rtl])
 
   // The trigger may be replaced by a portal after switching conversations or chat mode.
   useLayoutEffect(() => {
     update()
   })
   useEffect(() => {
+    if (!enabled) return
     const navigation =
-      anchorRef.current?.closest('.ex-navigation') ?? anchorRef.current?.closest('.ex-quick-nav')
+      anchorRef.current?.closest('.nawa-shell-rail') ??
+      anchorRef.current?.closest('.ex-navigation') ??
+      anchorRef.current?.closest('.ex-quick-nav')
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
     if (navigation) observer?.observe(navigation)
     if (anchorRef.current) observer?.observe(anchorRef.current)
@@ -125,9 +134,9 @@ export function useHistoryPopup({
       window.removeEventListener('resize', update)
       window.removeEventListener('scroll', update, true)
     }
-  }, [anchorRef, update])
+  }, [anchorRef, enabled, update])
 
-  useDismissablePopover(true, onClose, { inside: () => [anchorRef.current, panelRef.current] })
+  useDismissablePopover(enabled, onClose, { inside: () => [anchorRef.current, panelRef.current] })
   useLayoutEffect(() => {
     if (!focused.current && panelRef.current) {
       focused.current = true
@@ -137,6 +146,7 @@ export function useHistoryPopup({
     }
   })
   useEffect(() => {
+    if (!enabled) return
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       event.preventDefault()
@@ -148,8 +158,9 @@ export function useHistoryPopup({
     return () => {
       document.removeEventListener('keydown', escape)
     }
-  }, [anchorRef])
+  }, [anchorRef, enabled])
   useEffect(() => {
+    if (!enabled) return
     const panel = panelRef.current
     if (!panel) return
     // Closing the chat drawer restores its previous focus during effect cleanup.
@@ -173,6 +184,6 @@ export function useHistoryPopup({
       const active = document.activeElement
       if (active === document.body || panel.contains(active)) focusAnchor(anchorRef.current)
     }
-  }, [anchorRef, positioned])
+  }, [anchorRef, enabled, positioned])
   return { panelRef, position }
 }

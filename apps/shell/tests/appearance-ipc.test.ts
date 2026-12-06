@@ -7,6 +7,7 @@ import { HOME_CHANNELS } from '../src/shared/home-api'
 import {
   APPEARANCE_PREFERENCES_CHANGED,
   DEFAULT_APPEARANCE_PREFERENCES,
+  GET_EDITOR_APPEARANCE_PREFERENCES,
 } from '../src/shared/appearance-preferences'
 import { readAppSettings } from '../src/main/app-settings'
 
@@ -38,7 +39,9 @@ vi.mock('electron', () => ({
   webUtils: { getPathForFile: () => '' },
 }))
 import { registerAppearanceIpc } from '../src/main/appearance-ipc'
+import { installDirectoryEditorBridge } from '../../../packages/electron-utils/src/directory-editor-preload'
 import '../src/preload/index'
+installDirectoryEditorBridge()
 
 const api = mocks.exposed.get('aiOffice') as HomeApi
 let directory: string
@@ -63,24 +66,74 @@ function fixture() {
   })
   const sender = makeSender(),
     otherShell = makeSender(),
+    editor = makeSender('nawa-app://docs/index.html?file=example.docx'),
     foreign = makeSender('https://example.org/')
   const assertSender = vi.fn()
   registerAppearanceIpc({
     settingsPath: () => settingsPath,
     isHomeSender: (candidate) => candidate === sender || candidate === otherShell,
+    isEditorSender: (candidate) => candidate === editor,
     assertSender,
   })
-  mocks.contents.mockReturnValue([sender, otherShell, foreign])
+  mocks.contents.mockReturnValue([sender, otherShell, editor, foreign])
   const get = mocks.handlers.get(HOME_CHANNELS.getAppearancePreferences)!
   const set = mocks.handlers.get(HOME_CHANNELS.setAppearancePreferences)!
+  const editorGet = mocks.handlers.get(GET_EDITOR_APPEARANCE_PREFERENCES)!
   const event = { sender, senderFrame: sender.mainFrame }
   mocks.invoke.mockImplementation(async (channel, ...args) =>
     mocks.handlers.get(channel)!(event, ...args),
   )
-  return { sender, otherShell, foreign, assertSender, event, get, set }
+  return { sender, otherShell, editor, foreign, assertSender, event, get, set, editorGet }
 }
 
 describe('appearance IPC and preload', () => {
+  it('gives registered file editors a read-only bridge and live saved preferences', async () => {
+    const { editor, set, event } = fixture()
+    const bridge = mocks.exposed.get('nawaAppearance') as {
+      get(): Promise<unknown>
+      onChanged(listener: (preferences: unknown) => void): () => void
+    }
+    expect(Object.keys(bridge).sort()).toEqual(['get', 'onChanged'])
+    const editorEvent = { sender: editor, senderFrame: editor.mainFrame }
+    mocks.invoke.mockImplementation(async (channel) => mocks.handlers.get(channel)!(editorEvent))
+    await expect(bridge.get()).resolves.toEqual(DEFAULT_APPEARANCE_PREFERENCES)
+    expect(() => set(editorEvent, { pattern: 'none' })).toThrow('main application frame')
+    const next = set(event, { pattern: 'lattice' })
+    expect(editor.send).toHaveBeenCalledWith(APPEARANCE_PREFERENCES_CHANGED, next)
+    const changed = vi.fn()
+    const unsubscribe = bridge.onChanged(changed)
+    const listener = mocks.on.mock.calls.find(
+      ([channel]) => channel === APPEARANCE_PREFERENCES_CHANGED,
+    )![1]
+    listener({}, next)
+    expect(changed).toHaveBeenCalledWith(next)
+    unsubscribe()
+    expect(mocks.remove).toHaveBeenCalledWith(APPEARANCE_PREFERENCES_CHANGED, listener)
+  })
+
+  it('rejects editor child frames, navigation, unregistered pages and staged senders', () => {
+    const { editorGet, editor, foreign, assertSender } = fixture()
+    for (const invalid of [
+      { sender: editor, senderFrame: { ...editor.mainFrame } },
+      { sender: foreign, senderFrame: foreign.mainFrame },
+    ])
+      expect(() => editorGet(invalid)).toThrow('registered editor frame')
+    foreign.mainFrame.url = 'nawa-app://docs/index.html'
+    expect(() => editorGet({ sender: foreign, senderFrame: foreign.mainFrame })).toThrow(
+      'registered editor frame',
+    )
+    editor.mainFrame.url = 'https://example.org/'
+    const editorEvent = { sender: editor, senderFrame: editor.mainFrame }
+    expect(() => editorGet(editorEvent)).toThrow('registered editor frame')
+    editor.mainFrame.url = 'nawa-app://docs/other.html'
+    expect(() => editorGet(editorEvent)).toThrow('registered editor frame')
+    editor.mainFrame.url = 'nawa-app://docs/index.html'
+    assertSender.mockImplementation(() => {
+      throw new Error('Staged editor')
+    })
+    expect(() => editorGet(editorEvent)).toThrow('registered editor frame')
+  })
+
   it('round-trips real preload calls and broadcasts only after persistence succeeds', async () => {
     const { sender, otherShell, foreign } = fixture()
     sender.send.mockImplementation((channel, preferences) => {

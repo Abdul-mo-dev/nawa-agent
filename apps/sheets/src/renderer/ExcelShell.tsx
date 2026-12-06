@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { platformShortcuts } from '@nawa/i18n'
 import {
   Dropdown,
+  DocumentTitle,
   SHAPE_GALLERY_GROUPS,
   ShapePreview,
   useDismissablePopover,
@@ -306,6 +307,7 @@ interface ExcelShellProps {
   readonly onToggleStatusBarFunc: (func: StatusBarFunc) => void
   /// True when the edit journal has unsaved changes (enables the QAT Save).
   readonly canSave: boolean
+  readonly fileName?: string | undefined
   readonly onSave: () => void
   /// Save As remains available for a clean workbook, but requires a real
   /// file-backed session (the in-memory demo workbook has nowhere to copy).
@@ -544,6 +546,7 @@ export function ExcelShell({
   statusBarFuncs,
   onToggleStatusBarFunc,
   canSave,
+  fileName,
   onSave,
   canSaveAs,
   onSaveAs,
@@ -566,7 +569,7 @@ export function ExcelShell({
   onFillSeries,
   onGetFillSeriesContext,
 }: ExcelShellProps): React.JSX.Element {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const [activeTab, setActiveTab] = useState<RibbonTab>('Home')
   const collapse = useRibbonCollapse('ai-sheets-ribbon-collapsed', {
     collapse: t('appRibbonCollapse'),
@@ -868,6 +871,7 @@ export function ExcelShell({
           >
             <SaveIcon />
           </button>
+          <DocumentTitle name={fileName} dirty={canSave} lang={lang} />
           <button
             type="button"
             className="qa-btn"

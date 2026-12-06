@@ -16,9 +16,24 @@ import { explorerText } from '../../apps/shell/src/renderer/src/explorer/strings
 import { DEFAULT_RAG_SETTINGS } from '../../apps/shell/src/shared/rag-api'
 import { DEFAULT_ANALYTICS_SETTINGS } from '../../apps/shell/src/shared/analytics-api'
 import type { Dataset, TablePolicy } from '../../apps/shell/src/shared/analytics-api'
+import type { ExplorerLayout } from '../../apps/shell/src/shared/explorer-layout'
+import type { TabSummary } from '../../apps/shell/src/shared/tabs-api'
+import type {
+  ConversationDraft,
+  ConversationDraftApi,
+} from '../../apps/shell/src/shared/conversation-api'
+import type {
+  AgentChatSummary,
+  AgentHistoryQuery,
+} from '../../apps/shell/src/shared/general-agent-api'
 import { snapshot as myAgentSnapshot } from '../../apps/shell/tests/fixtures/myagent-settings'
-import { redactAiSettings, restoreRedactedAiKeys } from '@nawa/ai-provider/browser'
-import type { AiSettings } from '@nawa/ai-provider'
+import {
+  applyChatModel,
+  modelCapabilityIdentity,
+  redactAiSettings,
+  restoreRedactedAiKeys,
+} from '@nawa/ai-provider/browser'
+import type { AiGeneralAgentReadiness, AiGeneralAgentTest, AiSettings } from '@nawa/ai-provider'
 import '@nawa/ui/tokens.css'
 import '@nawa/ui/dropdown.css'
 import '../../apps/shell/src/renderer/src/shell.css'
@@ -27,9 +42,11 @@ import './fixture.css'
 
 const clone = <T,>(value: T): T => structuredClone(value)
 const folder = 'C:\\Review workspace\\Quarterly reports'
+const referenceFolder = 'C:\\Review workspace\\Reference library'
 const employeeFile = folder + '\\employee-data.xlsx'
 const fileStatusMode = new URLSearchParams(location.search).has('file-status')
 const workspaceMode = new URLSearchParams(location.search).has('workspace')
+const unifiedShellMode = new URLSearchParams(location.search).has('unified-shell')
 document.documentElement.dataset.theme =
   new URLSearchParams(location.search).get('theme') || 'light'
 document.documentElement.dir =
@@ -73,6 +90,9 @@ let rag = { ...DEFAULT_RAG_SETTINGS, backend: 'local', model: 'local-embedding',
 let analytics = { ...DEFAULT_ANALYTICS_SETTINGS }
 const serverSnapshot = clone(myAgentSnapshot)
 const now = Date.now()
+const draftStore = new Map<string, ConversationDraft>()
+const readDraft = (id: string): ConversationDraft =>
+  clone(draftStore.get(id) ?? { id, text: '', revision: 0, updatedAt: now, consumedRevision: null })
 let record = {
   id: 'conversation',
   folder,
@@ -163,9 +183,16 @@ const state = {
   toolCatalogRequests: [] as { query: string; offset: number; extensions?: string[] }[],
   serverSaves: 0,
   readinessChecks: 0,
+  generalAgentReadinessChecks: 0,
+  workspaceModelTests: 0,
+  generalAgentModelTests: 0,
+  cancelledGeneralAgentModelTests: 0,
+  holdWorkspaceModelTest: false,
+  holdGeneralAgentModelTest: false,
   failLoad: false,
   failSave: false,
   failHistorySave: false,
+  failIndex: false,
   saved: 0,
   reviewed: 0,
   compares: 0,
@@ -190,6 +217,66 @@ const state = {
   cancelledRuns: [] as string[],
   streamCancels: 0,
   clearSelectionOnCommit: false,
+  editorLayouts: [] as ExplorerLayout[],
+  tabActivations: [] as string[],
+  fileSearches: [] as { q: string; ext?: string }[],
+  workspaceRootRequests: 0,
+}
+let releaseWorkspaceModelTest: (() => void) | undefined
+let releaseGeneralAgentModelTest: ((cancelled?: boolean) => void) | undefined
+const modelCandidate = (input: AiSettings) => applyChatModel(input, input.selectedChatModelId)
+const syntheticAgentTest = (input: AiSettings, cancelled = false): AiGeneralAgentTest => {
+  const candidate = modelCandidate(input)
+  return {
+    version: 1,
+    route: 'pi',
+    adapter: 'fixture-pi',
+    identity: modelCapabilityIdentity(candidate.provider, candidate.providers[candidate.provider]),
+    configurationFingerprint: 'f'.repeat(64),
+    at: Date.now(),
+    status: cancelled ? 'error' : 'passed',
+    connection: 'responded',
+    runtime: { kind: 'external' },
+    ...(cancelled ? { reason: 'cancelled' as const } : {}),
+  }
+}
+let agentHistoryStatus: AgentChatSummary['runState']
+const agentHistoryListeners = new Set<(id: string) => void>()
+const syntheticAgentHistory = (input: AgentHistoryQuery = {}): AgentChatSummary[] => {
+  if (!agentHistoryStatus || (input.view && input.view !== 'active')) return []
+  const row: AgentChatSummary = {
+    id: 'fixture-agent-result',
+    title: 'Recorded results review',
+    cwd: folder,
+    modelId: 'one',
+    updatedAt: now + 1,
+    runState: agentHistoryStatus,
+  }
+  if (input.folder !== undefined && input.folder !== row.cwd) return []
+  if (input.query && !`${row.title} ${row.cwd}`.toLowerCase().includes(input.query.toLowerCase()))
+    return []
+  return [row]
+}
+let fixtureEditor: TabSummary | undefined
+let changeEditor: ((tab: TabSummary | undefined) => void) | undefined
+const tabListeners = new Set<(tabs: TabSummary[]) => void>()
+const fixtureEditorTab: TabSummary = {
+  id: 'fixture-editor',
+  kind: 'markdown',
+  title: 'notes.txt',
+  filePath: folder + '\\notes.txt',
+  active: true,
+  closable: true,
+}
+const fixtureTabs = (): TabSummary[] => [
+  { id: 'home', kind: 'home', title: 'Nawa', active: !fixtureEditor, closable: false },
+  { ...fixtureEditorTab, active: !!fixtureEditor },
+]
+const activateFixtureTab = (id: string) => {
+  state.tabActivations.push(id)
+  fixtureEditor = id === 'home' ? undefined : { ...fixtureEditorTab }
+  changeEditor?.(fixtureEditor)
+  tabListeners.forEach((listener) => listener(fixtureTabs()))
 }
 const runSources = new Map<string, Map<string, any>>()
 const streamListeners = new Set<(chunk: any) => void>()
@@ -496,6 +583,8 @@ Object.assign(window, {
     state,
     settings: () => clone(settings),
     analyticsSettings: () => clone(analytics),
+    openEditor: () => activateFixtureTab('fixture-editor'),
+    activateHome: () => activateFixtureTab('home'),
     externalModelChange: (model: string) => {
       settings = {
         ...settings,
@@ -505,6 +594,12 @@ Object.assign(window, {
     release: () => releaseTool?.(),
     releaseCapture: () => releaseCapture?.(),
     releaseModel: () => releaseModel?.(),
+    resolveWorkspaceModelTest: () => releaseWorkspaceModelTest?.(),
+    resolveGeneralAgentModelTest: () => releaseGeneralAgentModelTest?.(),
+    setAgentHistoryStatus: (value: AgentChatSummary['runState']) => {
+      agentHistoryStatus = value
+      agentHistoryListeners.forEach((listener) => listener('fixture-agent-result'))
+    },
     select: (files: string[], directories: string[] = []) => changeSelection?.(files, directories),
     restoreSelection: () =>
       changeSelection?.([source.path, surveySource.path], [folder + '\\Archive']),
@@ -543,15 +638,35 @@ Object.assign(window, {
     },
     listWorkspaceFolder: async (dir = folder) => ({
       dir,
-      files: workspaceMode
-        ? fileStatusItems
-        : [{ name: 'revenue.xlsx', path: source.path, sizeBytes: 2048 }],
+      files:
+        unifiedShellMode && dir !== folder
+          ? [
+              {
+                path: dir + (dir === referenceFolder ? '\\handbook.md' : '\\archive-notes.txt'),
+                name: dir === referenceFolder ? 'handbook.md' : 'archive-notes.txt',
+                kind: 'file' as const,
+                ext: dir === referenceFolder ? 'md' : 'txt',
+                mtimeMs: now,
+                sizeBytes: 1024,
+              },
+            ]
+          : workspaceMode
+            ? fileStatusItems
+            : [{ name: 'revenue.xlsx', path: source.path, sizeBytes: 2048 }],
       folders:
         workspaceMode && dir === folder
           ? [{ path: folder + '\\Archive', name: 'Archive', mtimeMs: now, hasSubfolders: false }]
           : [],
     }),
-    workspaceRoots: async () => [{ path: folder, name: 'Quarterly reports', usable: true }],
+    workspaceRoots: async () => {
+      state.workspaceRootRequests++
+      return [
+        { path: folder, name: 'Quarterly reports', usable: true },
+        ...(unifiedShellMode
+          ? [{ path: referenceFolder, name: 'Reference library', usable: true }]
+          : []),
+      ]
+    },
     onWorkspaceRootsChanged: () => () => {},
     onFolderChanged: () => () => {},
     onOpenSettings: () => () => {},
@@ -562,6 +677,18 @@ Object.assign(window, {
     }),
     starred: async () => ({ entries: [fileStatusItems[0]], total: 1, totalAll: 1 }),
     starredGroups: async () => [],
+    searchFiles: async (query: { q: string; ext?: string }) => {
+      state.fileSearches.push(clone(query))
+      const hits = fileStatusItems
+        .filter((item) => item.name.includes(query.q) && (!query.ext || query.ext === item.ext))
+        .map((item) => ({ ...item, lastOpened: now, snippet: null, needles: [query.q] }))
+      return {
+        hits,
+        total: hits.length,
+        index: { indexed: fileStatusItems.length, pending: 0, scanning: false },
+      }
+    },
+    rerankSearch: async () => null,
     setAiPanelPrefs: async (patch: { side: string }) => ({
       side: patch.side,
       fontSize: 'default',
@@ -571,6 +698,7 @@ Object.assign(window, {
     }),
     openPath: async (path: string) => {
       state.openedFiles.push(path)
+      if (unifiedShellMode) activateFixtureTab('fixture-editor')
     },
     getAiProviders: () => [
       { id: 'custom', label: 'Custom provider', defaultModel: '', models: [], needsBaseUrl: true },
@@ -587,7 +715,43 @@ Object.assign(window, {
       ) as typeof settings
       state.saved++
     },
-    testAiSettings: async () => ({ ok: true }),
+    testAiSettings: async () => {
+      state.workspaceModelTests++
+      if (state.holdWorkspaceModelTest)
+        await new Promise<void>((resolve) => {
+          releaseWorkspaceModelTest = resolve
+        })
+      releaseWorkspaceModelTest = undefined
+      return { ok: true }
+    },
+    getGeneralAgentReadiness: async (input: AiSettings): Promise<AiGeneralAgentReadiness> => {
+      state.generalAgentReadinessChecks++
+      const candidate = modelCandidate(input)
+      const config = candidate.providers[candidate.provider]
+      const test = config.policy?.generalAgentTest
+      if (!test) return { status: 'untested' }
+      return {
+        status:
+          test.identity === modelCapabilityIdentity(candidate.provider, config)
+            ? test.status
+            : 'stale',
+        test,
+      }
+    },
+    testGeneralAgentModel: async (input: AiSettings): Promise<AiGeneralAgentTest> => {
+      state.generalAgentModelTests++
+      const cancelled = state.holdGeneralAgentModelTest
+        ? await new Promise<boolean>((resolve) => {
+            releaseGeneralAgentModelTest = (cancelled = false) => resolve(cancelled)
+          })
+        : false
+      releaseGeneralAgentModelTest = undefined
+      return syntheticAgentTest(input, cancelled)
+    },
+    cancelGeneralAgentModelTest: async () => {
+      state.cancelledGeneralAgentModelTests++
+      releaseGeneralAgentModelTest?.(true)
+    },
     setLanguage: async () => {},
     onAiStreamChunk: (listener: (chunk: any) => void) => {
       streamListeners.add(listener)
@@ -914,6 +1078,19 @@ Object.assign(window, {
     discard: async () => {},
   },
   nawaHistory: {
+    getDraft: async (id: string) => readDraft(id),
+    saveDraft: async (input: Parameters<ConversationDraftApi['saveDraft']>[0]) => {
+      const draft: ConversationDraft = {
+        id: input.id,
+        text: input.text,
+        revision: readDraft(input.id).revision + 1,
+        updatedAt: Date.now(),
+        consumedRevision: null,
+        ...(input.agent ? { agent: clone(input.agent) } : {}),
+      }
+      draftStore.set(input.id, draft)
+      return clone(draft)
+    },
     initialize: async () => ({ databasePath: 'fixture/history.sqlite', imported: 0 }),
     list: async () => ({ conversations: [clone(record)], total: 1 }),
     get: async () => clone(record),
@@ -994,6 +1171,7 @@ Object.assign(window, {
   nawaRag: {
     indexSelected: async (folder: string, paths: string[], consent: boolean) => {
       state.indexRequests.push({ folder, paths: clone(paths), consent })
+      if (state.failIndex) throw new Error('Embedding service unavailable in fixture')
       return {
         running: false,
         folder,
@@ -1266,11 +1444,44 @@ Object.assign(window, {
 
 if (workspaceMode) {
   Object.assign(window, {
-    aiOfficeTabs: { activate: async () => {} },
-    nawaExplorer: { setLayout: () => {} },
+    aiOfficeTabs: {
+      activate: async (id: string) => {
+        if (unifiedShellMode) activateFixtureTab(id)
+      },
+      list: async () => fixtureTabs(),
+      onChanged: (listener: (tabs: TabSummary[]) => void) => {
+        tabListeners.add(listener)
+        return () => tabListeners.delete(listener)
+      },
+    },
+    nawaExplorer: {
+      setLayout: (layout: ExplorerLayout) => state.editorLayouts.push(clone(layout)),
+    },
+  })
+}
+if (unifiedShellMode) {
+  Object.assign(window, {
+    nawaGeneralAgent: {
+      list: async () => syntheticAgentHistory(),
+      query: async (input?: AgentHistoryQuery) => {
+        const rows = syntheticAgentHistory(input)
+        const offset = input?.offset ?? 0
+        return {
+          conversations: rows.slice(offset, offset + (input?.limit ?? 50)),
+          total: rows.length,
+        }
+      },
+      listFolders: async () => [folder],
+      onChanged: (listener: (id: string) => void) => {
+        agentHistoryListeners.add(listener)
+        return () => agentHistoryListeners.delete(listener)
+      },
+    },
   })
 }
 function Fixture() {
+  const [editorTab, setEditorTab] = useState<TabSummary | undefined>(fixtureEditor)
+  changeEditor = setEditorTab
   const [selectedFiles, setSelectedFiles] = useState([source.path, surveySource.path])
   const [selectedDirectories, setSelectedDirectories] = useState([folder + '\\Archive'])
   changeSelection = (files, directories) => {
@@ -1288,7 +1499,7 @@ function Fixture() {
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
   }, [])
-  if (workspaceMode) return <ExplorerHome />
+  if (workspaceMode) return <ExplorerHome editorTab={unifiedShellMode ? editorTab : undefined} />
   return (
     <div
       className="explorer"

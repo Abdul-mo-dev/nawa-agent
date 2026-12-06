@@ -1239,6 +1239,8 @@ export default function App() {
         editor={editor}
         disabled={status !== 'ready'}
         dirty={dirty}
+        fileName={fileName}
+        filePath={filePath}
         onSave={() => void doSave('save')}
         onSaveAs={() => void doSave('saveAs')}
         onFind={() => openFind(false)}

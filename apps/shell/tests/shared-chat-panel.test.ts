@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, createElement, useState } from 'react'
+import { act, createElement, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createDraftApi } from './helpers/draft-api'
@@ -8,6 +8,7 @@ import { WorkspaceChat } from '../src/renderer/src/WorkspaceChat'
 import { GeneralAgentChat } from '../src/renderer/src/general-agent/GeneralAgentChat'
 import { WorkspaceControlPanel } from '../src/renderer/src/explorer/WorkspaceControlPanel'
 import { ShellNavigation } from '../src/renderer/src/navigation/ShellNavigation'
+import { toggleShellPanel, type ShellPanel } from '../src/renderer/src/navigation/shell-panel-state'
 import type { ChatMode } from '../src/renderer/src/explorer/chat-mode'
 import type { ConversationRecord, HistorySave } from '../src/shared/conversation-api'
 import type { WorkspaceRunSnapshot, WorkspaceRunStart } from '../src/shared/workspace-run-api'
@@ -28,23 +29,38 @@ function App({
 }: { navigationReady?: boolean; initialFolder?: string | null; drawer?: boolean } = {}) {
   const [mode, setMode] = useState<ChatMode>('workspace')
   const [folder, setFolder] = useState(initialFolder)
-  const [historyTarget, setHistoryTarget] = useState<HTMLDivElement | null>(null)
+  const [section, setSection] = useState<ShellPanel>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const historyAnchor = useRef<HTMLButtonElement>(null)
   return createElement(
     'div',
     {},
     createElement(
       'aside',
-      { className: 'ex-navigation' },
+      { className: 'fixture-navigation' },
       createElement(ShellNavigation, {
-        destination: 'files',
-        collapsed: false,
-        onOpen: vi.fn(),
-        onToggleNavigation: vi.fn(),
-        onSettings: vi.fn(),
+        panel: section,
+        chatMode: mode,
+        historyOpen,
+        historyAnchor,
+        onTogglePanel: (requested) => {
+          setHistoryOpen(false)
+          setSection((previous) => toggleShellPanel(previous, requested))
+        },
+        onShowChat: () => {
+          setMode('workspace')
+          setSection(null)
+          setHistoryOpen(false)
+        },
+        onShowAgent: () => {
+          setMode('agent')
+          setSection(null)
+          setHistoryOpen(false)
+        },
+        onToggleHistory: () => setHistoryOpen((previous) => !previous),
         onHelp: vi.fn(),
       }),
-      createElement('h2', { className: 'ex-nav-section' }, 'Workspace folders'),
-      createElement('div', { ref: setHistoryTarget, className: 'ex-conversation-history' }),
+      createElement('aside', { id: 'shell-section-panel', hidden: section === null }, section),
       ...['Reports', 'Archive'].map((name) =>
         createElement(
           'button',
@@ -55,9 +71,12 @@ function App({
     ),
     createElement('main', { 'data-testid': 'opened-directory' }, folder),
     createElement(WorkspaceControlPanel, {
+      presentation: drawer ? 'inspector' : 'main',
       mode,
       onModeChange: setMode,
-      historyTarget,
+      historyAnchor,
+      historyOpen,
+      onHistoryOpenChange: setHistoryOpen,
       folder,
       closeLabel: 'Hide chat',
       drawer,
@@ -264,43 +283,71 @@ const click = async (label: string) =>
       .click(),
   )
 
-it('shares the panel while preserving each mode draft and exposing only its active header and sidebar history', async () => {
+it('shares the main panel while preserving drafts and a rail-owned history popup over the current section', async () => {
   const panel = host.querySelector('.nawa-workspace-control-panel')!
   const directory = host.querySelector('[data-testid="opened-directory"]')!
   const nav = host.querySelector('.ex-quick-nav')!
-  const historyHost = host.querySelector('.ex-conversation-history')!
-  expect(nav.querySelector('[data-testid="shell-destination-files"]')).toBeNull()
-  expect(host.querySelector('.ex-nav-section')!.nextElementSibling).toBe(historyHost)
-  expect(host.querySelector('[data-testid="shell-destination-agent"]')).toBeNull()
+  const section = host.querySelector<HTMLElement>('#shell-section-panel')!
+  expect(nav.querySelector('[data-testid="shell-destination-files"]')).not.toBeNull()
+  expect(nav.querySelector('[data-testid="shell-destination-history"]')).not.toBeNull()
+  expect(host.querySelector('[data-testid="shell-destination-agent"]')).not.toBeNull()
+  expect(host.querySelector('[data-testid="shell-destination-search"]')).toBeNull()
   expect(host.querySelectorAll('.nawa-workspace-panel')).toHaveLength(2)
   expect(host.querySelectorAll('.nawa-workspace-chat-header .nawa-chat-new')).toHaveLength(1)
-  expect(historyHost.querySelectorAll('.nawa-chat-history')).toHaveLength(1)
+  const headerActions = host.querySelector('.nawa-workspace-chat-header .nawa-chat-header-actions')!
+  expect(headerActions.querySelector('.nawa-chat-new')).not.toBeNull()
+  expect(headerActions.querySelector('.nawa-workspace-chat-options')).not.toBeNull()
+  expect(host.querySelectorAll('.nawa-chat-history')).toHaveLength(0)
   expect(host.querySelector('.nawa-workspace-chat-header .nawa-chat-history')).toBeNull()
   await typeDraft('Workspace draft remains here')
 
-  await switchMode('agent')
+  await click('Agent chat')
   const agent = host.querySelector('.pi-chat')!
   expect(host.querySelector('.nawa-workspace-control-panel')).toBe(panel)
   expect(host.querySelector('[data-testid="opened-directory"]')).toBe(directory)
   expect(directory.textContent).toBe('/work/Reports')
   expect(active().contains(agent)).toBe(true)
   expect(host.querySelectorAll('.nawa-workspace-chat-header .nawa-chat-new')).toHaveLength(1)
-  expect(historyHost.querySelectorAll('.nawa-chat-history')).toHaveLength(1)
-  expect(active().querySelector('.ai-input-box select[aria-label="Chat mode"]')).not.toBeNull()
+  expect(host.querySelectorAll('.nawa-chat-history')).toHaveLength(0)
+  expect(active().querySelector('.nawa-composer-toolbar .nawa-chat-mode')).not.toBeNull()
   expect(
     active().querySelector('.nawa-composer-model select[aria-label="Chat model"]'),
   ).not.toBeNull()
   await typeDraft('General agent draft remains here')
+  await click('Files')
+  expect(section.hidden).toBe(false)
+  expect(section.textContent).toBe('files')
   await click('Conversation history')
-  expect(document.querySelector('.nawa-history-panel')).not.toBeNull()
+  expect(document.querySelector('.nawa-history-panel[role="dialog"]')).not.toBeNull()
+  expect(document.querySelector('.nawa-history-panel.is-embedded')).toBeNull()
+  expect(section.textContent).toBe('files')
+  expect(
+    host.querySelector('[data-testid="shell-destination-history"]')!.getAttribute('aria-expanded'),
+  ).toBe('true')
+  expect(
+    host.querySelector('[data-testid="shell-destination-files"]')!.getAttribute('aria-expanded'),
+  ).toBe('true')
 
   await switchMode('workspace')
   expect(document.querySelector('.nawa-history-panel')).not.toBeNull()
   expect(active().querySelector('textarea')!.value).toBe('Workspace draft remains here')
   expect(host.querySelector('.pi-chat')).toBe(agent)
-  expect(historyHost.querySelectorAll('.nawa-chat-history')).toHaveLength(1)
+  expect(host.querySelectorAll('.nawa-chat-history')).toHaveLength(0)
   await switchMode('agent')
   expect(active().querySelector('textarea')!.value).toBe('General agent draft remains here')
+  await act(async () =>
+    document
+      .querySelector<HTMLElement>('.nawa-history-panel')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+  )
+  expect(document.querySelector('.nawa-history-panel')).toBeNull()
+  expect(document.activeElement).toBe(
+    host.querySelector('[data-testid="shell-destination-history"]'),
+  )
+  expect(section.textContent).toBe('files')
+  await click('Workspace chat')
+  expect(section.hidden).toBe(true)
+  expect(active().querySelector('textarea')!.value).toBe('Workspace draft remains here')
   expect(createAgent).not.toHaveBeenCalled()
 })
 
@@ -422,7 +469,7 @@ it('keeps shared history usable in agent mode when workspace initialization fail
   root = createRoot(host)
   await act(async () => root.render(createElement(App)))
   const history = host.querySelector<HTMLButtonElement>(
-    '.ex-conversation-history .nawa-chat-history',
+    '[data-testid="shell-destination-history"]',
   )!
   expect(history.disabled).toBe(false)
   await act(async () => history.click())

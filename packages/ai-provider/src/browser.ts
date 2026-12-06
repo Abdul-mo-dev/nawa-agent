@@ -16,9 +16,11 @@ export {
   modelPolicyOf,
   modelSupportsVision,
   modelCapabilityIdentity,
+  canReuseModelCapabilityTest,
+  normalizeGeneralAgentTest,
   validateModelPolicy,
 } from './model-policy'
-export type { AiModelPolicy } from './types'
+export type { AiModelPolicy, AiGeneralAgentTest, AiGeneralAgentReadiness } from './types'
 export {
   REASONING_LEVELS,
   REASONING_PROTOCOLS,

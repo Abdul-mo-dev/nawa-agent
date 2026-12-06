@@ -15,6 +15,9 @@ import type { PiModelEvent, runPiTurn } from './pi'
 import { GeneralAgentStore, MAX_VIEW } from './store'
 import { scopedReadApproval } from './approval-policy'
 import { describeAgentAction } from './action-description'
+import type { ChatArtifactReceipt } from '../../shared/chat-artifacts'
+import { agentOutputReceipt, prepareAgentOutput, type AgentOutputCandidate } from './output-files'
+import { observeAgentOutput } from './output-checks'
 
 type RunTurn = typeof runPiTurn
 type Turn = Parameters<RunTurn>[0]
@@ -24,9 +27,15 @@ interface ToolReceipt {
   decision?: AgentEntryActivity['decision']
   ended?: boolean
   lastOutput?: string
+  input?: Record<string, unknown>
+  outputCandidate?: AgentOutputCandidate
+  outputReceipt?: ChatArtifactReceipt
+  observingOutput?: boolean
+  outputRecorded?: boolean
 }
 type Review = AgentApproval & { resolve: (allow: boolean) => void; receipt: ToolReceipt }
 interface ActiveRun {
+  userEntryId?: string
   lease?: RunLease
   controller: AbortController
   done?: Promise<void>
@@ -213,7 +222,15 @@ export class GeneralAgentService {
     }
     run.lease = this.coordinator?.begin(id, 'general', captured, modelId)
     try {
-      this.store.start(id, prompt, modelId, targets, cwd, captured, prepared?.context?.snapshot)
+      run.userEntryId = this.store.start(
+        id,
+        prompt,
+        modelId,
+        targets,
+        cwd,
+        captured,
+        prepared?.context?.snapshot,
+      )
     } catch (error) {
       // Even a rejected start can have a durable lease. Retain its finalizer if
       // the compensating ledger write fails, so Retry can release it safely.
@@ -286,6 +303,8 @@ export class GeneralAgentService {
     >()
     const pendingToolEvents: Parameters<Turn['onTool']>[0][] = []
     const pendingModelEvents: PiModelEvent[] = []
+    const pendingOutputTasks = new Set<Promise<void>>()
+    const pendingOutputObservations = new Map<string, ChatArtifactReceipt>()
     const toolReceipt = (callId: string, name: string, startsCall: boolean) => {
       const existing = tools.get(callId)
       // Some providers reuse a call ID in a later model response. Pi runs these calls sequentially.
@@ -309,6 +328,26 @@ export class GeneralAgentService {
       assistantId = assistantText = ''
     }
     const storageFailed = (error: unknown) => this.storageFailed(id, run, error)
+    const saveOutputObservation = (receipt: ChatArtifactReceipt) => {
+      this.store.updateArtifactReceipt(id, run.userEntryId!, receipt, true)
+      pendingOutputObservations.delete(receipt.id)
+    }
+    const observeOutput = (receipt: ToolReceipt) => {
+      if (!receipt.outputReceipt || receipt.observingOutput) return
+      receipt.observingOutput = true
+      const work = observeAgentOutput(cwd, receipt.outputReceipt).then((observation) => {
+        receipt.outputReceipt = observation
+        pendingOutputObservations.set(observation.id, observation)
+        try {
+          saveOutputObservation(observation)
+          this.notify(id)
+        } catch (error) {
+          storageFailed(error)
+        }
+      })
+      pendingOutputTasks.add(work)
+      void work.finally(() => pendingOutputTasks.delete(work)).catch(storageFailed)
+    }
     const recordModel = (event: PiModelEvent) => {
       let receipt = models.get(event.id)
       if (receipt && (receipt.ended || event.phase === 'start')) return
@@ -357,12 +396,35 @@ export class GeneralAgentService {
       let output = event.text && bounded((event.isError ? 'Error: ' : '') + event.text)
       if (ended && event.cancelled && receipt.lastOutput && !output.includes(receipt.lastOutput))
         output = bounded(output ? receipt.lastOutput + '\n' + output : receipt.lastOutput)
+      if (ended && status === 'completed' && receipt.decision === 'approved' && receipt.input) {
+        receipt.outputReceipt ??= agentOutputReceipt(
+          cwd,
+          receipt.id,
+          event.name,
+          receipt.input,
+          event.text,
+          receipt.outputCandidate,
+        )
+        if (receipt.outputReceipt) receipt.outputReceipt.turnId = run.userEntryId
+        // Begin the byte observation even if the following durable write fails;
+        // final-save retry keeps the real output without replaying the mutation.
+        observeOutput(receipt)
+      }
       if (!blocked)
         this.store.updateTool(
           receipt.id,
-          ended ? { status, finishedAt: Date.now() } : {},
+          ended
+            ? {
+                status,
+                finishedAt: Date.now(),
+                ...(receipt.outputReceipt && !receipt.outputRecorded
+                  ? { outputs: [receipt.outputReceipt] }
+                  : {}),
+              }
+            : {},
           output ? { output } : {},
         )
+      if (ended && !blocked && receipt.outputReceipt) receipt.outputRecorded = true
       if (ended) {
         run.lease?.event('tool-ended', 'running', receipt.id)
         receipt.ended = true
@@ -443,6 +505,7 @@ export class GeneralAgentService {
               return Promise.resolve(false)
             }
             const approvalId = randomUUID()
+            receipt.input = JSON.parse(details) as Record<string, unknown>
             const targets = action?.target ? [action.target] : undefined
             const policy =
               context?.snapshot.approvalMode === 'scoped-read' && context.readScope
@@ -473,7 +536,7 @@ export class GeneralAgentService {
               { input: details },
             )
             run.lease?.event('approval-requested', 'waiting', receipt.id)
-            return new Promise<boolean>((resolve) => {
+            const allowed = await new Promise<boolean>((resolve) => {
               run.reviews.set(approvalId, {
                 id: approvalId,
                 tool: request.name,
@@ -483,6 +546,9 @@ export class GeneralAgentService {
               })
               this.notify(id)
             })
+            if (!allowed || signal.aborted) return false
+            receipt.outputCandidate = await prepareAgentOutput(cwd, request.name, receipt.input)
+            return !signal.aborted
           } catch (error) {
             storageFailed(error)
             return Promise.resolve(false)
@@ -496,6 +562,7 @@ export class GeneralAgentService {
     } finally {
       this.cancelReviews(run)
       clearTimeout(timer)
+      await Promise.allSettled(pendingOutputTasks)
       let transcriptSaved = false
       const stopped = signal.aborted
       const terminalMessage = stopped ? 'Turn stopped.' : outcome
@@ -509,6 +576,8 @@ export class GeneralAgentService {
           recordTool(pendingToolEvents[0])
           pendingToolEvents.shift()
         }
+        for (const observation of pendingOutputObservations.values())
+          saveOutputObservation(observation)
         flush()
         if (!transcriptSaved) {
           this.store.finish(id, terminalMessage, terminalStatus)

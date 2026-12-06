@@ -1,4 +1,4 @@
-> **Follow-up correction:** The extra Workspace folders navigation entry was removed. The existing folder section hosts history beneath its heading, and leaf rows no longer show an expander or an empty-child message. Both chat modes now use the same resource/model row and context menu, and General Agent forwards selected paths to Pi. The original review below describes the earlier implementation and its validation; its build and UI test results do not validate this follow-up. Follow-up checks: TypeScript syntax and isolated real filesystem/SQLite service checks passed. Full npm dependency installation and Electron UI validation were unavailable.
+> **Current shell layout:** The desktop now starts on chat with a persistent 60px icon rail. Home, Files, Search, Conversation history and Settings share one adjacent section panel; selecting the active icon closes it. The panel resizes on desktop and overlays the main area in compact windows. Files keeps the folder tree and file list together; an open document uses the main area while the rail and section remain available. The Nawa icon returns to the current chat. This supersedes the destination, dock/expand and history-popover descriptions in the historical review below. Its validation results describe that earlier revision and do not establish acceptance of the current shell.
 
 # Nawa codebase review and shared chat workspace
 
@@ -35,7 +35,7 @@ The review traces application entry points, editor integration, directory naviga
 
 The shared panel brings Workspace Chat and General Agent together visually. Their execution and storage models remain separate because their tools, history formats and file-change semantics are different. Opening a saved conversation returns to its existing owner. File Chat continues to live with its document editor.
 
-## Findings and resulting layout
+## Historical findings and resulting layout
 
 At the baseline, `ExplorerHome` used different destinations for Files and General Agent. The directory browser and Workspace Chat occupied the file workspace, while General Agent opened a separate center screen and replaced the folder sidebar with a session list. A mode selector in the workspace panel header changed destinations. This caused the same folder and chat task to require navigation between different layouts.
 
@@ -75,7 +75,7 @@ When there is no opened workspace directory, a chat uses its private `general-ag
 
 **Presentation and localization.** UI chrome uses the semantic theme tokens from `packages/ui/src/tokens.css`. Folder tree controls use English, Japanese and Arabic labels. Existing panel-side preferences and the Arabic layout must continue to work. Shared controls should not depend on unstable translation functions in React effect dependencies, as documented in `CLAUDE.md`.
 
-## Validation coverage
+## Historical validation coverage
 
 The relevant checks exercise behavior across the navigation/UI and main-process boundary:
 

@@ -1,6 +1,7 @@
 import type { AgentChat, AgentEntry } from '../../../shared/general-agent-api'
 import type { ActivityStep, ChatActivity } from '../../../shared/chat-activity'
 import { knownModelRecoveries, summarizeAgentOutcome } from '../../../shared/general-agent-outcome'
+import type { ChatArtifactReceipt } from '../../../shared/chat-artifacts'
 
 const summaries: Record<string, string> = {
   bash: 'Run command',
@@ -20,8 +21,11 @@ const summaries: Record<string, string> = {
 interface AgentTurn {
   id: string
   user?: AgentEntry
+  originUserId?: string
   activity: ChatActivity
   messages: AgentEntry[]
+  outputs: ChatArtifactReceipt[]
+  outputRevision: string
 }
 
 export function agentTurns(chat: AgentChat): AgentTurn[] {
@@ -37,6 +41,8 @@ export function agentTurns(chat: AgentChat): AgentTurn[] {
     const recovered = knownModelRecoveries(entries)
     const steps: ActivityStep[] = []
     const messages: AgentEntry[] = []
+    const outputs: ChatArtifactReceipt[] = []
+    const outputVersions: Array<[string, number]> = []
     for (const entry of entries) {
       if (entry.role === 'user') continue
       if (entry.role !== 'tool' && entry.role !== 'model') {
@@ -44,6 +50,10 @@ export function agentTurns(chat: AgentChat): AgentTurn[] {
         continue
       }
       const step = entry.activity
+      if (entry.role === 'tool' && step?.outputs?.length) {
+        outputs.push(...step.outputs)
+        outputVersions.push([entry.id, step.revision ?? 0])
+      }
       const tool = entry.tool || 'Pi'
       steps.push({
         id: entry.id,
@@ -66,10 +76,21 @@ export function agentTurns(chat: AgentChat): AgentTurn[] {
       })
     }
     const id = entries[0].id
+    const outputTurns = new Set(
+      outputs.flatMap((output) =>
+        typeof output.turnId === 'string' && /^[\w-]{1,100}$/.test(output.turnId)
+          ? [output.turnId]
+          : [],
+      ),
+    )
+    const originUserId = user?.id ?? (outputTurns.size === 1 ? [...outputTurns][0] : undefined)
     return {
       id,
       user,
+      originUserId,
       messages,
+      outputs,
+      outputRevision: JSON.stringify(outputVersions),
       activity: {
         id,
         model: meta?.model ?? '',

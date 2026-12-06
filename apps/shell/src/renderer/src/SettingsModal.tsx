@@ -9,8 +9,8 @@ import {
   validateModelPolicy,
   modelCapabilityIdentity,
 } from '@nawa/ai-provider/browser'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
+import type { ReactNode, Ref } from 'react'
 import {
   AI_CUSTOM_FONT_MAX_PX,
   AI_CUSTOM_FONT_MIN_PX,
@@ -875,6 +875,29 @@ export function AiModelPane({ t, embedded = false }: { t: TFunc; embedded?: bool
             )
             touch()
           }}
+          onGeneralAgentTested={(id, generalAgentTest) => {
+            setSettings((current) =>
+              current
+                ? {
+                    ...current,
+                    chatModels: current.chatModels?.map((model) =>
+                      model.id === id &&
+                      modelCapabilityIdentity(model.provider, model.config) ===
+                        generalAgentTest.identity
+                        ? {
+                            ...model,
+                            config: {
+                              ...model.config,
+                              policy: { ...model.config.policy, generalAgentTest },
+                            },
+                          }
+                        : model,
+                    ),
+                  }
+                : current,
+            )
+            touch()
+          }}
         />
       </fieldset>
       <div className="set-pane-footer">
@@ -1653,6 +1676,8 @@ function AiStatusPill({ status }: { status: AiStatus | null }) {
 }
 
 export interface SettingsModalProps {
+  /** Lets a shared shell close button use the same unsaved-change guard. */
+  closeRequestRef?: Ref<() => void>
   presentation?: 'modal' | 'panel'
   visible?: boolean
   initialSection?: SettingsSection
@@ -1667,6 +1692,7 @@ export interface SettingsModalProps {
 }
 
 export function SettingsModal({
+  closeRequestRef,
   presentation = 'modal',
   visible = true,
   initialSection = 'general',
@@ -1715,6 +1741,7 @@ export function SettingsModal({
   }, [busy, dirty, onClose])
   const closeRef = useRef(requestClose)
   closeRef.current = requestClose
+  useImperativeHandle(closeRequestRef, () => requestClose, [requestClose])
   const knowledgeLabel = s('Knowledge')
   useEffect(() => {
     if (!target) return
@@ -1950,7 +1977,9 @@ export function SettingsModal({
                   }}
                 >
                   <SectionIcon id={s.id} />
-                  {s.id === 'knowledge' ? knowledgeLabel : t(s.labelKey)}
+                  <span className="set-nav-label">
+                    {s.id === 'knowledge' ? knowledgeLabel : t(s.labelKey)}
+                  </span>
                   {s.id === 'integrations' && updateDue && (
                     <span className="set-nav-dot" role="img" aria-label={t('intgUpdateDue')} />
                   )}

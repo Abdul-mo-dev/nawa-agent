@@ -116,6 +116,45 @@ it('starts a saved profile without a shell, waits for health, bounds logs, and s
   expect((await service.inspect()).runtimes[0].state).toBe('stopped')
   expect(child.kill).toHaveBeenCalledTimes(1)
 })
+
+it('binds readiness evidence to the running managed model, template metadata and process instance', async () => {
+  const template = join(directory, 'chat-template.jinja')
+  await writeFile(template, 'initial template')
+  service = new LocalModelsService(directory, {
+    spawn: vi.fn(() => fakeChild() as unknown as ChildProcess) as unknown as typeof spawn,
+    fetch: async () => new Response('{"status":"ok"}'),
+    pollMs: 5,
+  })
+  const p = { ...profile(await freePort()), alias: 'managed-fixture' }
+  p.arguments.push({ enabled: true, name: '--chat-template-file', value: template })
+  await service.save(
+    { executablePath: executable, profiles: [p] },
+    (await service.inspect()).revision,
+  )
+  const url = `http://127.0.0.1:${p.port}/v1`
+  expect(await service.readinessFingerprint(url, p.alias)).toEqual({ kind: 'external' })
+  await service.start(p.id)
+  await vi.waitFor(async () => expect((await service.inspect()).runtimes[0].state).toBe('running'))
+  const first = await service.readinessFingerprint(url, p.alias)
+  expect(first).toMatchObject({
+    kind: 'managed',
+    fingerprint: expect.stringMatching(/^[a-f0-9]{64}$/),
+  })
+  expect(JSON.stringify(first)).not.toContain(directory)
+  expect(await service.readinessFingerprint(url, p.alias)).toEqual(first)
+  expect(await service.readinessFingerprint(url, 'another-model')).toEqual({ kind: 'external' })
+  expect(await service.readinessFingerprint('https://remote.example/v1', p.alias)).toEqual({
+    kind: 'external',
+  })
+  await writeFile(template, 'changed template with different rules')
+  const changed = await service.readinessFingerprint(url, p.alias)
+  expect(changed).not.toEqual(first)
+  await service.stop(p.id)
+  expect(await service.readinessFingerprint(url, p.alias)).toEqual({ kind: 'external' })
+  await service.start(p.id)
+  await vi.waitFor(async () => expect((await service.inspect()).runtimes[0].state).toBe('running'))
+  expect(await service.readinessFingerprint(url, p.alias)).not.toEqual(changed)
+})
 it('reports busy ports and invalid GGUF without spawning a process', async () => {
   const launch = vi.fn(),
     server = createServer()

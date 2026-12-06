@@ -1,13 +1,4 @@
-import {
-  Fragment,
-  memo,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChatNewButton,
   ChatOptionsMenu,
@@ -38,6 +29,7 @@ import {
   UniversalChatComposer,
   ChatHistoryControl,
   ChatEmpty,
+  useChatHistoryState,
 } from '../chat/UniversalChatPanel'
 import { selectionSnapshot } from '../../../application/ai/directory-selection'
 import { usePanelActivity } from '../explorer/panel-state'
@@ -54,6 +46,7 @@ import { resourceSelectionKey } from '../../../shared/resource-selection'
 import { reuseUnchangedEntries } from '../../../shared/reuse-snapshot'
 import { agentOutcomeNeedsAttention } from '../../../shared/general-agent-outcome'
 import { JumpToLatest, useChatScroll } from '../chat/useChatScroll'
+import { ArtifactResultsProvider } from '../chat/results/ArtifactResults'
 import '../directory-chat.css'
 import '../history/history.css'
 
@@ -166,13 +159,9 @@ export function GeneralAgentChat({
   const headerTarget = useContext(ChatHeaderTarget)
   const headerAttached = !!headerTarget
   const modeActive = headerTarget?.active !== false
-  const [historyOpen, setHistoryOpen] = useState(false)
-  const onHistoryOpenChange = headerTarget?.onHistoryOpenChange
-  useEffect(() => {
-    if (!modeActive || headerTarget?.sharedHistory === 'consumer') return
-    onHistoryOpenChange?.(historyOpen)
-    return () => onHistoryOpenChange?.(false)
-  }, [modeActive, historyOpen, onHistoryOpenChange, headerTarget?.sharedHistory])
+  const [historyOpen, setHistoryOpen] = useChatHistoryState(
+    modeActive && headerTarget?.sharedHistory !== 'consumer',
+  )
   const historyAnchor = useRef<HTMLDivElement>(null)
   const [sessions, setSessions] = useState<AgentChatSummary[]>([])
   const [chat, setChat] = useState<AgentChat | null>(null)
@@ -364,7 +353,7 @@ export function GeneralAgentChat({
   }, [draftId, bindDraft, retry])
   useEffect(() => {
     if (!modeActive || (!headerAttached && !visible)) setHistoryOpen(false)
-  }, [modeActive, headerAttached, visible])
+  }, [modeActive, headerAttached, visible, setHistoryOpen])
 
   useEffect(() => {
     if (!visible || !focusTitleRequest || focusedRequest.current === focusTitleRequest) return
@@ -847,24 +836,28 @@ export function GeneralAgentChat({
         setHistoryOpen((open) => !open)
       }}
     >
-      {historyOpen && (
-        <AgentHistoryPanel
-          sessions={sessions}
-          currentId={chat?.id ?? null}
-          anchorRef={historyAnchor}
-          placement={headerTarget?.historyPlacement ?? 'below'}
-          onOpen={(id) => {
-            choose(id)
-            setHistoryOpen(false)
-            headerTarget?.onShowChat?.()
-          }}
-          onNew={() => {
-            freshChat()
-            headerTarget?.onShowChat?.()
-          }}
-          onClose={() => setHistoryOpen(false)}
-        />
-      )}
+      {historyOpen &&
+        (headerTarget?.historyOpen === undefined ||
+          headerTarget.historyPanel ||
+          headerTarget.historyAnchor) && (
+          <AgentHistoryPanel
+            sessions={sessions}
+            currentId={chat?.id ?? null}
+            anchorRef={headerTarget?.historyAnchor ?? historyAnchor}
+            placement={headerTarget?.historyPlacement ?? 'below'}
+            panelTarget={headerTarget?.historyPanel}
+            onOpen={(id) => {
+              choose(id)
+              setHistoryOpen(false)
+              headerTarget?.onShowChat?.()
+            }}
+            onNew={() => {
+              freshChat()
+              headerTarget?.onShowChat?.()
+            }}
+            onClose={() => setHistoryOpen(false)}
+          />
+        )}
     </ChatHistoryControl>
   )
   const optionsAction = headerTarget && (
@@ -908,11 +901,20 @@ export function GeneralAgentChat({
           {t.previous}
         </button>
       )}
-      {turns.map(({ user, activity, messages }) => {
+      {turns.map(({ user, originUserId, activity, messages, outputs, outputRevision }) => {
         const lastAnswer = [...messages].reverse().find((entry) => entry.role === 'assistant')
         const settled = activity.status !== 'running' && activity.status !== 'waiting'
         return (
-          <Fragment key={activity.id}>
+          <ArtifactResultsProvider
+            key={activity.id}
+            chatId={chat?.id}
+            turnId={originUserId}
+            cwd={activity.scope?.cwd}
+            receipts={outputs}
+            revision={outputRevision}
+            terminal={settled}
+            active={visible && modeActive}
+          >
             {user && <TranscriptEntry {...user} you={t.you} />}
             <ActivityTimeline activity={activity} loadDetails={loadDetails} />
             {messages.map((entry) => (
@@ -921,7 +923,7 @@ export function GeneralAgentChat({
                 {...entry}
                 you={t.you}
                 chatId={chat?.id}
-                turnId={user?.id}
+                turnId={originUserId}
                 showActions={settled && entry.id === lastAnswer?.id}
               />
             ))}
@@ -940,7 +942,7 @@ export function GeneralAgentChat({
                   </button>
                 </div>
               )}
-          </Fragment>
+          </ArtifactResultsProvider>
         )
       })}
     </>
