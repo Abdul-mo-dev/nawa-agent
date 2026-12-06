@@ -54,6 +54,8 @@ export * from './directory-workflow'
 export { agentRunCompletion, type AgentRunOutcome, type AgentRunNotice } from './run-outcome'
 
 export { parseSkillFrontmatter, classifySkill } from './imported-skill'
+export { parseSkillRequirements, skillRequirementAvailability } from './skill-requirements'
+export type { SkillRequirements, SkillRequirementAvailability } from './skill-requirements'
 export type { SkillFrontmatter, SkillRelevance } from './imported-skill'
 export { CHAT_SKILL_LIMITS, snapshotAttachedSkills, withAttachedSkills } from './attached-skills'
 export type { AttachedSkill, AgentRunOptions } from './attached-skills'

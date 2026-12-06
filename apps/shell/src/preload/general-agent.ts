@@ -26,10 +26,12 @@ const api: GeneralAgentApi = {
   getToolDetails: (id, entryId) => invoke('getToolDetails', id, entryId),
   pickFolder: (id) => invoke('pickFolder', id),
   setWorkspaceFolder: (id, folder) => invoke('setWorkspaceFolder', id, folder),
-  send: (id, prompt, modelId, resources) =>
-    resources === undefined
-      ? invoke('send', id, prompt, modelId)
-      : invoke('send', id, prompt, modelId, resources),
+  send: (id, prompt, modelId, resources, options) =>
+    options !== undefined
+      ? invoke('send', id, prompt, modelId, resources, options)
+      : resources === undefined
+        ? invoke('send', id, prompt, modelId)
+        : invoke('send', id, prompt, modelId, resources),
   stop: (id) => invoke('stop', id),
   retrySave: (id) => invoke('retrySave', id),
   decide: (id, approvalId, allow) => invoke('decide', id, approvalId, allow),

@@ -121,7 +121,15 @@ export function ChatSkillChips({
   )
 }
 
-export function ChatSkillsMenu({ draft, lang }: { draft: ChatSkillsDraft; lang: Lang }): ReactNode {
+export function ChatSkillsMenu({
+  draft,
+  lang,
+  disabled = false,
+}: {
+  draft: ChatSkillsDraft
+  lang: Lang
+  disabled?: boolean
+}): ReactNode {
   const t = labels[lang]
   const [entries, setEntries] = useState<ChatSkillSummary[] | null>(null)
   const [query, setQuery] = useState('')
@@ -171,6 +179,7 @@ export function ChatSkillsMenu({ draft, lang }: { draft: ChatSkillsDraft; lang: 
   return (
     <ChatComposerMenu
       lang={lang}
+      disabled={disabled}
       label={t.title}
       summary={draft.selected.length ? `${t.title} (${draft.selected.length})` : t.title}
       className="chat-skills-control"
@@ -223,7 +232,9 @@ export function ChatSkillsMenu({ draft, lang }: { draft: ChatSkillsDraft; lang: 
                 role="checkbox"
                 aria-checked={draft.selected.includes(entry.id)}
                 disabled={
-                  working || (!draft.selected.includes(entry.id) && draft.selected.length >= 4)
+                  disabled ||
+                  working ||
+                  (!draft.selected.includes(entry.id) && draft.selected.length >= 4)
                 }
                 onClick={() => draft.toggle(entry.id)}
                 title={entry.description}
@@ -236,7 +247,7 @@ export function ChatSkillsMenu({ draft, lang }: { draft: ChatSkillsDraft; lang: 
                 className="chat-skills-remove"
                 aria-label={`${t.remove}: ${entry.name}`}
                 title={t.remove}
-                disabled={working}
+                disabled={disabled || working}
                 onClick={() =>
                   void action(async () => {
                     await window.nawaChatSkills!.remove(entry.id)
@@ -253,14 +264,14 @@ export function ChatSkillsMenu({ draft, lang }: { draft: ChatSkillsDraft; lang: 
       <div className="chat-skills-import">
         <button
           type="button"
-          disabled={working}
+          disabled={disabled || working}
           onClick={() => void action(() => window.nawaChatSkills!.import('file'))}
         >
           {t.file}
         </button>
         <button
           type="button"
-          disabled={working}
+          disabled={disabled || working}
           onClick={() => void action(() => window.nawaChatSkills!.import('folder'))}
         >
           {t.folder}

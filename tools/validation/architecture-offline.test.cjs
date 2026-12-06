@@ -296,7 +296,8 @@ test('real Pi service registers lifecycle and approval before side effects', asy
     assert.equal(reviewed, false)
     assert.throws(() => ledger.begin(id, 'workspace'), /already active/)
     service.decide(id, approval.id, true)
-    await Promise.resolve()
+    // Approval policy evaluation may be asynchronous; wait for the released continuation.
+    await new Promise((resolve) => setImmediate(resolve))
     assert.equal(reviewed, true)
     assert.throws(() => service.decide(id, approval.id, true), /no longer pending/)
     release()

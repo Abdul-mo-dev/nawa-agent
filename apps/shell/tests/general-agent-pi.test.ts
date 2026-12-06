@@ -9,6 +9,7 @@ import { createGeneralAgentHostTools } from '../src/main/general-agent/host-tool
 import { GeneralAgentStore } from '../src/main/general-agent/store'
 import { GeneralAgentService } from '../src/main/general-agent/service'
 import { runPiTurn, type PiTurn } from '../src/main/general-agent/pi'
+import type { AgentRuntimeContext } from '../src/shared/general-agent-context'
 
 vi.mock('../src/main/general-agent/pi-worker.mjs?asset', () => ({
   default: fileURLToPath(new URL('../src/main/general-agent/pi-worker.mjs', import.meta.url)),
@@ -97,6 +98,190 @@ async function fixture(
 
 const shell = process.platform === 'win32' ? 'powershell' : 'bash'
 describe('Pi general agent with a local streaming model fixture', () => {
+  it('compacts native history while retaining current skills, project instructions and reasoning controls', async () => {
+    const { SessionManager } = await import('@earendil-works/pi-coding-agent')
+    const { settings, requests, cwd } = await fixture(() => 'Verified compacted context.')
+    const session = SessionManager.open(
+      join(settings.sessionDir, 'history.jsonl'),
+      settings.sessionDir,
+      cwd,
+    )
+    for (let index = 0; index < 16; index++) {
+      session.appendMessage({
+        role: 'user',
+        content: `Earlier request ${index}`,
+        timestamp: index * 2,
+      })
+      session.appendMessage({
+        role: 'assistant',
+        api: 'openai-completions',
+        provider: 'nawa',
+        model: 'fixture',
+        content: [
+          {
+            type: 'text',
+            text: Array.from(
+              { length: 44 },
+              (_, line) =>
+                `Record ${index}/${line}: previously verified value ${index * 44 + line}.`,
+            ).join('\n'),
+          },
+        ],
+        stopReason: 'stop',
+        timestamp: index * 2 + 1,
+        usage: {
+          input: 0,
+          output: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+          totalTokens: 0,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        },
+      })
+    }
+    await runPiTurn({
+      ...settings,
+      model: {
+        ...settings.model,
+        contextWindow: 8192,
+        maxTokens: 2048,
+        reasoning: { protocol: 'llama-cpp', level: 'low', supportedLevels: ['low'] },
+      },
+      context: {
+        snapshot: {
+          version: 1,
+          taskId: 'compact-task',
+          capturedAt: 1,
+          cwd,
+          model: { profileId: 'local', id: 'fixture', name: 'Local' },
+          reasoning: { requested: 'low', effective: 'low', protocol: 'llama-cpp' },
+          skills: [],
+          instructions: [],
+          connections: [],
+          projectInstructions: true,
+          approvalMode: 'ask',
+        },
+        skills: [
+          { id: 'review', name: 'Review', description: '', body: 'CURRENT_SKILL_AFTER_COMPACTION' },
+        ],
+        instructions: [
+          { path: join(cwd, 'AGENTS.md'), scope: cwd, content: 'CURRENT_PROJECT_AFTER_COMPACTION' },
+        ],
+      },
+    })
+    const history = (await readFile(join(settings.sessionDir, 'history.jsonl'), 'utf8'))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+    expect(history.some((entry) => entry.type === 'compaction')).toBe(true)
+    const finalRequest = requests.at(-1)!
+    const finalSystem = finalRequest.messages
+      .filter((message) => message.role === 'system')
+      .map((message) => JSON.stringify(message.content))
+      .join('\n')
+    expect(finalSystem).toContain('CURRENT_SKILL_AFTER_COMPACTION')
+    expect(finalSystem).toContain('CURRENT_PROJECT_AFTER_COMPACTION')
+    expect(finalRequest).toMatchObject({ reasoning_effort: 'low' })
+    expect(finalRequest.tools.map(({ function: tool }) => tool.name)).toContain('read')
+  })
+  it('uses captured skills and scoped project instructions with reasoning and replaces them on the next task', async () => {
+    let calls = 0
+    const { settings, requests, cwd } = await fixture(() =>
+      ++calls === 1 ? { name: 'read', args: { path: 'input.txt' } } : 'Verified the captured task.',
+    )
+    await writeFile(join(cwd, 'input.txt'), 'Captured tool evidence.')
+    const snapshot: AgentRuntimeContext['snapshot'] = {
+      version: 1,
+      taskId: 'first-task',
+      capturedAt: 1,
+      cwd,
+      model: { profileId: 'local', id: 'fixture', name: 'Local fixture' },
+      reasoning: { requested: 'high', effective: 'high', protocol: 'llama-cpp' },
+      skills: [],
+      instructions: [],
+      connections: ['reports'],
+      projectInstructions: true,
+      approvalMode: 'ask',
+    }
+    const context: AgentRuntimeContext = {
+      snapshot,
+      skills: [
+        {
+          id: 'review',
+          name: 'Review',
+          description: 'Review selected material.',
+          body: 'CAPTURED_SKILL_V1: verify the source before answering.',
+        },
+      ],
+      instructions: [
+        {
+          path: join(cwd, 'AGENTS.md'),
+          scope: cwd,
+          content: 'CAPTURED_PROJECT_V1: preserve the project conventions.',
+        },
+      ],
+    }
+    const configured: PiTurn = {
+      ...settings,
+      context,
+      model: {
+        ...settings.model,
+        contextWindow: 8192,
+        maxTokens: 1024,
+        reasoning: { protocol: 'llama-cpp', level: 'high', supportedLevels: ['off', 'high'] },
+      },
+    }
+    await runPiTurn(configured)
+    const system = (index: number) =>
+      requests[index]!.messages.filter(
+        (message) => message.role === 'system' || message.role === 'developer',
+      )
+        .map((message) => JSON.stringify(message.content))
+        .join('\n')
+    expect(system(0)).toContain('CAPTURED_SKILL_V1')
+    expect(system(0)).toContain('CAPTURED_PROJECT_V1')
+    expect(system(0)).toContain('Scope:')
+    expect(requests[0]).toMatchObject({ reasoning_effort: 'high' })
+    expect(requests[1]!.messages).toContainEqual(
+      expect.objectContaining({
+        role: 'tool',
+        content: expect.stringContaining('Captured tool evidence.'),
+      }),
+    )
+    const next = requests.length
+    await runPiTurn({
+      ...configured,
+      prompt: 'Continue with the new task.',
+      context: {
+        snapshot: { ...snapshot, taskId: 'second-task', projectInstructions: false },
+        skills: [
+          {
+            id: 'write',
+            name: 'Write',
+            description: 'Write clearly.',
+            body: 'CAPTURED_SKILL_V2: write a concise answer.',
+          },
+        ],
+        instructions: [],
+      },
+    })
+    expect(system(next)).toContain('CAPTURED_SKILL_V2')
+    expect(system(next)).not.toContain('CAPTURED_SKILL_V1')
+    expect(system(next)).not.toContain('CAPTURED_PROJECT_V1')
+    const empty = requests.length
+    await runPiTurn({ ...configured, context: undefined, prompt: 'Continue without a skill.' })
+    expect(system(empty)).not.toContain('CAPTURED_SKILL_V1')
+    expect(system(empty)).not.toContain('CAPTURED_SKILL_V2')
+    expect(system(empty)).not.toContain('CAPTURED_PROJECT_V1')
+    const entries = (await readFile(join(settings.sessionDir, 'history.jsonl'), 'utf8'))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+    expect(
+      entries.filter((entry) => entry.type === 'message' && entry.message.role === 'user'),
+    ).toHaveLength(3)
+    expect(requests[empty]!.messages.filter((message) => message.role === 'user')).toHaveLength(3)
+  })
   it('combines approved web search, MCP discovery and execution, and a local script in one turn', async () => {
     const sourceTitle = 'Quarterly report'
     const searchProvider = vi.spyOn(globalThis, 'fetch').mockImplementation(async (endpoint) => {

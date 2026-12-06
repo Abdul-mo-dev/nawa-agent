@@ -1,6 +1,7 @@
 import type { AiModelPolicy, AiProviderConfig, AiProviderId, AiSettings } from './types'
 import { isLocalModelConnection } from './local-endpoint'
 import { AI_PROVIDER_VISION, modelLacksVision } from './model-vision'
+import { normalizeReasoningPolicy, validateReasoningPolicy } from './reasoning-policy'
 
 export function normalizeModelPolicy(raw: unknown): AiModelPolicy | undefined {
   if (!raw || typeof raw !== 'object') return undefined
@@ -21,6 +22,9 @@ export function normalizeModelPolicy(raw: unknown): AiModelPolicy | undefined {
       ? { outputField: value.outputField }
       : {}),
     ...(typeof value.vision === 'boolean' ? { vision: value.vision } : {}),
+    ...(normalizeReasoningPolicy(value.reasoning)
+      ? { reasoning: normalizeReasoningPolicy(value.reasoning) }
+      : {}),
     ...(value.tested &&
     typeof value.tested.identity === 'string' &&
     value.tested.identity.length <= 8192 &&
@@ -122,7 +126,7 @@ export function validateModelPolicy(
       policy.outputTokens > modelPolicyOf(provider, config).contextTokens / 2)
   )
     return 'Leave at least half the context limit available for input.'
-  return null
+  return validateReasoningPolicy(provider, config)
 }
 
 export function modelSupportsVision(settings: AiSettings): boolean {

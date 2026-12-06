@@ -49,3 +49,13 @@ Nawa reads `general-agent/mcp.json` under its desktop user-data directory. The c
 The Nawa MCP server controls elsewhere in Integrations let **external clients call Nawa**. The General Agent configuration above is for **Nawa calling other servers**.
 
 Tool results can contain text, structured data, links, or images. With a vision-capable model, Nawa passes up to two supported screenshot images to the model within a combined 2 MiB limit. The activity view records an image description or an omission marker. The model can use a browser screenshot along with the page text when the configured server supplies both.
+
+## Continue reading a large result
+
+A text result larger than the 6,000-character preview returns `truncated: true`, an opaque `resultId`, its total character count, and continuation instructions. The complete sanitized JSON text is retained privately for that task. The agent can call `mcp_read_result` with the result ID and an offset, or `mcp_search_result` with a literal phrase. Search returns matching snippets and offsets for further reading. These tools use the stored result and do not repeat the original remote operation, including if that server has disconnected.
+
+Reads return at most 6,000 characters, and searches at most 12 bounded matches per call. Storage is limited to 4 MiB per result, 16 MiB per task, and 32 retained results. When retention fails or a quota is exceeded, the preview explicitly reports `continuationUnavailable` while preserving the original tool's success/error outcome. Binary content is excluded from the text store; supported images follow the separate image budget above.
+
+Result IDs work only in their owning task. Nawa rejects arbitrary paths, foreign handles and modified cached files. Normal task completion, cancellation and tool cleanup expire the handles and remove their temporary files. Crash leftovers expire after 24 hours when the result storage is next used. The ordinary conversation receipt remains, but reopening a completed task does not reactivate its temporary result IDs.
+
+The main process snapshots enabled server configuration before task acceptance. Only server names are recorded in the visible task context; headers, environment variables and command arguments are not included in that metadata or sent to the Pi model worker. A saved configuration change applies to the next task. Server connections are still opened lazily when the agent requests a tool.

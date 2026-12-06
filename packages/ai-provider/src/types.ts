@@ -50,6 +50,8 @@ export interface AiModelPolicy {
   outputTokens?: number | undefined
   outputField?: 'max_tokens' | 'max_completion_tokens' | undefined
   vision?: boolean | undefined
+  /** Explicit endpoint capability. Omitted profiles preserve the server's reasoning default. */
+  reasoning?: AiReasoningPolicy | undefined
   tested?:
     | {
         identity: string
@@ -58,6 +60,30 @@ export interface AiModelPolicy {
         vision?: boolean | undefined
       }
     | undefined
+}
+
+export type AiReasoningLevel = 'off' | 'low' | 'medium' | 'high'
+export type AiReasoningSelection = 'default' | AiReasoningLevel
+export type AiReasoningProtocol =
+  | 'none'
+  | 'openai-effort'
+  | 'llama-cpp'
+  | 'anthropic'
+  | 'anthropic-adaptive'
+  | 'google'
+  | 'google-level'
+
+export interface AiReasoningPolicy {
+  protocol: AiReasoningProtocol
+  levels: AiReasoningLevel[]
+  defaultLevel: AiReasoningSelection
+}
+
+/** Non-secret, resolved configuration captured for one accepted task. */
+export interface AiReasoningResolution {
+  protocol: AiReasoningProtocol
+  level: AiReasoningSelection
+  supportedLevels: AiReasoningLevel[]
 }
 
 /** One user-hosted OpenAI-compatible server; the active one is mirrored into `providers.custom` */

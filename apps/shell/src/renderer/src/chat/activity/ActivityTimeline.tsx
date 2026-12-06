@@ -5,6 +5,9 @@ import type { ActivityStep, ChatActivity } from '../../../../shared/chat-activit
 import type { LoadStepDetails, StepDetails } from '../../../../application/activity/model'
 import { AiTypingIndicator } from '@nawa/ui'
 import { useSidebarText } from '../../explorer/sidebar-i18n'
+import { useI18n } from '../../locale'
+import { agentTaskLabels } from '../../i18n/strings-general-agent-task'
+import { AgentTaskContextDetails } from '../../general-agent/AgentTaskContext'
 import './activity.css'
 
 const elapsed = (start: number, end: number) => {
@@ -43,6 +46,8 @@ const Step = memo(function Step({
   loadDetails?: LoadStepDetails
 }) {
   const { s } = useSidebarText()
+  const { lang } = useI18n()
+  const taskLabels = agentTaskLabels(lang)
   const [open, setOpen] = useState(false)
   const [details, setDetails] = useState<StepDetails>()
   const [failure, setFailure] = useState(false)
@@ -64,6 +69,13 @@ const Step = memo(function Step({
     }
   }, [open, loadDetails, step.id, step.revision, step.status, attempt])
   const status = step.decision === 'denied' ? 'Denied' : labels[step.status]
+  const guardedSummaries: Record<string, string> = {
+    read_in_scope: taskLabels.readInScope,
+    list_in_scope: taskLabels.listInScope,
+    mcp_read_result: taskLabels.readMcpResult,
+    mcp_search_result: taskLabels.searchMcpResult,
+  }
+  const guardedSummary = guardedSummaries[step.tool]
   const input = details?.input ?? step.input
   const output = details?.output ?? step.output
   return (
@@ -86,7 +98,9 @@ const Step = memo(function Step({
           }}
         >
           <summary>
-            <span className="directory-step-title">{s(step.summary || step.tool)}</span>
+            <span className="directory-step-title">
+              {guardedSummary ?? s(step.summary || step.tool)}
+            </span>
             <span className="directory-step-state">{s(status)}</span>
             {step.startedAt !== undefined &&
               (step.finishedAt !== undefined ||
@@ -98,10 +112,17 @@ const Step = memo(function Step({
               )}
           </summary>
           <div className="directory-step-meta">
-            {step.decision === 'approved' && <span>{s('Approved')}</span>}
+            {step.decision === 'approved' && (
+              <span>{step.policyApproval ? taskLabels.allowedByPolicy : s('Approved')}</span>
+            )}
             <code>{step.tool}</code>
             {step.kind === 'native' && <span>{s('Native editor')}</span>}
           </div>
+          {step.policyApproval && (
+            <p className="agent-policy-receipt">
+              <bdi>{step.policyApproval.root}</bdi>
+            </p>
+          )}
           {!!step.targets.length && (
             <ul className="directory-step-targets">
               {step.targets.map((path) => (
@@ -159,6 +180,8 @@ export const ActivityTimeline = memo(function ActivityTimeline({
   onReview?: () => void
 }) {
   const { s } = useSidebarText()
+  const { lang } = useI18n()
+  const taskLabels = agentTaskLabels(lang)
   const [expanded, setExpanded] = useState(false)
   const [now, setNow] = useState(Date.now())
   const [copy, setCopy] = useState('')
@@ -185,7 +208,11 @@ export const ActivityTimeline = memo(function ActivityTimeline({
               : 'Worked'
   // File checks and model setup belong to diagnostics, not a premature answer.
   // Show the native file-chat thinking indicator until a tool starts.
-  const showActivity = activity.status === 'waiting' || failures > 0 || steps.visible.length > 0
+  const showActivity =
+    !!activity.taskContext ||
+    activity.status === 'waiting' ||
+    failures > 0 ||
+    steps.visible.length > 0
   const copyDetails = async () => {
     try {
       await navigator.clipboard.writeText(JSON.stringify(activity, null, 2))
@@ -217,10 +244,18 @@ export const ActivityTimeline = memo(function ActivityTimeline({
             )}
           </span>
           <span>
-            {s(label)} ·{' '}
-            {steps.visible.length === 1
-              ? s('1 step')
-              : s('{count} steps', { count: steps.visible.length })}
+            {steps.visible.length ? (
+              <>
+                {s(label)} ·{' '}
+                {steps.visible.length === 1
+                  ? s('1 step')
+                  : s('{count} steps', { count: steps.visible.length })}
+              </>
+            ) : activity.status === 'completed' ? (
+              taskLabels.taskDetails
+            ) : (
+              s(label)
+            )}
           </span>
           {activity.startedAt !== undefined && (activity.finishedAt !== undefined || running) && (
             <time>{elapsed(activity.startedAt, activity.finishedAt ?? now)}</time>
@@ -246,18 +281,22 @@ export const ActivityTimeline = memo(function ActivityTimeline({
       </div>
       {open && (
         <div className="directory-activity-content">
-          <div className="directory-activity-context">
-            <span>{activity.model || s('Default')}</span>
-            {activity.scope ? (
-              activity.scope.cwd && (
-                <span>
-                  {s('Working folder')} · <bdi>{activity.scope.cwd}</bdi>
-                </span>
-              )
-            ) : (
-              <span>{s('{count} selected files', { count: activity.selectedFiles })}</span>
-            )}
-          </div>
+          {activity.taskContext ? (
+            <AgentTaskContextDetails context={activity.taskContext} />
+          ) : (
+            <div className="directory-activity-context">
+              <span>{activity.model || s('Default')}</span>
+              {activity.scope ? (
+                activity.scope.cwd && (
+                  <span>
+                    {s('Working folder')} · <bdi>{activity.scope.cwd}</bdi>
+                  </span>
+                )
+              ) : (
+                <span>{s('{count} selected files', { count: activity.selectedFiles })}</span>
+              )}
+            </div>
+          )}
           <ol className="directory-activity-steps">
             {steps.visible.map((step) => (
               <Step

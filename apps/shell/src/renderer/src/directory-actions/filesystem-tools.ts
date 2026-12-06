@@ -85,7 +85,8 @@ const joinName = (parent: string, value: unknown) => {
     !value ||
     value !== value.trim() ||
     value.length > 200 ||
-    /[<>:"/\\|?*\x00-\x1f]/.test(value) ||
+    /[<>:"/\\|?*]/.test(value) ||
+    Array.from(value).some((char) => char.charCodeAt(0) < 32) ||
     /[. ]$/.test(value)
   )
     throw new Error('Provide a valid plain filename or folder name.')

@@ -61,6 +61,10 @@ jobs:
           restore-keys: electron-bin-${{ runner.os }}-
 
       - name: Install dependencies
+        # Linux CI exercises the CPU runtime. Its bundled binaries do not need
+        # the optional CUDA archive downloaded by ONNX Runtime's installer.
+        env:
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
         run: npm ci
 
       - name: Check dependency licenses
@@ -213,6 +217,8 @@ jobs:
           restore-keys: electron-bin-${{ runner.os }}-
 
       - name: Install dependencies
+        env:
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
         run: npm ci
 
       - name: Build apps

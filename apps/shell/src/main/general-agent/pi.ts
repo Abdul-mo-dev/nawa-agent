@@ -1,6 +1,8 @@
 import { Worker } from 'node:worker_threads'
 import type { ResourceSelection } from '../../shared/resource-selection'
 import { chatOutputGuidance } from '../../shared/chat-output-guidance'
+import type { AgentRuntimeContext } from '../../shared/general-agent-context'
+import type { AgentMcpServer } from './mcp-config'
 import workerPath from './pi-worker.mjs?asset'
 
 export interface PiModel {
@@ -15,6 +17,7 @@ export interface PiModel {
   maxTokensField?: 'max_tokens' | 'max_completion_tokens'
   vision?: boolean
   local?: boolean
+  reasoning?: import('@nawa/ai-provider').AiReasoningResolution
 }
 
 export interface PiApproval {
@@ -47,6 +50,9 @@ export interface PiTurn {
   onText: (delta: string) => void
   onTool: (event: PiToolEvent) => void
   resources?: ResourceSelection
+  context?: AgentRuntimeContext
+  /** Captured in main; MCP credentials are not transferred to the model worker. */
+  mcpServers?: AgentMcpServer[]
   hostTools?: {
     definitions: { name: string; description: string; parameters: object }[]
     execute: (request: PiApproval, signal: AbortSignal) => Promise<string | HostResult>
@@ -69,6 +75,7 @@ export async function runPiTurn({
   onTool,
   hostTools,
   resources: _resources,
+  mcpServers: _mcpServers,
   ...workerData
 }: PiTurn): Promise<void> {
   signal.throwIfAborted()

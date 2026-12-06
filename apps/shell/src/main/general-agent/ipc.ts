@@ -13,6 +13,10 @@ import { applicationRunCoordinator } from '../agents/run-coordinator'
 import type { ScopedHostTools } from '../agents/selected-resource-tools'
 import type { ResourceSelection } from '../../shared/resource-selection'
 import type { AgentHistoryQuery } from '../../shared/general-agent-api'
+import { decodeAgentTaskOptions } from '../../shared/general-agent-context'
+import { prepareGeneralAgentContext } from './task-context'
+import { ChatSkillsStore } from '../chat-skills-store'
+import { createScopedReadTools } from './approval-policy'
 
 /** No HTTP bridge or editor preload exposes this capability. */
 export function registerGeneralAgentIpc(
@@ -28,9 +32,21 @@ export function registerGeneralAgentIpc(
   shellUrl.hash = ''
   let service: GeneralAgentService | undefined
   let owner: WebContents | undefined
+  let ownerDocument = 0
+  const preparing = new Map<string, AbortController>()
+  const cancelPreparations = (reason: string) => {
+    for (const controller of preparing.values()) controller.abort(new Error(reason))
+  }
+  const requireNoPreparation = (id: string) => {
+    if (preparing.has(id))
+      throw new Error('Wait for this task preparation to finish or stop it first.')
+  }
   const stopAll = () => service?.stopAll()
   let draining = false
+  let shutdownRequested = false
   app.on('before-quit', (event) => {
+    shutdownRequested = true
+    cancelPreparations('Nawa is stopping the general agent.')
     if (draining) {
       event.preventDefault()
       return
@@ -59,13 +75,15 @@ export function registerGeneralAgentIpc(
         turn.signal.throwIfAborted()
         const { combineHostTools } = await import('../agents/selected-resource-tools')
         const scoped = turn.resources && selectedTools?.(turn.resources, turn.signal)
+        const reads = turn.context?.readScope && createScopedReadTools(turn.context.readScope)
         try {
           const hostTools = createGeneralAgentHostTools(
             join(app.getPath('userData'), 'general-agent'),
             turn.cwd,
             readDesktopAiSettings,
             turn.model.vision,
-            combineHostTools([createAgentNativeTools(turn.cwd, turn.signal), scoped]),
+            combineHostTools([createAgentNativeTools(turn.cwd, turn.signal), scoped, reads]),
+            { resultDirectory: turn.sessionDir, servers: turn.mcpServers },
           )
           try {
             await runPiTurn({ ...turn, hostTools })
@@ -74,6 +92,7 @@ export function registerGeneralAgentIpc(
           }
         } finally {
           await scoped?.close()
+          await reads?.close()
         }
       },
       (profileId, chatId) => generalAgentModel(readDesktopAiSettings(), profileId, chatId),
@@ -100,13 +119,49 @@ export function registerGeneralAgentIpc(
     )
       throw new Error('General agent controls are available only in the Nawa desktop workspace.')
     if (owner !== event.sender) {
+      cancelPreparations('The Nawa workspace closed while preparing the task.')
       owner = event.sender
+      ownerDocument++
       const current = owner
+      current.on('did-start-navigation', (details) => {
+        if (owner !== current || !details.isMainFrame || details.isSameDocument) return
+        ownerDocument++
+        // Accepted runs belong to the backend. Only requests not yet accepted
+        // must lose authority when the initiating document reloads or leaves.
+        cancelPreparations('The Nawa workspace closed while preparing the task.')
+      })
       owner.once('destroyed', () => {
-        if (owner === current) owner = undefined
+        if (owner === current) {
+          cancelPreparations('The Nawa workspace closed while preparing the task.')
+          owner = undefined
+          ownerDocument++
+        }
       })
     }
-    if (draining) throw new Error('Nawa is stopping the general agent.')
+    const document = ownerDocument
+    const assertCurrentDocument = () => {
+      if (
+        owner !== event.sender ||
+        ownerDocument !== document ||
+        window.isDestroyed() ||
+        !event.senderFrame ||
+        event.senderFrame !== window.webContents.mainFrame ||
+        event.senderFrame.url.split('#')[0] !== shellUrl.href
+      )
+        throw new Error('The Nawa workspace closed while preparing the request.')
+    }
+    const readOnly = [
+      'list',
+      'query',
+      'listFolders',
+      'get',
+      'getHistory',
+      'getToolDetails',
+      'export',
+      'checkMcpConfig',
+    ]
+    if (draining || (shutdownRequested && !readOnly.includes(String(action))))
+      throw new Error('Nawa is stopping the general agent.')
     if (action === 'showMcpConfig' || action === 'checkMcpConfig') {
       const directory = join(app.getPath('userData'), 'general-agent')
       if (action === 'showMcpConfig') {
@@ -122,9 +177,23 @@ export function registerGeneralAgentIpc(
     if (action === 'listFolders')
       return active.store.listFolders(args[0] as Pick<AgentHistoryQuery, 'view'> | undefined)
     if (action === 'create') return active.create()
-    const [id, value, option, resources] = args
+    const [id, value, option, resources, taskOptions] = args
     if (typeof id !== 'string' || !/^[\da-f-]{36}$/i.test(id))
       throw new Error('Invalid general chat ID.')
+    if (
+      [
+        'send',
+        'rename',
+        'archive',
+        'delete',
+        'restore',
+        'purge',
+        'pickFolder',
+        'setWorkspaceFolder',
+        'retrySave',
+      ].includes(String(action))
+    )
+      requireNoPreparation(id)
     switch (action) {
       case 'rename':
         if (typeof value !== 'string') throw new Error('Invalid conversation title.')
@@ -158,12 +227,9 @@ export function registerGeneralAgentIpc(
           defaultPath: chat.cwd,
           properties: ['openDirectory'],
         })
-        if (
-          !event.senderFrame ||
-          window.isDestroyed() ||
-          event.senderFrame !== window.webContents.mainFrame
-        )
-          throw new Error('The Nawa workspace closed while choosing a folder.')
+        assertCurrentDocument()
+        if (shutdownRequested) throw new Error('Nawa is stopping the general agent.')
+        requireNoPreparation(id)
         if (!picked.canceled && picked.filePaths[0]) active.setFolder(id, picked.filePaths[0])
         return active.get(id)
       }
@@ -175,40 +241,105 @@ export function registerGeneralAgentIpc(
           throw new Error('Workspace folder selection is unavailable.')
         const folder = value === null ? null : await authorizeWorkspaceFolder!(value)
         // Folder authorization can await disk I/O. Recheck the sender before changing a chat.
-        if (
-          window.isDestroyed() ||
-          !event.senderFrame ||
-          event.senderFrame !== window.webContents.mainFrame ||
-          event.senderFrame.url.split('#')[0] !== shellUrl.href
-        )
-          throw new Error('The Nawa workspace closed while selecting a folder.')
+        assertCurrentDocument()
+        if (shutdownRequested) throw new Error('Nawa is stopping the general agent.')
+        requireNoPreparation(id)
         active.setFolder(id, folder)
         return active.get(id)
       }
       case 'send': {
-        // Legacy callers without an explicit opened folder keep their chat's current cwd.
-        if (!resources || typeof resources !== 'object' || !('opened' in resources))
-          return active.send(id, value, option, resources)
-        active.requireIdle(id)
-        const snapshot = decodeResourceSelection(resources)
-        if (snapshot.opened !== null && !authorizeWorkspaceFolder)
+        const chat = active.requireIdle(id)
+        // Validate and capture caller choices before the first asynchronous authorization.
+        const options = decodeAgentTaskOptions(taskOptions)
+        const snapshot = resources === undefined ? undefined : decodeResourceSelection(resources)
+        const explicitFolder = !!resources && typeof resources === 'object' && 'opened' in resources
+        const modelId = option === undefined ? chat.modelId : option
+        if (typeof modelId !== 'string' || modelId.length > 120)
+          throw new Error('Invalid model profile.')
+        if (typeof value !== 'string' || !value.trim() || value.length > 128_000)
+          throw new Error('Enter a task of up to 128,000 characters.')
+        const model = generalAgentModel(readDesktopAiSettings(), modelId, id, options.reasoning)
+        if (explicitFolder && snapshot?.opened !== null && !authorizeWorkspaceFolder)
           throw new Error('Workspace folder selection is unavailable.')
-        const folder =
-          snapshot.opened === null ? null : await authorizeWorkspaceFolder!(snapshot.opened)
-        if ((snapshot.files.length || snapshot.directories.length) && !authorizeResource)
-          throw new Error('Workspace resource validation is unavailable.')
-        for (const path of snapshot.files) await authorizeResource!(path, 'file')
-        for (const path of snapshot.directories) await authorizeResource!(path, 'directory')
-        if (
-          window.isDestroyed() ||
-          !event.senderFrame ||
-          event.senderFrame !== window.webContents.mainFrame ||
-          event.senderFrame.url.split('#')[0] !== shellUrl.href
-        )
-          throw new Error('The Nawa workspace closed while validating resources.')
-        return active.send(id, value, option, snapshot, folder)
+        const preparation = new AbortController()
+        preparing.set(id, preparation)
+        try {
+          const folder = !explicitFolder
+            ? undefined
+            : snapshot!.opened === null
+              ? null
+              : await authorizeWorkspaceFolder!(snapshot!.opened)
+          preparation.signal.throwIfAborted()
+          if (
+            snapshot &&
+            (snapshot.files.length || snapshot.directories.length) &&
+            !authorizeResource
+          )
+            throw new Error('Workspace resource validation is unavailable.')
+          for (const path of snapshot?.files ?? []) {
+            await authorizeResource!(path, 'file')
+            preparation.signal.throwIfAborted()
+          }
+          for (const path of snapshot?.directories ?? []) {
+            await authorizeResource!(path, 'directory')
+            preparation.signal.throwIfAborted()
+          }
+          const cwd = folder === undefined ? chat.cwd : (folder ?? active.store.defaultFolder(id))
+          const mcpServers = await readAgentMcpServers(
+            join(app.getPath('userData'), 'general-agent'),
+          )
+          preparation.signal.throwIfAborted()
+          const [{ createAgentNativeTools }, { GENERAL_AGENT_HOST_TOOL_NAMES }] = await Promise.all(
+            [import('../mcp/app-mcp'), import('./host-tools')],
+          )
+          preparation.signal.throwIfAborted()
+          // Inspect the same registered definitions used at execution, without invoking a tool
+          // or connecting to MCP. Temporary selected-resource owners must also be released.
+          const selectedCatalog = snapshot && selectedTools?.(snapshot, preparation.signal)
+          let availableTools: string[]
+          try {
+            availableTools = [
+              'read',
+              'ls',
+              'write',
+              'edit',
+              process.platform === 'win32' ? 'powershell' : 'bash',
+              ...GENERAL_AGENT_HOST_TOOL_NAMES,
+              ...(createAgentNativeTools(cwd, preparation.signal)?.definitions.map(
+                (tool) => tool.name,
+              ) ?? []),
+              ...(selectedCatalog?.definitions.map((tool) => tool.name) ?? []),
+              ...(options.approvalMode === 'scoped-read' ? ['read_in_scope', 'list_in_scope'] : []),
+            ]
+          } finally {
+            await selectedCatalog?.close()
+          }
+          preparation.signal.throwIfAborted()
+          const context = await prepareGeneralAgentContext(
+            {
+              cwd,
+              model,
+              profileId: modelId,
+              resources: snapshot,
+              options,
+              signal: preparation.signal,
+              availableTools,
+            },
+            {
+              skills: (ids) => new ChatSkillsStore(app.getPath('userData')).snapshots(ids),
+              connections: async () => mcpServers.map((server) => server.name),
+            },
+          )
+          preparation.signal.throwIfAborted()
+          assertCurrentDocument()
+          if (draining || shutdownRequested) throw new Error('Nawa is stopping the general agent.')
+          return active.send(id, value, modelId, snapshot, folder, { model, context, mcpServers })
+        } finally {
+          if (preparing.get(id) === preparation) preparing.delete(id)
+        }
       }
       case 'stop':
+        preparing.get(id)?.abort(new Error('Task preparation stopped.'))
         return active.stop(id)
       case 'retrySave':
         return active.retrySave(id)

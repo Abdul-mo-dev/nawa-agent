@@ -356,6 +356,7 @@ export class GeneralAgentStore {
     targets: string[] = [],
     cwd?: string,
     resources?: ResourceSelection,
+    context?: import('../../shared/general-agent-context').AgentTaskContext,
   ) {
     this.transaction(() => {
       // The service has already acquired this turn's shared run lease.
@@ -372,6 +373,7 @@ export class GeneralAgentStore {
         cwd: cwd ?? this.summary(id).cwd,
         ...(targets.length ? { targets } : {}),
         ...(resources ? { resources } : {}),
+        ...(context ? { context } : {}),
       })
       this.db
         .prepare(

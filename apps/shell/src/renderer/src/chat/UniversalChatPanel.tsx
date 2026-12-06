@@ -161,6 +161,8 @@ export function UniversalChatComposer({
   notice,
   resourceKey,
   labels,
+  extraControls,
+  attachments,
 }: {
   resources: ComponentProps<typeof ChatResourceRow>
   composer: Omit<
@@ -183,12 +185,16 @@ export function UniversalChatComposer({
   notice?: ReactNode
   resourceKey?: string
   labels?: { send: string; stop: string }
+  extraControls?: ReactNode
+  attachments?: ReactNode
 }) {
   const { s } = useSidebarText()
   return (
     <fieldset className="ws-chat-composer" disabled={disabled}>
       <ChatResourceRow key={resourceKey} {...resources} />
+      {extraControls && <div className="nawa-composer-extra-controls">{extraControls}</div>}
       {notice}
+      {attachments}
       <AiComposer
         {...composer}
         layout="inline"

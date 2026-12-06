@@ -5,6 +5,7 @@ import { assertZipInflatesWithinLimits } from '@nawa/zip-gate'
 import {
   classifySkill,
   parseSkillFrontmatter,
+  parseSkillRequirements,
   snapshotAttachedSkills,
   type AttachedSkill,
 } from '@nawa/agent-core'
@@ -105,12 +106,14 @@ export class ChatSkillsStore {
     if (!data || data.name.length > 255 || data.description.length > 2048)
       throw new Error('SKILL.md needs a name, description and instruction body.')
     snapshotAttachedSkills([{ name: data.name, body: data.body }])
+    const requirements = parseSkillRequirements(data.extra)
     return {
       id,
       name: data.name,
       description: data.description,
       relevant: classifySkill(data.name, data.description).relevant,
       body: data.body,
+      ...(requirements ? { requirements } : {}),
     }
   }
 
@@ -140,6 +143,11 @@ export class ChatSkillsStore {
   }
 
   async resolve(ids: readonly string[]): Promise<AttachedSkill[]> {
+    return (await this.snapshots(ids)).map(({ name, body }) => ({ name, body }))
+  }
+
+  /** Resolve metadata and instruction bodies together, once, for an accepted task. */
+  async snapshots(ids: readonly string[]): Promise<Array<ChatSkillSummary & { body: string }>> {
     if (
       !Array.isArray(ids) ||
       ids.length > 4 ||
@@ -147,12 +155,13 @@ export class ChatSkillsStore {
       !ids.every((id) => typeof id === 'string' && validId(id))
     )
       throw new Error('Invalid selected skills.')
-    const skills: AttachedSkill[] = []
+    const skills: Array<ChatSkillSummary & { body: string }> = []
     for (const id of ids) {
       const skill = await this.describe(id)
-      skills.push({ name: skill.name, body: skill.body })
+      skills.push(skill)
     }
-    return [...snapshotAttachedSkills(skills)]
+    snapshotAttachedSkills(skills)
+    return skills.map((skill) => Object.freeze({ ...skill }))
   }
 
   private async install(id: string, files: ImportFiles): Promise<ChatSkillSummary> {
@@ -167,6 +176,7 @@ export class ChatSkillsStore {
     )
       throw new Error('SKILL.md needs name and description frontmatter.')
     snapshotAttachedSkills([{ name: data.name, body: data.body }])
+    parseSkillRequirements(data.extra)
     await mkdir(this.root, { recursive: true })
     await this.directory()
     if ((await this.list()).length >= SKILL_IMPORT_LIMITS.installed)

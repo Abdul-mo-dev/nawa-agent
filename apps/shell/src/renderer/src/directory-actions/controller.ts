@@ -967,7 +967,8 @@ export function directoryMutationSkill(
             typeof args.to !== 'string' ||
             typeof args.name !== 'string' ||
             !args.name ||
-            /[<>:"/\\|?*\x00-\x1f]/.test(args.name) ||
+            /[<>:"/\\|?*]/.test(args.name) ||
+            Array.from(args.name).some((char) => char.charCodeAt(0) < 32) ||
             args.name === '.' ||
             args.name === '..'
           )
@@ -996,7 +997,8 @@ export function directoryMutationSkill(
             !directory ||
             typeof args.name !== 'string' ||
             !args.name ||
-            /[<>:"/\\|?*\x00-\x1f]/.test(args.name) ||
+            /[<>:"/\\|?*]/.test(args.name) ||
+            Array.from(args.name).some((char) => char.charCodeAt(0) < 32) ||
             args.name === '.' ||
             args.name === '..' ||
             typeof args.instruction !== 'string'

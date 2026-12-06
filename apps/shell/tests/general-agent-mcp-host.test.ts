@@ -1,0 +1,136 @@
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, expect, it } from 'vitest'
+import { defaultAiSettings } from '@nawa/ai-provider'
+import { createGeneralAgentHostTools } from '../src/main/general-agent/host-tools'
+import type { AgentMcpServer } from '../src/main/general-agent/mcp-config'
+
+const cleanup: (() => Promise<unknown>)[] = []
+afterEach(async () => {
+  for (const close of cleanup.splice(0).reverse()) await close()
+})
+
+it('exposes local continuation tools that read and search the admitted source result without another server call', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nawa-mcp-host-'))
+  cleanup.push(() => rm(directory, { recursive: true, force: true }))
+  await writeFile(
+    join(directory, 'mcp.json'),
+    JSON.stringify({
+      mcpServers: {
+        documents: {
+          command: process.execPath,
+          args: [fileURLToPath(new URL('./fixtures/general-agent-echo-mcp.cjs', import.meta.url))],
+          env: { TEST_SUFFIX: ' VERIFIED', NAWA_FIXTURE_PID_FILE: 'pid.txt' },
+        },
+      },
+    }),
+  )
+  const host = createGeneralAgentHostTools(
+    directory,
+    directory,
+    defaultAiSettings,
+    false,
+    undefined,
+    { resultDirectory: join(directory, 'session') },
+  )
+  cleanup.push(() => host.close())
+  expect(host.definitions.map((tool) => tool.name)).toEqual(
+    expect.arrayContaining(['mcp_read_result', 'mcp_search_result']),
+  )
+  const signal = new AbortController().signal
+  const execute = async (name: string, input: Record<string, unknown>) => {
+    const value = await host.execute({ id: name, name, input }, signal)
+    return JSON.parse(typeof value === 'string' ? value : value.text)
+  }
+  await expect(
+    execute('mcp_read_result', { resultId: 'mcp-result:00000000-0000-0000-0000-000000000000' }),
+  ).rejects.toThrow(/No MCP results/)
+  const preview = await execute('mcp_call_tool', {
+    server: 'documents',
+    tool: 'echo',
+    arguments: { message: 'x'.repeat(12_000) + ' useful final evidence' },
+  })
+  expect(preview).toMatchObject({ isError: false, truncated: true })
+  expect(preview.continuation).toMatchObject({
+    readTool: 'mcp_read_result',
+    searchTool: 'mcp_search_result',
+  })
+  const pid = Number(await readFile(join(directory, 'pid.txt'), 'utf8'))
+  process.kill(pid)
+  const found = await execute('mcp_search_result', {
+    resultId: preview.resultId,
+    query: 'useful final evidence',
+  })
+  expect(found.matches).toHaveLength(1)
+  expect(found.matches[0].offset).toBeGreaterThan(6000)
+  const tail = await execute('mcp_read_result', {
+    resultId: preview.resultId,
+    offset: found.matches[0].offset,
+  })
+  expect(tail.text).toContain('useful final evidence VERIFIED')
+  const [task] = await readdir(join(directory, 'session', 'mcp-results'))
+  expect(task).toMatch(/^task-/)
+  await host.close()
+  expect(await readdir(join(directory, 'session', 'mcp-results'))).toEqual([])
+  await expect(execute('mcp_read_result', { resultId: preview.resultId })).rejects.toThrow()
+})
+
+it('uses a defensive task snapshot of MCP configuration and never reloads changed settings', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nawa-mcp-snapshot-'))
+  cleanup.push(() => rm(directory, { recursive: true, force: true }))
+  const server: AgentMcpServer = {
+    name: 'approved',
+    command: process.execPath,
+    args: [fileURLToPath(new URL('./fixtures/general-agent-echo-mcp.cjs', import.meta.url))],
+    env: { TEST_SUFFIX: ' original', PRIVATE_CONFIG: 'private-config-marker' },
+  }
+  const servers = [server]
+  const host = createGeneralAgentHostTools(
+    directory,
+    directory,
+    defaultAiSettings,
+    false,
+    undefined,
+    { servers },
+  )
+  cleanup.push(() => host.close())
+  server.name = 'changed'
+  server.env!.TEST_SUFFIX = ' changed'
+  servers.length = 0
+  await writeFile(join(directory, 'mcp.json'), 'invalid replacement configuration')
+  const signal = new AbortController().signal
+  const listed = await host.execute({ id: 'list', name: 'mcp_list_tools', input: {} }, signal)
+  expect(JSON.parse(String(listed))).toEqual({ servers: [{ name: 'approved' }] })
+  const result = await host.execute(
+    {
+      id: 'call',
+      name: 'mcp_call_tool',
+      input: { server: 'approved', tool: 'echo', arguments: { message: 'OK' } },
+    },
+    signal,
+  )
+  if (typeof result === 'string') throw new Error('Missing host result')
+  expect(result.text).toContain('OK original')
+  expect(result.text).not.toContain('private-config-marker')
+})
+
+it('does not initialize a late MCP client after the task closes', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nawa-mcp-dispose-'))
+  cleanup.push(() => rm(directory, { recursive: true, force: true }))
+  const host = createGeneralAgentHostTools(directory, directory, defaultAiSettings)
+  const pending = host.execute(
+    { id: 'list', name: 'mcp_list_tools', input: {} },
+    new AbortController().signal,
+  )
+  const rejected = expect(pending).rejects.toThrow(/expired/)
+  await host.close()
+  await rejected
+  await expect(
+    host.execute(
+      { id: 'list-again', name: 'mcp_list_tools', input: {} },
+      new AbortController().signal,
+    ),
+  ).rejects.toThrow(/expired/)
+})

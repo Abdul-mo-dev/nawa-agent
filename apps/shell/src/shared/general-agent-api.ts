@@ -1,5 +1,7 @@
 import type { ResourceSelection } from './resource-selection'
 import type { ActivityStatus } from './directory-activity'
+import type { AgentTaskContext, AgentTaskOptions } from './general-agent-context'
+import type { AgentPolicyApproval } from './general-agent-policy'
 
 export const GENERAL_AGENT_CHANNEL = 'nawa:general-agent:v1'
 export const GENERAL_AGENT_CHANGED = 'nawa:general-agent:changed'
@@ -35,6 +37,8 @@ export interface AgentEntryActivity {
   targets?: string[]
   resources?: ResourceSelection
   revision?: number
+  context?: AgentTaskContext
+  policyApproval?: AgentPolicyApproval
 }
 export interface AgentEntry {
   id: string
@@ -87,7 +91,13 @@ export interface GeneralAgentApi {
   pickFolder(id: string): Promise<AgentChat>
   /** Use a registered workspace folder; null restores this chat's private working folder. */
   setWorkspaceFolder(id: string, folder: string | null): Promise<AgentChat>
-  send(id: string, prompt: string, modelId?: string, resources?: AgentResources): Promise<void>
+  send(
+    id: string,
+    prompt: string,
+    modelId?: string,
+    resources?: AgentResources,
+    options?: AgentTaskOptions,
+  ): Promise<void>
   stop(id: string): Promise<void>
   retrySave(id: string): Promise<void>
   decide(id: string, approvalId: string, allow: boolean): Promise<void>

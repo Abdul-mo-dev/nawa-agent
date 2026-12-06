@@ -19,6 +19,24 @@ export {
   validateModelPolicy,
 } from './model-policy'
 export type { AiModelPolicy } from './types'
+export {
+  REASONING_LEVELS,
+  REASONING_PROTOCOLS,
+  isReasoningSelection,
+  normalizeReasoningPolicy,
+  reasoningLevelsFor,
+  reasoningPolicyFor,
+  reasoningProtocolsFor,
+  reasoningSelectionsFor,
+  resolveModelReasoning,
+} from './reasoning-policy'
+export type {
+  AiReasoningLevel,
+  AiReasoningSelection,
+  AiReasoningProtocol,
+  AiReasoningPolicy,
+  AiReasoningResolution,
+} from './types'
 /** Browser-safe settings surface. Keep Node-backed transports out of renderer bundles. */
 export type {
   AiCustomEndpoint,

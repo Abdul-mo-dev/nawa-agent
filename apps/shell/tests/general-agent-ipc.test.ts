@@ -24,6 +24,7 @@ vi.mock('../src/main/general-agent/model', () => ({
 vi.mock('../src/main/general-agent/pi', () => ({ runPiTurn: mocks.run }))
 import { registerGeneralAgentIpc } from '../src/main/general-agent/ipc'
 import { WorkspaceFolderStore } from '../src/main/workspace-folders'
+import { ChatSkillsStore } from '../src/main/chat-skills-store'
 
 let directory: string
 beforeEach(() => {
@@ -34,6 +35,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   for (const [event, fn] of mocks.app.once.mock.calls) if (event === 'will-quit') fn()
+  vi.restoreAllMocks()
   vi.unstubAllEnvs()
   rmSync(directory, { force: true, recursive: true })
 })
@@ -50,6 +52,14 @@ function shell(authorizeFolder?: (folder: string) => Promise<string>) {
   const call = (op: string, ...args: unknown[]) =>
     handler({ sender: home, senderFrame: home.mainFrame }, op, ...args)
   return { home, handler, call }
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
 }
 
 it('refuses other windows, frames, and navigated shell documents before touching local resources', async () => {
@@ -180,6 +190,105 @@ it('does not change the folder after the shell navigates away during authorizati
   await expect(changing).rejects.toThrow('workspace closed')
   home.mainFrame.url = 'http://localhost:5199/'
   expect((await call('get', chat.id)).cwd).toBe(chat.cwd)
+})
+
+it.each(['stop', 'reload', 'destroy', 'quit'] as const)(
+  'does not accept a preparing task after %s, even when its original authorization completes',
+  async (action) => {
+    const authorization = deferred<string>()
+    const { home, call } = shell(() => authorization.promise)
+    const chat = await call('create')
+    const sending = call('send', chat.id, 'This request must not run', '', {
+      opened: directory,
+      files: [],
+      directories: [],
+    })
+    const rejected = expect(sending).rejects.toThrow(/stopped|stopping|workspace closed/i)
+    if (action === 'stop') await call('stop', chat.id)
+    else if (action === 'reload') {
+      // Same URL and even the same frame object cannot revive a request from the old document.
+      home.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+    } else if (action === 'destroy') home.emit('destroyed')
+    else {
+      const quit = mocks.app.on.mock.calls.find(([event]) => event === 'before-quit')![1]
+      quit({ preventDefault: vi.fn() })
+    }
+    authorization.resolve(directory)
+    await rejected
+    expect(mocks.run).not.toHaveBeenCalled()
+    const result = await call('get', chat.id)
+    expect(result.cwd).toBe(chat.cwd)
+    expect(result.entries).toEqual([])
+    expect(result.running).toBe(false)
+    if (action === 'quit')
+      await expect(call('send', chat.id, 'Too late', '')).rejects.toThrow(/stopping/i)
+  },
+)
+
+it('reserves one conversation during skill preparation and blocks conflicting mutations', async () => {
+  const skills = deferred<Awaited<ReturnType<ChatSkillsStore['snapshots']>>>()
+  const snapshots = vi
+    .spyOn(ChatSkillsStore.prototype, 'snapshots')
+    .mockImplementationOnce(() => skills.promise)
+  const { call } = shell()
+  const chat = await call('create')
+  mocks.run.mockResolvedValueOnce(undefined)
+  const sending = call('send', chat.id, 'Accepted once', '')
+  await vi.waitFor(() => expect(snapshots).toHaveBeenCalledOnce())
+  for (const [action, value] of [
+    ['send', 'Duplicate'],
+    ['rename', 'Changed title'],
+    ['archive', true],
+    ['delete', undefined],
+    ['purge', undefined],
+    ['pickFolder', undefined],
+    ['setWorkspaceFolder', directory],
+  ] as const)
+    await expect(call(action, chat.id, value)).rejects.toThrow(/preparation/)
+  expect(mocks.picker).not.toHaveBeenCalled()
+  expect((await call('get', chat.id)).entries).toEqual([])
+  skills.resolve([])
+  await sending
+  await vi.waitFor(async () => expect((await call('get', chat.id)).running).toBe(false), {
+    timeout: 5000,
+  })
+  expect(mocks.run).toHaveBeenCalledOnce()
+  expect(
+    (await call('get', chat.id)).entries.filter((entry: { role: string }) => entry.role === 'user'),
+  ).toHaveLength(1)
+})
+
+it('cancels skill preparation while another accepted task drains on quit', async () => {
+  const { call } = shell()
+  const first = await call('create')
+  const second = await call('create')
+  const finishing = deferred<void>()
+  let runningSignal!: AbortSignal
+  mocks.run.mockImplementationOnce(async (turn) => {
+    runningSignal = turn.signal
+    await finishing.promise
+  })
+  await call('send', first.id, 'Already accepted', '')
+  await vi.waitFor(() => expect(mocks.run).toHaveBeenCalledOnce(), { timeout: 5000 })
+  const skills = deferred<Awaited<ReturnType<ChatSkillsStore['snapshots']>>>()
+  const snapshots = vi
+    .spyOn(ChatSkillsStore.prototype, 'snapshots')
+    .mockImplementationOnce(() => skills.promise)
+  const sending = call('send', second.id, 'Still preparing', '')
+  const rejected = expect(sending).rejects.toThrow(/stopping|aborted/i)
+  await vi.waitFor(() => expect(snapshots).toHaveBeenCalledOnce())
+  const quit = mocks.app.on.mock.calls.find(([event]) => event === 'before-quit')![1]
+  const event = { preventDefault: vi.fn() }
+  quit(event)
+  expect(event.preventDefault).toHaveBeenCalledOnce()
+  expect(runningSignal.aborted).toBe(true)
+  skills.resolve([])
+  await rejected
+  expect(mocks.run).toHaveBeenCalledOnce()
+  finishing.resolve()
+  await vi.waitFor(() => expect(mocks.app.quit).toHaveBeenCalledOnce())
+  expect((await call('get', second.id)).entries).toEqual([])
+  expect((await call('get', second.id)).cwd).toBe(second.cwd)
 })
 
 it('reveals only the fixed MCP config and returns only enabled server names to Settings', async () => {

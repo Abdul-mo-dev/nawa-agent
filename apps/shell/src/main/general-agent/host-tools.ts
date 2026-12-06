@@ -2,7 +2,7 @@ import { searchOptionsFromSettings, webSearch } from '@nawa/ai-search'
 import type { AiSettings } from '@nawa/ai-provider'
 import { fetchPublicPage } from '@nawa/electron-utils/public-page'
 import { GeneralAgentMcpClient } from './mcp-client'
-import { readAgentMcpServers } from './mcp-config'
+import { readAgentMcpServers, type AgentMcpServer } from './mcp-config'
 import type { PiTurn } from './pi'
 import { ToolRegistry } from '../tools/registry'
 
@@ -48,7 +48,7 @@ const definitions = [
   {
     name: 'mcp_call_tool',
     description:
-      'Invoke a discovered tool on a configured MCP server. Use its exact name and input schema.',
+      'Invoke a discovered tool on a configured MCP server. Use its exact name and input schema. Large results return a truncated preview and a task-owned resultId; use mcp_read_result or mcp_search_result to inspect the remaining content.',
     parameters: parameters(
       {
         server,
@@ -58,7 +58,40 @@ const definitions = [
       ['server', 'tool', 'arguments'],
     ),
   },
+  {
+    name: 'mcp_read_result',
+    description:
+      'Read a bounded page of a previously returned large MCP result. Use its exact resultId and nextOffset; offsets count UTF-16 characters in the stored JSON text. Available only during this task. Does not contact the MCP server or rerun the source tool.',
+    parameters: parameters(
+      {
+        resultId: { type: 'string', pattern: '^mcp-result:[a-f0-9-]{36}$' },
+        offset: { type: 'integer', minimum: 0 },
+        maxChars: { type: 'integer', minimum: 256, maximum: 6000 },
+      },
+      ['resultId'],
+    ),
+  },
+  {
+    name: 'mcp_search_result',
+    description:
+      'Search the full stored JSON text of a large MCP result for a literal phrase. Returns bounded matching snippets and offsets for mcp_read_result. Pass nextOffset to continue searching. Available only during this task; never reruns the source tool.',
+    parameters: parameters(
+      {
+        resultId: { type: 'string', pattern: '^mcp-result:[a-f0-9-]{36}$' },
+        query: { type: 'string', minLength: 1, maxLength: 256 },
+        offset: { type: 'integer', minimum: 0 },
+        maxMatches: { type: 'integer', minimum: 1, maximum: 12 },
+        caseSensitive: { type: 'boolean' },
+      },
+      ['resultId', 'query'],
+    ),
+  },
 ]
+
+/** Names only: checking a skill requirement never initializes a connection or executes a tool. */
+export const GENERAL_AGENT_HOST_TOOL_NAMES: readonly string[] = Object.freeze(
+  definitions.map(({ name }) => name),
+)
 
 /** One client per turn keeps paged discovery and calls in the same MCP session. */
 export function createGeneralAgentHostTools(
@@ -67,14 +100,35 @@ export function createGeneralAgentHostTools(
   loadSettings: () => AiSettings,
   supportsImages = false,
   native?: PiTurn['hostTools'],
+  options: { resultDirectory?: string; servers?: readonly AgentMcpServer[] } = {},
 ): NonNullable<PiTurn['hostTools']> & { close(): Promise<void> } {
   let client: GeneralAgentMcpClient | undefined
+  let pendingClient: Promise<GeneralAgentMcpClient> | undefined
+  let closed = false
+  const configuredServers = options.servers?.map((server) => structuredClone(server))
+  const resultDirectory = options.resultDirectory ?? directory
+  const getClient = async (signal: AbortSignal) => {
+    pendingClient ??= (async () => {
+      const servers = configuredServers ?? (await readAgentMcpServers(directory))
+      if (closed) throw new Error('General Agent tools expired when their task finished.')
+      client = new GeneralAgentMcpClient(servers, cwd, resultDirectory)
+      return client
+    })().catch((error: unknown) => {
+      pendingClient = undefined
+      throw error
+    })
+    const active = await pendingClient
+    signal.throwIfAborted()
+    if (closed) throw new Error('General Agent tools expired when their task finished.')
+    return active
+  }
   const registry = new ToolRegistry([...definitions, ...(native?.definitions ?? [])])
   const nativeNames = new Set(native?.definitions.map((tool) => tool.name) ?? [])
   return {
     definitions: registry.list(),
     async execute({ id, name, input }, signal) {
       signal.throwIfAborted()
+      if (closed) throw new Error('General Agent tools expired when their task finished.')
       registry.get(name)
       if (nativeNames.has(name)) return native!.execute({ id, name, input }, signal)
       switch (name) {
@@ -106,7 +160,7 @@ export function createGeneralAgentHostTools(
           )
         case 'mcp_list_tools':
         case 'mcp_call_tool': {
-          if (!client) client = new GeneralAgentMcpClient(await readAgentMcpServers(directory), cwd)
+          const mcp = await getClient(signal)
           signal.throwIfAborted()
           if (name === 'mcp_list_tools') {
             if (input.server === undefined) {
@@ -116,7 +170,7 @@ export function createGeneralAgentHostTools(
                 input.schemaOffset !== undefined
               )
                 throw new Error('Supply the server name to look up tools or use a cursor.')
-              const servers = client.listServers()
+              const servers = mcp.listServers()
               return JSON.stringify(
                 servers.length
                   ? { servers }
@@ -128,7 +182,7 @@ export function createGeneralAgentHostTools(
               )
             }
             return JSON.stringify(
-              await client.listTools(
+              await mcp.listTools(
                 String(input.server),
                 input.cursor as string | undefined,
                 signal,
@@ -137,7 +191,7 @@ export function createGeneralAgentHostTools(
               ),
             )
           }
-          const { images, ...receipt } = await client.callTool(
+          const { images, ...receipt } = await mcp.callTool(
             String(input.server),
             String(input.tool),
             input.arguments as Record<string, unknown>,
@@ -148,11 +202,39 @@ export function createGeneralAgentHostTools(
           if (receipt.isError) throw new Error(text)
           return { text, images }
         }
+        case 'mcp_read_result':
+          if (!client) throw new Error('No MCP results are available in this task.')
+          return JSON.stringify(
+            await client.readResult(
+              {
+                resultId: input.resultId,
+                offset: input.offset,
+                maxChars: input.maxChars,
+              },
+              signal,
+            ),
+          )
+        case 'mcp_search_result':
+          if (!client) throw new Error('No MCP results are available in this task.')
+          return JSON.stringify(
+            await client.searchResult(
+              {
+                resultId: input.resultId,
+                query: input.query,
+                offset: input.offset,
+                maxMatches: input.maxMatches,
+                caseSensitive: input.caseSensitive,
+              },
+              signal,
+            ),
+          )
         default:
           throw new Error('Unknown General Agent tool.')
       }
     },
     async close() {
+      closed = true
+      await pendingClient?.catch(() => undefined)
       await client?.close()
     },
   }

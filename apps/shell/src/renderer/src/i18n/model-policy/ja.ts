@@ -1,6 +1,24 @@
 import { en } from './en'
 
 export const ja = {
+  'General agent reasoning control': '汎用エージェントの推論設定',
+  'Endpoint default only': 'エンドポイントの既定値のみ',
+  'OpenAI reasoning effort': 'OpenAI の推論強度',
+  'llama.cpp effort and token budget': 'llama.cpp の推論強度とトークン予算',
+  'Anthropic thinking budget': 'Anthropic の思考トークン予算',
+  'Anthropic adaptive thinking': 'Anthropic の適応型思考',
+  'Google thinking budget': 'Google の思考トークン予算',
+  'Google thinking level': 'Google の思考レベル',
+  'Enable only controls and levels supported by this exact model and endpoint. Endpoint default sends no reasoning override.':
+    'このモデルとエンドポイントが対応する設定とレベルのみ有効にしてください。エンドポイントの既定値では推論設定を上書きしません。',
+  'Supported reasoning levels': '対応する推論レベル',
+  'Default reasoning level': '既定の推論レベル',
+  'Endpoint default': 'エンドポイントの既定値',
+  Off: 'オフ',
+  Low: '低',
+  Medium: '中',
+  High: '高',
+
   'Run location': '実行場所',
   'Local server': 'ローカルサーバー',
   'Cloud API': 'クラウド API',

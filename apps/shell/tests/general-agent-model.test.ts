@@ -3,6 +3,43 @@ import { defaultAiSettings } from '@nawa/ai-provider'
 import { generalAgentModel } from '../src/main/general-agent/model'
 
 describe('Pi model resolution', () => {
+  it('passes an explicit task reasoning override and preserves the saved model default', () => {
+    const settings = defaultAiSettings()
+    settings.chatModels = [
+      {
+        id: 'local',
+        name: 'Local',
+        provider: 'custom',
+        config: {
+          apiKey: '',
+          model: 'reasoning-local',
+          baseUrl: 'http://127.0.0.1:8080/v1',
+          policy: {
+            reasoning: {
+              protocol: 'llama-cpp',
+              levels: ['off', 'low', 'high'],
+              defaultLevel: 'low',
+            },
+          },
+        },
+      },
+    ]
+    expect(generalAgentModel(settings, 'local', 'chat-a').reasoning.level).toBe('low')
+    expect(generalAgentModel(settings, 'local', 'chat-a', 'high').reasoning.level).toBe('high')
+    expect(generalAgentModel(settings, 'local', 'chat-a', 'off').reasoning.level).toBe('off')
+    expect(() => generalAgentModel(settings, 'local', 'chat-a', 'medium')).toThrow('unavailable')
+    expect(settings.chatModels[0].config.policy?.reasoning?.defaultLevel).toBe('low')
+  })
+  it('rejects an Anthropic budget that leaves no supported answer space before accepting a turn', () => {
+    const settings = defaultAiSettings()
+    settings.provider = 'anthropic'
+    settings.providers.anthropic.apiKey = 'test'
+    settings.providers.anthropic.policy = {
+      outputTokens: 1024,
+      reasoning: { protocol: 'anthropic', levels: ['low'], defaultLevel: 'low' },
+    }
+    expect(() => generalAgentModel(settings, '', 'chat-a')).toThrow('at least 2048')
+  })
   it('resolves the selected saved model, its credential and token policy independently of the global provider', () => {
     const saved = defaultAiSettings()
     saved.provider = 'codex'

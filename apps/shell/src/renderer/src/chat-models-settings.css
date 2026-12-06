@@ -73,6 +73,31 @@
   font-size: 11px;
   opacity: 0.7;
 }
+.nawa-model-reasoning-levels {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+.nawa-model-reasoning-levels legend {
+  padding: 0 4px;
+  font-size: 12px;
+}
+.nawa-model-fields .nawa-model-reasoning-levels label {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.nawa-model-fields .nawa-model-reasoning-levels input {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
 .nawa-model-actions {
   display: flex;
   gap: 8px;

@@ -7,8 +7,9 @@ General Agent is a desktop assistant for research, scripts, connected services, 
 1. Open **Workspace folders** and choose **General agent** in the composer. You can also start a new agent chat from **Home**. Both chat modes use the same docked, expanded or narrow-window chat panel.
 2. Choose a tool-capable model using **Chat model**, above the composer on the right. Configure a local or remote API profile in **Settings → AI & Models** if needed. The Codex CLI sign-in is specific to that harness.
 3. Click a folder in the sidebar to open it in the main panel. General Agent uses that opened folder as the working directory for the next task. File rows stay in the main panel. A new chat can also start without an open folder and receives its own working folder automatically.
-4. Enter the task. When Pi asks to use a tool, inspect the tool, its complete arguments and the displayed working folder. Choose **Allow once** or **Deny**. Expand the activity above the answer, then open the step for its arguments and output. The approval stays available while the activity is collapsed. Pi receives that result and can propose another step.
-5. Switch chat mode, use Search or open a document while a task runs. The workspace navigation continues to indicate a running task or a pending decision. Use **Conversation history**, directly below Workspace folders, to return to an agent conversation; its menu opens beside the sidebar. **Stop task** cancels an active run, including a pending approval. A declined tool is recorded in its turn.
+4. Use **Skills** to attach imported instruction skills. Open **Task settings** to choose a supported reasoning level, project instruction loading, and the approval policy for this task. A working folder remains optional.
+5. Enter the task. By default, inspect each proposed tool and its complete arguments, then choose **Allow once** or **Deny**. The optional scoped-read policy allows dedicated text and directory reads inside the captured working folder. Expand the activity above the answer to see the accepted task configuration, instructions, skills, connections, decisions, and tool results. The approval stays available while the activity is collapsed.
+6. Switch chat mode, use Search or open a document while a task runs. The workspace navigation continues to indicate a running task or a pending decision. Use **Conversation history**, directly below Workspace folders, to return to an agent conversation; its menu opens beside the sidebar. **Stop task** cancels an active run, including a pending approval. A declined tool is recorded in its turn.
 
 The composer mode selector changes which chat is displayed. Each mode keeps its own conversation, draft and history. Workspace history retains its folder filter and conversation-management actions; General Agent history lists and searches Pi conversations. Selecting a folder does not send a message or approve a tool. A running task keeps the working folder recorded when it started, so browsing another folder affects a later task.
 
@@ -32,12 +33,14 @@ npm ci
 
 ### Web research and connected services
 
-| Tool             | When Pi uses it                                                                                                                                                                                 |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `web_search`     | Find public sources with Nawa's configured search provider and existing fallbacks. Results include titles, URLs and snippets.                                                                   |
-| `web_fetch`      | Read a public HTTP or HTTPS page. Returns its final URL, title, extracted text and links. HTML is read statically.                                                                              |
-| `mcp_list_tools` | With no arguments, list the MCP servers enabled in this desktop profile. Supply a server name to connect and discover tools and their input schemas. Large catalogs and schemas support paging. |
-| `mcp_call_tool`  | Invoke one server tool with the selected server, tool name and arguments shown in the approval. Its result or error goes back to Pi.                                                            |
+| Tool                | When Pi uses it                                                                                                                                                                                 |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `web_search`        | Find public sources with Nawa's configured search provider and existing fallbacks. Results include titles, URLs and snippets.                                                                   |
+| `web_fetch`         | Read a public HTTP or HTTPS page. Returns its final URL, title, extracted text and links. HTML is read statically.                                                                              |
+| `mcp_list_tools`    | With no arguments, list the MCP servers enabled in this desktop profile. Supply a server name to connect and discover tools and their input schemas. Large catalogs and schemas support paging. |
+| `mcp_call_tool`     | Invoke one server tool with the selected server, tool name and arguments shown in the approval. Its result or error goes back to Pi.                                                            |
+| `mcp_read_result`   | Read another bounded page of a stored large MCP result, using the opaque result ID returned by the original call. It does not rerun that call.                                                  |
+| `mcp_search_result` | Find a literal phrase in the stored result and return bounded snippets and offsets for further reading.                                                                                         |
 
 Set up services under **Settings → Integrations → General Agent MCP servers**. Nawa supports local stdio and remote Streamable HTTP servers. For browser interaction such as clicking controls or using an authenticated site, configure a browser MCP with that capability. The page reader has no signed-in browser session. See [General Agent MCP setup](general-agent-mcp.md).
 
@@ -50,6 +53,47 @@ Try this in a fresh chat:
 Pi should request permission to create the file and to execute a command. The exact sequence depends on the model. For a real repository, choose its folder and try:
 
 > Read package.json, find the command for the unit tests, run the relevant tests, and report the result. Ask before making any edits.
+
+## Skills, project instructions and reasoning
+
+General Agent uses the same imported skill catalog as the editor chats. Attach up to four skills before sending. The main process resolves their bodies at acceptance and records their names and SHA-256 versions in the task activity. A failed submission retains the attachments. An accepted submission consumes only its captured attachments, leaving a later draft intact. Selected skills are instruction text; importing or attaching one does not execute its scripts or grant tool permissions.
+
+A skill can declare optional capability requirements with flat, comma-separated frontmatter fields:
+
+```markdown
+---
+name: Research report
+description: Research sources and prepare a report
+nawa-required-tools: web_search, web_fetch, mcp_call_tool
+nawa-required-mcp: documents
+---
+
+Compare original sources and cite the evidence used in the report.
+```
+
+Use exact tool names and exact MCP server names from the configured tools; names are case-sensitive. Each field accepts up to 16 names. The activity card shows whether each required tool was registered for the accepted task and each required MCP server was configured. It does not test connectivity or credentials, infer requirements from prose, or add permissions. Missing requirements do not block submission: the agent receives the availability snapshot and can explain a limitation or use an available alternative. Skills without these fields remain valid. Requirement declarations and their availability are stored alongside the original skill-body hash, so later configuration changes do not rewrite task history.
+
+When project instructions are enabled, Nawa captures `AGENTS.md` in the working folder and the ancestor directories of explicitly selected files or folders. It uses `CLAUDE.md` as a fallback where `AGENTS.md` is absent. It never climbs above the chosen working folder or recursively scans unrelated directories. Each file's path, scope and content hash are recorded. More specific instructions apply within their own directory scope. Before editing other nested paths, the agent is instructed to inspect their applicable nested instructions through its read tools. Disable project instruction loading in Task settings for a task that should not automatically use these files.
+
+Instruction files must be ordinary UTF-8 files without symbolic or hard links. Each is limited to 24,000 characters; at most 24 files and 96,000 combined skill/instruction characters are accepted. Oversized or unsafe instructions produce a preparation error instead of silently dropping text. Captured bodies remain fixed for the accepted task even if the original file or imported skill changes later.
+
+In a saved model's advanced settings, configure the reasoning protocol, supported levels and default. General Agent offers only that profile's supported choices. **Model default** uses the configured default; an endpoint-default selection omits an override, while **Off** explicitly disables optional reasoning where supported. Existing profiles without a declared protocol preserve endpoint defaults. OpenAI effort, explicitly configured llama.cpp, Anthropic budget/adaptive, and Google budget/level adapters have separate mappings. Choose the protocol and levels actually supported by your endpoint; an OpenAI-compatible URL does not establish reasoning support. Reasoning consumes part of the model's output/context budget and does not guarantee better results.
+
+Protocol compatibility was checked against upstream documentation and source:
+
+- **llama.cpp:** the explicit adapter sends top-level `reasoning_effort` and `thinking_budget_tokens`. The current server accepts the latter as an alias for `reasoning_budget_tokens`; it is not a nested `chat_template_kwargs` field. The budget applies when the template supplies recognizable thinking delimiters. Supported effort levels depend on the template; current servers expose them in `/props` under `chat_template_caps`. Older builds can differ in request-budget versus command-line precedence. See the [verified server implementation](https://github.com/ggml-org/llama.cpp/blob/7258196bf3df9cd7d78e8a00111f5412cf8c55da/tools/server/server-common.cpp#L1747-L1793).
+- **OpenAI:** **Off** maps to `none` in `reasoning_effort` (Chat Completions) or `reasoning.effort` (Responses). Enable this choice only for a model that supports `none`; it is not a universal reasoning-model capability. See [OpenAI reasoning controls](https://developers.openai.com/api/docs/guides/reasoning).
+- **Anthropic:** adaptive mode uses `thinking.type: adaptive` and `output_config.effort`. Budget mode uses `thinking.type: enabled` and `budget_tokens`. Some models reject `thinking.type: disabled`, so their profiles must omit **Off**. See [Anthropic thinking configuration](https://platform.claude.com/docs/en/build-with-claude/thinking).
+
+The automated loopback tests verify Nawa's request fields, output limits and tool/session behavior. They do not establish that a particular installed server, chat template or hosted model supports a configuration declared by the user.
+
+The activity card records the effective model and reasoning setting, selected skills, loaded instruction versions, MCP server names, working folder and approval policy. It shows this accepted snapshot when the conversation is reopened. MCP configuration edits and changes to the next task's settings do not change a running task.
+
+## Scoped read approvals
+
+The default **Ask for every tool** policy retains individual approval. The optional **Allow reads in working folder** policy adds `read_in_scope` and `list_in_scope`. Only these dedicated main-process tools can use the grant, and every policy decision is saved before execution.
+
+The grant belongs to one task and the captured directory identity. Both approval and execution validate the path, reject traversal and links, and recheck the opened file before returning content. Text reads support bounded character pagination for UTF-8 files up to 2 MiB; directory listings are paged. Policy-approved activity remains visible with its reason and scope. Pi's ordinary `read` and `ls` tools remain available with normal approval for other cases. Commands, file changes, web calls and MCP calls still require their existing approvals. This policy is not an operating-system sandbox for approved commands.
 
 ## Inline responses in Workspace Chat and General Agent
 
@@ -78,9 +122,9 @@ The embedded session loads an explicit tool list. Nawa does not auto-run a proje
 
 ## History and recovery
 
-Under the shell's user-data directory, `general-agent/chats.sqlite3` stores conversation metadata, user messages, assistant text, tool receipts and decisions. `general-agent/sessions/<chat-id>/history.jsonl` stores the model session. `general-agent/work/<chat-id>/` is the automatic working folder. Reopening a chat restores its transcript and saved model selection; the opened workspace supplies the folder for a new task. Each previous turn keeps its recorded working folder, including for inline artifact resolution. Tool arguments and output are loaded when their step is expanded. Older sessions remain readable when timing or folder metadata is unavailable.
+Under the shell's user-data directory, `history/conversations.sqlite3` stores conversation metadata, user messages, assistant text, task context, tool receipts and decisions. Legacy `general-agent/chats.sqlite3` data is migrated into the shared database. `general-agent/sessions/<chat-id>/history.jsonl` stores the model session. `general-agent/work/<chat-id>/` is the automatic working folder. Reopening a chat restores its transcript and saved model selection; the opened workspace supplies the folder for a new task. Each previous turn keeps its recorded working folder, including for inline artifact resolution. Tool arguments and output are loaded when their step is expanded. Older sessions remain readable when timing or task-context metadata is unavailable.
 
-Closing or reloading the owning shell requests cancellation. After an unexpected shutdown the transcript marks an interrupted run; inspect its files and receipts before retrying. A completed command's effects survive cancellation or a restart.
+Reloading the trusted shell preserves backend-owned runs and pending approvals. Quitting the application cancels and drains active work. After an unexpected shutdown the transcript marks an interrupted run; inspect its files and receipts before retrying. A completed command's effects survive cancellation or a restart. Retry saving only retries persistence, never the model or an already executed tool.
 
 ## Regression checks
 

@@ -15,7 +15,7 @@ The desktop opens on Home. Use the existing **Workspace folders** section to bro
 - Read and edit an open document through its own assistant and editor tools.
 - Review proposed directory file changes before saving them.
 - Prepare selected files for knowledge search and table analysis.
-- Choose **General agent** in the shared composer to write code, run scripts and inspect command results with the Pi harness. The opened folder supplies its working directory for the next task, and selected files and folders are included as resource references. It can also start without an open folder. Each tool call shows its arguments for approval. See the [General agent guide](docs/general-agent.md).
+- Choose **General agent** in the shared composer to research, write code, run scripts and inspect results with the Pi harness. Attach imported skills and choose reasoning, project instructions and approvals in Task settings. The opened folder supplies the next task's working directory; a task can also start without one. Tools use explicit approval, with an optional scoped-read policy. The activity card records the accepted configuration and decisions. See the [General agent guide](docs/general-agent.md).
 - Configure local llama.cpp models or remote API providers, with model selection per chat.
 - Use the bundled `nawa` CLI or optional MCP integrations for document automation.
 

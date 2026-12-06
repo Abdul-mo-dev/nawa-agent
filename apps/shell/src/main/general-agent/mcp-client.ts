@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import {
@@ -8,6 +10,7 @@ import {
 import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js'
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js'
 import type { AgentMcpServer } from './mcp-config'
+import { McpResultStore } from './mcp-results'
 
 const CONNECT_TIMEOUT = 15_000
 const CALL_TIMEOUT = 120_000
@@ -42,7 +45,12 @@ function supportedRaster(mimeType: string, data: string) {
   }
 }
 
-function modelResult(result: CallToolResult, includeImages: boolean) {
+async function modelResult(
+  result: CallToolResult,
+  includeImages: boolean,
+  results: McpResultStore,
+  signal?: AbortSignal,
+) {
   const images: ModelImage[] = []
   let remaining = IMAGE_BUDGET
   const binary = new Set<string>()
@@ -88,6 +96,8 @@ function modelResult(result: CallToolResult, includeImages: boolean) {
     if (binary.has(value)) return '[binary omitted]'
     return value.replace(/data:(?:image|audio)\/[\w.+-]+;base64,[\w+/=]+/gi, '[binary omitted]')
   })
+  signal?.throwIfAborted()
+  const reference = json.length > RESULT_CHARS ? await results.save(json, signal) : undefined
   const text =
     json.length <= RESULT_CHARS
       ? (JSON.parse(json) as typeof view)
@@ -96,6 +106,23 @@ function modelResult(result: CallToolResult, includeImages: boolean) {
           truncated: true,
           totalCharacters: json.length,
           content: [{ type: 'text', text: json.slice(0, RESULT_CHARS) }],
+          ...(reference?.stored
+            ? {
+                resultId: reference.resultId,
+                continuation: {
+                  readTool: 'mcp_read_result',
+                  searchTool: 'mcp_search_result',
+                  offset: RESULT_CHARS,
+                  message:
+                    'This preview is truncated. Read further JSON text or search the full result using this task-owned resultId. Offsets count UTF-16 characters. The result expires when the task finishes.',
+                },
+              }
+            : {
+                continuationUnavailable:
+                  reference && !reference.stored ? reference.reason : 'storage-unavailable',
+                message:
+                  'This preview is truncated and the full result could not be retained. Request a smaller range or use the source tool’s search/pagination parameters. The original tool status above is unchanged.',
+              }),
         }
   return { ...text, ...(images.length ? { images } : {}) }
 }
@@ -123,11 +150,17 @@ function transportError(server: string, operation: string, error: unknown) {
 export class GeneralAgentMcpClient {
   private readonly connections = new Map<string, Connection>()
   private readonly stopped = new AbortController()
+  private readonly results: McpResultStore
+  private readonly servers: AgentMcpServer[]
 
   constructor(
-    private readonly servers: AgentMcpServer[],
+    servers: readonly AgentMcpServer[],
     private readonly cwd: string,
-  ) {}
+    resultDirectory = join(tmpdir(), 'nawa-general-agent'),
+  ) {
+    this.servers = servers.map((server) => structuredClone(server))
+    this.results = new McpResultStore(resultDirectory)
+  }
 
   listServers() {
     return this.servers.map(({ name }) => ({ name }))
@@ -297,19 +330,28 @@ export class GeneralAgentMcpClient {
       .catch((error: unknown) => {
         throw transportError(server, 'tool call', error)
       })
-    return modelResult(result as CallToolResult, includeImages)
+    return modelResult(result as CallToolResult, includeImages, this.results, this.signal(signal))
+  }
+
+  readResult(input: Parameters<McpResultStore['read']>[0], signal?: AbortSignal) {
+    return this.results.read(input, this.signal(signal))
+  }
+
+  searchResult(input: Parameters<McpResultStore['search']>[0], signal?: AbortSignal) {
+    return this.results.search(input, this.signal(signal))
   }
 
   async close(): Promise<void> {
     const open = [...this.connections.values()]
     this.stopped.abort()
     this.connections.clear()
-    await Promise.all(
-      open.map(async ({ client, transport }) => {
+    await Promise.all([
+      this.results.close(),
+      ...open.map(async ({ client, transport }) => {
         if (transport instanceof StreamableHTTPClientTransport && transport.sessionId)
           await transport.terminateSession().catch(() => {})
         await client.close().catch(() => {})
       }),
-    )
+    ])
   }
 }

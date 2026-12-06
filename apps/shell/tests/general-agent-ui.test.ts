@@ -9,6 +9,12 @@ import type { AgentChat, GeneralAgentApi } from '../src/shared/general-agent-api
 
 const sessionsChanged = vi.fn()
 const modeChanged = vi.fn()
+const defaultTaskOptions = {
+  reasoning: 'default',
+  projectInstructions: true,
+  approvalMode: 'ask',
+  skillIds: [],
+}
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>
 let record: AgentChat, api: GeneralAgentApi, notify: (id: string) => void
 
@@ -74,6 +80,7 @@ const renderPanel = async (
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   localStorage.clear()
+  delete window.nawaChatSkills
   modeChanged.mockClear()
   record = {
     id: 'session',
@@ -184,7 +191,13 @@ it('sends a task without a folder, reviews the exact command and stops after a m
   })
   expect(api.send).toHaveBeenCalledTimes(1)
   expect(api.create).toHaveBeenCalledOnce()
-  expect(api.send).toHaveBeenCalledWith('session', 'Report my Node version', 'local')
+  expect(api.send).toHaveBeenCalledWith(
+    'session',
+    'Report my Node version',
+    'local',
+    undefined,
+    defaultTaskOptions,
+  )
   expect(api.setWorkspaceFolder).not.toHaveBeenCalled()
   expect(host.querySelector('.pi-approval pre')?.textContent).toContain('node --version')
   expect(api.decide).not.toHaveBeenCalled()
@@ -286,6 +299,116 @@ it('shows one collapsed activity with the recorded folder and loads step details
   expect(detail.textContent).toContain('tool result')
 })
 
+it('shows captured task configuration for a plain answer without replacing it with current settings', async () => {
+  await act(async () => button('Choose working folder').click())
+  record.entries = [
+    {
+      id: 'request',
+      role: 'user',
+      text: 'Explain the plan',
+      activity: {
+        status: 'completed',
+        startedAt: 10,
+        finishedAt: 21,
+        cwd: '/legacy-folder',
+        context: {
+          version: 1,
+          taskId: 'task',
+          capturedAt: 10,
+          cwd: '/recorded-project',
+          model: { profileId: 'previous-model', id: 'recorded-model', name: 'Recorded model' },
+          reasoning: { requested: 'high', effective: 'high', protocol: 'openai-effort' },
+          skills: [{ id: 'research', name: 'Research skill', sha256: 'a'.repeat(64) }],
+          instructions: [
+            {
+              id: 'instructions',
+              name: 'AGENTS.md',
+              path: '/recorded-project/AGENTS.md',
+              scope: '/recorded-project',
+              sha256: 'b'.repeat(64),
+            },
+          ],
+          connections: ['browser'],
+          projectInstructions: true,
+          approvalMode: 'scoped-read',
+        },
+      },
+    },
+    { id: 'reply', role: 'assistant', text: 'A direct answer.' },
+  ]
+  await act(async () => notify(record.id))
+  const toggle = host.querySelector<HTMLButtonElement>('.directory-activity-toggle')!
+  expect(toggle.textContent).toContain('Task details')
+  expect(host.querySelector('.agent-task-context')).toBeNull()
+  await act(async () => toggle.click())
+  const context = host.querySelector('.agent-task-context')!
+  expect(context.textContent).toContain('Recorded model')
+  expect(context.textContent).toContain('/recorded-project')
+  expect(context.textContent).toContain('Research skill')
+  expect(context.textContent).toContain('browser')
+  expect(context.textContent).not.toContain('/legacy-folder')
+  expect(api.getToolDetails).not.toHaveBeenCalled()
+})
+
+it('captures task options and retains attached skills until the backend accepts the task', async () => {
+  window.nawaChatSkills = {
+    available: async () => true,
+    list: async () => [
+      {
+        id: 'research',
+        name: 'Research',
+        description: 'Read and compare sources',
+        relevant: false,
+      },
+    ],
+    import: async () => null,
+    remove: async () => {},
+    resolve: vi.fn(async () => []),
+  }
+  await act(async () => root.unmount())
+  root = createRoot(host)
+  await renderPanel()
+  await act(async () => button('General agent').click())
+  await select('Chat model', 'local')
+  await act(async () => button('Skills').click())
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('.chat-skills-row [role="checkbox"]')!.click(),
+  )
+  await act(async () => button('Skills').click())
+  await act(async () => button('Task settings').click())
+  await select('Tool approvals', 'scoped-read')
+  await act(async () => host.querySelector<HTMLInputElement>('.agent-task-checkbox input')!.click())
+  await act(async () => button('Task settings').click())
+  await type('Research this topic without a workspace')
+  vi.mocked(api.send).mockRejectedValueOnce(new Error('Model temporarily unavailable'))
+  await act(async () => button('Send message').click())
+  expect(host.querySelector('.chat-skill-chips')?.textContent).toContain('research')
+  expect(api.send).toHaveBeenLastCalledWith(
+    'session',
+    'Research this topic without a workspace',
+    'local',
+    undefined,
+    {
+      reasoning: 'default',
+      projectInstructions: false,
+      approvalMode: 'scoped-read',
+      skillIds: ['research'],
+    },
+  )
+  let accept!: () => void
+  vi.mocked(api.send).mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        accept = resolve
+      }),
+  )
+  await act(async () => button('Send message').click())
+  expect(host.querySelector('.chat-skill-chips')?.textContent).toContain('research')
+  await act(async () => accept())
+  expect(host.querySelector('.chat-skill-chips')).toBeNull()
+  expect(window.nawaChatSkills.resolve).not.toHaveBeenCalled()
+})
+
 it('loads an older page, merges the split turn and keeps unknown timings out of the UI', async () => {
   await act(async () => button('Choose working folder').click())
   record.before = 'older'
@@ -373,11 +496,17 @@ it('uses the opened workspace on the next task and leaves an active run in its o
   await type('Inspect the opened folder')
   await act(async () => button('Send message').click())
   expect(api.setWorkspaceFolder).not.toHaveBeenCalled()
-  expect(api.send).toHaveBeenCalledWith('session', 'Inspect the opened folder', 'local', {
-    opened: '/workspace',
-    files: [],
-    directories: [],
-  })
+  expect(api.send).toHaveBeenCalledWith(
+    'session',
+    'Inspect the opened folder',
+    'local',
+    {
+      opened: '/workspace',
+      files: [],
+      directories: [],
+    },
+    defaultTaskOptions,
+  )
   expect(record.cwd).toBe('/workspace')
 
   await renderPanel('/workspace/Archive')
@@ -391,11 +520,17 @@ it('uses the opened workspace on the next task and leaves an active run in its o
   await act(async () => button('Stop task').click())
   await type('Now inspect Archive')
   await act(async () => button('Send message').click())
-  expect(api.send).toHaveBeenLastCalledWith('session', 'Now inspect Archive', 'local', {
-    opened: '/workspace/Archive',
-    files: [],
-    directories: [],
-  })
+  expect(api.send).toHaveBeenLastCalledWith(
+    'session',
+    'Now inspect Archive',
+    'local',
+    {
+      opened: '/workspace/Archive',
+      files: [],
+      directories: [],
+    },
+    defaultTaskOptions,
+  )
   expect(record.cwd).toBe('/workspace/Archive')
   expect(api.pickFolder).not.toHaveBeenCalled()
 })
@@ -413,6 +548,7 @@ it('restores the private task directory when the shared folder panel is cleared'
     'Run a general task without a workspace',
     expect.any(String),
     { opened: null, files: [], directories: [] },
+    defaultTaskOptions,
   )
   expect(record.cwd).toBe('/tasks')
   expect(api.send).toHaveBeenCalledOnce()
@@ -482,6 +618,7 @@ it('binds a submitted task to the original conversation while authorization is p
     'Only send this task in its selected conversation',
     expect.any(String),
     { opened: '/workspace', files: [], directories: [] },
+    defaultTaskOptions,
   )
   await renderPanel('/workspace', { key: 1, id: null })
   await act(async () => finish())

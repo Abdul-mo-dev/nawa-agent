@@ -1,4 +1,22 @@
 export const en = {
+  'General agent reasoning control': 'General agent reasoning control',
+  'Endpoint default only': 'Endpoint default only',
+  'OpenAI reasoning effort': 'OpenAI reasoning effort',
+  'llama.cpp effort and token budget': 'llama.cpp effort and token budget',
+  'Anthropic thinking budget': 'Anthropic thinking budget',
+  'Anthropic adaptive thinking': 'Anthropic adaptive thinking',
+  'Google thinking budget': 'Google thinking budget',
+  'Google thinking level': 'Google thinking level',
+  'Enable only controls and levels supported by this exact model and endpoint. Endpoint default sends no reasoning override.':
+    'Enable only controls and levels supported by this exact model and endpoint. Endpoint default sends no reasoning override.',
+  'Supported reasoning levels': 'Supported reasoning levels',
+  'Default reasoning level': 'Default reasoning level',
+  'Endpoint default': 'Endpoint default',
+  Off: 'Off',
+  Low: 'Low',
+  Medium: 'Medium',
+  High: 'High',
+
   'Run location': 'Run location',
   'Local server': 'Local server',
   'Cloud API': 'Cloud API',

@@ -61,6 +61,12 @@ For Workspace, the trusted history save includes `consumeDraftRevision` only wit
 
 General Agent synchronously persists the user entry, captured resources and working folder before `send` returns; its renderer consumes the captured draft only after that accepted call. New-chat draft transfer saves the destination before consuming the source.
 
+General Agent IPC first captures model/reasoning settings, imported skill bodies, applicable project instructions and enabled MCP configuration. It resolves IDs in main and rechecks the trusted frame before acceptance. The accepted user receipt includes bounded task metadata and content hashes; instruction bodies stay in the runtime/native session, and MCP credentials remain in main. Renderer controls capture the chosen options before asynchronous draft work. Later setting, skill or configuration edits apply to later tasks.
+
+Selected prompt skills are provided as captured Pi resources and an explicit task addendum; applicable project instruction files use the Pi context-file loader. Executable extensions and global CLI configuration are not implicitly loaded. The effective reasoning settings are mapped by the declared provider protocol, with endpoint defaults preserved when no override is selected.
+
+An optional task-scoped read grant adds dedicated host tools, leaving native Pi reads and all mutation/command tools on their normal approval path. The captured root identity is checked during policy evaluation and actual execution. The service persists automatic approval reasons before releasing the host call. Large MCP outputs use task-owned result storage with bounded read/search continuations; configuration, result handles and cleanup all follow the turn lifetime.
+
 `ConversationBuffer` serializes transcript checkpoints, preserves dirty data after failure and separates remote transcript ownership from local draft editing. Leaving a view does not discard a pending draft write. Finalization retries persistence only; they do not rerun a model request or completed tool action.
 
 ## Native operations, cancellation and finalization

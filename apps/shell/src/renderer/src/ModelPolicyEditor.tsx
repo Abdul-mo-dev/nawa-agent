@@ -1,9 +1,15 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import {
   modelPolicyOf,
+  REASONING_LEVELS,
+  reasoningLevelsFor,
+  reasoningPolicyFor,
+  reasoningProtocolsFor,
   type AiModelPolicy,
   type AiProviderConfig,
   type AiProviderId,
+  type AiReasoningProtocol,
+  type AiReasoningSelection,
 } from '@nawa/ai-provider/browser'
 import { useSidebarText } from './explorer/sidebar-i18n'
 
@@ -23,6 +29,17 @@ export function ModelPolicyEditor({
 }) {
   const { s } = useSidebarText()
   const effective = modelPolicyOf(provider, config)
+  const reasoning = reasoningPolicyFor(provider, config)
+  const protocolLabels = {
+    none: 'Endpoint default only',
+    'openai-effort': 'OpenAI reasoning effort',
+    'llama-cpp': 'llama.cpp effort and token budget',
+    anthropic: 'Anthropic thinking budget',
+    'anthropic-adaptive': 'Anthropic adaptive thinking',
+    google: 'Google thinking budget',
+    'google-level': 'Google thinking level',
+  } as const
+  const levelLabels = { off: 'Off', low: 'Low', medium: 'Medium', high: 'High' } as const
   const update = (patch: Partial<AiModelPolicy>) =>
     onChange({ ...config, policy: { ...config.policy, ...patch } })
   const fields = (
@@ -99,6 +116,94 @@ export function ModelPolicyEditor({
           <option value="yes">{s('Yes')}</option>
         </select>
       </label>
+      {provider !== 'codex' && (
+        <>
+          <label>
+            {s('General agent reasoning control')}
+            <select
+              aria-label={s('General agent reasoning control')}
+              value={reasoning.protocol}
+              onChange={(event) => {
+                const protocol = event.target.value as AiReasoningProtocol
+                update({
+                  reasoning: {
+                    protocol,
+                    levels: protocol === 'none' ? [] : ['low', 'medium', 'high'],
+                    defaultLevel: 'default',
+                  },
+                })
+              }}
+            >
+              {reasoningProtocolsFor(provider).map((protocol) => (
+                <option key={protocol} value={protocol}>
+                  {s(protocolLabels[protocol])}
+                </option>
+              ))}
+            </select>
+          </label>
+          <small>
+            {s(
+              'Enable only controls and levels supported by this exact model and endpoint. Endpoint default sends no reasoning override.',
+            )}
+          </small>
+          {reasoning.protocol !== 'none' && (
+            <>
+              <fieldset className="nawa-model-reasoning-levels">
+                <legend>{s('Supported reasoning levels')}</legend>
+                {reasoningLevelsFor(reasoning.protocol).map((level) => (
+                  <label key={level}>
+                    <input
+                      type="checkbox"
+                      checked={reasoning.levels.includes(level)}
+                      onChange={(event) => {
+                        const levels = REASONING_LEVELS.filter((candidate) =>
+                          candidate === level
+                            ? event.target.checked
+                            : reasoning.levels.includes(candidate),
+                        )
+                        update({
+                          reasoning: {
+                            ...reasoning,
+                            levels,
+                            defaultLevel:
+                              reasoning.defaultLevel === 'default' ||
+                              levels.includes(reasoning.defaultLevel)
+                                ? reasoning.defaultLevel
+                                : 'default',
+                          },
+                        })
+                      }}
+                    />
+                    {s(levelLabels[level])}
+                  </label>
+                ))}
+              </fieldset>
+              <label>
+                {s('Default reasoning level')}
+                <select
+                  aria-label={s('Default reasoning level')}
+                  value={reasoning.defaultLevel}
+                  onChange={(event) =>
+                    update({
+                      reasoning: {
+                        ...reasoning,
+                        defaultLevel: event.target.value as AiReasoningSelection,
+                      },
+                    })
+                  }
+                >
+                  <option value="default">{s('Endpoint default')}</option>
+                  {reasoning.levels.map((level) => (
+                    <option key={level} value={level}>
+                      {s(levelLabels[level])}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
+        </>
+      )}
       {provider === 'codex' && (
         <small>
           {s(

@@ -5,11 +5,18 @@ import {
   modelPolicyOf,
   modelSupportsVision,
   opencodeSessionHeaders,
+  resolveModelReasoning,
   type AiSettings,
+  type AiReasoningSelection,
 } from '@nawa/ai-provider'
 
 /** Only the main process resolves credentials. The renderer may select a saved profile by ID. */
-export function generalAgentModel(saved: AiSettings, profileId: string, chatId: string) {
+export function generalAgentModel(
+  saved: AiSettings,
+  profileId: string,
+  chatId: string,
+  reasoning: AiReasoningSelection = 'default',
+) {
   const settings = applyChatModel({ ...saved, provider: activeProvider(saved) }, profileId)
   const provider = settings.provider
   const config = settings.providers[provider]
@@ -30,6 +37,14 @@ export function generalAgentModel(saved: AiSettings, profileId: string, chatId: 
     anthropic: 'anthropic-messages',
     gemini: 'google-generative-ai',
   } as const
+  const resolvedReasoning = resolveModelReasoning(provider, config, reasoning)
+  if (
+    resolvedReasoning.protocol === 'anthropic' &&
+    resolvedReasoning.level !== 'default' &&
+    resolvedReasoning.level !== 'off' &&
+    policy.outputTokens < 2048
+  )
+    throw new Error('Anthropic thinking requires an output limit of at least 2048 tokens.')
   return {
     id: endpoint.model ?? config.model,
     api: api[endpoint.protocol],
@@ -45,5 +60,6 @@ export function generalAgentModel(saved: AiSettings, profileId: string, chatId: 
         ? ('max_completion_tokens' as const)
         : ('max_tokens' as const)),
     vision: modelSupportsVision(settings),
+    reasoning: resolvedReasoning,
   }
 }

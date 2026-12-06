@@ -13,6 +13,7 @@ import type {
 } from '../../shared/general-agent-api'
 import type { runPiTurn } from './pi'
 import { GeneralAgentStore, MAX_VIEW } from './store'
+import { scopedReadApproval } from './approval-policy'
 
 type RunTurn = typeof runPiTurn
 type Turn = Parameters<RunTurn>[0]
@@ -170,6 +171,7 @@ export class GeneralAgentService {
     profile: unknown,
     resources?: unknown,
     authorizedFolder?: string | null,
+    prepared?: Pick<Turn, 'model' | 'context' | 'mcpServers'>,
   ) {
     const chat = this.requireWritable(id)
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 128_000)
@@ -193,9 +195,10 @@ export class GeneralAgentService {
     const modelId = profile === undefined ? chat.modelId : profile
     if (typeof modelId !== 'string' || modelId.length > 120)
       throw new Error('Invalid model profile.')
-    const model = this.resolveModel(modelId, chat.id)
-    const cwd =
+    const model = prepared?.model ?? this.resolveModel(modelId, chat.id)
+    const requestedCwd =
       authorizedFolder === undefined ? chat.cwd : (authorizedFolder ?? this.store.defaultFolder(id))
+    const cwd = prepared?.context?.snapshot.cwd ?? requestedCwd
     if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory())
       throw new Error('The working folder is unavailable. Choose another folder for this chat.')
     const run: ActiveRun = {
@@ -209,7 +212,7 @@ export class GeneralAgentService {
     }
     run.lease = this.coordinator?.begin(id, 'general', captured, modelId)
     try {
-      this.store.start(id, prompt, modelId, targets, cwd, captured)
+      this.store.start(id, prompt, modelId, targets, cwd, captured, prepared?.context?.snapshot)
     } catch (error) {
       // Even a rejected start can have a durable lease. Retain its finalizer if
       // the compensating ledger write fails, so Retry can release it safely.
@@ -221,7 +224,18 @@ export class GeneralAgentService {
     this.failures.delete(id)
     this.active.set(id, run)
     this.notify(id)
-    run.done = this.execute({ id, cwd, prompt: taskPrompt, model, resources: captured }, run)
+    run.done = this.execute(
+      {
+        id,
+        cwd,
+        prompt: taskPrompt,
+        model,
+        resources: captured,
+        context: prepared?.context,
+        mcpServers: prepared?.mcpServers,
+      },
+      run,
+    )
   }
 
   requireIdle(id: string) {
@@ -247,12 +261,16 @@ export class GeneralAgentService {
       prompt,
       model,
       resources,
+      context,
+      mcpServers,
     }: {
       id: string
       cwd: string
       prompt: string
       model: Turn['model']
       resources?: ResourceSelection
+      context?: Turn['context']
+      mcpServers?: Turn['mcpServers']
     },
     run: ActiveRun,
   ) {
@@ -316,6 +334,8 @@ export class GeneralAgentService {
         prompt,
         model,
         resources,
+        context,
+        mcpServers,
         signal,
         sessionDir: join(this.store.directory, 'sessions', id),
         onText: (delta) => {
@@ -342,7 +362,7 @@ export class GeneralAgentService {
             storageFailed(error)
           }
         },
-        approve: (request) => {
+        approve: async (request) => {
           if (signal.aborted) return Promise.resolve(false)
           try {
             endSegment()
@@ -372,6 +392,28 @@ export class GeneralAgentService {
               request.input.server
             const targets =
               typeof target === 'string' && target ? [target.slice(0, 320)] : undefined
+            const policy =
+              context?.snapshot.approvalMode === 'scoped-read' && context.readScope
+                ? await scopedReadApproval(context.readScope, request)
+                : undefined
+            if (signal.aborted) return false
+            if (policy) {
+              // A policy decision is durable before the guarded host tool may read anything.
+              this.store.updateTool(
+                receipt.id,
+                {
+                  status: 'running',
+                  decision: 'approved',
+                  targets: policy.targets,
+                  policyApproval: policy,
+                },
+                { input: details },
+              )
+              run.lease?.event('approval-resolved', 'running', receipt.id)
+              receipt.decision = 'approved'
+              this.notify(id)
+              return true
+            }
             this.store.updateTool(receipt.id, { status: 'waiting', targets }, { input: details })
             run.lease?.event('approval-requested', 'waiting', receipt.id)
             return new Promise<boolean>((resolve) => {

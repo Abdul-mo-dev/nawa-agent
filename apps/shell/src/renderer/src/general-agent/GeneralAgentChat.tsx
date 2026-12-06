@@ -9,7 +9,13 @@ import {
   useRef,
   useState,
 } from 'react'
-import { ChatNewButton, ChatOptionsMenu } from '@nawa/ui'
+import {
+  ChatNewButton,
+  ChatOptionsMenu,
+  ChatSkillChips,
+  ChatSkillsMenu,
+  useChatSkills,
+} from '@nawa/ui'
 import { RichResponse } from '../chat/rich/RichResponse'
 import type { AgentChat, AgentChatSummary, AgentEntry } from '../../../shared/general-agent-api'
 import { Icon } from '../explorer/Icons'
@@ -32,6 +38,12 @@ import { selectionSnapshot } from '../../../application/ai/directory-selection'
 import { usePanelActivity } from '../explorer/panel-state'
 import { AgentHistoryPanel } from './AgentHistoryPanel'
 import { DraftBuffer } from '../../../application/history/draft-buffer'
+import {
+  AgentTaskOptionsMenu,
+  DEFAULT_AGENT_TASK_PREFERENCES,
+  type AgentTaskPreferences,
+} from './AgentTaskOptions'
+import type { AgentTaskOptions } from '../../../shared/general-agent-context'
 import '../directory-chat.css'
 import '../history/history.css'
 
@@ -145,6 +157,15 @@ export function GeneralAgentChat({
   const [sessions, setSessions] = useState<AgentChatSummary[]>([])
   const [chat, setChat] = useState<AgentChat | null>(null)
   const [model, setModel] = useState('')
+  const [taskOptions, setTaskOptions] = useState<AgentTaskPreferences>({
+    ...DEFAULT_AGENT_TASK_PREFERENCES,
+  })
+  const skillDraft = useChatSkills()
+  const skillDraftRef = useRef(skillDraft)
+  skillDraftRef.current = skillDraft
+  const changeTaskOptions = useCallback((update: Partial<AgentTaskPreferences>) => {
+    setTaskOptions((current) => ({ ...current, ...update }))
+  }, [])
   const [draft, setDraft] = useState('')
   const [draftReady, setDraftReady] = useState(false)
   const [draftError, setDraftError] = useState<string | null>(null)
@@ -258,6 +279,15 @@ export function GeneralAgentChat({
     if (restoreModel.current) {
       restoreModel.current = false
       setModel(record.modelId)
+      const context = [...record.entries]
+        .reverse()
+        .find((entry) => entry.role === 'user' && entry.activity?.context)?.activity?.context
+      if (context)
+        setTaskOptions({
+          reasoning: context.reasoning.requested,
+          projectInstructions: context.projectInstructions,
+          approvalMode: context.approvalMode,
+        })
     }
     const { id, title, cwd, updatedAt, modelId, archivedAt, trashedAt } = record
     const runState = record.saveError
@@ -342,6 +372,8 @@ export function GeneralAgentChat({
       setLoadFailed(false)
       setChat(null)
       setModel('')
+      setTaskOptions({ ...DEFAULT_AGENT_TASK_PREFERENCES })
+      skillDraftRef.current.reset()
       setLoading(!!id)
       if (id) void refresh(id)
     },
@@ -484,6 +516,9 @@ export function GeneralAgentChat({
     const ticket = selection.current
     const folderForTurn = workspaceFolder
     const resources = selectionSnapshot(folderForTurn ?? null, scopePaths, scopeDirs)
+    const modelForTurn = model
+    const selectedSkills = skillDraft.capture()
+    const optionsForTurn: AgentTaskOptions = { ...taskOptions, skillIds: selectedSkills }
     void perform(async () => {
       const submitted = await activeDraft.current!.capture()
       if (!alive.current || ticket !== selection.current) return
@@ -492,13 +527,19 @@ export function GeneralAgentChat({
       const writer = drafts.current.get(record.id)!
       const captured = await writer.capture()
       // One backend transaction binds the working folder, resource snapshot and task.
-      if (folderForTurn !== undefined) await api.send(record.id, prompt, model, resources)
-      else if (resources.files.length || resources.directories.length)
-        await api.send(record.id, prompt, model, {
-          files: resources.files,
-          directories: resources.directories,
-        })
-      else await api.send(record.id, prompt, model)
+      await api.send(
+        record.id,
+        prompt,
+        modelForTurn,
+        folderForTurn !== undefined
+          ? resources
+          : resources.files.length || resources.directories.length
+            ? { files: resources.files, directories: resources.directories }
+            : undefined,
+        optionsForTurn,
+      )
+      if (alive.current && ticket === selection.current && selected.current === record.id)
+        skillDraftRef.current.consume(selectedSkills)
       if (captured.text === submitted.text) await writer.consume(captured.revision)
       await refresh(record.id)
     })
@@ -765,6 +806,28 @@ export function GeneralAgentChat({
       )}
       <UniversalChatComposer
         resourceKey={chat?.id ?? 'draft'}
+        extraControls={
+          <>
+            <ChatSkillsMenu draft={skillDraft} lang={lang} disabled={controlsDisabled} />
+            <AgentTaskOptionsMenu
+              lang={lang}
+              modelId={model}
+              loadSettings={loadSettings}
+              value={taskOptions}
+              onChange={changeTaskOptions}
+              disabled={controlsDisabled}
+              workingFolder={workspaceFolder === undefined ? chat?.cwd : workspaceFolder}
+              onOpenModels={onOpenModels}
+            />
+          </>
+        }
+        attachments={
+          <ChatSkillChips
+            ids={skillDraft.selected}
+            lang={lang}
+            onRemove={controlsDisabled ? undefined : (id) => skillDraft.consume([id])}
+          />
+        }
         labels={{ send: t.send, stop: t.stop }}
         onSelectFiles={onSelectFiles}
         onAddFolder={onAddFolder}

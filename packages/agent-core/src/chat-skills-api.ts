@@ -1,9 +1,11 @@
 import type { AttachedSkill } from './attached-skills'
+import type { SkillRequirements } from './skill-requirements'
 export interface ChatSkillSummary {
   id: string
   name: string
   description: string
   relevant: boolean
+  requirements?: SkillRequirements
 }
 export interface ChatSkillsApi {
   available(): Promise<boolean>

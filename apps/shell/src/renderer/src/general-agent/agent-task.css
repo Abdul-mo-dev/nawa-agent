@@ -1,0 +1,95 @@
+.nawa-composer-extra-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.agent-task-options {
+  width: min(360px, calc(100vw - 24px));
+}
+.agent-task-fields {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 0;
+  color: var(--text);
+}
+.agent-task-fields label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.agent-task-fields select {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.agent-task-fields p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.agent-task-fields .agent-task-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.agent-task-context {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.agent-task-context > div {
+  display: grid;
+  grid-template-columns: minmax(85px, 25%) minmax(0, 1fr);
+  gap: 8px;
+}
+.agent-task-context dt,
+.agent-task-secondary {
+  color: var(--text-secondary);
+}
+.agent-task-context dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+}
+.agent-task-sources {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.agent-task-sources li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+}
+.agent-task-sources code {
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+.agent-task-skill-requirements {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+}
+.agent-policy-receipt {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}

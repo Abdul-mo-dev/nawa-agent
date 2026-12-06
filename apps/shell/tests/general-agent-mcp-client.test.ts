@@ -123,7 +123,10 @@ it('pages HTTP catalogs, retrieves large schemas, respects authorization and pre
               ],
             }
     }
-    if (data.method === 'tools/call' && data.params.name === 'screenshot') {
+    if (
+      data.method === 'tools/call' &&
+      ['screenshot', 'largeScreenshot'].includes(data.params.name)
+    ) {
       result = {
         content: [
           { type: 'image', data: imageData, mimeType: 'image/png' },
@@ -133,11 +136,19 @@ it('pages HTTP catalogs, retrieves large schemas, respects authorization and pre
             data: Buffer.alloc(2 * 1024 * 1024 + 1).toString('base64'),
             mimeType: 'image/webp',
           },
-          { type: 'text', text: 'Snapshot data:image/png;base64,' + imageData },
+          {
+            type: 'text',
+            text:
+              (data.params.name === 'largeScreenshot' ? 'x'.repeat(7000) : '') +
+              'Snapshot data:image/png;base64,' +
+              imageData,
+          },
         ],
         structuredContent: { duplicate: imageData },
       }
     }
+    if (data.method === 'tools/call' && data.params.name === 'oversized')
+      result = { content: [{ type: 'text', text: 'x'.repeat(4 * 1024 * 1024 + 100) }] }
     res.writeHead(200, { 'content-type': 'application/json', 'mcp-session-id': 'fixture-session' })
     res.end(JSON.stringify({ jsonrpc: '2.0', id: data.id, result }))
   })
@@ -185,6 +196,32 @@ it('pages HTTP catalogs, retrieves large schemas, respects authorization and pre
   const large = await client.callTool('remote', 'large', {})
   expect(large).toMatchObject({ isError: false, truncated: true })
   expect(JSON.stringify(large).length).toBeLessThan(8_000)
+  if (!('resultId' in large)) throw new Error('Missing result continuation')
+  expect(large.continuation).toMatchObject({
+    readTool: 'mcp_read_result',
+    searchTool: 'mcp_search_result',
+  })
+  let stored = '',
+    resultOffset = 0
+  for (;;) {
+    const part = await client.readResult({ resultId: large.resultId, offset: resultOffset })
+    stored += part.text
+    if (part.nextOffset === undefined) break
+    resultOffset = part.nextOffset
+  }
+  expect(JSON.parse(stored)).toMatchObject({
+    content: [{ type: 'text', text: 'x'.repeat(10_000) }],
+  })
+  expect(
+    (
+      await client.searchResult({
+        resultId: large.resultId,
+        query: 'xxx',
+        offset: 8000,
+        maxMatches: 2,
+      })
+    ).matches,
+  ).toHaveLength(2)
   const textMode = await client.callTool('remote', 'screenshot', {})
   expect(textMode.images).toBeUndefined()
   expect(JSON.stringify(textMode)).not.toContain(imageData)
@@ -197,13 +234,29 @@ it('pages HTTP catalogs, retrieves large schemas, respects authorization and pre
     { type: 'text', text: 'Snapshot [binary omitted]' },
   ])
   expect(JSON.stringify(receipt)).not.toContain(imageData)
+  const screenshot = await client.callTool('remote', 'largeScreenshot', {}, undefined, true)
+  if (!('resultId' in screenshot)) throw new Error('Missing screenshot text continuation')
+  expect(screenshot.images).toEqual([{ type: 'image', mimeType: 'image/png', data: imageData }])
+  const screenshotTail = await client.readResult({ resultId: screenshot.resultId, offset: 6000 })
+  expect(screenshotTail.text).toContain('Snapshot [binary omitted]')
+  expect(screenshotTail.text).not.toContain(imageData)
+  expect(screenshotTail.text).not.toContain(requiredHeader)
+  const oversized = await client.callTool('remote', 'oversized', {})
+  expect(oversized).toMatchObject({
+    isError: false,
+    truncated: true,
+    continuationUnavailable: 'result-too-large',
+  })
+  expect(oversized).not.toHaveProperty('resultId')
+  expect(JSON.stringify(oversized).length).toBeLessThan(8000)
   const controller = new AbortController()
   const pending = client.callTool('remote', 'slow', {}, controller.signal)
   const cancelled = expect(pending).rejects.toThrow()
-  await vi.waitFor(() => expect(calls).toBe(5))
+  await vi.waitFor(() => expect(calls).toBe(7))
   controller.abort()
   await cancelled
   await client.close()
+  await expect(client.readResult({ resultId: large.resultId })).rejects.toThrow()
   expect(deleted).toBe(1)
 })
 
