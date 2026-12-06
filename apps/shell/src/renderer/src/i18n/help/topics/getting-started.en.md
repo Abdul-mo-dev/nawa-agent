@@ -8,8 +8,8 @@ The Nawa desktop app hosts six editors in one window: Docs, Sheets, Slides, PDF,
 
 The window uses one shared layout:
 
-- **Tab strip (top)**: every open file has a compact document tab. Hover over its icon to see its filename, or use the open-file list. The Home tab remains available. The active document's filename appears beside Save in its editor.
-- **Icon rail**: the persistent 60px rail opens Home, Files or Settings in one adjacent panel. Select the active icon again to close it. The panel resizes in wide windows and overlays the main area in narrow windows. Nawa returns to the current Workspace conversation; Agent returns to the current agent conversation or running task.
+- **Tab strip (top)**: the Nawa logo sits at the far left of the window header. Every open file has a compact document tab. Hover over its icon to see its filename, or use the open-file list. The Home tab remains available. The active document's filename appears beside Save in its editor.
+- **Icon rail**: the persistent 60px rail opens Home, Files or Settings in one adjacent panel. Select the active icon again to close it. The panel resizes in wide windows and overlays the main area in narrow windows. The documents icon returns to the current Workspace conversation; Agent returns to the current agent conversation or running task.
 - **History** opens a popover beside the rail while keeping the current section and document. Search conversations and open Filters to combine the independent Mode, Status and Folder categories.
 - **Main area** opens on chat and shows a document's editor when its tab is selected. Workspace, General Agent and File Chat use the same composer layout and appearance settings, including Pattern. Choose mode and model in the compact row above the draft; the rail stays available beside editors.
 - **Menu bar**: in the system menu bar on macOS, at the window top on Windows/Linux. File/Edit/View menus switch to match the active editor.
@@ -18,7 +18,7 @@ The window uses one shared layout:
 
 Any of:
 
-- Choose **New document** on [Home](help://home-screen) for a word-processing document. To choose another format, open **Files → New**.
+- Choose **New document** on [Home](help://home-screen) for a word-processing document. The plus button in the window's tab strip offers the supported document formats.
 - Menu **File ▸ New**: Docs (⌘N/ctrl+N), Sheets, Slides, Markdown, HTML or PDF.
 - Drag a file onto the window, or double-click it in your file manager (if Nawa is the default app).
 
@@ -28,7 +28,7 @@ A new document opens untitled; the file on disk is only created at the first sav
 
 - Menu **File ▸ Open** (⌘O/ctrl+O) opens the system picker: .docx / .doc / .xlsx / .xls / .csv / .tsv / .pptx / .ppt / .pdf / .md / .html.
 - Click anything in Home's **Recent** list.
-- Expand a registered folder in **Files** and select a document in its tree. The visible **Filter files** field narrows the current file list; Recent and Starred shortcuts sit beside the Files heading.
+- Expand a registered folder in **Files** and click a document in its tree. Checkboxes select sources for chat and indexing. **Add folder** and **Index selected files** precede Recent and Starred in the Files header; each registered root has its own trailing Remove button. **Filter files** narrows the expanded tree by name. Recent and Starred switch the same panel to their collection lists.
 - `nawa <file>` from a terminal also opens files.
 
 ## The save model

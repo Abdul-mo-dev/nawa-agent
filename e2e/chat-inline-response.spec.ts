@@ -225,8 +225,7 @@ test('Workspace and General Agent render the same inline report, including after
     await page.getByTestId('shell-destination-files').click()
     await page.getByRole('treeitem', { name: 'Documents', exact: true }).click()
     const panel = page.locator('.nawa-workspace-control-panel')
-    if (!(await panel.isVisible()))
-      await page.locator('.ex-file-controls .ex-assistant-toggle').click()
+    if (!(await panel.isVisible())) await page.getByTestId('shell-show-chat').click()
     await page.getByRole('combobox', { name: 'Chat mode', exact: true }).selectOption('agent')
     const pi = page.locator('.pi-chat')
     await pi.getByRole('textbox', { name: 'Message Pi…' }).fill(piQuestion)
@@ -238,7 +237,7 @@ test('Workspace and General Agent render the same inline report, including after
         page.evaluate(async (id) => (await window.nawaGeneralAgent.get(id)).cwd, session.id),
       )
       .toBe(documents)
-    const history = page.locator('.ex-quick-nav .nawa-chat-history')
+    const history = page.getByTestId('shell-destination-history')
     await history.click()
     const agentHistory = page.getByRole('dialog', { name: 'Agent conversations', exact: true })
     await expect(agentHistory.locator(`[data-conversation-id="${session.id}"]`)).toHaveAttribute(
@@ -250,7 +249,7 @@ test('Workspace and General Agent render the same inline report, including after
 
     await page.getByRole('combobox', { name: 'Chat mode', exact: true }).selectOption('workspace')
     for (const name of ['report.txt', 'proof.png', 'notes.md', 'sales.csv', 'summary.tsv'])
-      await page.locator('.ex-file-row').filter({ hasText: name }).getByRole('checkbox').check()
+      await page.locator('.ex-tree-file').filter({ hasText: name }).getByRole('checkbox').check()
     const ws = page.locator('.nawa-workspace-panel[aria-label="Workspace chat"]')
     await ws
       .getByRole('combobox', { name: 'Chat model', exact: true })

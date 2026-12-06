@@ -24,7 +24,9 @@ test('workspace keeps file groups, recent controls and editors in the main layou
     await explorer.evaluate((element) => element.setAttribute('data-persisted-layout', 'yes'))
     await page.getByTestId('shell-destination-files').click()
     await page.getByRole('treeitem', { name: 'Documents', exact: true }).click()
-    await page.locator('.ex-file-row').getByText('first.md', { exact: true }).dblclick()
+    await expect(page.locator('.nawa-files-tree-view')).toBeVisible()
+    await expect(page.locator('.ex-file-list')).toHaveCount(0)
+    await page.getByRole('treeitem', { name: 'first.md', exact: true }).click()
     await expect(page.locator('.tab-bar .tab-item:not(.tab-home)')).toHaveCount(1)
     await page.locator('.tab-bar .tab-home').click()
     await page.evaluate(
@@ -97,6 +99,7 @@ test('workspace keeps file groups, recent controls and editors in the main layou
     await expect(page.getByRole('menuitem', { name: 'Original home', exact: true })).toHaveCount(0)
     await page.keyboard.press('Escape')
     // A document tab preserves the current Files view, including an empty Recent list.
+    await page.getByTestId('shell-files-recent').click()
     await page.getByRole('treeitem', { name: 'Documents', exact: true }).click()
     const header = page.locator('.nawa-workspace-chat-header')
     await expect(header.locator('.nawa-chat-brand, .nawa-icon')).toHaveCount(0)
@@ -112,7 +115,7 @@ test('workspace keeps file groups, recent controls and editors in the main layou
     await expect(context).toBeVisible()
     await context.getByRole('menuitem', { name: 'Choose files in workspace', exact: true }).click()
     await expect(context).not.toBeVisible()
-    await expect(page.locator('.ex-file-list')).toBeFocused()
+    await expect(page.locator('.nawa-files-tree-view [role="treeitem"]:focus')).toHaveCount(1)
     await expect(composer).toHaveValue('Retain this design review draft')
     await page.getByRole('button', { name: 'More chat options', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Knowledge settings', exact: true }).click()

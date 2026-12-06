@@ -58,14 +58,14 @@ export const sidebarArabic: Record<string, string> = {
   'Select files inside the opened directory.': 'حدد الملفات داخل المجلد المفتوح.',
   'Embed selected files and prepare their tables for data analysis.':
     'أنشئ تضمينات الملفات المحددة وجهز جداولها لتحليل البيانات.',
-  'Indexing selected files. Progress is shown in the file table.':
-    'جارٍ فهرسة الملفات المحددة. يظهر التقدم في جدول الملفات.',
+  'Indexing selected files. Progress is shown in the Files panel.':
+    'جارٍ فهرسة الملفات المحددة. يظهر التقدم في لوحة الملفات.',
   'Choose an embedding model in Knowledge settings, then click Index again.':
     'اختر نموذج تضمين في إعدادات المعرفة، ثم انقر على فهرسة مرة أخرى.',
   'Some files could not be prepared. See file status for details.':
     'تعذر تجهيز بعض الملفات. راجع حالة الملف للاطلاع على التفاصيل.',
-  'Some tables could not be prepared. Hover over their analysis status in the file table for details.':
-    'تعذر تجهيز بعض الجداول. مرر المؤشر على حالة تحليلها في جدول الملفات للاطلاع على التفاصيل.',
+  'Some tables could not be prepared. Hover over their analysis status in the Files panel for details.':
+    'تعذر تجهيز بعض الجداول. مرر المؤشر على حالة تحليلها في لوحة الملفات للاطلاع على التفاصيل.',
   'Review table data': 'مراجعة بيانات الجداول',
   More: 'المزيد',
   'More chat options': 'المزيد من خيارات المحادثة',
@@ -843,6 +843,10 @@ const workspaceChatStrings: Record<string, Record<string, string>> = {
     'Choose files from the Files panel, then click Index.':
       'ファイルパネルでファイルを選択してから、インデックスをクリックしてください。',
     'Choose files from the Files panel.': 'ファイルパネルでファイルを選択してください。',
+    'Indexing selected files. Progress is shown in the Files panel.':
+      '選択したファイルの索引を作成しています。進行状況はファイルパネルに表示されます。',
+    'Some tables could not be prepared. Hover over their analysis status in the Files panel for details.':
+      '一部の表を準備できませんでした。ファイルパネルの分析状態にマウスを重ねると詳細を確認できます。',
   },
 }
 export function sidebarText(

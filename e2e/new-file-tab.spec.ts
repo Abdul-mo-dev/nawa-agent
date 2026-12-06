@@ -8,7 +8,7 @@ import {
 } from './helpers'
 
 test.describe('new file from home', () => {
-  test('Explorer New menu opens a docs editor tab', async () => {
+  test('the new-document command opens a docs editor tab', async () => {
     const launched = await launchShell({ onboardingSeen: true, videoDir: 'new-doc-tab' })
     const { app, page } = launched
     try {

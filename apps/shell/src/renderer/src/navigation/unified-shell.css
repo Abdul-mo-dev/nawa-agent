@@ -140,6 +140,25 @@
   height: 32px;
   border-radius: 8px;
 }
+.nawa-files-header-actions[hidden],
+.nawa-files-panel .nawa-files-tree-view[hidden] {
+  display: none;
+}
+.nawa-files-index-target,
+.nawa-files-header-actions .nawa-workspace-index {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.nawa-files-header-actions .nawa-index-selected {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
 .nawa-file-filter-row {
   display: flex;
   flex: none;
@@ -185,14 +204,64 @@
   font-size: 12px;
 }
 .nawa-files-panel .ex-tree-scroll {
-  flex: 0 1 auto;
-  min-height: 44px;
-  max-height: min(34vh, 300px);
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
   padding: 0 9px 9px;
 }
 .nawa-files-panel .ex-tree-row {
   min-height: 32px;
   border-radius: 7px;
+  gap: 5px;
+  padding-inline-end: 3px;
+}
+.nawa-files-panel .ex-tree-name {
+  flex: 1;
+}
+.nawa-files-panel .ex-tree-row > svg {
+  flex: none;
+}
+.nawa-files-panel .ex-tree-checkbox {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--ex-accent);
+}
+.nawa-files-panel .ex-tree-file-statuses {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  min-width: 40px;
+  margin-inline-start: auto;
+  overflow: visible;
+}
+.nawa-files-panel .ex-tree-row.is-cut {
+  opacity: 0.55;
+}
+.nawa-files-panel .ex-tree-row:focus-visible,
+.nawa-files-panel .ex-tree-remove:focus-visible {
+  outline: 2px solid var(--ex-accent);
+  outline-offset: -2px;
+}
+.nawa-files-panel .ex-tree-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-inline-start: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ex-muted);
+}
+.nawa-files-panel .ex-tree-remove:hover:not(:disabled) {
+  background: var(--ex-hover);
+  color: var(--ex-danger);
 }
 .nawa-files-panel .ex-address-row {
   display: flex;
@@ -216,7 +285,15 @@
 }
 .nawa-files-panel .ex-files-screen {
   flex: 1;
-  min-height: 100px;
+  min-height: 0;
+  min-width: 0;
+}
+.nawa-files-body,
+.nawa-files-collection-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
   min-width: 0;
 }
 .nawa-files-panel .ex-content-heading {
@@ -233,9 +310,6 @@
 .nawa-files-panel .ex-file-controls {
   gap: 1px;
   margin-inline-start: auto;
-}
-.nawa-files-panel .ex-new-button span {
-  display: none;
 }
 .nawa-files-panel .ex-file-list {
   padding-inline: 9px;

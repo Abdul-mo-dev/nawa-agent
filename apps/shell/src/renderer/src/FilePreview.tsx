@@ -130,6 +130,7 @@ export function FilePreview({
         {preview && !preview.error && (
           <div className="file-preview-ai ai-dock" hidden={!aiOpen}>
             <PreviewAssistant
+              open={aiOpen}
               onOpenModels={onOpenModels}
               key={`${path}:${preview.sourceHash}`}
               preview={preview}

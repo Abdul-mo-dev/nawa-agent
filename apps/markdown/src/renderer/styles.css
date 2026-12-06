@@ -2113,11 +2113,11 @@ html.nawa-popover-open .ribbon-tabs {
 .md-outline {
   display: flex;
   flex-direction: column;
-  flex-shrink: 0;
+  flex: 0 1 232px;
   width: 232px;
+  min-width: 0;
   min-height: 0;
-  border-inline-end: 1px solid var(--border);
-  padding: 8px 4px;
+  padding: 8px 0;
   overflow-y: auto;
 }
 
@@ -3381,12 +3381,28 @@ div.tiptap-mathematics-render {
 .md-backlinks {
   display: flex;
   flex-direction: column;
-  flex-shrink: 0;
+  flex: 0 1 260px;
   width: 260px;
+  min-width: 0;
   min-height: 0;
-  border-inline-end: 1px solid var(--border);
-  padding: 8px 4px;
+  padding: 8px 0;
   overflow-y: auto;
+}
+
+/* Auxiliary panes can yield all their width to the document and chat. Keep
+   their horizontal decoration inside, so padding and borders cannot force
+   an overflow when the visible pane width reaches zero. */
+:is(.md-outline, .md-backlinks) {
+  box-shadow: inset -1px 0 var(--border);
+}
+html[dir='rtl'] :is(.md-outline, .md-backlinks) {
+  box-shadow: inset 1px 0 var(--border);
+}
+:is(.md-outline, .md-backlinks) > * {
+  margin-inline: 4px;
+}
+.app-main[data-ai-auxiliary-collapsed] > :is(.md-outline, .md-backlinks, .md-outline-resizer) {
+  visibility: hidden;
 }
 
 .md-backlinks-head {

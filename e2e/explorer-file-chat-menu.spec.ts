@@ -66,30 +66,26 @@ test('file context actions prepare exact tables, index only selected files and r
   try {
     await page.getByTestId('shell-destination-files').click()
     await page.getByRole('treeitem', { name: basename(documents), exact: true }).click()
-    const row = page.locator('.ex-file-row').filter({ hasText: 'sales.csv' })
+    const row = page.getByRole('treeitem', { name: 'sales.csv', exact: true })
     await expect(row).toBeVisible()
     await expect(page.locator('.ex-command-bar')).toHaveCount(0)
-    await expect(page.locator('.ex-content-heading .ex-new-button')).toBeVisible()
+    await expect(page.locator('.ex-new-button')).toHaveCount(0)
     const fileOptions = page
-      .locator('.ex-content-heading')
+      .locator('.nawa-file-filter-row')
       .getByRole('button', { name: 'More actions', exact: true })
     await fileOptions.click()
     await page.getByRole('menuitemcheckbox', { name: 'Sort: Size', exact: true }).click()
-    await expect(page.locator('.ex-file-row').first()).toContainText('unselected.csv')
+    await expect(page.locator('.ex-tree-file').first()).toContainText('unselected.csv')
     await fileOptions.click()
     await page.getByRole('menuitemcheckbox', { name: 'Descending', exact: true }).click()
-    await expect(page.locator('.ex-file-row').first()).toContainText('sales.csv')
-    await page
-      .locator('.ex-status')
-      .getByRole('button', { name: 'Large icons', exact: true })
-      .click()
-    await expect(page.locator('.ex-tile')).toHaveCount(2)
+    await expect(page.locator('.ex-tree-file').first()).toContainText('sales.csv')
+    // Folder contents stay in the same tree when sorting; no duplicate list is mounted.
+    await expect(page.locator('.ex-file-list')).toHaveCount(0)
     await fileOptions.click()
     await page.getByRole('menuitemcheckbox', { name: 'Sort: Name', exact: true }).click()
     await fileOptions.click()
     await page.getByRole('menuitemcheckbox', { name: 'Ascending', exact: true }).click()
-    await page.locator('.ex-status').getByRole('button', { name: 'Details', exact: true }).click()
-    await expect(page.locator('.ex-file-row').first()).toContainText('sales.csv')
+    await expect(page.locator('.ex-tree-file').first()).toContainText('sales.csv')
     await fileOptions.click()
     await page.getByRole('menuitemcheckbox', { name: 'Compact spacing', exact: true }).click()
     await expect(page.getByTestId('nawa-explorer')).toHaveClass(/ex-compact/)
@@ -97,7 +93,7 @@ test('file context actions prepare exact tables, index only selected files and r
     await page.getByRole('menuitemcheckbox', { name: 'Compact spacing', exact: true }).click()
     const panel = page.locator('.nawa-workspace-control-panel')
     const composer = panel.locator('.ai-input-box')
-    const history = page.locator('.ex-quick-nav .nawa-chat-history')
+    const history = page.getByTestId('shell-destination-history')
     await expect(history).toBeEnabled()
     const model = panel
       .locator('.nawa-composer-model')
@@ -135,7 +131,7 @@ test('file context actions prepare exact tables, index only selected files and r
     const header = panel.locator('.nawa-workspace-chat-header')
     const newChat = header.getByRole('button', { name: 'New chat', exact: true })
     const index = page
-      .locator('.ex-file-controls')
+      .locator('.nawa-files-header-actions')
       .getByRole('button', { name: 'Index selected files', exact: true })
     await expect(newChat).toBeVisible()
     await expect(index).toBeVisible()
@@ -149,39 +145,26 @@ test('file context actions prepare exact tables, index only selected files and r
       inputBounds.x + inputBounds.width + 1,
     )
     expect(modelBounds.y + modelBounds.height).toBeLessThanOrEqual(inputBounds.y + 1)
-    await draft.fill('Draft retained while expanding and switching chats')
-    await header.locator('.ai-panel-collapse').click()
-    await expect(panel).toBeHidden()
-    const assistantToggle = page
-      .locator('.ex-file-controls')
-      .getByRole('button', { name: 'Nawa assistant', exact: true })
-    await expect(page.locator('.ex-address-row .ex-assistant-toggle')).toHaveCount(0)
-    await expect(page.locator('.ex-file-controls .ex-assistant-toggle')).toBeVisible()
-    await expect(assistantToggle).toHaveAttribute('aria-pressed', 'false')
-    await assistantToggle.click()
-    await expect(draft).toHaveValue('Draft retained while expanding and switching chats')
-    const navigationToggle = page
-      .locator('.ex-address-row')
-      .getByRole('button', { name: 'Navigation pane', exact: true })
-    await navigationToggle.click()
-    await expect(page.locator('.ex-navigation')).toHaveCount(0)
-    await navigationToggle.click()
-    await expect(page.locator('.ex-navigation')).toBeVisible()
-    await header.getByRole('button', { name: 'Expand panel', exact: true }).click()
-    await expect(panel).toHaveClass(/is-expanded/)
+    await draft.fill('Draft retained while toggling Files and switching chats')
+    const filesToggle = page.getByTestId('shell-destination-files')
+    await filesToggle.click()
+    await expect(page.locator('.nawa-files-panel')).toBeHidden()
+    await expect(panel).toBeVisible()
+    await expect(draft).toHaveValue('Draft retained while toggling Files and switching chats')
+    await filesToggle.click()
+    await expect(page.locator('.nawa-files-tree-view')).toBeVisible()
+    await expect(row).toBeVisible()
+    await page.getByTestId('shell-destination-agent').click()
+    await expect(panel.locator('.pi-chat')).toBeVisible()
+    await page.getByTestId('shell-show-chat').click()
+    await expect(draft).toHaveValue('Draft retained while toggling Files and switching chats')
     const tabBar = (await page.locator('.tab-bar').boundingBox())!
-    expect((await panel.boundingBox())!.y).toBeGreaterThan(tabBar.y + tabBar.height)
-    expect((await page.locator('.nawa-panel-backdrop').boundingBox())!.y).toBeGreaterThanOrEqual(
-      tabBar.y + tabBar.height,
-    )
+    expect((await panel.boundingBox())!.y).toBeGreaterThanOrEqual(tabBar.y + tabBar.height)
     await expect(history).toBeVisible()
-    await expect(draft).toHaveValue('Draft retained while expanding and switching chats')
     await page.screenshot({
-      path: screenshotPath('directory-chat-expanded-composer'),
+      path: screenshotPath('workspace-chat-with-files-tree'),
       fullPage: true,
     })
-    await header.getByRole('button', { name: 'Dock panel', exact: true }).click()
-    await expect(panel).not.toHaveClass(/is-expanded/)
     await history.click()
     const conversations = page.getByRole('dialog', { name: 'Conversation history' })
     const activeConversation = conversations.locator(
@@ -196,7 +179,7 @@ test('file context actions prepare exact tables, index only selected files and r
     await expect(activeConversation).toBeVisible()
     await expect(activeConversation).not.toHaveAttribute('data-conversation-id', conversation!)
     await conversations.locator(`button[data-conversation-id="${conversation}"]`).click()
-    await expect(draft).toHaveValue('Draft retained while expanding and switching chats')
+    await expect(draft).toHaveValue('Draft retained while toggling Files and switching chats')
     await draft.fill('')
     await page.screenshot({
       path: screenshotPath('directory-chat-docked-composer'),
@@ -216,7 +199,7 @@ test('file context actions prepare exact tables, index only selected files and r
     await detailsButton.click()
     await expect(setupFailure).toContainText('Choose an embedding model')
     await setupFailure.getByRole('button', { name: 'Close', exact: true }).click()
-    const searchIcon = row.locator('.ex-column-indexed [data-state]')
+    const searchIcon = row.locator('.nawa-file-status[aria-label^="Search:"]')
     const searchTooltip = page.getByRole('tooltip').filter({ hasText: /^Search:/ })
     const analysisTooltip = page.getByRole('tooltip').filter({ hasText: /^Analysis:/ })
     await expect(searchIcon).toHaveAttribute('data-state', 'failed')
@@ -229,14 +212,17 @@ test('file context actions prepare exact tables, index only selected files and r
     })
     await row.click({ button: 'right' })
     await menu.getByRole('menuitem', { name: 'Prepare tables for analysis', exact: true }).click()
-    await expect(row.locator('.ex-column-data [data-state]')).toHaveAttribute('data-state', 'ready')
+    await expect(row.locator('.nawa-file-status[aria-label^="Analysis:"]')).toHaveAttribute(
+      'data-state',
+      'ready',
+    )
     await expect(setupFailure).not.toBeVisible()
     expect(embeddings).toBe(0)
     await expect(
       page
-        .locator('.ex-file-row')
+        .locator('.ex-tree-file')
         .filter({ hasText: 'unselected.csv' })
-        .locator('.ex-column-data [data-state]'),
+        .locator('.nawa-file-status[aria-label^="Analysis:"]'),
     ).toHaveAttribute('data-state', 'waiting')
 
     await page.evaluate(
@@ -267,7 +253,7 @@ test('file context actions prepare exact tables, index only selected files and r
     rejectEmbeddings = false
     await row.click({ button: 'right' })
     await menu.getByRole('menuitem', { name: 'Index for file chat', exact: true }).click()
-    await expect(row.locator('.ex-column-indexed [data-state]')).toHaveAttribute(
+    await expect(row.locator('.nawa-file-status[aria-label^="Search:"]')).toHaveAttribute(
       'data-state',
       'ready',
     )
@@ -311,28 +297,31 @@ test('file context actions prepare exact tables, index only selected files and r
     })
     const updated = 'id,amount\nA,4.00\nB,5.00\nC,6.00\n'
     await writeFile(sales, updated)
-    await expect(row.locator('.ex-column-indexed [data-state]')).toHaveAttribute(
+    await expect(row.locator('.nawa-file-status[aria-label^="Search:"]')).toHaveAttribute(
       'data-state',
       'attention',
     )
-    await expect(row.locator('.ex-column-data [data-state]')).toHaveAttribute(
+    await expect(row.locator('.nawa-file-status[aria-label^="Analysis:"]')).toHaveAttribute(
       'data-state',
       'attention',
     )
     await searchIcon.hover()
     await expect(searchTooltip).toContainText('content changed')
     await expect(searchTooltip).toContainText('Reindex / refresh for file chat')
-    await row.locator('.ex-column-data [data-state]').hover()
+    await row.locator('.nawa-file-status[aria-label^="Analysis:"]').hover()
     await expect(analysisTooltip).toContainText('Prepare tables for analysis')
     await row.click({ button: 'right' })
     await menu
       .getByRole('menuitem', { name: 'Reindex / refresh for file chat', exact: true })
       .click()
-    await expect(row.locator('.ex-column-indexed [data-state]')).toHaveAttribute(
+    await expect(row.locator('.nawa-file-status[aria-label^="Search:"]')).toHaveAttribute(
       'data-state',
       'ready',
     )
-    await expect(row.locator('.ex-column-data [data-state]')).toHaveAttribute('data-state', 'ready')
+    await expect(row.locator('.nawa-file-status[aria-label^="Analysis:"]')).toHaveAttribute(
+      'data-state',
+      'ready',
+    )
     await expect(setupFailure).not.toBeVisible()
     const refreshed = await page.evaluate(
       async (folder) => window.nawaAnalytics.catalog(folder),

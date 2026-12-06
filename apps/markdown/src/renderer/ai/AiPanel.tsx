@@ -209,7 +209,7 @@ export function AiPanel({
   const chatRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const chatContentRef = useRef<HTMLDivElement>(null)
-  const panelWidth = useAiPanelWidth(PANEL_WIDTH_KEY)
+  const panelWidth = useAiPanelWidth(PANEL_WIDTH_KEY, open)
   const { asideRef, resizing } = panelWidth
   const mountedRef = useRef(true)
 

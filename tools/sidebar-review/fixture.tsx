@@ -7,6 +7,7 @@ import { WorkspaceControlPanel } from '../../apps/shell/src/renderer/src/explore
 import { WorkspaceChat } from '../../apps/shell/src/renderer/src/WorkspaceChat'
 import { FileList } from '../../apps/shell/src/renderer/src/explorer/FileList'
 import { ExplorerHome } from '../../apps/shell/src/renderer/src/explorer/ExplorerHome'
+import { TabBar } from '../../apps/shell/src/renderer/src/TabBar'
 import { SettingsModal } from '../../apps/shell/src/renderer/src/SettingsModal'
 import { PanelDialog } from '../../apps/shell/src/renderer/src/explorer/PanelDialog'
 import { RagToolbar } from '../../apps/shell/src/renderer/src/rag/RagToolbar'
@@ -37,16 +38,24 @@ import type { AiGeneralAgentReadiness, AiGeneralAgentTest, AiSettings } from '@n
 import '@nawa/ui/tokens.css'
 import '@nawa/ui/dropdown.css'
 import '../../apps/shell/src/renderer/src/shell.css'
+import '../../apps/shell/src/renderer/src/tabbar.css'
 import '../../apps/shell/src/renderer/src/explorer/explorer.css'
 import './fixture.css'
 
 const clone = <T,>(value: T): T => structuredClone(value)
 const folder = 'C:\\Review workspace\\Quarterly reports'
 const referenceFolder = 'C:\\Review workspace\\Reference library'
+const addedFolder = 'C:\\Review workspace\\Added workspace'
 const employeeFile = folder + '\\employee-data.xlsx'
 const fileStatusMode = new URLSearchParams(location.search).has('file-status')
 const workspaceMode = new URLSearchParams(location.search).has('workspace')
 const unifiedShellMode = new URLSearchParams(location.search).has('unified-shell')
+if (unifiedShellMode) document.body.classList.add('overlay-title-bar')
+let registeredRoots = [
+  { path: folder, name: 'Quarterly reports', usable: true },
+  ...(unifiedShellMode ? [{ path: referenceFolder, name: 'Reference library', usable: true }] : []),
+]
+const workspaceRootListeners = new Set<() => void>()
 document.documentElement.dataset.theme =
   new URLSearchParams(location.search).get('theme') || 'light'
 document.documentElement.dir =
@@ -221,6 +230,10 @@ const state = {
   tabActivations: [] as string[],
   fileSearches: [] as { q: string; ext?: string }[],
   workspaceRootRequests: 0,
+  removedWorkspaceRoots: [] as string[],
+  deletedFiles: [] as string[][],
+  deletedFolders: [] as string[],
+  renamedFiles: [] as { path: string; name: string }[],
 }
 let releaseWorkspaceModelTest: (() => void) | undefined
 let releaseGeneralAgentModelTest: ((cancelled?: boolean) => void) | undefined
@@ -660,14 +673,34 @@ Object.assign(window, {
     }),
     workspaceRoots: async () => {
       state.workspaceRootRequests++
-      return [
-        { path: folder, name: 'Quarterly reports', usable: true },
-        ...(unifiedShellMode
-          ? [{ path: referenceFolder, name: 'Reference library', usable: true }]
-          : []),
-      ]
+      return clone(registeredRoots)
     },
-    onWorkspaceRootsChanged: () => () => {},
+    pickWorkspaceFolder: async () => {
+      state.addFolderRequests++
+      const root = { path: addedFolder, name: 'Added workspace', usable: true }
+      if (!registeredRoots.some((entry) => entry.path === root.path)) registeredRoots.push(root)
+      workspaceRootListeners.forEach((listener) => listener())
+      return clone(root)
+    },
+    removeWorkspaceFolder: async (path: string) => {
+      state.removedWorkspaceRoots.push(path)
+      registeredRoots = registeredRoots.filter((root) => root.path !== path)
+      workspaceRootListeners.forEach((listener) => listener())
+    },
+    deleteFiles: async (paths: string[]) => {
+      state.deletedFiles.push(clone(paths))
+    },
+    deleteFolder: async (path: string) => {
+      state.deletedFolders.push(path)
+    },
+    renameFile: async (path: string, name: string) => {
+      state.renamedFiles.push({ path, name })
+      return { ok: true, path: path.replace(/[^\\/]+$/, name) }
+    },
+    onWorkspaceRootsChanged: (listener: () => void) => {
+      workspaceRootListeners.add(listener)
+      return () => workspaceRootListeners.delete(listener)
+    },
     onFolderChanged: () => () => {},
     onOpenSettings: () => () => {},
     recents: async () => ({
@@ -1453,6 +1486,13 @@ if (workspaceMode) {
         tabListeners.add(listener)
         return () => tabListeners.delete(listener)
       },
+      close: async () => activateFixtureTab('home'),
+      showAppMenu: async () => {},
+      showNewMenu: async () => {},
+      showTabMenu: async () => {},
+      showMenu: async () => {},
+      onDockPreview: () => () => {},
+      notifyChromePressed: () => {},
     },
     nawaExplorer: {
       setLayout: (layout: ExplorerLayout) => state.editorLayouts.push(clone(layout)),
@@ -1499,7 +1539,17 @@ function Fixture() {
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
   }, [])
-  if (workspaceMode) return <ExplorerHome editorTab={unifiedShellMode ? editorTab : undefined} />
+  if (workspaceMode)
+    return unifiedShellMode ? (
+      <div className="app-frame">
+        <TabBar />
+        <div className="app-frame-content ex-frame-content">
+          <ExplorerHome editorTab={editorTab} />
+        </div>
+      </div>
+    ) : (
+      <ExplorerHome />
+    )
   return (
     <div
       className="explorer"

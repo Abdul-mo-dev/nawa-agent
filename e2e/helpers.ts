@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import JSZip from 'jszip'
+import { LAST_LOCATION_KEY } from '../apps/shell/src/renderer/src/explorer/model'
 
 export const SHELL_DIR = resolve(__dirname, '../apps/shell')
 export const ARTIFACTS_DIR = resolve(__dirname, 'artifacts')
@@ -177,18 +178,30 @@ export function screenshotPath(name: string): string {
   return join(ARTIFACTS_DIR, 'screenshots', `${name}.png`)
 }
 
-/** Create a blank file in the current Explorer folder. */
+/** Create through the public native command, retaining the browsed folder as the save target. */
 export async function createNewFile(
   page: Page,
   kind: 'Document' | 'Spreadsheet' | 'Presentation' | 'PDF' | 'Markdown' | 'HTML',
 ): Promise<void> {
-  if (!(await page.locator('.ex-new-button').isVisible()))
-    await page.getByTestId('shell-destination-files').click()
-  await page.locator('.ex-new-button').click()
-  await page
-    .getByRole('menu', { name: 'Explorer actions' })
-    .getByRole('menuitem', { name: kind, exact: true })
-    .click()
+  const methods = {
+    Document: 'newDoc',
+    Spreadsheet: 'newSheet',
+    Presentation: 'newSlide',
+    PDF: 'newPdf',
+    Markdown: 'newMarkdown',
+    HTML: 'newHtml',
+  } as const
+  // File creation remains in the native window menu. These editor fixtures use
+  // its preload command because Playwright cannot inspect an OS-native menu.
+  await page.evaluate(
+    async ({ method, locationKey }) => {
+      const location = JSON.parse(localStorage.getItem(locationKey) || 'null')
+      const dir =
+        location?.kind === 'folder' && typeof location.path === 'string' ? location.path : undefined
+      await window.aiOffice[method](dir ? { dir } : undefined)
+    },
+    { method: methods[kind], locationKey: LAST_LOCATION_KEY },
+  )
 }
 
 /** Read Office ZIP parts without relying on a platform-specific unzip command. */

@@ -18,21 +18,22 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
     await expect(page.locator('html')).toHaveAttribute('lang', 'en-US')
     expect(await page.evaluate(() => window.aiOffice.getLanguage())).toBe('en')
     await page.getByTestId('shell-destination-files').click()
-    const fileSelectors = ['.ex-history', '.ex-search']
+    const fileSelectors = ['.ex-history', '.nawa-file-filter']
     const originalFileLayout = await Promise.all(
       fileSelectors.map((selector) => page.locator(selector).boundingBox()),
     )
-    const openSettings = () => page.locator('.ex-nav-footer button[aria-pressed]').click()
+    const openSettings = () => page.getByTestId('shell-destination-settings').click()
     await openSettings()
     await page.locator('.set-nav-item').filter({ hasText: strings.en.setSecGeneral }).click()
 
     const layoutSelectors = [
       '.tab-strip',
-      '.ex-navigation',
-      '.ex-center',
+      '.nawa-shell-rail',
+      '.nawa-shell-main',
+      '#shell-section-panel',
       '.set-nav',
       '.set-pane',
-      '.set-close',
+      '.nawa-section-close',
     ]
     const originalLayout = await Promise.all(
       layoutSelectors.map((selector) => page.locator(selector).boundingBox()),
@@ -63,19 +64,17 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
           )
         }
       }
-      const nav = (await page.locator('.ex-navigation').boundingBox())!
-      const content = (await page.locator('.ex-center').boundingBox())!
+      const nav = (await page.locator('.nawa-shell-rail').boundingBox())!
+      const content = (await page.locator('.nawa-shell-main').boundingBox())!
       const settingsNav = (await page.locator('.set-nav').boundingBox())!
       const settingsPane = (await page.locator('.set-pane').boundingBox())!
-      const close = (await page.locator('.set-close').boundingBox())!
-      const title = (await page.locator('.set-title').boundingBox())!
+      const close = (await page.locator('.nawa-section-close').boundingBox())!
+      const title = (await page.locator('#shell-section-title').boundingBox())!
       expect(next === 'ar' ? nav.x > content.x : nav.x < content.x).toBe(true)
-      expect(next === 'ar' ? settingsNav.x > settingsPane.x : settingsNav.x < settingsPane.x).toBe(
-        true,
-      )
+      expect(settingsNav.y + settingsNav.height).toBeLessThanOrEqual(settingsPane.y + 1)
       expect(next === 'ar' ? close.x < title.x : close.x > title.x).toBe(true)
       const textDirection = next === 'ar' ? 'rtl' : 'ltr'
-      await expect(page.locator('.set-title')).toHaveCSS('direction', textDirection)
+      await expect(page.locator('#shell-section-title')).toHaveCSS('direction', textDirection)
       await expect(page.locator('.set-field-label').first()).toHaveCSS('direction', textDirection)
       await expect(page.locator('.set-dd .gs-dd-value').first()).toHaveCSS(
         'direction',
@@ -90,13 +89,19 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
             JSON.parse(await readFile(join(userDataDir, 'app-settings.json'), 'utf8')).language,
         )
         .toBe(next)
-      await page.locator('.set-close').click()
+      await page.locator('.nawa-section-close').click()
+      await page.getByTestId('shell-destination-files').click()
       await expect(page.locator('.ex-files-screen')).toBeVisible()
-      const newButton = (await page.locator('.ex-new-button').boundingBox())!
-      const assistantButton = (await page.locator('.ex-assistant-toggle').boundingBox())!
-      expect(
-        next === 'ar' ? assistantButton.x < newButton.x : assistantButton.x > newButton.x,
-      ).toBe(true)
+      await expect(page.locator('.ex-new-button, .ex-file-list')).toHaveCount(0)
+      const addButton = (await page.getByTestId('shell-files-add').boundingBox())!
+      const indexButton = (await page
+        .locator('.nawa-files-header-actions .nawa-index-selected')
+        .boundingBox())!
+      const recentButton = (await page.getByTestId('shell-files-recent').boundingBox())!
+      expect(next === 'ar' ? indexButton.x < addButton.x : indexButton.x > addButton.x).toBe(true)
+      expect(next === 'ar' ? recentButton.x < indexButton.x : recentButton.x > indexButton.x).toBe(
+        true,
+      )
       for (const [index, selector] of fileSelectors.entries()) {
         const box = await page.locator(selector).boundingBox()
         expect(box, `${selector} is visible in ${next}`).not.toBeNull()
@@ -136,7 +141,8 @@ test('Arabic navigation expands toward the left and resizes from the sidebar edg
   })
   const { page } = launched
   try {
-    const nav = page.locator('.ex-navigation')
+    await page.getByTestId('shell-destination-files').click()
+    const nav = page.locator('#shell-section-panel')
     const reports = nav.getByRole('treeitem', { name: 'Reports', exact: true })
     await expect(reports).toHaveAttribute('aria-expanded', 'false')
     await reports.focus()
@@ -146,7 +152,7 @@ test('Arabic navigation expands toward the left and resizes from the sidebar edg
     await page.keyboard.press('ArrowRight')
     await expect(reports).toHaveAttribute('aria-expanded', 'false')
     const before = (await nav.boundingBox())!.width
-    const splitter = page.locator('.ex-navigation-splitter')
+    const splitter = page.locator('.nawa-section-splitter')
     await splitter.focus()
     await page.keyboard.press('ArrowLeft')
     await expect.poll(async () => (await nav.boundingBox())!.width).toBeCloseTo(before + 10, 0)

@@ -219,11 +219,15 @@ for (const mode of ['cooperative', 'incomplete-model recovery', 'contradicted co
       )
       datasetId = dataset.id
       sqlTable = dataset.sqlTable
+      await page.getByTestId('shell-destination-files').click()
       await page.getByRole('treeitem', { name: 'Documents', exact: true }).click()
-      await page.locator('.ex-file-row').filter({ hasText: filename }).getByRole('checkbox').check()
+      await page
+        .locator('.ex-tree-file')
+        .filter({ hasText: filename })
+        .getByRole('checkbox')
+        .check()
       const panel = page.locator('.nawa-workspace-control-panel')
-      if (!(await panel.isVisible()))
-        await page.locator('.ex-file-controls .ex-assistant-toggle').click()
+      if (!(await panel.isVisible())) await page.getByTestId('shell-show-chat').click()
       await panel
         .getByRole('combobox', { name: 'Chat model', exact: true })
         .selectOption('query-receipts')
@@ -242,7 +246,7 @@ for (const mode of ['cooperative', 'incomplete-model recovery', 'contradicted co
         ) {
           await page.reload()
           await page
-            .locator('.ex-file-row')
+            .locator('.ex-tree-file')
             .filter({ hasText: filename })
             .getByRole('checkbox')
             .check()
@@ -289,7 +293,7 @@ for (const mode of ['cooperative', 'incomplete-model recovery', 'contradicted co
       if (mode === 'cooperative') {
         // Reload clears the selection. A new read requires selecting the workbook again.
         await page
-          .locator('.ex-file-row')
+          .locator('.ex-tree-file')
           .filter({ hasText: filename })
           .getByRole('checkbox')
           .check()
@@ -388,15 +392,15 @@ test('Prepare & export records an incomplete request when the model never export
       },
       'http://127.0.0.1:' + address.port + '/v1',
     )
+    await page.getByTestId('shell-destination-files').click()
     await page.getByRole('treeitem', { name: 'Documents', exact: true }).click()
     await page
-      .locator('.ex-file-row')
+      .locator('.ex-tree-file')
       .filter({ hasText: 'orders.csv' })
       .getByRole('checkbox')
       .check()
     const panel = page.locator('.nawa-workspace-control-panel')
-    if (!(await panel.isVisible()))
-      await page.locator('.ex-file-controls .ex-assistant-toggle').click()
+    if (!(await panel.isVisible())) await page.getByTestId('shell-show-chat').click()
     await panel
       .getByRole('combobox', { name: 'Chat model', exact: true })
       .selectOption('export-review')

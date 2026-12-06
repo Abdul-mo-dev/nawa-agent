@@ -348,12 +348,6 @@ function AiTypingIndicator({ label }: { readonly label: string }) {
   )
 }
 
-/** Resizable panel width: always opens at the default (drag-resize lasts for
- * the session only); min/max match the Excel panel */
-// A persisted width used to be restored here; drop the stale key so old
-// (possibly bug-shrunken) values never come back
-localStorage.removeItem('slides-ai-panel-width')
-
 export function AiPanel({
   slides,
   current,

@@ -9,7 +9,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const output = path.join(root, '.task/file-status-review')
 await fs.mkdir(output, { recursive: true })
 const server = await createReviewServer()
-const browser = await chromium.launch({ headless: true })
+const browser = await chromium.launch({
+  headless: true,
+  executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
+})
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
 page.setDefaultTimeout(30000)
 const errors = []
@@ -47,6 +50,18 @@ try {
     ['ready', 'busy', 'unavailable', 'failed', 'unavailable', 'waiting', 'unavailable'],
   )
   console.log('PASS search and analysis states appear in the file table')
+  check(
+    'Indexed search uses the library glyph while analysis readiness retains its check',
+    (await page
+      .locator('.ex-column-indexed [data-state="ready"] svg[data-icon="library"]')
+      .count()) === 1 &&
+      (await page
+        .locator('.ex-column-data [data-state="ready"] svg[data-icon="check"]')
+        .count()) === 1 &&
+      (await page
+        .locator('.ex-column-indexed [data-state="ready"] svg[data-icon="check"]')
+        .count()) === 0,
+  )
   await page.getByRole('img', { name: 'Search: Indexing…', exact: true }).hover()
   await page.getByRole('tooltip').waitFor()
   check(

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react'
+import { act, createElement, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { FolderListing, FolderRoot } from '../src/shared/home-api'
@@ -38,12 +38,14 @@ function Harness({
   revision = 0,
   allRoots,
   documents = false,
+  controls,
 }: {
   current?: FolderRoot
   selectedPath?: string
   revision?: number
   allRoots?: FolderRoot[]
   documents?: boolean
+  controls?: Partial<Omit<ComponentProps<typeof DirectoryTree>, 'root' | 'roots'>>
 }) {
   directories = useDirectories()
   return createElement(DirectoryTree, {
@@ -55,6 +57,7 @@ function Harness({
     load: directories.load,
     navigate,
     onContext: vi.fn(),
+    ...controls,
   })
 }
 beforeEach(() => {
@@ -185,7 +188,10 @@ it('shows a restored disconnected folder as unavailable without a loading spinne
       ),
     )
     expect(list).not.toHaveBeenCalled()
-    expect(host.querySelector('.ex-empty h2')?.textContent).toBe('Unavailable')
+    expect(host.querySelector('.ex-tree-message[role="status"]')?.textContent).toContain(
+      'unavailable',
+    )
+    expect(host.querySelector('.ex-file-list')).toBeNull()
     expect(host.querySelector('.ex-spinner')).toBeNull()
     expect(host.textContent).not.toContain('This folder is not in the workspace.')
   } finally {
@@ -383,4 +389,83 @@ it('bounds large folder rows, reveals more on request, and keeps a restored sele
   } finally {
     frame.mockRestore()
   }
+})
+
+it('keeps selection, file status and root removal in the same filtered document tree', async () => {
+  const file = (name: string, parent = folder.path) => ({
+    path: `${parent}\\${name}`,
+    name,
+    ext: 'xlsx',
+    mtimeMs: 1,
+    sizeBytes: 4,
+    starred: false,
+  })
+  const budget = file('budget.xlsx'),
+    notes = file('notes.xlsx'),
+    nested = file('budget-nested.xlsx', child)
+  list.mockImplementation(async (path) => ({
+    ...listing(path, path === folder.path ? [child] : []),
+    files: path === folder.path ? [budget, notes] : [nested],
+  }))
+  const statuses = vi.fn(async (paths: string[]) =>
+    paths.map((path) => ({ path, status: 'embedded', chunks: 1 })),
+  )
+  Object.assign(window, {
+    nawaRag: { statuses, progress: async () => ({ running: false }), onChanged: () => () => {} },
+    nawaAnalytics: {
+      statuses: async () => [],
+      progress: async () => ({ running: false }),
+      onChanged: () => () => {},
+    },
+  })
+  const select = vi.fn(),
+    remove = vi.fn(),
+    rename = vi.fn(),
+    deleted = vi.fn()
+  const controls = {
+    selected: new Set<string>(),
+    onSelect: select,
+    onRemoveRoot: remove,
+    onRename: rename,
+    onDelete: deleted,
+  }
+  await render({ documents: true, controls })
+  const row = (name: string) =>
+    host.querySelector<HTMLElement>(`[role="treeitem"][aria-label="${name}"]`)!
+  expect(host.querySelectorAll('[data-testid="shell-root-remove"]')).toHaveLength(1)
+  expect(row('Reports').querySelector('[data-testid="shell-root-remove"]')).toBeNull()
+  expect(row('budget.xlsx').querySelector('[data-icon="library"]')).not.toBeNull()
+  await act(async () =>
+    row('budget.xlsx').querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(),
+  )
+  expect(select).toHaveBeenLastCalledWith(expect.objectContaining({ path: budget.path }), {
+    toggle: true,
+  })
+  expect(openFile).not.toHaveBeenCalled()
+  expect(navigate).not.toHaveBeenCalled()
+  await render({ documents: true, controls: { ...controls, selected: new Set([budget.path]) } })
+  expect(row('budget.xlsx').getAttribute('aria-selected')).toBe('true')
+  await act(async () =>
+    row('budget.xlsx').dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true })),
+  )
+  expect(rename).toHaveBeenCalledWith(expect.objectContaining({ path: budget.path }))
+  await act(async () =>
+    row('budget.xlsx').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }),
+    ),
+  )
+  expect(deleted).toHaveBeenCalledWith(expect.objectContaining({ path: budget.path }))
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[data-testid="shell-root-remove"]')!.click(),
+  )
+  expect(remove).toHaveBeenCalledExactlyOnceWith(folder)
+  expect(navigate).not.toHaveBeenCalled()
+  await render({ documents: true, controls: { ...controls, filter: 'budget' } })
+  expect(row('notes.xlsx')).toBeNull()
+  expect(row('Reports')).not.toBeNull()
+  await act(async () => row('Reports').querySelector<HTMLButtonElement>('.ex-tree-toggle')!.click())
+  expect(row('budget-nested.xlsx')).not.toBeNull()
+  statuses.mockClear()
+  await render({ documents: true, controls: { ...controls, active: false } })
+  expect(statuses).not.toHaveBeenCalled()
 })

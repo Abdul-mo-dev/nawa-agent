@@ -41,6 +41,15 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   width: max(8px, env(titlebar-area-x, 0px));
 }
 
+/* Keep the product mark at the physical left, clear of native caption controls. */
+.tab-bar-brand {
+  display: flex;
+  flex: 0 0 36px;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+}
+
 /* Windows/Linux caption buttons are drawn over the strip's right end
    (titleBarOverlay); the Window Controls Overlay env vars give their width,
    and resolve to 0 where the overlay is absent */
@@ -52,6 +61,9 @@ body.overlay-title-bar .tab-bar-drag-spacer {
 /* Native caption buttons keep the OS position while the tab UI mirrors. */
 html[dir='rtl'] .tab-bar-drag-spacer {
   order: 4;
+}
+html[dir='rtl'] .tab-bar-brand {
+  order: 3;
 }
 html[dir='rtl'] .tab-bar-caption-spacer {
   order: -1;

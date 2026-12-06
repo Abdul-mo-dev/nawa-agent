@@ -309,7 +309,7 @@
 
 body {
   margin: 0;
-  min-width: 720px;
+  min-width: 0;
   min-height: 100vh;
   overflow: hidden;
   /* Grayscale antialiasing to match docs/slides: without it, same-weight text renders noticeably bolder on macOS */
@@ -1546,8 +1546,13 @@ button.check-item:hover {
  * its column is drag-resizable: driven by --copilot-width (updated by the AiChatPanel resizer) */
 .sheet-body {
   display: grid;
-  grid-template-columns: var(--copilot-width, 440px) minmax(0, 1fr);
+  grid-template-columns: min(var(--copilot-width, 440px), max(0px, calc(100% - 240px))) minmax(
+      0,
+      1fr
+    );
+  min-width: 0;
   min-height: 0;
+  overflow: hidden;
   transition: grid-template-columns 180ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -1558,6 +1563,7 @@ button.check-item:hover {
   grid-template-rows: minmax(0, 1fr) auto;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
 }
 
 .workbook-area {

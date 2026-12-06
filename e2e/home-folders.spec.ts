@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { createNewFile, launchShell, closeAndSaveVideo, screenshotPath } from './helpers'
 
 /** Explorer folder operations against a scratch workspace on the real disk. */
@@ -36,54 +36,58 @@ test.describe('home folders panel', () => {
     })
     const { page } = launched
     try {
-      const tree = page.getByRole('tree', { name: `${basename(root)} documents` })
+      await page.getByTestId('shell-destination-files').click()
+      const tree = page.getByRole('tree', { name: 'Files', exact: true })
       await expect(tree.getByRole('treeitem', { name: 'Clients' })).toBeVisible()
       await expect(tree.getByRole('treeitem', { name: 'Personal' })).toBeVisible()
       await tree
         .getByRole('treeitem', { name: 'Clients' })
-        .getByRole('button', { name: 'Expand Clients' })
+        .getByRole('button', { name: 'Expand folder · Clients' })
         .click()
       await tree.getByRole('treeitem', { name: 'Contracts' }).click()
-      await expect(page.locator('.ex-file-row', { hasText: 'deal.md' })).toBeVisible()
+      await tree.getByRole('button', { name: 'Expand folder · Contracts', exact: true }).click()
+      await expect(tree.getByRole('treeitem', { name: 'deal.md', exact: true })).toBeVisible()
+      await expect(page.locator('.ex-file-list, .ex-new-button')).toHaveCount(0)
       await page.screenshot({ path: screenshotPath('home-folders-contracts') })
 
-      await page.locator('.ex-new-button').click()
-      await page.getByRole('menuitem', { name: 'Folder', exact: true }).click()
+      await tree.getByRole('treeitem', { name: 'Contracts', exact: true }).focus()
+      await page.keyboard.press('ControlOrMeta+Shift+N')
       const createDialog = page.getByRole('dialog', { name: 'Create folder' })
       await createDialog.getByRole('textbox', { name: 'Name' }).fill('Drafts')
       await createDialog.getByRole('button', { name: 'Save' }).click()
-      await expect(page.locator('.ex-file-row', { hasText: 'Drafts' })).toBeVisible()
+      await expect(tree.getByRole('treeitem', { name: 'Drafts', exact: true })).toBeVisible()
       expect(existsSync(join(root, 'Clients', 'Contracts', 'Drafts'))).toBe(true)
 
-      await page.locator('.ex-file-row', { hasText: 'deal.md' }).click({ button: 'right' })
+      await tree.getByRole('treeitem', { name: 'deal.md', exact: true }).click({ button: 'right' })
       await page.getByRole('menuitem', { name: /^Cut\b/ }).click()
       await tree.getByRole('treeitem', { name: 'Personal' }).click()
-      await page.locator('.ex-center').click({ button: 'right', position: { x: 120, y: 240 } })
-      await page.getByRole('menuitem', { name: /^Paste\b/ }).click()
-      await expect(page.locator('.ex-file-row', { hasText: 'deal.md' })).toBeVisible()
+      await tree.getByRole('treeitem', { name: 'Personal', exact: true }).focus()
+      await page.keyboard.press('ControlOrMeta+V')
+      await tree.getByRole('button', { name: 'Expand folder · Personal', exact: true }).click()
+      await expect(tree.getByRole('treeitem', { name: 'deal.md', exact: true })).toBeVisible()
       expect(existsSync(join(root, 'Personal', 'deal.md'))).toBe(true)
       expect(existsSync(join(root, 'Clients', 'Contracts', 'deal.md'))).toBe(false)
 
       await tree.getByRole('treeitem', { name: 'Contracts' }).click()
-      await page.locator('.ex-file-row', { hasText: 'Drafts' }).click({ button: 'right' })
+      await tree.getByRole('treeitem', { name: 'Drafts', exact: true }).click({ button: 'right' })
       await page.getByRole('menuitem', { name: /^Rename\b/ }).click()
       const renameDialog = page.getByRole('dialog', { name: 'Rename item' })
       await renameDialog.getByRole('textbox', { name: 'Name' }).fill('Final')
       await renameDialog.getByRole('button', { name: 'Save' }).click()
-      await expect(page.locator('.ex-file-row', { hasText: 'Final' })).toBeVisible()
+      await expect(tree.getByRole('treeitem', { name: 'Final', exact: true })).toBeVisible()
       expect(existsSync(join(root, 'Clients', 'Contracts', 'Final'))).toBe(true)
 
-      await page.locator('.ex-file-row', { hasText: 'Final' }).click({ button: 'right' })
+      await tree.getByRole('treeitem', { name: 'Final', exact: true }).click({ button: 'right' })
       await page.getByRole('menuitem', { name: /^Move to Recycle Bin\b/ }).click()
       await page
         .getByRole('dialog', { name: 'Move selected items to Recycle Bin?' })
         .getByRole('button', { name: 'Move to Recycle Bin' })
         .click()
-      await expect(page.locator('.ex-file-row', { hasText: 'Final' })).toHaveCount(0)
+      await expect(tree.getByRole('treeitem', { name: 'Final', exact: true })).toHaveCount(0)
       expect(existsSync(join(root, 'Clients', 'Contracts', 'Final'))).toBe(false)
 
       await tree.getByRole('treeitem', { name: 'Personal' }).click()
-      await expect(page.locator('.ex-file-row', { hasText: 'deal.md' })).toBeVisible()
+      await expect(tree.getByRole('treeitem', { name: 'deal.md', exact: true })).toBeVisible()
       await page.screenshot({ path: screenshotPath('home-folders-personal') })
     } finally {
       await closeAndSaveVideo(launched, 'home-folders')
@@ -98,8 +102,9 @@ test.describe('home folders panel', () => {
     })
     const { page } = launched
     try {
+      await page.getByTestId('shell-destination-files').click()
       await page.getByRole('treeitem', { name: 'Personal' }).click()
-      await expect(page.locator('.ex-content-heading h1')).toHaveText('Personal')
+      await expect(page.locator('.ex-breadcrumbs [aria-current="page"]')).toHaveText('Personal')
       await createNewFile(page, 'PDF')
       const hasFile = (dir: string, extension: string) =>
         existsSync(dir) && readdirSync(dir).some((file) => file.endsWith(extension))
@@ -108,7 +113,7 @@ test.describe('home folders panel', () => {
       await expect(page.getByRole('tab', { name: /\.pdf$/i })).toBeVisible()
 
       await page.locator('.tab-bar .tab-item.tab-home').click()
-      await expect(page.locator('.ex-content-heading h1')).toHaveText('Personal')
+      await expect(page.locator('.ex-breadcrumbs [aria-current="page"]')).toHaveText('Personal')
       await createNewFile(page, 'Spreadsheet')
       expect(hasFile(join(root, 'Personal'), '.xlsx')).toBe(false)
       expect(hasFile(root, '.xlsx')).toBe(false)

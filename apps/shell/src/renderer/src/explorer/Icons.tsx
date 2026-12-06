@@ -35,6 +35,7 @@ const paths = {
   check: 'm4 12 5 5L20 6',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   folder: 'M3 6V4h6l3 3h9v13H3Z',
+  files: 'M8 3h8l4 4v14H8ZM16 3v5h4M4 7H2v14a2 2 0 0 0 2 2h12M11 12h6M11 16h6',
   index: 'M4 3h10l4 4v4M14 3v5h4M4 3v18h7M7 12h4M7 16h3M18 14v8M14 18h8',
   embedding:
     'M2 5h4M2 12h5M2 19h4M7 9.5l2.5 2.5L7 14.5M12 7v10M13.5 6.3l5 4.4M18.5 13.3l-5 4.4M14 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM22 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM14 19a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z',
@@ -55,6 +56,7 @@ export function Icon({
   return (
     <svg
       className={`ex-icon ${['left', 'right', 'chevron', 'pane', 'list', 'sort'].includes(name) ? 'ex-directional-icon' : ''} ${className}`}
+      data-icon={name}
       width={size}
       height={size}
       viewBox="0 0 24 24"

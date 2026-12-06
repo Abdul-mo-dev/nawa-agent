@@ -81,6 +81,9 @@ it('shows an actionable waiting state in the permanent navigation while an edito
     ),
   )
   const folders = box.querySelector<HTMLButtonElement>('[data-testid="shell-destination-files"]')!
+  const workspace = box.querySelector<HTMLButtonElement>('[data-testid="shell-show-chat"]')!
+  expect(workspace.querySelector('[data-icon="files"]')).not.toBeNull()
+  expect(workspace.querySelector('.nawa-icon')).toBeNull()
   expect(folders.getAttribute('aria-label')).toBe('Files')
   expect(folders.getAttribute('aria-expanded')).toBe('false')
   expect(

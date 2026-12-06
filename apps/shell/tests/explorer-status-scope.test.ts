@@ -184,6 +184,8 @@ it('shows live per-file indexing and analysis icons with details on hover and fo
     'unavailable',
   ])
   expect(icons('indexed')[0].textContent).toBe('')
+  expect(icons('indexed')[2].querySelector('[data-icon="library"]')).not.toBeNull()
+  expect(icons('data')[2].querySelector('[data-icon="check"]')).not.toBeNull()
   expect(icons('indexed')[0].getAttribute('aria-label')).toBe('Search: Indexing…')
   await act(async () =>
     icons('indexed')[0].dispatchEvent(new MouseEvent('mouseover', { bubbles: true })),
@@ -224,6 +226,7 @@ it.each(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'tif', 'tiff'])(
     const icon = host.querySelector<HTMLElement>('.ex-column-indexed [data-state]')!
     expect(icon.dataset.state).toBe('ready')
     expect(icon.getAttribute('aria-label')).toBe('Search: Image text indexed (OCR)')
+    expect(icon.querySelector('[data-icon="library"]')).not.toBeNull()
     await act(async () => icon.focus())
     const details = document.querySelector('[role="tooltip"]')?.textContent
     expect(details).toContain('1 passages')

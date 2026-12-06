@@ -28,9 +28,38 @@ html[data-ai-panel-side='right'] .ai-dock {
   order: 1;
 }
 
+/* CSS contains the dock immediately while ResizeObserver reconciles its saved width. */
+:is(.app-main, .file-preview-workspace) > .ai-dock {
+  flex-shrink: 0;
+  min-inline-size: 0;
+  max-inline-size: max(0px, calc(100% - 240px));
+  box-sizing: border-box;
+}
+:is(.app-main, .file-preview-workspace) > .ai-dock.collapsed {
+  max-inline-size: 100%;
+}
+.ai-dock > .nawa-chat-panel {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+:is(.app-main, .file-preview-workspace) {
+  min-inline-size: 0;
+  overflow: hidden;
+}
+.app-main > .app-content {
+  min-inline-size: min(240px, 100%);
+  min-block-size: 0;
+  overflow: hidden;
+}
+
 /* Sheets has a two-column grid instead of the other apps' flex docks. */
 html[data-ai-panel-side='right'] .sheet-body {
-  grid-template-columns: minmax(0, 1fr) var(--copilot-width, 440px);
+  grid-template-columns: minmax(0, 1fr) min(
+      var(--copilot-width, 440px),
+      max(0px, calc(100% - 240px))
+    );
 }
 
 html[data-ai-panel-side='right'] .sheet-body > .copilot {

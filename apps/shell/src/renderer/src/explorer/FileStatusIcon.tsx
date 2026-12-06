@@ -11,12 +11,14 @@ export function FileStatusIcon({
   details = [],
   percent,
   expanded = false,
+  readyIcon = 'check',
 }: {
   state: FileStatusState
   label: string
   details?: string[]
   percent?: number
   expanded?: boolean
+  readyIcon?: 'check' | 'library'
 }) {
   const id = useId()
   const anchor = useRef<HTMLSpanElement>(null)
@@ -56,6 +58,7 @@ export function FileStatusIcon({
         }}
       >
         <svg
+          data-icon={state === 'ready' ? readyIcon : undefined}
           width="18"
           height="18"
           viewBox="0 0 20 20"
@@ -91,7 +94,13 @@ export function FileStatusIcon({
               />
             </>
           ) : state === 'ready' ? (
-            <path d="m4 10 4 4 8-9" />
+            <path
+              d={
+                readyIcon === 'library'
+                  ? 'M2.5 3h3v13h-3ZM8.5 3h3v13h-3ZM13 4l2.8-.8 3.2 12-2.8.8ZM2 18h16'
+                  : 'm4 10 4 4 8-9'
+              }
+            />
           ) : state === 'waiting' ? (
             <>
               <circle cx="10" cy="10" r="7" />

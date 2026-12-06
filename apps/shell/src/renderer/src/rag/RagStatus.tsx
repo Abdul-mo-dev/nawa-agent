@@ -157,6 +157,7 @@ export function RagBadge({
   return (
     <FileStatusIcon
       state={state}
+      readyIcon="library"
       label={s('Search') + ': ' + s(label)}
       details={details}
       percent={percent}

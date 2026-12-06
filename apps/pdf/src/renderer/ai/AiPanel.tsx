@@ -271,7 +271,7 @@ export function AiPanel({
         /* silent */
       })
   }, [filePath])
-  const panelWidth = useAiPanelWidth(PANEL_WIDTH_KEY)
+  const panelWidth = useAiPanelWidth(PANEL_WIDTH_KEY, open)
   const { asideRef, resizing } = panelWidth
   const settingsRef = useRef<AiSettings | null>(null)
   const langRef = useRef(lang)

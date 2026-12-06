@@ -21,6 +21,12 @@ for (const [lang, removedLabel] of [
       const historyButton = page.getByTestId('shell-destination-history')
       const historyPopup = page.locator('.nawa-history-panel')
       await expect(rail).toBeVisible()
+      await expect(page.getByTestId('shell-window-brand')).toBeVisible()
+      await expect(page.getByTestId('shell-window-brand').locator('.nawa-icon')).toHaveCount(1)
+      await expect(rail.locator('.nawa-icon')).toHaveCount(0)
+      await expect(page.getByTestId('shell-show-chat').locator('[data-icon="files"]')).toHaveCount(
+        1,
+      )
       await expect(panel).toBeHidden()
       await expect(rail.locator('[data-testid^="shell-destination-"]')).toHaveCount(5)
       await expect(page.getByTestId('shell-destination-agent')).toBeVisible()
@@ -82,6 +88,12 @@ for (const [lang, removedLabel] of [
       await expect(activeChat.locator('textarea')).toHaveValue(drafts.workspace)
 
       await page.getByTestId('shell-destination-files').click()
+      const fileActions = panel.locator('.nawa-files-header-actions')
+      await expect(fileActions.getByTestId('shell-files-add')).toBeVisible()
+      await expect(fileActions.locator('.nawa-index-selected')).toBeVisible()
+      await expect(panel.locator('.ex-new-button')).toHaveCount(0)
+      await expect(panel.locator('.nawa-files-tree-view')).toBeVisible()
+      await expect(panel.locator('.ex-file-list')).toHaveCount(0)
       await panel.locator('.ex-file-options').click()
       await expect(page.locator('.ex-menu')).toBeVisible()
       await expect(page.getByRole('menuitem', { name: 'Original home', exact: true })).toHaveCount(

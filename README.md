@@ -8,9 +8,9 @@ Nawa is an office workspace built on an [upstream open-source project](NOTICE). 
 
 ## What Nawa provides
 
-The desktop opens on chat in one persistent layout. The 60px icon rail's **Nawa** and **Agent** shortcuts return to the current Workspace or General Agent conversation and draft. **Home**, **Files** and **Settings** share one adjacent panel; selecting its active icon closes it. Drag the panel edge to resize it on desktop. In a narrow window, the panel overlays the main area.
+The desktop opens on chat in one persistent layout. The Nawa logo sits at the far left of the window header. In the 60px icon rail, the documents icon returns to the current **Workspace chat**, and **Agent** returns to the current General Agent conversation and draft. **Home**, **Files** and **Settings** share one adjacent panel; selecting its active icon closes it. Drag the panel edge to resize it on desktop. In a narrow window, the panel overlays the main area.
 
-**Files** shows all registered folders and their nested folders and documents in one tree. Open a document directly from the tree, or select a folder to use its file list and selection controls. Recent and Starred shortcuts sit beside the Files heading; Add folder, Remove workspace folder and the visible **Filter files** field keep browsing controls together.
+**Files** shows all registered folders and their documents in one tree. Expand folders, open documents directly, and select sources with the row checkboxes or Ctrl/Command-click and Shift-click. **Add folder** and **Index selected files** sit before Recent and Starred in the Files header. Each registered root has its own trailing **Remove workspace folder** button, which removes the shortcut and keeps the files on disk. **Filter files** narrows the tree by name; Recent and Starred switch the same panel to their collection lists. Search-ready files use a library icon, with status details on hover or keyboard focus.
 
 **Conversation history** opens a popover beside the rail while preserving the open section and document. Search saved chats and combine **Mode**, **Status** and **Folder** in one **Filters** dropdown. The categories retain independent selections; **Reset filters** keeps the search text.
 

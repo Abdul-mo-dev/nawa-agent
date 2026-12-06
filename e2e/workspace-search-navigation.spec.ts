@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { closeAndSaveVideo, launchShell } from './helpers'
 
-test('Files shows multiple document roots, filters the current list, and retains editor and chat state', async () => {
+test('Files uses one selectable document tree and retains editor and chat state', async () => {
   const scratch = await mkdtemp(join(tmpdir(), 'nawa-document-tree-'))
   const documents = join(scratch, 'Documents')
   const archive = join(scratch, 'Archive')
@@ -44,6 +44,7 @@ test('Files shows multiple document roots, filters the current list, and retains
     await expect(panel.locator('.ex-address-input, .ex-address-edit')).toHaveCount(0)
     await expect(page.getByTestId('shell-destination-search')).toHaveCount(0)
     await expect(page.locator('.ex-workspace-search')).toHaveCount(0)
+    await expect(panel.locator('.ex-file-list, .ex-new-button')).toHaveCount(0)
     await expect(
       panel.locator('.nawa-section-header').getByTestId('shell-files-recent'),
     ).toBeVisible()
@@ -51,10 +52,22 @@ test('Files shows multiple document roots, filters the current list, and retains
       panel.locator('.nawa-section-header').getByTestId('shell-files-starred'),
     ).toBeVisible()
     const filter = panel.getByRole('searchbox', { name: 'Filter files', exact: true })
-    const add = panel.getByRole('button', { name: 'Add folder', exact: true })
-    const remove = panel.getByRole('button', { name: 'Remove workspace folder', exact: true })
-    expect((await add.boundingBox())!.x).toBeLessThan((await remove.boundingBox())!.x)
-    expect((await remove.boundingBox())!.x).toBeLessThan((await filter.boundingBox())!.x)
+    const add = panel.getByTestId('shell-files-add')
+    const index = panel.locator('.nawa-files-header-actions .nawa-index-selected')
+    const recent = panel.getByTestId('shell-files-recent')
+    expect((await add.boundingBox())!.x).toBeLessThan((await index.boundingBox())!.x)
+    expect((await index.boundingBox())!.x).toBeLessThan((await recent.boundingBox())!.x)
+    await expect(tree.getByTestId('shell-root-remove')).toHaveCount(2)
+    const archiveRoot = tree.getByRole('treeitem', { name: 'Archive', exact: true })
+    const remove = archiveRoot.getByRole('button', {
+      name: 'Remove workspace folder: Archive',
+      exact: true,
+    })
+    const rootBounds = (await archiveRoot.boundingBox())!
+    const removeBounds = (await remove.boundingBox())!
+    expect(removeBounds.x + removeBounds.width).toBeGreaterThanOrEqual(
+      rootBounds.x + rootBounds.width - 6,
+    )
 
     await tree.getByRole('button', { name: 'Expand folder · Nested', exact: true }).click()
     const document = tree.getByRole('treeitem', { name: 'budget-notes.md', exact: true })
@@ -64,17 +77,15 @@ test('Files shows multiple document roots, filters the current list, and retains
     await expect(documentTab).toBeVisible()
     await expect(documentTab).toHaveAttribute('aria-selected', 'true')
     await expect(documentTab.locator('.tab-title')).toHaveCount(0)
-    await expect(panel.locator('.ex-content-heading h1')).toHaveText('Nested')
+    await expect(panel.locator('.ex-breadcrumbs [aria-current="page"]')).toHaveText('Nested')
+    await expect(panel.locator('.ex-file-list')).toHaveCount(0)
     await expect(tree.getByRole('treeitem', { name: 'Archive', exact: true })).toBeVisible()
     await page.getByTestId('shell-show-chat').click()
     await expect(composer).toHaveValue(draft)
     await filesButton.click()
     await filter.fill('budget')
-    await expect(panel.locator('.ex-file-row')).toHaveCount(1)
-    const selected = panel
-      .locator('.ex-file-row')
-      .filter({ hasText: 'budget-notes.md' })
-      .locator('input[type="checkbox"]')
+    await expect(tree.locator('[data-kind="file"]')).toHaveCount(1)
+    const selected = document.getByRole('checkbox')
     await selected.check()
     await page.getByTestId('shell-destination-home').click()
     await filesButton.click()
@@ -82,7 +93,7 @@ test('Files shows multiple document roots, filters the current list, and retains
     await expect(selected).toBeChecked()
     await filter.press('Escape')
     await expect(filter).toHaveValue('')
-    await expect(panel.locator('.ex-file-row')).toHaveCount(2)
+    await expect(tree.locator('[data-kind="file"]')).toHaveCount(3)
     await expect(selected).toBeChecked()
     await tree.getByRole('button', { name: 'Collapse folder · Documents', exact: true }).click()
     await expect(document).toHaveCount(0)
@@ -90,8 +101,9 @@ test('Files shows multiple document roots, filters the current list, and retains
     await tree.getByRole('button', { name: 'Expand folder · Documents', exact: true }).click()
     await expect(document).toBeVisible()
     await tree.getByRole('treeitem', { name: 'Archive', exact: true }).click()
-    await expect(panel.locator('.ex-content-heading h1')).toHaveText('Archive')
-    await expect(panel.locator('.ex-file-row')).toContainText('archived.md')
+    await expect(panel.locator('.ex-breadcrumbs [aria-current="page"]')).toHaveText('Archive')
+    await expect(tree.getByRole('treeitem', { name: 'archived.md', exact: true })).toBeVisible()
+    await expect(panel.locator('.ex-file-list')).toHaveCount(0)
     await expect(documentTab).toBeVisible()
     await expect(composer).toHaveValue(draft)
     await launched.app.evaluate(({ BrowserWindow }) => {

@@ -1,7 +1,7 @@
 import { useEffect, useState, type KeyboardEvent, type Ref } from 'react'
 import type { AgentChatSummary } from '../../../shared/general-agent-api'
 import { useI18n } from '../locale'
-import { Icon, NawaIcon, type IconName } from '../explorer/Icons'
+import { Icon, type IconName } from '../explorer/Icons'
 import { explorerText } from '../explorer/strings'
 import { LAST_LOCATION_KEY } from '../explorer/model'
 import { useSidebarText } from '../explorer/sidebar-i18n'
@@ -174,13 +174,13 @@ export function ShellNavigation({
         type="button"
         data-rail-control
         data-testid="shell-show-chat"
-        className="ex-rail-button ex-rail-brand"
+        className={'ex-rail-button' + (chatMode === 'workspace' ? ' is-current' : '')}
         aria-label={chatLabels.workspace}
         title={chatLabels.workspace}
         aria-pressed={chatMode === 'workspace'}
         onClick={onShowChat}
       >
-        <NawaIcon size={28} />
+        <Icon name="files" size={20} />
       </button>
       <div className="ex-rail-sections">
         <button

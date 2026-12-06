@@ -50,7 +50,11 @@ export function OutlinePane({
 
   return (
     <>
-      <aside className="md-outline" aria-label={t('outline')} style={{ width: current }}>
+      <aside
+        className="md-outline"
+        aria-label={t('outline')}
+        style={{ width: current, flexBasis: current }}
+      >
         <div className="md-outline-title">{t('outline')}</div>
         {items.length === 0 ? (
           <div className="md-outline-empty">{t('outlineEmpty')}</div>

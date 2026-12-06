@@ -163,7 +163,7 @@ async function render() {
   )
 }
 const row = (item: Item) =>
-  [...host.querySelectorAll<HTMLElement>('.ex-file-row')].find(
+  [...host.querySelectorAll<HTMLElement>('.ex-tree-row')].find(
     (node) => node.dataset.path === item.path,
   )!
 const action = (name: string) =>
@@ -177,9 +177,12 @@ const rightClick = (item: Item) =>
     ),
   )
 const select = (item: Item, additive = false) =>
-  act(async () =>
-    row(item).dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: additive })),
-  )
+  act(async () => {
+    if (!additive)
+      for (const checked of host.querySelectorAll<HTMLInputElement>('.ex-tree-checkbox:checked'))
+        checked.click()
+    row(item).querySelector<HTMLInputElement>('.ex-tree-checkbox')!.click()
+  })
 const click = (name: string) => act(async () => action(name).click())
 
 it('validates source-management handoffs and opens the selected sources from More actions', async () => {
@@ -237,6 +240,39 @@ it('preserves a multi-selection and prepares only its supported tables', async (
   await click('Index for file chat')
   expect(indexSelected).toHaveBeenCalledExactlyOnceWith(folder, [sales.path, notes.path], true)
   expect(prepareSelected).toHaveBeenCalledExactlyOnceWith(folder, [sales.path])
+})
+
+it('indexes a checked file in another registered root with its own scope and blocks mixed-root batches', async () => {
+  const archive = 'D:\\Archive'
+  const archived = { ...sales, path: archive + '\\archived.xlsx', name: 'archived.xlsx' }
+  const originalList = window.aiOffice.listWorkspaceFolder
+  Object.assign(window.aiOffice, {
+    workspaceRoots: async () => [
+      { path: folder, name: 'Workspace', usable: true },
+      { path: archive, name: 'Archive', usable: true },
+    ],
+    listWorkspaceFolder: async (path: string) =>
+      path === archive ? { dir: archive, folders: [], files: [archived] } : originalList(path),
+  })
+  await render()
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[data-testid="shell-destination-files"]')!.click(),
+  )
+  await select(archived)
+  const index = host.querySelector<HTMLButtonElement>(
+    '.nawa-files-header-actions .nawa-index-selected',
+  )!
+  expect(index.disabled).toBe(false)
+  expect(JSON.parse(localStorage.getItem(LAST_LOCATION_KEY)!)).toEqual({
+    kind: 'folder',
+    path: folder,
+  })
+  await act(async () => index.click())
+  expect(indexSelected).toHaveBeenCalledExactlyOnceWith(archive, [archived.path], true)
+  expect(prepareSelected).toHaveBeenCalledExactlyOnceWith(archive, [archived.path])
+  await select(sales, true)
+  expect(index.disabled).toBe(true)
+  expect(indexSelected).toHaveBeenCalledTimes(1)
 })
 
 it('offers refresh for changed or previously indexed sources and preserves menu keyboard focus', async () => {

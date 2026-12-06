@@ -73,6 +73,9 @@ it.each(['en', 'ar'] as const)(
       ),
     )
     const documentTabs = host.querySelectorAll<HTMLElement>('.tab-document')
+    const brand = host.querySelector<HTMLElement>('.tab-bar [data-testid="shell-window-brand"]')!
+    expect(brand.getAttribute('aria-label')).toBe('Nawa')
+    expect(brand.querySelector('.nawa-icon')).not.toBeNull()
     expect(documentTabs).toHaveLength(2)
     expect(documentTabs[0].getAttribute('aria-label')).toBe('First.md')
     expect(documentTabs[0].title).toBe('C:\\Files\\First.md')

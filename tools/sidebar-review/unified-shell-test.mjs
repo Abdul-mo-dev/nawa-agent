@@ -1,4 +1,4 @@
-/* global document, window, innerWidth, innerHeight */
+/* global document, window, innerWidth, innerHeight, getComputedStyle */
 /** Real renderer regression for the persistent chat, document tree and history popover. */
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -152,6 +152,49 @@ try {
       )
       .toBe(true)
   }
+  const expectWindowBrand = async () => {
+    const brand = page.getByTestId('shell-window-brand')
+    await expect(brand).toBeVisible()
+    await expect(brand).toHaveAttribute('role', 'img')
+    await expect(brand).toHaveAttribute('aria-label', 'Nawa')
+    await expect(brand.locator('.nawa-icon')).toHaveCount(1)
+    const bounds = await brand.boundingBox()
+    assert.ok(
+      bounds.x >= 0 && bounds.x < 40,
+      'Nawa brand stays at the physical left of the window header',
+    )
+    assert.ok(bounds.y + bounds.height <= (await rail.boundingBox()).y + 1)
+    await expect(page.getByTestId('shell-show-chat').locator('[data-icon="files"]')).toHaveCount(1)
+    await expect(rail.locator('.nawa-icon')).toHaveCount(0)
+  }
+  const expectFilesHeader = async () => {
+    const actions = panel.locator('.nawa-files-header-actions')
+    const buttons = [
+      actions.getByTestId('shell-files-add'),
+      actions.locator('.nawa-index-selected'),
+      actions.getByTestId('shell-files-recent'),
+      actions.getByTestId('shell-files-starred'),
+    ]
+    for (const button of buttons) await expect(button).toBeVisible()
+    const direction = await actions.evaluate((node) => getComputedStyle(node).direction)
+    for (let i = 1; i < buttons.length; i++) {
+      const previous = await buttons[i - 1].boundingBox()
+      const current = await buttons[i].boundingBox()
+      assert.ok(
+        direction === 'rtl'
+          ? current.x + current.width <= previous.x + 1
+          : previous.x + previous.width <= current.x + 1,
+        'Files header places Add and Index before Recent and Starred',
+      )
+    }
+    await expect(panel.locator('.ex-new-button')).toHaveCount(0)
+    await expect(
+      panel.locator(
+        '.nawa-file-filter-row [data-testid="shell-files-add"], .nawa-file-filter-row [data-testid="shell-root-remove"]',
+      ),
+    ).toHaveCount(0)
+    await expectFits('.nawa-files-header-actions')
+  }
 
   await page.goto(base + '?workspace&unified-shell')
   await expect(rail).toBeVisible()
@@ -167,7 +210,9 @@ try {
   await expect(destination('history')).toBeVisible()
   await expect(destination('search')).toHaveCount(0)
   await expect(page.locator('.ex-workspace-search')).toHaveCount(0)
+  await expectWindowBrand()
   report('Startup has a 60px icon rail, a main conversation, and no open section')
+  report('Nawa branding stays in the window header; the Workspace shortcut uses a documents glyph')
   await screenshot('desktop-chat')
 
   await openSection('settings')
@@ -187,21 +232,21 @@ try {
   ).toBeVisible()
   await expect(panel.getByRole('treeitem', { name: 'handbook.md', exact: true })).toBeVisible()
   await expect(panel.getByRole('treeitem', { name: 'notes.txt', exact: true })).toBeVisible()
+  await expect(panel.locator('.ex-file-list')).toHaveCount(0)
+  await expect(panel.locator('.nawa-files-tree-view')).toBeVisible()
+  await expect(panel.locator('.nawa-files-collection-view')).toBeHidden()
   await expect(panel.locator('[role="tablist"], .nawa-files-roots, .ex-address-input')).toHaveCount(
     0,
   )
   await expect(panel.getByText('Workspace folders', { exact: true })).toHaveCount(0)
-  const filesHeader = panel.locator('.nawa-section-header')
-  await expect(filesHeader.getByTestId('shell-files-recent')).toBeVisible()
-  await expect(filesHeader.getByTestId('shell-files-starred')).toBeVisible()
+  await expectFilesHeader()
   const filesFilter = panel.locator('#shell-file-filter')
-  const filterRow = panel.locator('.nawa-file-filter-row')
-  const folderButtons = filterRow.locator(':scope > button')
-  await expect(folderButtons).toHaveCount(2)
-  const filterBounds = await filesFilter.boundingBox()
-  for (const button of await folderButtons.all()) {
-    const bounds = await button.boundingBox()
-    assert.ok(bounds.x + bounds.width <= filterBounds.x)
+  await expect(panel.getByTestId('shell-root-remove')).toHaveCount(2)
+  for (const remove of await panel.getByTestId('shell-root-remove').all()) {
+    assert.equal(await remove.locator('..').getAttribute('aria-level'), '1')
+    const rowBounds = await remove.locator('..').boundingBox()
+    const removeBounds = await remove.boundingBox()
+    assert.ok(removeBounds.x >= rowBounds.x + rowBounds.width - 40)
   }
   await panel.getByRole('treeitem', { name: 'Archive', exact: true }).focus()
   await page.keyboard.press('ArrowRight')
@@ -209,17 +254,113 @@ try {
     panel.getByRole('treeitem', { name: 'archive-notes.txt', exact: true }),
   ).toBeVisible()
   await panel.getByRole('treeitem', { name: 'Reference library', exact: true }).click()
-  await expect(panel.locator('.ex-file-row').filter({ hasText: 'handbook.md' })).toBeVisible()
+  await expect(panel.getByRole('treeitem', { name: 'handbook.md', exact: true })).toBeVisible()
+  await expect(panel.locator('.ex-file-list')).toHaveCount(0)
   await panel.getByRole('treeitem', { name: 'Quarterly reports', exact: true }).click()
-  const note = panel.locator('.ex-file-row').filter({ hasText: 'notes.txt' })
-  await note.click()
+  const note = panel.getByRole('treeitem', { name: 'notes.txt', exact: true })
+  await note.getByRole('checkbox').check()
   await expect(note).toHaveAttribute('aria-selected', 'true')
-  await filesFilter.fill('notes')
-  await expect(panel.locator('.ex-file-row')).toHaveCount(1)
+  await filesFilter.fill('revenue')
+  await expect(panel.locator('[role="treeitem"][data-kind="file"]')).toHaveCount(1)
+  await expect(panel.getByRole('treeitem', { name: 'revenue.xlsx', exact: true })).toBeVisible()
   await filesFilter.fill('')
-  await note.click()
+  await note.getByRole('checkbox').check()
+  const revenue = panel.getByRole('treeitem', { name: 'revenue.xlsx', exact: true })
+  await revenue.getByRole('checkbox').check()
+  await panel.getByRole('button', { name: 'Index selected files', exact: true }).click()
+  await expect
+    .poll(() => page.evaluate(() => window.sidebarFixture.state.indexRequests.length))
+    .toBe(1)
+  assert.deepEqual(
+    await page.evaluate(() => [...window.sidebarFixture.state.indexRequests[0].paths].sort()),
+    [
+      'C:\\Review workspace\\Quarterly reports\\notes.txt',
+      'C:\\Review workspace\\Quarterly reports\\revenue.xlsx',
+    ],
+    'Indexing receives exactly the checked documents from the tree',
+  )
+  await revenue.getByRole('checkbox').uncheck()
+  await note.getByRole('checkbox').uncheck()
+  const handbook = panel.getByRole('treeitem', { name: 'handbook.md', exact: true })
+  await handbook.getByRole('checkbox').check()
+  await panel.getByRole('button', { name: 'Index selected files', exact: true }).click()
+  await expect
+    .poll(() => page.evaluate(() => window.sidebarFixture.state.indexRequests.length))
+    .toBe(2)
+  assert.deepEqual(
+    await page.evaluate(() => {
+      const request = window.sidebarFixture.state.indexRequests.at(-1)
+      return { folder: request.folder, paths: request.paths }
+    }),
+    {
+      folder: 'C:\\Review workspace\\Reference library',
+      paths: ['C:\\Review workspace\\Reference library\\handbook.md'],
+    },
+    'Indexing uses the checked document parent even while another folder is the current location',
+  )
+  await note.getByRole('checkbox').check()
+  await expect(
+    panel.getByRole('button', { name: 'Index selected files', exact: true }),
+  ).toBeDisabled()
+  await handbook.getByRole('checkbox').uncheck()
+  await expect(
+    panel.getByRole('button', { name: 'Index selected files', exact: true }),
+  ).toBeEnabled()
+  for (const collection of ['recent', 'starred']) {
+    await panel.getByTestId('shell-files-' + collection).click()
+    await expect(panel.locator('.nawa-files-collection-view')).toBeVisible()
+    await expect(panel.locator('.nawa-files-tree-view')).toBeHidden()
+    await expect(panel.getByRole('tree')).toHaveCount(0)
+    await expectFilesHeader()
+    await panel.getByTestId('shell-files-' + collection).click()
+    await expect(panel.locator('.nawa-files-tree-view')).toBeVisible()
+    await expect(panel.locator('.nawa-files-collection-view')).toBeHidden()
+  }
+  await panel.getByTestId('shell-files-add').click()
+  const addedRoot = panel.getByRole('treeitem', { name: 'Added workspace', exact: true })
+  await expect(addedRoot).toBeVisible()
+  await expect(panel.getByTestId('shell-root-remove')).toHaveCount(3)
+  await addedRoot.getByTestId('shell-root-remove').click()
+  const removeRoot = page.getByRole('dialog', {
+    name: 'Remove this workspace folder?',
+    exact: true,
+  })
+  await expect(removeRoot).toBeVisible()
+  await removeRoot.getByRole('button', { name: 'Remove workspace folder', exact: true }).click()
+  await expect(removeRoot).toHaveCount(0)
+  await expect(addedRoot).toHaveCount(0)
+  await expect(panel.getByTestId('shell-root-remove')).toHaveCount(2)
+  assert.deepEqual(
+    await page.evaluate(() => ({
+      added: window.sidebarFixture.state.addFolderRequests,
+      removed: window.sidebarFixture.state.removedWorkspaceRoots,
+      deletedFiles: window.sidebarFixture.state.deletedFiles,
+      deletedFolders: window.sidebarFixture.state.deletedFolders,
+    })),
+    {
+      added: 1,
+      removed: ['C:\\Review workspace\\Added workspace'],
+      deletedFiles: [],
+      deletedFolders: [],
+    },
+    'Removing a root unregisters that workspace without deleting files or folders',
+  )
+  await expect(
+    panel.getByRole('treeitem', { name: 'Reference library', exact: true }),
+  ).toBeVisible()
+  await panel.getByRole('treeitem', { name: 'Quarterly reports', exact: true }).click()
+  await note.getByRole('checkbox').check()
+  await expect(note).toHaveAttribute('aria-selected', 'true')
+  await note.click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: 'Rename F2', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Copy Ctrl+C', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.ex-menu')).toHaveCount(0)
   report(
-    'Files shows multiple document roots without tabs, with header shortcuts and one file filter',
+    'Files uses one document tree with selection and context actions, a single filter, and ordered header shortcuts',
+  )
+  report(
+    'Each root has its own trailing Remove action; adding and unregistering a root preserves documents',
   )
   const draft = 'Keep this conversation draft while browsing every section.'
   await composer.fill(draft)
@@ -489,8 +630,8 @@ try {
     'Section navigation must not activate Home over the current editor',
   )
   await openSection('files')
-  await note.click()
-  await panel.locator('.ex-file-list').focus()
+  await note.getByRole('checkbox').check()
+  await note.focus()
   await page.keyboard.press('F2')
   const rename = page.getByRole('dialog', { name: 'Rename item', exact: true })
   await expect(rename).toBeVisible()
@@ -499,7 +640,7 @@ try {
   await rename.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(rename).toHaveCount(0)
   await expectNativeLayout(false)
-  await panel.locator('.ex-file-list').focus()
+  await note.focus()
   await page.keyboard.press('Control+c')
   await expect(
     panel.getByText('Files copied to Nawa clipboard. Open a destination folder and choose Paste.', {
@@ -512,7 +653,7 @@ try {
     .poll(() => page.evaluate(() => window.sidebarFixture.state.workspaceRootRequests))
     .toBeGreaterThan(rootRequests)
   await expect(main.locator('.ex-editor-placeholder')).toBeVisible()
-  await note.click()
+  await note.getByRole('checkbox').check()
   await page.evaluate(() => {
     window.sidebarFixture.state.failIndex = true
   })
@@ -556,6 +697,7 @@ try {
           `?workspace&unified-shell&lang=${language}&theme=${language === 'ar' ? 'dark' : 'light'}`,
       )
       await expect(rail).toBeVisible()
+      await expectWindowBrand()
       const localComposer = main.getByRole('textbox', {
         name: language === 'ar' ? 'رسالة إلى ناوا' : 'Message Nawa',
         exact: true,
@@ -566,6 +708,20 @@ try {
         await expectFits('#shell-section-panel')
         await expectFits('.nawa-shell-rail')
         await expectFits('[data-testid="nawa-explorer"]')
+        if (name === 'files') {
+          await expectFilesHeader()
+          await expect(panel.locator('.ex-file-list')).toHaveCount(0)
+          for (const remove of await panel.getByTestId('shell-root-remove').all()) {
+            const row = await remove.locator('..').boundingBox()
+            const button = await remove.boundingBox()
+            assert.ok(
+              language === 'ar'
+                ? button.x <= row.x + 12
+                : button.x + button.width >= row.x + row.width - 12,
+              'Remove stays at the trailing edge of its own workspace root',
+            )
+          }
+        }
         const railBox = await rail.boundingBox()
         const panelBox = await panel.boundingBox()
         assert.ok(

@@ -483,7 +483,7 @@ export function AiPanel({
     const rel = ext === 'webp' ? null : await window.htmlApi.saveImage({ base64: img.base64, ext })
     return { ok: true, src: rel ?? `data:${img.mime};base64,${img.base64}` }
   }
-  const panelWidth = useAiPanelWidth(PANEL_WIDTH_KEY)
+  const panelWidth = useAiPanelWidth(PANEL_WIDTH_KEY, open)
   const { asideRef, resizing } = panelWidth
   const mountedRef = useRef(true)
 

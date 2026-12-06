@@ -41,10 +41,12 @@ import './directory-chat.css'
 
 export function PreviewAssistant({
   preview,
+  open = true,
   onCollapse,
   onOpenModels,
 }: {
   preview: FilePreview
+  open?: boolean
   onOpenModels?: (() => void) | undefined
   onCollapse?: (() => void) | undefined
 }) {
@@ -88,6 +90,7 @@ export function PreviewAssistant({
   return record ? (
     <PreviewConversation
       key={record.id}
+      open={open}
       preview={preview}
       record={record}
       onCollapse={onCollapse}
@@ -119,6 +122,7 @@ export function PreviewAssistant({
 
 function PreviewConversation({
   preview,
+  open,
   record,
   onNew,
   onOpen,
@@ -126,6 +130,7 @@ function PreviewConversation({
   onOpenModels,
 }: {
   preview: FilePreview
+  open: boolean
   record: ConversationRecord
   onNew(): Promise<void>
   onOpen(id: string): Promise<void>
@@ -135,7 +140,7 @@ function PreviewConversation({
   const { lang } = useI18n(),
     t = previewText(lang)
   const langRef = useRef(lang)
-  const panelWidth = useAiPanelWidth('preview-ai-panel-width')
+  const panelWidth = useAiPanelWidth('preview-ai-panel-width', open)
   const { asideRef, resizing } = panelWidth
   langRef.current = lang
   const previewRef = useRef(preview)

@@ -149,7 +149,7 @@ export function IndexSelectedButton({
           if (data.failedFiles || data.blockedTables)
             problems.push(
               s(
-                'Some tables could not be prepared. Hover over their analysis status in the file table for details.',
+                'Some tables could not be prepared. Hover over their analysis status in the Files panel for details.',
               ),
             )
         }
@@ -167,7 +167,7 @@ export function IndexSelectedButton({
   }
   useImperativeHandle(actionsRef, () => ({ prepare }))
   const hint = busy
-    ? 'Indexing selected files. Progress is shown in the file table.'
+    ? 'Indexing selected files. Progress is shown in the Files panel.'
     : !paths.length || !folder
       ? 'Choose files from the Files panel, then click Index.'
       : paths.length > 256

@@ -9,7 +9,7 @@ import {
 } from '../../shared/tab-drag-geometry'
 import { notifyFilesChanged } from './file-events'
 import { useI18n } from './locale'
-import { DocumentIcon } from './explorer/Icons'
+import { DocumentIcon, NawaIcon } from './explorer/Icons'
 
 declare global {
   interface Window {
@@ -424,6 +424,9 @@ export function TabBar() {
   return (
     <div className="tab-bar">
       <div className="tab-bar-drag-spacer" />
+      <div className="tab-bar-brand" data-testid="shell-window-brand" role="img" aria-label="Nawa">
+        <NawaIcon size={26} />
+      </div>
       {!IS_MAC && (
         <button
           className="tab-app-menu-btn"
