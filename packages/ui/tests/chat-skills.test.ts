@@ -58,3 +58,13 @@ it('fails a missing selected skill explicitly and bounds selection to four', asy
   expect(await prepareChatSkills(['one'])).toEqual({ preflightError: 'Selected skill was removed' })
   expect(await prepareChatSkills([])).toEqual({})
 })
+
+it('restores a bounded draft selection synchronously without resolving or executing it', async () => {
+  await act(async () => root.render(createElement(Probe, { identity: 'A' })))
+  const resolve = vi.spyOn(window.nawaChatSkills!, 'resolve')
+  act(() => latest.restore(['one', '', 'one', 'two', 'three', 'four', 'five']))
+  expect(latest.capture()).toEqual(['one', 'two', 'three', 'four'])
+  expect(resolve).not.toHaveBeenCalled()
+  act(() => latest.restore([]))
+  expect(latest.capture()).toEqual([])
+})

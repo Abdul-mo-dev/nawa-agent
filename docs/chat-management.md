@@ -15,9 +15,13 @@ The workspace and six editor panels share message actions, turn boundaries, expo
 - Branch copies history through the selected exchange into an independent chat, with a link to its source. Keeping answer segments and tool receipts together prevents incomplete turns. Branches use the current files; they do not rewind document contents.
 - Delete from here removes the selected exchange and its continuation from the active path. Undo chat change and the version selector recover it. File undo controls remain separate.
 - Committed file changes have a separate receipt ledger. Editing or deleting chat turns preserves these factual outcomes without restoring abandoned replies into model context. The File changes disclosure lets users inspect them.
-- New chat preserves the previous chat and its draft. History supports search, rename, archive, Trash, restore, and export. Permanent deletion is available from Trash and requires confirmation.
+- New chat opens an empty composer and preserves the previous chat and its draft. Editor drafts include the selected model, skills and file-attachment descriptors; returning to the chat restores them together. New editor chats inherit the model but start without text, skills or staged files. History supports search, rename, archive, Trash, restore, and export. Permanent deletion is available from Trash and requires confirmation.
 - Markdown exports the active path. JSON also includes saved conversation versions.
 - Enter sends; Shift+Enter inserts a line. During a response, Enter queues a question. Queued questions can be edited, reordered, removed, paused, and resumed. Stop, errors, and incomplete responses pause the queue. A conversation switch clears its unsent queue; queues remain in memory.
+
+The six editors share `ChatToolActivity` for compact tool progress and `AiComposer` for input behavior. Activity starts collapsed; streaming and completion preserve the user's expansion choice. Each editor retains its own native result previews, document actions and undo behavior. Slides uses the same composer resize behavior while preserving its deck-undo and attachment controls. Enter and Escape respect IME composition.
+
+General Agent uses its own task lifecycle and history adapter. While a task runs, typing creates a saved draft; Enter does not queue it, and the composer explains when it can be sent. Preparation can be cancelled before submission, and failed or interrupted tasks offer **Edit and retry** for explicit review. General Agent's complete draft, captured working context and accepted task settings are described in the [General Agent guide](general-agent.md).
 
 ## Persistence and recovery
 
@@ -26,6 +30,8 @@ Workspace history migrates existing databases to schema 4. Saved versions retain
 Desktop editors store the conversation library beside the existing project chat as `<chat-id>.jsonl.session.json`. Writes are atomic and revision-checked. The JSONL file mirrors the active path for existing project timelines; the managed library owns alternative paths and chats. Unsaved chat libraries follow their first save to a file. Existing JSONL transcripts are imported when no managed history exists.
 
 An immediate local browser journal protects drafts and partial replies if a native save is interrupted. Native checkpoints run serially, and newer durable history can restore a missing journal. Save failures remain visible with a retry control. Browser-hosted editors use the journal without desktop storage.
+
+Editor draft metadata stores references only: model and skill IDs and bounded attachment descriptors. It does not store model credentials, attachment bytes or rendered previews. Legacy libraries without this metadata remain compatible. Attachment and skill availability are still checked by the existing send paths.
 
 Storage is bounded: up to 100 chats or versions per managed library, 4 Mi characters in an editor journal, 8 MiB in an editor's durable library, and 32 Mi characters of workspace version snapshots. Capacity errors preserve the visible conversation and offer export rather than silently discarding older versions.
 

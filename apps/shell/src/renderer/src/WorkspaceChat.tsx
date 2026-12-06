@@ -65,6 +65,7 @@ import {
 import { ActivityTimeline } from './chat/activity/ActivityTimeline'
 import { RemoteWorkspaceRun } from './chat/remote-workspace-run'
 import { RichResponse } from './chat/rich/RichResponse'
+import { JumpToLatest, useChatScroll } from './chat/useChatScroll'
 import { Icon } from './explorer/Icons'
 import {
   ConversationBuffer,
@@ -75,7 +76,7 @@ import { HistoryPanel } from './history/HistoryPanel'
 import { ApprovalCard } from './directory-actions/ApprovalCard'
 import { ChangeNotice } from './history/ChangeNotice'
 import { PanelDialog } from './explorer/PanelDialog'
-import { usePanelActivity } from './explorer/panel-state'
+import { PanelVisibility, usePanelActivity } from './explorer/panel-state'
 import { useSidebarText } from './explorer/sidebar-i18n'
 import { useI18n } from './locale'
 import './history/history.css'
@@ -588,7 +589,6 @@ function DirectoryChat({
     }
   }, [citation])
   const openReview = useCallback(() => setReviewOpen(true), [])
-  const followTail = useRef(true)
   const buffer = useMemo(() => new ConversationBuffer(session, window.nawaHistory), [session])
   const data = useSyncExternalStore(buffer.subscribe, buffer.getSnapshot, buffer.getSnapshot)
   const messages = data.messages,
@@ -623,6 +623,16 @@ function DirectoryChat({
   const scopeKey = selectionKey(selection)
   const logRef = useRef<HTMLDivElement>(null),
     inputRef = useRef<HTMLTextAreaElement>(null)
+  const logContentRef = useRef<HTMLDivElement>(null)
+  const panelVisible = useContext(PanelVisibility)
+  const scrollUpdate = useMemo(() => ({ messages, visibleMessages }), [messages, visibleMessages])
+  const chatScroll = useChatScroll({
+    viewportRef: logRef,
+    contentRef: logContentRef,
+    active: panelVisible && headerTarget?.active !== false,
+    resetKey: session.id,
+    updateKey: scrollUpdate,
+  })
   const localApprovals = useMemo(() => new ApprovalController(), [])
   const localWorkflow = useMemo(() => new WorkflowController(), [])
   const alive = useRef(true)
@@ -796,9 +806,6 @@ function DirectoryChat({
   useEffect(() => {
     runs.setWaiting(!!approvalState || !!workflowState?.interaction)
   }, [approvalState, workflowState?.interaction, runs])
-  useEffect(() => {
-    if (followTail.current) logRef.current?.scrollTo({ top: logRef.current.scrollHeight })
-  }, [messages])
   const send = (preparation?: PrepareSelection, options?: PendingSend) => {
     const chosen = options?.scope ?? selection
     if (
@@ -1136,7 +1143,10 @@ function DirectoryChat({
         <button
           type="button"
           className="ws-chat-close"
-          onClick={() => setVisibleMessages((value) => value + 100)}
+          onClick={() => {
+            chatScroll.capturePrependAnchor()
+            setVisibleMessages((value) => value + 100)
+          }}
         >
           {s('Show earlier messages ({count} more)', {
             count: messages.length - visibleMessages,
@@ -1317,7 +1327,7 @@ function DirectoryChat({
           sendDisabled: !!selectionIssue || actionPending,
           onChange: (draft) => buffer.edit((record) => ({ ...record, draft })),
           onSend: () => {
-            followTail.current = true
+            chatScroll.followLatest()
             void send()
           },
           onStop: () => stop(),
@@ -1335,10 +1345,11 @@ function DirectoryChat({
       onHide={onHide}
       before={before}
       scrollRef={logRef}
-      onScroll={(event) => {
-        const node = event.currentTarget
-        followTail.current = node.scrollHeight - node.scrollTop - node.clientHeight < 80
-      }}
+      contentRef={logContentRef}
+      onScroll={chatScroll.onScroll}
+      scrollControl={
+        chatScroll.showJumpToLatest && <JumpToLatest onClick={chatScroll.jumpToLatest} />
+      }
       transcriptNotice={transcriptNotice}
       footer={footer}
     >

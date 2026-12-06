@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Lang } from '@nawa/i18n'
-import { ChatComposerMenu } from '@nawa/ui'
+import { ChatComposerMenu, subscribeModelSettingsRefresh } from '@nawa/ui'
 import {
   applyChatModel,
   reasoningSelectionsFor,
@@ -42,10 +42,12 @@ export function AgentTaskOptionsMenu({
   const t = agentTaskLabels(lang)
   const [levels, setLevels] = useState<AiReasoningSelection[]>(['default'])
   const [error, setError] = useState(false)
+  const [reasoningReset, setReasoningReset] = useState(false)
   const generation = useRef(0)
-  const current = useRef({ value, onChange })
-  current.current = { value, onChange }
+  const current = useRef({ value, onChange, disabled, modelId })
+  current.current = { value, onChange, disabled, modelId }
   const refresh = useCallback(async () => {
+    if (current.current.disabled || current.current.modelId !== modelId) return
     const ticket = ++generation.current
     try {
       const settings = applyChatModel(await loadSettings(), modelId)
@@ -53,13 +55,24 @@ export function AgentTaskOptionsMenu({
       const supported = config
         ? reasoningSelectionsFor(settings.provider, config)
         : (['default'] as AiReasoningSelection[])
-      if (ticket !== generation.current) return
+      if (
+        ticket !== generation.current ||
+        current.current.disabled ||
+        current.current.modelId !== modelId
+      )
+        return
       setLevels(supported)
       setError(false)
-      if (!supported.includes(current.current.value.reasoning))
+      if (!supported.includes(current.current.value.reasoning)) {
+        setReasoningReset(true)
         current.current.onChange({ reasoning: 'default' })
+      }
     } catch {
-      if (ticket === generation.current) {
+      if (
+        ticket === generation.current &&
+        !current.current.disabled &&
+        current.current.modelId === modelId
+      ) {
         setLevels(['default'])
         setError(true)
       }
@@ -67,98 +80,122 @@ export function AgentTaskOptionsMenu({
   }, [loadSettings, modelId])
   useEffect(() => {
     void refresh()
-    const focus = () => void refresh()
-    window.addEventListener('focus', focus)
+    const unsubscribe = subscribeModelSettingsRefresh(() => void refresh())
     return () => {
       generation.current = generation.current + 1
-      window.removeEventListener('focus', focus)
+      unsubscribe()
     }
-  }, [refresh])
+  }, [refresh, disabled])
+  useEffect(() => {
+    if (value.reasoning !== 'default') setReasoningReset(false)
+  }, [value.reasoning])
+  const overrides = [
+    value.reasoning !== 'default' && `${t.reasoning}: ${t[value.reasoning]}`,
+    !value.projectInstructions && t.instructionsOff,
+    value.approvalMode === 'scoped-read' && t.scopedRead,
+  ].filter(Boolean)
   return (
-    <ChatComposerMenu
-      lang={lang}
-      label={t.settings}
-      summary={value.reasoning === 'default' ? t.settings : `${t.settings} · ${t[value.reasoning]}`}
-      disabled={disabled}
-      onOpen={() => void refresh()}
-      panelClassName="agent-task-options"
-      icon={
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          aria-hidden="true"
-        >
-          <path d="M2 4h12M2 8h12M2 12h12M5 2v4M11 6v4M7 10v4" />
-        </svg>
-      }
-    >
-      <fieldset disabled={disabled} className="agent-task-fields">
-        <label>
-          <span>{t.reasoning}</span>
-          <select
-            aria-label={t.reasoning}
-            value={value.reasoning}
-            onChange={(event) =>
-              onChange({ reasoning: event.target.value as AiReasoningSelection })
-            }
+    <>
+      <ChatComposerMenu
+        lang={lang}
+        label={t.settings}
+        summary={overrides.length ? `${t.settings} · ${overrides.join(' · ')}` : t.settings}
+        disabled={disabled}
+        onOpen={() => void refresh()}
+        panelClassName="agent-task-options"
+        icon={
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            aria-hidden="true"
           >
-            {!levels.includes(value.reasoning) && (
-              <option value={value.reasoning} disabled>
-                {t[value.reasoning]}
-              </option>
+            <path d="M2 4h12M2 8h12M2 12h12M5 2v4M11 6v4M7 10v4" />
+          </svg>
+        }
+      >
+        {(closeMenu) => (
+          <fieldset disabled={disabled} className="agent-task-fields">
+            <label>
+              <span>{t.reasoning}</span>
+              <select
+                aria-label={t.reasoning}
+                value={value.reasoning}
+                onChange={(event) => {
+                  setReasoningReset(false)
+                  onChange({ reasoning: event.target.value as AiReasoningSelection })
+                }}
+              >
+                {!levels.includes(value.reasoning) && (
+                  <option value={value.reasoning} disabled>
+                    {t[value.reasoning]}
+                  </option>
+                )}
+                {levels.map((level) => (
+                  <option key={level} value={level}>
+                    {t[level]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p>{t.supportedHint}</p>
+            {error && <p role="status">{t.modelError}</p>}
+            {onOpenModels && (
+              <button
+                type="button"
+                className="ws-chat-close"
+                onClick={() => {
+                  closeMenu()
+                  onOpenModels()
+                }}
+              >
+                {t.modelSettings}
+              </button>
             )}
-            {levels.map((level) => (
-              <option key={level} value={level}>
-                {t[level]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p>{t.supportedHint}</p>
-        {error && <p role="status">{t.modelError}</p>}
-        {onOpenModels && (
-          <button type="button" className="ws-chat-close" onClick={onOpenModels}>
-            {t.modelSettings}
-          </button>
+            <label className="agent-task-checkbox">
+              <input
+                type="checkbox"
+                checked={value.projectInstructions}
+                onChange={(event) => onChange({ projectInstructions: event.target.checked })}
+              />
+              <span>{t.projectInstructions}</span>
+            </label>
+            <p>{t.instructionsHint}</p>
+            <label>
+              <span>{t.approvals}</span>
+              <select
+                aria-label={t.approvals}
+                value={value.approvalMode}
+                onChange={(event) =>
+                  onChange({
+                    approvalMode: event.target.value === 'scoped-read' ? 'scoped-read' : 'ask',
+                  })
+                }
+              >
+                <option value="ask">{t.ask}</option>
+                <option value="scoped-read">{t.scopedRead}</option>
+              </select>
+            </label>
+            {value.approvalMode === 'scoped-read' ? (
+              <>
+                <p>
+                  {t.readHint} <bdi>{workingFolder || t.privateFolder}</bdi>
+                </p>
+                <p>{t.scopeHint}</p>
+              </>
+            ) : (
+              <p>{t.askHint}</p>
+            )}
+          </fieldset>
         )}
-        <label className="agent-task-checkbox">
-          <input
-            type="checkbox"
-            checked={value.projectInstructions}
-            onChange={(event) => onChange({ projectInstructions: event.target.checked })}
-          />
-          <span>{t.projectInstructions}</span>
-        </label>
-        <p>{t.instructionsHint}</p>
-        <label>
-          <span>{t.approvals}</span>
-          <select
-            aria-label={t.approvals}
-            value={value.approvalMode}
-            onChange={(event) =>
-              onChange({
-                approvalMode: event.target.value === 'scoped-read' ? 'scoped-read' : 'ask',
-              })
-            }
-          >
-            <option value="ask">{t.ask}</option>
-            <option value="scoped-read">{t.scopedRead}</option>
-          </select>
-        </label>
-        {value.approvalMode === 'scoped-read' ? (
-          <>
-            <p>
-              {t.readHint} <bdi>{workingFolder || t.privateFolder}</bdi>
-            </p>
-            <p>{t.scopeHint}</p>
-          </>
-        ) : (
-          <p>{t.askHint}</p>
-        )}
-      </fieldset>
-    </ChatComposerMenu>
+      </ChatComposerMenu>
+      {reasoningReset && (
+        <p className="agent-task-options-notice" role="status">
+          {t.reasoningReset}
+        </p>
+      )}
+    </>
   )
 }

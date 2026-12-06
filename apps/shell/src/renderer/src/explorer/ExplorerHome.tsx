@@ -34,6 +34,9 @@ import { useI18n } from '../locale'
 import type { SettingsSection, SettingsTarget } from '../SettingsModal'
 import { WorkspaceChat } from '../WorkspaceChat'
 import { generalAgentLabels } from '../general-agent/labels'
+import { SourceManagementPanel } from '../SourceStatus'
+import { chatUxLabels } from '../i18n/strings-chat-ux'
+import { requestSourceManagement, sourceManagementPaths } from '../source-management-events'
 import { FilePreview } from '../FilePreview'
 import { DirectoryTree } from './Tree'
 import { FileList } from './FileList'
@@ -166,7 +169,8 @@ export function ExplorerHome({ editorTab }: Props) {
   const [name, setName] = useState('')
   const [dialogError, setDialogError] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [fileTools, setFileTools] = useState<'search' | 'tables' | null>(null)
+  const [fileTools, setFileTools] = useState<'search' | 'tables' | 'sources' | null>(null)
+  const [managedSources, setManagedSources] = useState<string[]>([])
   const [settingsTarget, setSettingsTarget] = useState<SettingsTarget | null>(null)
   const settingsReturnFocus = useRef<HTMLElement | null>(null)
   const openSettings = useCallback((section: SettingsSection | SettingsTarget = 'general') => {
@@ -539,12 +543,20 @@ export function ExplorerHome({ editorTab }: Props) {
       navigate({ kind: 'folder', path: parentPath(source.path) })
       setFileTools('tables')
     }
+    const manage = (event: Event) => {
+      const paths = sourceManagementPaths((event as CustomEvent<unknown>).detail)
+      if (!paths) return
+      setManagedSources(paths)
+      setFileTools('sources')
+    }
     window.addEventListener('nawa:prepare-source', prepare)
     window.addEventListener('nawa:review-source', review)
+    window.addEventListener('nawa:manage-sources', manage)
     return () => {
       window.removeEventListener('nawa:source-located', located)
       window.removeEventListener('nawa:prepare-source', prepare)
       window.removeEventListener('nawa:review-source', review)
+      window.removeEventListener('nawa:manage-sources', manage)
     }
   }, [loadRoots, navigate, openFile, failure])
   const openItem = (item: Item) => {
@@ -990,6 +1002,15 @@ export function ExplorerHome({ editorTab }: Props) {
       action: () => {
         void act(() => window.aiOffice.browse())
       },
+    },
+    {
+      label: chatUxLabels(lang).sourceManagerTitle,
+      icon: 'list',
+      disabled: !selectedItems.length && !folder,
+      action: () =>
+        requestSourceManagement(
+          selectedItems.length ? selectedItems.map((item) => item.path) : folder ? [folder] : [],
+        ),
     },
     {
       label: s('Indexing details'),
@@ -2217,7 +2238,11 @@ export function ExplorerHome({ editorTab }: Props) {
       </PanelDialog>
       <PanelDialog
         open={!!fileTools}
-        title={s(fileTools === 'search' ? 'Index selected files' : 'Review table data')}
+        title={
+          fileTools === 'sources'
+            ? chatUxLabels(lang).sourceManagerTitle
+            : s(fileTools === 'search' ? 'Index selected files' : 'Review table data')
+        }
         onClose={() => setFileTools(null)}
       >
         {fileTools === 'search' && (
@@ -2234,6 +2259,7 @@ export function ExplorerHome({ editorTab }: Props) {
           />
         )}
         {fileTools === 'tables' && <AnalyticsToolbar folder={folder} inSidebar />}
+        {fileTools === 'sources' && <SourceManagementPanel paths={managedSources} />}
       </PanelDialog>
     </div>
   )

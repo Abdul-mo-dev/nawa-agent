@@ -29,6 +29,37 @@
   max-height: 60%;
   overflow: auto;
 }
+.nawa-chat-scroll-control {
+  position: relative;
+  height: 0;
+  flex: none;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.nawa-jump-to-latest {
+  position: absolute;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 24px);
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.nawa-jump-to-latest:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .workspace-chat-main .ws-chat-scroll:has(.ws-chat-empty) {
   display: flex;
 }
@@ -234,7 +265,7 @@
   flex: 0 1 48%;
   min-width: 80px;
   max-width: 240px;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .nawa-composer-model .nawa-chat-model-control {
   padding: 0;

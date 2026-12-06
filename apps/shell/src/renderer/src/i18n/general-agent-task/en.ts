@@ -10,9 +10,11 @@ export const en = {
   supportedHint: 'Only controls configured for this model are available.',
   modelSettings: 'Configure model controls',
   modelError: 'Could not load model controls.',
-  projectInstructions: 'Use project instructions',
+  reasoningReset: 'The previous reasoning setting is unavailable. Model default is now selected.',
+  projectInstructions: 'Automatically load project instructions',
+  instructionsOff: 'Automatic instructions off',
   instructionsHint:
-    'Apply AGENTS.md instructions inside the task folder. The applied sources are saved with the task.',
+    'Include AGENTS.md (or CLAUDE.md when AGENTS.md is absent) from the task folder and selected subfolders. Turning this off skips automatic loading; approved file reads remain available.',
   approvals: 'Tool approvals',
   ask: 'Ask for each tool',
   scopedRead: 'Allow reads in task folder',

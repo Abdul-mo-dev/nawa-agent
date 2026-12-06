@@ -1,0 +1,37 @@
+import type { en } from './en'
+
+export const ar = {
+  latest: 'الانتقال إلى أحدث رسالة',
+  configuration: 'إعدادات المهمة',
+  sourceManagement: 'الإدارة في الاسترجاع والتحليلات',
+  noSources: 'لا توجد ملفات أو مجلدات مرفقة.',
+  partial: 'مكتمل جزئياً',
+  sourceInventory:
+    'الملفات: {files} · فهارس البحث: {indexed} · الجداول الجاهزة: {ready} · تحتاج مراجعة: {review} · تغيّرت: {changed}',
+  incompleteInventory: 'تشمل الأعداد الملفات التي تم فحصها حتى الآن.',
+  enrollmentLimit: 'تم بلوغ حد التحديث التلقائي. افتح إدارة هذا المصدر لتحديثه.',
+  nextRetry: 'إعادة المحاولة التالية: {time}',
+  savedAnalysis: 'التحليلات المحفوظة',
+  noSavedAnalysis: 'لا توجد تحليلات محفوظة لهذا المصدر.',
+  historicalResult: 'هذه نتيجة سابقة. قد لا تكون الملفات والجداول الأصلية متاحة الآن.',
+  deleteReceipts: 'حذف التحليلات المحفوظة',
+  deleteReceiptsQuestion:
+    'هل تريد حذف التحليلات المحفوظة لهذا المصدر؟ سيُحتفظ بنص المحادثة والجداول المجهزة وملفات SQLite المصدّرة.',
+  delete: 'حذف',
+  cancel: 'إلغاء',
+  sourceManagerTitle: 'الاسترجاع والتحليلات · المصادر',
+  sourceManagerHint: 'حدّث فهارس البحث والجداول، وراجع حالة المصادر، وأدر التحليلات المحفوظة.',
+  refreshSource: 'تحديث البحث والجداول',
+  reviewTables: 'مراجعة بيانات الجداول',
+  exactDetails: 'تفاصيل الأداة الدقيقة',
+  command: 'تشغيل أمر',
+  readFile: 'قراءة ملف',
+  listFolder: 'عرض محتويات المجلد',
+  writeFile: 'الكتابة إلى ملف',
+  editFile: 'تعديل ملف',
+  searchWeb: 'البحث في الويب',
+  readWeb: 'قراءة صفحة ويب',
+  connectedTool: 'استخدام أداة متصلة',
+  reviewAction: 'مراجعة الإجراء المطلوب',
+  toolErrors: 'تم تسجيل {count} من أخطاء الأدوات',
+} satisfies Record<keyof typeof en, string>

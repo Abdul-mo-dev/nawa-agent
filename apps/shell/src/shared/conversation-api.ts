@@ -1,6 +1,7 @@
 import type { ResourceSelection } from './resource-selection'
 import type { DirectoryActivity } from './directory-activity'
 import type { DirectoryCitation, HistoryRequest } from './directory-evidence'
+import type { AgentDraftSettings } from './general-agent-draft'
 /** Narrow, typed IPC surface. No renderer SQL, database paths, or filesystem handles. */
 export const CONVERSATION_CHANNEL = 'nawa:conversation-history:v1'
 
@@ -136,10 +137,18 @@ export interface ConversationDraft {
   updatedAt: number
   /** The last write consumed this exact submitted version, rather than editing text. */
   consumedRevision: number | null
+  /** Saved atomically with text; absent on legacy and workspace drafts. */
+  agent?: AgentDraftSettings
 }
 export interface ConversationDraftApi {
   getDraft(id: string): Promise<ConversationDraft>
-  saveDraft(input: { id: string; revision: number; text: string }): Promise<ConversationDraft>
+  saveDraft(input: {
+    id: string
+    revision: number
+    text: string
+    /** Omitted preserves existing settings; null explicitly clears them. */
+    agent?: AgentDraftSettings | null
+  }): Promise<ConversationDraft>
   consumeDraft(input: { id: string; revision: number }): Promise<{
     consumed: boolean
     draft: ConversationDraft

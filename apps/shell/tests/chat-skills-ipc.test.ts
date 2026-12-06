@@ -44,9 +44,14 @@ it('only native picker results can import, cancellation is inert, and directory 
   state.choose.mockResolvedValueOnce({ canceled: false, filePaths: [source] })
   expect(await invoke(C.import, 'file')).toMatchObject({ id: 'editor-style' })
   expect(await invoke(C.resolve, ['editor-style'])).toMatchObject([{ body: 'Use short headings.' }])
+  const removal = await invoke(C.remove, 'editor-style')
+  expect(removal.receipt).toMatch(/^[a-f0-9]{32}$/)
+  expect(await invoke(C.deleted)).toEqual([removal])
+  expect(await invoke(C.restore, removal.receipt)).toMatchObject({ id: 'editor-style' })
+  await expect(invoke(C.restore, '../skills')).rejects.toThrow()
   registerDirectoryStage(sender, join(state.root, 'stage.docx'))
   expect(await invoke(C.available)).toBe(false)
-  for (const channel of [C.list, C.resolve, C.import, C.remove])
+  for (const channel of [C.list, C.resolve, C.import, C.remove, C.deleted, C.restore])
     await expect(
       invoke(channel, channel === C.resolve ? ['editor-style'] : 'file'),
     ).rejects.toThrow('unavailable')

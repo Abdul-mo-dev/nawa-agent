@@ -7,11 +7,21 @@ export interface ChatSkillSummary {
   relevant: boolean
   requirements?: SkillRequirements
 }
+export interface ChatSkillRemoval {
+  /** Opaque app-owned restore receipt; never a filesystem path. */
+  receipt: string
+  skill: ChatSkillSummary
+  deletedAt: number
+  expiresAt: number
+}
 export interface ChatSkillsApi {
   available(): Promise<boolean>
   list(): Promise<ChatSkillSummary[]>
   import(kind: 'file' | 'folder'): Promise<ChatSkillSummary | null>
-  remove(id: string): Promise<void>
+  remove(id: string): Promise<ChatSkillRemoval | void>
+  /** Optional for older renderer bridges; management only offers deletion with recovery. */
+  deleted?(): Promise<ChatSkillRemoval[]>
+  restore?(receipt: string): Promise<ChatSkillSummary>
   resolve(ids: readonly string[]): Promise<AttachedSkill[]>
 }
 export const CHAT_SKILLS_CHANNELS = {
@@ -19,6 +29,8 @@ export const CHAT_SKILLS_CHANNELS = {
   list: 'chat-skills:list',
   import: 'chat-skills:import',
   remove: 'chat-skills:remove',
+  deleted: 'chat-skills:deleted',
+  restore: 'chat-skills:restore',
   resolve: 'chat-skills:resolve',
 } as const
 
@@ -32,6 +44,8 @@ export function exposeChatSkills(
     list: () => ipc.invoke(CHAT_SKILLS_CHANNELS.list),
     import: (kind) => ipc.invoke(CHAT_SKILLS_CHANNELS.import, kind),
     remove: (id) => ipc.invoke(CHAT_SKILLS_CHANNELS.remove, id),
+    deleted: () => ipc.invoke(CHAT_SKILLS_CHANNELS.deleted),
+    restore: (receipt) => ipc.invoke(CHAT_SKILLS_CHANNELS.restore, receipt),
     resolve: (ids) => ipc.invoke(CHAT_SKILLS_CHANNELS.resolve, ids),
   }
   bridge.exposeInMainWorld('nawaChatSkills', api)

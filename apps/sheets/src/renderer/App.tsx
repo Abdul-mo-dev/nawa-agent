@@ -23,7 +23,8 @@ import {
   directoryModelSettings,
 } from '@nawa/agent-core'
 import { focusWorksheet } from './sheet-focus'
-import { useEditorConversations } from '@nawa/ui'
+import { useEditorConversations, useChatSkills } from '@nawa/ui'
+import { getRendererChatModel, setRendererChatModel } from '@nawa/ai-provider/browser'
 import {
   activateFormulaClosure,
   applyDefinedNames,
@@ -1094,6 +1095,7 @@ export function App({
     null,
   )
   const [conversationReset, setConversationReset] = useState(0)
+  const chatSkills = useChatSkills(workbookFile?.sessionId)
   // ── Chat attachments (same structure as docs/slides: text types go through the
   // read_attachment tool, images go multimodal) ──
   const [attachments, setAttachments] = useState<readonly AttachmentMeta[]>([])
@@ -1705,7 +1707,7 @@ export function App({
     setHistoricChat([])
     // Unsent composer attachments would otherwise ride into the next chat's
     // file context (availableAttachments merges sent + live) — same as docs
-    // (#224) and slides. The typed draft itself is kept.
+    // (#224) and slides. The old chat retains its complete draft in managed history.
     setAttachments([])
     setAttachNotice(null)
     sentAttachmentsRef.current = []
@@ -5046,6 +5048,17 @@ export function App({
     getSourceSnapshot: () => adapterRef.current.getSnapshot(),
     messages: [...historicChat, ...chat],
     draft: prompt,
+    getDraftContext: () => ({
+      version: 1,
+      modelId: getRendererChatModel(),
+      skills: chatSkills.capture(),
+      attachments,
+    }),
+    restoreDraftContext: (context) => {
+      chatSkills.restore(context?.skills ?? [])
+      setAttachments([...(context?.attachments ?? [])])
+      if (context?.modelId !== undefined) setRendererChatModel(context.modelId)
+    },
     busy: aiBusy,
     lang: getLang(),
     getKey: () => {
@@ -5066,6 +5079,7 @@ export function App({
     setDraft: setPrompt,
     loop: () => agentLoopRef.current,
     beforeSwitch: () => {
+      chatSkills.reset()
       setConversationReset((value) => value + 1)
       setAttachments([])
       sentAttachmentsRef.current = []
@@ -5284,6 +5298,8 @@ export function App({
         chatSources={chatManagement.sources}
         chatActions={chatManagement.actions}
         conversationReset={conversationReset}
+        chatSkillsDraft={chatSkills}
+        onDraftContextChange={chatManagement.draftContextChanged}
         attachments={attachments}
         attachNotice={attachNotice}
         onPickAttachments={() => void handlePickAttachments()}

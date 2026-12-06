@@ -34,6 +34,7 @@ let indexSelected: ReturnType<typeof vi.fn>,
   prepareSelected: ReturnType<typeof vi.fn>,
   settings: ReturnType<typeof vi.fn>
 let ragStatuses: ReturnType<typeof vi.fn>, analyticsStatuses: ReturnType<typeof vi.fn>
+let sourceStatuses: ReturnType<typeof vi.fn>
 let changed: Set<() => void>
 
 beforeEach(() => {
@@ -99,6 +100,19 @@ beforeEach(() => {
         },
     ),
   )
+  sourceStatuses = vi.fn(async (paths: string[]) =>
+    paths.map((path) => ({
+      path,
+      source: {
+        kind: 'file',
+        availability: 'available',
+        verificationBasis: 'metadata',
+        checkedAt: 1,
+      },
+      access: 'attached',
+      errors: [],
+    })),
+  )
   Object.assign(window, {
     aiOffice: {
       workspaceRoots: async () => [{ path: folder, name: 'Workspace', usable: true }],
@@ -124,6 +138,12 @@ beforeEach(() => {
       prepareSelected,
       progress: async () => ({ running: false }),
       onChanged,
+    },
+    nawaSources: {
+      statuses: sourceStatuses,
+      receipts: vi.fn(async () => []),
+      locate: vi.fn(),
+      forgetReceipts: vi.fn(),
     },
   })
   host = document.createElement('div')
@@ -161,6 +181,39 @@ const select = (item: Item, additive = false) =>
     row(item).dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: additive })),
   )
 const click = (name: string) => act(async () => action(name).click())
+
+it('validates source-management handoffs and opens the selected sources from More actions', async () => {
+  await render()
+  await act(async () =>
+    window.dispatchEvent(
+      new CustomEvent('nawa:manage-sources', {
+        detail: { paths: ['relative.csv'] },
+      }),
+    ),
+  )
+  expect(document.querySelector('dialog[open]')).toBeNull()
+  expect(sourceStatuses).not.toHaveBeenCalled()
+  await act(async () =>
+    window.dispatchEvent(
+      new CustomEvent('nawa:manage-sources', {
+        detail: { paths: [sales.path, sales.path.toLowerCase().replace(/\\/g, '/')] },
+      }),
+    ),
+  )
+  const panel = document.querySelector<HTMLDialogElement>('dialog[open]')!
+  expect(panel.textContent).toContain('RAG & Analytics · Sources')
+  expect(sourceStatuses).toHaveBeenLastCalledWith([sales.path], false)
+  await act(async () =>
+    panel.dispatchEvent(new Event('cancel', { bubbles: true, cancelable: true })),
+  )
+  await select(notes)
+  await act(async () => host.querySelector<HTMLButtonElement>('.ex-file-options')!.click())
+  await click('RAG & Analytics · Sources')
+  expect(document.querySelector('dialog[open]')?.textContent).toContain('notes.docx')
+  expect(sourceStatuses).toHaveBeenLastCalledWith([notes.path], false)
+  expect(indexSelected).not.toHaveBeenCalled()
+  expect(prepareSelected).not.toHaveBeenCalled()
+})
 
 it('indexes the right-clicked file rather than a previously selected file', async () => {
   await render()

@@ -1,7 +1,8 @@
+import { ChatToolActivity } from '@nawa/ui'
 import { useChatSkills, ChatSkillsMenu, ChatSkillChips } from '@nawa/ui'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { AiPanelResizer } from '@nawa/ui'
-import { ChatPanelHeader, ChatNewButton, IconArrowUp, IconStop } from '@nawa/ui'
+import { ChatPanelHeader, ChatNewButton, AiComposer } from '@nawa/ui'
 import { useEditorConversations } from '@nawa/ui'
 import {
   registerDirectoryEditor,
@@ -17,7 +18,7 @@ import { ChatModelPicker } from '@nawa/ui'
 import { setRendererChatModel, getRendererChatModel } from '@nawa/ai-provider/browser'
 import '@nawa/ui/chat-model-picker.css'
 import { AiPanelSideButton, useAiPanelWidth } from '@nawa/ui'
-import React, { useEffect, useRef, useState, useCallback } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   AgentLoop,
   composeSkills,
@@ -60,7 +61,7 @@ import {
   settingsSupportVision,
 } from './slide-qc'
 import { useI18n, t as tGlobal, aiLangDirective, type TFunc } from '../i18n/locale'
-import { AiScopeQuote, Markdown, useAiPanelPrefs, type AiScopeQuoteData } from '@nawa/ui'
+import { AiScopeQuote, Markdown, type AiScopeQuoteData } from '@nawa/ui'
 import { NawaMark } from '../components/icons'
 import { AiQueueStrip, AI_QUEUE_LABELS, useChatRunQueue } from '@nawa/ui'
 import attachIcon from '../assets/attach-icon.png'
@@ -383,9 +384,6 @@ export function AiPanel({
   // Panel chrome follows the UI language; message text follows its own content (dir=auto below)
   const isRtl = lang === 'ar'
   const [input, setInput] = useState('')
-  // Shared AI panel pref (Settings → General): the bespoke slides composer
-  // must honor it like the shared AiComposer does.
-  const { spellcheck } = useAiPanelPrefs()
   const [busy, setBusy] = useState(false)
   /** messages queued while a reply runs; the pump re-runs them through runWith on settle */
   const msgQueue = useChatRunQueue<{
@@ -1496,21 +1494,6 @@ export function AiPanel({
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
   }
 
-  // Input box auto-sizes, up to seven lines (keep in sync with the CSS max-height);
-  // empty clears the inline height outright so the CSS min-height governs
-  // (a hidden-at-measure pass can leave a stale value), same as the shared AiComposer.
-  useEffect(() => {
-    const ta = inputRef.current
-    if (!ta) return
-    if (input === '') {
-      ta.style.height = ''
-      return
-    }
-    ta.style.height = 'auto'
-    ta.style.height = `${Math.min(ta.scrollHeight, 168)}px`
-    // `open` dep: re-measure after expand restores a draft
-  }, [input, open])
-
   const run = () => runWith(input.trim(), undefined, { skills: chatSkills.capture() })
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
@@ -2038,6 +2021,17 @@ export function AiPanel({
     getSourceSnapshot: () => slidesRef.current,
     messages: [...historicChat, ...chat],
     draft: input,
+    getDraftContext: () => ({
+      version: 1,
+      modelId: getRendererChatModel(),
+      skills: chatSkills.capture(),
+      attachments,
+    }),
+    restoreDraftContext: (context) => {
+      chatSkills.restore(context?.skills ?? [])
+      setAttachments([...(context?.attachments ?? [])])
+      if (context?.modelId !== undefined) setRendererChatModel(context.modelId)
+    },
     busy,
     lang,
     getKey: () => {
@@ -2320,8 +2314,9 @@ export function AiPanel({
               <ChatSkillsMenu draft={chatSkills} lang={lang} />
             </div>
           )}
-          <div className="ai-input-box ai-input-inline">
-            <div className="ai-composer-context">
+          <AiComposer
+            layout="inline"
+            queueStrip={
               <AiQueueStrip
                 items={msgQueue.queued}
                 labels={AI_QUEUE_LABELS[lang]}
@@ -2332,7 +2327,9 @@ export function AiPanel({
                 onTogglePause={msgQueue.togglePaused}
                 onMove={msgQueue.move}
               />
-              {attachments.length > 0 && (
+            }
+            header={
+              attachments.length > 0 && (
                 <div className="ai-attachments" onScroll={onAttachmentsScroll}>
                   {attachments.map((a) =>
                     ATTACHMENT_IMAGE_EXTS.has(a.ext) ? (
@@ -2392,82 +2389,56 @@ export function AiPanel({
                     ),
                   )}
                 </div>
-              )}
-            </div>
-            <textarea
-              ref={inputRef}
-              value={input}
-              dir="auto"
-              spellCheck={spellcheck}
-              data-slides-ai-input="true"
-              data-deck-undo-ready={!busy && !inputEditedSinceRunRef.current ? 'true' : 'false'}
-              placeholder={
-                busy
-                  ? AI_QUEUE_LABELS[lang].queuePlaceholder
-                  : t(deckEmpty ? 'aiInputPlaceholderGen' : 'aiInputPlaceholder')
-              }
-              onChange={(e) => {
-                inputEditedSinceRunRef.current = true
-                setInput(e.target.value)
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault()
-                  if (busy) enqueueDraft()
-                  else run()
-                } else if (e.key === 'Escape' && busy) {
-                  e.preventDefault()
-                  cancel()
-                }
-              }}
-              onPaste={(e) => {
-                const files = Array.from(e.clipboardData.files)
-                if (files.length === 0) return
-                e.preventDefault()
-                void onPasteFiles(files)
-              }}
-              rows={1}
-            />
-            <div className="ai-input-footer">
-              <ChatModelPicker
-                lang={lang}
-                onOpenSettings={window.slidesApi?.openAiModelSettings}
-                loadSettings={loadChatModelSettings}
-                onChange={setRendererChatModel}
-                initialId={getRendererChatModel()}
-                disabled={busy}
-                compact
-              />
-              <button
-                className="ai-attach-btn"
-                onClick={pickAttachments}
-                data-tip={t('aiAttachTitle')}
-                aria-label={t('aiAttachTitle')}
-              >
-                <img src={attachIcon} alt="" aria-hidden />
-              </button>
-              {busy ? (
+              )
+            }
+            value={input}
+            busy={busy}
+            textareaRef={inputRef}
+            textareaData={{
+              'data-slides-ai-input': 'true',
+              'data-deck-undo-ready': !busy && !inputEditedSinceRunRef.current ? 'true' : 'false',
+            }}
+            placeholder={t(deckEmpty ? 'aiInputPlaceholderGen' : 'aiInputPlaceholder')}
+            ariaLabel={t('aiInputPlaceholder')}
+            hintIdle={t('aiInputHint')}
+            hintBusy={t('aiEscStop')}
+            sendLabel={t('aiSend')}
+            stopLabel={t('aiStop')}
+            iconOnly
+            onChange={(value) => {
+              inputEditedSinceRunRef.current = true
+              setInput(value)
+            }}
+            onQueue={enqueueDraft}
+            queuePlaceholder={AI_QUEUE_LABELS[lang].queuePlaceholder}
+            onSend={run}
+            onStop={cancel}
+            onPasteFiles={(files) => void onPasteFiles(files)}
+            footerStart={
+              <>
+                <ChatModelPicker
+                  lang={lang}
+                  onOpenSettings={window.slidesApi?.openAiModelSettings}
+                  loadSettings={loadChatModelSettings}
+                  onChange={(id) => {
+                    setRendererChatModel(id)
+                    chatManagement.draftContextChanged()
+                  }}
+                  initialId={getRendererChatModel()}
+                  disabled={busy}
+                  compact
+                />
                 <button
-                  className="ai-send-btn ai-stop-btn"
-                  onClick={cancel}
-                  data-tip={t('aiStopGeneration')}
-                  aria-label={t('aiStop')}
+                  className="ai-attach-btn"
+                  onClick={pickAttachments}
+                  data-tip={t('aiAttachTitle')}
+                  aria-label={t('aiAttachTitle')}
                 >
-                  <IconStop />
+                  <img src={attachIcon} alt="" aria-hidden />
                 </button>
-              ) : (
-                <button
-                  className="ai-send-btn"
-                  onClick={run}
-                  disabled={!input.trim()}
-                  data-tip={t('aiSend')}
-                  aria-label={t('aiSend')}
-                >
-                  <IconArrowUp size={20} />
-                </button>
-              )}
-            </div>
-          </div>
+              </>
+            }
+          />
         </div>
       )}
     </aside>
@@ -2614,61 +2585,6 @@ function ImageThumb({ url, title }: { url: string; title?: string }) {
   )
 }
 
-/** Step-row status icons (timeline glyphs: 14px in a 20px slot, 1.6 stroke) */
-function StepIcon({ status }: { status: 'running' | 'done' | 'error' }) {
-  if (status === 'running') {
-    return (
-      <svg
-        viewBox="0 0 24 24"
-        width="14"
-        height="14"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden
-      >
-        <path d="M6.5 3.5h11M6.5 20.5h11M8 3.5v3.2c0 2.6 4 4.2 4 5.3 0 1.1 4 2.7 4 5.3v3.2M16 3.5v3.2c0 2.6-4 4.2-4 5.3 0 1.1-4 2.7-4 5.3v3.2" />
-      </svg>
-    )
-  }
-  if (status === 'error') {
-    return (
-      <svg
-        viewBox="0 0 24 24"
-        width="14"
-        height="14"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden
-      >
-        <circle cx="12" cy="12" r="9" />
-        <path d="m9.2 9.2 5.6 5.6M14.8 9.2l-5.6 5.6" />
-      </svg>
-    )
-  }
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="14"
-      height="14"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <circle cx="12" cy="12" r="9" />
-      <path d="m8.5 12.4 2.4 2.4 4.6-5" />
-    </svg>
-  )
-}
-
 /** Quiet roll-back action in the message toolbar: restores the deck to before the run's edits */
 function RollbackButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
   const { t: tr } = useI18n()
@@ -2694,88 +2610,24 @@ function RollbackButton({ disabled, onClick }: { disabled: boolean; onClick: () 
   )
 }
 
-/** Tool activity group: a single quiet summary row
- *  that auto-opens while tools run, auto-collapses into "Worked · N steps" when they finish,
- *  and a manual toggle that always wins. Rows inside are step rows with 1px connectors. */
 function ToolChipList({ tools }: { tools: ToolActivity[] }) {
-  const { t: tr } = useI18n()
-  const [expanded, setExpanded] = useState<Set<number>>(new Set())
-  const [userOpen, setUserOpen] = useState<boolean | null>(null)
-
-  const toggle = useCallback((j: number) => {
-    setExpanded((prev) => {
-      const next = new Set(prev)
-      if (next.has(j)) next.delete(j)
-      else next.add(j)
-      return next
-    })
-  }, [])
-
-  const anyRunning = tools.some((tool) => tool.running)
-  const open = userOpen ?? anyRunning
-  const label = anyRunning ? tr('aiGroupWorking') : tr('aiWorkedSteps', { n: tools.length })
-
+  const { t } = useI18n()
   return (
-    <div className="ai-work-group">
-      <button
-        type="button"
-        className={`ai-work-group-summary${anyRunning ? ' running' : ''}`}
-        aria-expanded={open}
-        onClick={() => setUserOpen(!open)}
-      >
-        {anyRunning && !open && <span className="ai-tool-chip-spinner" aria-hidden />}
-        <span className="ai-work-group-label">{label}</span>
-        <span className={`ai-tool-chip-caret${open ? ' open' : ''}`} aria-hidden>
-          ›
-        </span>
-      </button>
-      <div className={`ai-work-group-body${open ? ' open' : ''}`}>
-        <div className="ai-work-group-body-inner">
-          {tools.map((tool, j) => {
-            const hasDisplayData = !!(
-              tool.display?.items?.length ||
-              (tool.display?.kind === 'text' && tool.display.text)
-            )
-            const hasOutput = !tool.running && (!!tool.output || hasDisplayData)
-            const isOpen = expanded.has(j)
-            const stepStatus = tool.running ? 'running' : tool.isError ? 'error' : 'done'
-            return (
-              <div key={j} className="ai-step-row">
-                <span className={`ai-step-icon ${stepStatus}`} aria-hidden>
-                  <StepIcon status={stepStatus} />
-                </span>
-                <div className="ai-step-content">
-                  {hasOutput ? (
-                    <button
-                      type="button"
-                      className="ai-step-title clickable"
-                      data-tip={tool.name}
-                      aria-expanded={isOpen}
-                      onClick={() => toggle(j)}
-                    >
-                      {tool.summary}
-                    </button>
-                  ) : (
-                    <span className="ai-step-title" data-tip={tool.name}>
-                      {tool.summary}
-                    </span>
-                  )}
-                  {hasOutput && isOpen && (
-                    <div className="ai-step-detail">
-                      <ToolOutputPanel
-                        name={tool.name}
-                        output={tool.output ?? ''}
-                        display={tool.display}
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </div>
-    </div>
+    <ChatToolActivity
+      tools={tools}
+      workingLabel={t('aiGroupWorking')}
+      completedLabel={t('aiWorkedSteps', { n: tools.length })}
+      hasOutput={(tool) =>
+        !!(
+          tool.output ||
+          tool.display?.items?.length ||
+          (tool.display?.kind === 'text' && tool.display.text)
+        )
+      }
+      renderOutput={(tool) => (
+        <ToolOutputPanel name={tool.name} output={tool.output ?? ''} display={tool.display} />
+      )}
+    />
   )
 }
 

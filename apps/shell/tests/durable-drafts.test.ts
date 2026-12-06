@@ -7,6 +7,7 @@ import { ConversationBuffer } from '../src/application/history/conversation-buff
 import { DraftBuffer } from '../src/application/history/draft-buffer'
 import { GeneralAgentStore } from '../src/main/general-agent/store'
 import type { ConversationDraftApi, ConversationHistoryApi } from '../src/shared/conversation-api'
+import type { AgentDraftSettings } from '../src/shared/general-agent-draft'
 
 const { HistoryStore } = createRequire(import.meta.url)('../src/main/history/history-worker.cjs')
 const cleanup: Array<() => void> = []
@@ -147,13 +148,14 @@ it('recognizes a committed draft when its acknowledgement is lost', async () => 
       return result
     },
   })
-  buffer.edit('durable despite a lost reply')
+  buffer.replace('durable despite a lost reply', agentSettings())
   await buffer.flush()
   expect(buffer.error).toBeNull()
   expect(buffer.dirty).toBe(false)
   expect(store.getDraft(record.id)).toMatchObject({
     text: 'durable despite a lost reply',
     revision: 1,
+    agent: agentSettings(),
   })
 })
 
@@ -191,3 +193,127 @@ it('migrates legacy workspace draft text once without resetting schema or draft 
   expect(again.getDraft(record.id)).toMatchObject({ text: 'new text', revision: 1 })
   expect(again.db.prepare('PRAGMA user_version').get().user_version).toBe(4)
 })
+
+const agentSettings = (): AgentDraftSettings => ({
+  version: 1,
+  modelId: 'local-model',
+  options: {
+    reasoning: 'high',
+    skillIds: ['research'],
+    projectInstructions: false,
+    approvalMode: 'ask',
+  },
+  resources: { opened: '/project', files: ['/project/report.txt'], directories: [] },
+})
+
+it('stores and reloads the complete agent draft atomically and keeps text-only clients compatible', async () => {
+  const { store, database, api, record } = fixture()
+  const buffer = await DraftBuffer.load(record.id, api)
+  buffer.replace('Review this report', agentSettings())
+  await buffer.flush()
+  const reopened = new HistoryStore(database)
+  cleanup.push(() => reopened.close())
+  expect(reopened.getDraft(record.id)).toMatchObject({
+    text: 'Review this report',
+    agent: agentSettings(),
+  })
+  const revision = reopened.getDraft(record.id).revision
+  store.saveDraft({ id: record.id, revision, text: 'Updated text from an older client' })
+  expect(store.getDraft(record.id).agent).toEqual(agentSettings())
+  store.consumeDraft({ id: record.id, revision: revision + 1 })
+  expect(store.getDraft(record.id)).toMatchObject({ text: '', consumedRevision: revision + 1 })
+  expect(store.getDraft(record.id).agent).toBeUndefined()
+})
+
+it('preserves newer metadata-only edits when an accepted task consumes its original draft', async () => {
+  const { store, api, record } = fixture()
+  const buffer = await DraftBuffer.load(record.id, api)
+  buffer.replace('The same text', agentSettings())
+  const submitted = await buffer.capture()
+  const next = { ...agentSettings(), modelId: 'other-model' }
+  buffer.replace('The same text', next)
+  await buffer.consume(submitted.revision)
+  await buffer.flush()
+  expect(buffer.getSnapshot()).toMatchObject({ text: 'The same text', agent: next })
+  expect(store.getDraft(record.id).agent).toEqual(next)
+})
+
+it('captures complete settings before caller mutations and later draft edits', async () => {
+  const { store, api, record } = fixture()
+  const buffer = await DraftBuffer.load(record.id, api)
+  const original = agentSettings()
+  buffer.replace('Request', original)
+  const pending = buffer.capture()
+  original.modelId = 'mutated outside the buffer'
+  buffer.replace('Request', { ...agentSettings(), modelId: 'next-model' })
+  expect((await pending).agent?.modelId).toBe('local-model')
+  await buffer.flush()
+  expect(store.getDraft(record.id).agent.modelId).toBe('next-model')
+})
+
+it('rejects unbounded or credential-bearing draft metadata at the storage boundary', () => {
+  const { store, record } = fixture()
+  const save = (agent: unknown) =>
+    store.saveDraft({ id: record.id, revision: 0, text: 'draft', agent })
+  expect(() => save({ ...agentSettings(), apiKey: 'must-not-be-stored' })).toThrow('draft settings')
+  expect(() =>
+    save({ ...agentSettings(), options: { ...agentSettings().options, skillIds: ['../escape'] } }),
+  ).toThrow('draft choices')
+  expect(() =>
+    save({
+      ...agentSettings(),
+      resources: { opened: '/project', files: ['/project/../secret'], directories: [] },
+    }),
+  ).toThrow('draft resources')
+  expect(() => save({ ...agentSettings(), modelId: 'm'.repeat(121) })).toThrow('draft model')
+  expect(store.getDraft(record.id).revision).toBe(0)
+})
+
+it('adds draft metadata to an existing database without resetting old text or revisions', () => {
+  const { store, database, record } = fixture()
+  store.saveDraft({ id: record.id, revision: 0, text: 'legacy draft' })
+  store.db.exec('ALTER TABLE conversation_drafts DROP COLUMN agent_json')
+  const reopened = new HistoryStore(database)
+  cleanup.push(() => reopened.close())
+  expect(reopened.getDraft(record.id)).toMatchObject({ text: 'legacy draft', revision: 1 })
+  reopened.saveDraft({ id: record.id, revision: 1, text: 'legacy draft', agent: agentSettings() })
+  expect(reopened.getDraft(record.id).agent).toEqual(agentSettings())
+})
+
+it.each(['text', 'settings'] as const)(
+  'keeps a competing window draft intact when rejected consume meets dirty local %s',
+  async (change) => {
+    const { store, api, record } = fixture()
+    const submitted = store.saveDraft({
+      id: record.id,
+      revision: 0,
+      text: 'Submitted task',
+      agent: agentSettings(),
+    })
+    const buffer = await DraftBuffer.load(record.id, api)
+    const remote = { ...agentSettings(), modelId: 'other-window-model' }
+    store.saveDraft({
+      id: record.id,
+      revision: submitted.revision,
+      text: 'Newer text saved by another window',
+      agent: remote,
+    })
+    const local = { ...agentSettings(), modelId: 'next-local-model' }
+    const localText = change === 'text' ? 'Next draft typed in this window' : submitted.text
+    buffer.replace(localText, change === 'settings' ? local : agentSettings())
+    await expect(buffer.consume(submitted.revision)).rejects.toThrow(
+      'draft changed in another window',
+    )
+    await expect(buffer.flush()).rejects.toThrow('draft changed in another window')
+    expect(buffer.getSnapshot()).toMatchObject({
+      text: localText,
+      agent: change === 'settings' ? local : agentSettings(),
+    })
+    expect(buffer.error).toContain('draft changed in another window')
+    expect(store.getDraft(record.id)).toMatchObject({
+      revision: submitted.revision + 1,
+      text: 'Newer text saved by another window',
+      agent: remote,
+    })
+  },
+)

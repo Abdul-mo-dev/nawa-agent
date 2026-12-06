@@ -12,9 +12,11 @@ export const ja = {
   supportedHint: 'このモデルに設定された制御のみ選択できます。',
   modelSettings: 'モデルの制御を設定',
   modelError: 'モデルの制御を読み込めませんでした。',
-  projectInstructions: 'プロジェクトの指示を使用',
+  reasoningReset: '以前の推論設定は利用できません。モデルの既定値を選択しました。',
+  projectInstructions: 'プロジェクトの指示を自動で読み込む',
+  instructionsOff: '指示の自動読み込みはオフ',
   instructionsHint:
-    'タスクのフォルダー内の AGENTS.md を適用します。適用した指示の出典はタスクに保存されます。',
+    'タスクのフォルダーと選択したサブフォルダーの AGENTS.md（ない場合は CLAUDE.md）を含めます。オフにすると自動読み込みを省略しますが、承認済みのファイル読み取りは引き続き可能です。',
   approvals: 'ツールの承認',
   ask: 'ツールごとに確認',
   scopedRead: 'タスクのフォルダー内の読み取りを許可',

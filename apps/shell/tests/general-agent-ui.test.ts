@@ -6,6 +6,8 @@ import { createDraftApi } from './helpers/draft-api'
 import { GeneralAgentChat } from '../src/renderer/src/general-agent/GeneralAgentChat'
 import { ChatModeContext } from '../src/renderer/src/explorer/chat-mode'
 import type { AgentChat, GeneralAgentApi } from '../src/shared/general-agent-api'
+import type { AgentDraftSettings } from '../src/shared/general-agent-draft'
+import { defaultAiSettings } from '@nawa/ai-provider'
 
 const sessionsChanged = vi.fn()
 const modeChanged = vi.fn()
@@ -382,7 +384,7 @@ it('captures task options and retains attached skills until the backend accepts 
   await type('Research this topic without a workspace')
   vi.mocked(api.send).mockRejectedValueOnce(new Error('Model temporarily unavailable'))
   await act(async () => button('Send message').click())
-  expect(host.querySelector('.chat-skill-chips')?.textContent).toContain('research')
+  expect(host.querySelector('.chat-skill-chips')?.textContent).toContain('Research')
   expect(api.send).toHaveBeenLastCalledWith(
     'session',
     'Research this topic without a workspace',
@@ -403,7 +405,7 @@ it('captures task options and retains attached skills until the backend accepts 
       }),
   )
   await act(async () => button('Send message').click())
-  expect(host.querySelector('.chat-skill-chips')?.textContent).toContain('research')
+  expect(host.querySelector('.chat-skill-chips')?.textContent).toContain('Research')
   await act(async () => accept())
   expect(host.querySelector('.chat-skill-chips')).toBeNull()
   expect(window.nawaChatSkills.resolve).not.toHaveBeenCalled()
@@ -691,4 +693,387 @@ it('returns to a new chat when the selected conversation is permanently removed'
   expect(host.textContent).not.toContain('Old conversation content')
   expect(host.textContent).not.toContain('General agent chat not found.')
   expect(host.querySelector('textarea')!.value).toBe('')
+})
+
+const savedAgentDraft = (): AgentDraftSettings => ({
+  version: 1,
+  modelId: 'local',
+  options: {
+    reasoning: 'high',
+    projectInstructions: false,
+    approvalMode: 'scoped-read',
+    skillIds: ['research'],
+  },
+  resources: { opened: '/saved-project', files: ['/saved-project/notes.txt'], directories: [] },
+})
+function reasoningSettings() {
+  const settings = defaultAiSettings()
+  settings.chatModels = [
+    {
+      id: 'local',
+      name: 'Local API',
+      provider: 'custom',
+      config: {
+        model: 'agent-model',
+        policy: {
+          reasoning: {
+            protocol: 'openai-effort',
+            levels: ['low', 'high'],
+            defaultLevel: 'default',
+          },
+        },
+      },
+    },
+  ]
+  window.aiOffice.getAiSettings = async () => settings
+}
+
+it('restores complete drafts across conversation switches and renderer remounts without historical settings clobbering them', async () => {
+  reasoningSettings()
+  record.entries = [
+    {
+      id: 'old-turn',
+      role: 'user',
+      text: 'A previously accepted task',
+      activity: {
+        status: 'completed',
+        context: {
+          version: 1,
+          taskId: 'old-task',
+          capturedAt: 1,
+          cwd: '/old-project',
+          model: { profileId: '', id: 'old-model', name: 'Old default model' },
+          reasoning: { requested: 'low', effective: 'low', protocol: 'openai-effort' },
+          skills: [],
+          instructions: [],
+          connections: [],
+          projectInstructions: true,
+          approvalMode: 'ask',
+        },
+      },
+    },
+  ]
+  await window.nawaHistory.saveDraft({
+    id: 'A',
+    revision: 0,
+    text: 'Unsent research',
+    agent: savedAgentDraft(),
+  })
+  vi.mocked(api.get).mockImplementation(async (id) => ({ ...record, id, modelId: '' }))
+  await renderPanel('/current-workspace', { key: 10, id: 'A' })
+  expect(host.querySelector('textarea')!.value).toBe('Unsent research')
+  expect(host.querySelector<HTMLSelectElement>('select[aria-label="Chat model"]')!.value).toBe(
+    'local',
+  )
+  expect(host.querySelector('.chat-skill-chips')?.textContent).toContain('research')
+  expect(host.textContent).toContain('Saved draft context')
+  await type('Unsent research with edits')
+  await renderPanel('/current-workspace', { key: 11, id: 'B' })
+  await renderPanel('/current-workspace', { key: 12, id: 'A' })
+  expect(host.querySelector('textarea')!.value).toBe('Unsent research with edits')
+  await act(async () => root.unmount())
+  root = createRoot(host)
+  await renderPanel('/current-workspace', { key: 13, id: 'A' })
+  await act(async () => button('General agent').click())
+  await act(async () => button('Send message').click())
+  expect(api.send).toHaveBeenCalledWith(
+    'A',
+    'Unsent research with edits',
+    'local',
+    savedAgentDraft().resources,
+    savedAgentDraft().options,
+  )
+})
+
+it('starts a fresh New chat while preserving an unsent new-chat draft in history', async () => {
+  await type('Keep my unfinished task')
+  await select('Chat model', 'local')
+  await act(async () => button('New agent chat').click())
+  expect(api.send).not.toHaveBeenCalled()
+  expect(host.querySelector('textarea')!.value).toBe('')
+  expect((await window.nawaHistory.getDraft('session')).text).toBe('Keep my unfinished task')
+  expect((await window.nawaHistory.getDraft('session')).agent?.modelId).toBe('local')
+  expect((await window.nawaHistory.getDraft('general:new')).text).toBe('')
+  await renderPanel(undefined, { key: 30, id: 'session' })
+  expect(host.querySelector('textarea')!.value).toBe('Keep my unfinished task')
+})
+
+it('shows preparation and cancels a first send before delayed chat creation can start a task', async () => {
+  let created!: (chat: AgentChat) => void
+  vi.mocked(api.create).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        created = resolve
+      }),
+  )
+  await type('Do not run this after cancellation')
+  await act(async () => button('Send message').click())
+  expect(host.textContent).toContain('Preparing task…')
+  await act(async () => button('Cancel task preparation').click())
+  expect(host.textContent).toContain('Stopping task…')
+  await act(async () => created(structuredClone(record)))
+  expect(api.send).not.toHaveBeenCalled()
+  expect(host.querySelector('textarea')!.value).toBe('Do not run this after cancellation')
+  expect(host.textContent).toContain('Task cancelled. Your draft is saved.')
+})
+
+it('cancels backend preparation and keeps the submitted text when cancellation rejects send', async () => {
+  await act(async () => button('Choose working folder').click())
+  let reject!: (cause: Error) => void
+  vi.mocked(api.send).mockImplementationOnce(
+    () =>
+      new Promise((_, failure) => {
+        reject = failure
+      }),
+  )
+  await type('Cancel while authorizing context')
+  await act(async () => button('Send message').click())
+  await act(async () => button('Cancel task preparation').click())
+  expect(api.stop).toHaveBeenCalledWith('session')
+  await act(async () => reject(new Error('Task preparation stopped.')))
+  expect(host.querySelector('textarea')!.value).toBe('Cancel while authorizing context')
+  expect(host.querySelector('[role="alert"]')).toBeNull()
+})
+
+it('keeps next-message text as a draft, explains Enter, and exposes stopping feedback', async () => {
+  await type('First task')
+  await act(async () => button('Send message').click())
+  await type('Next task draft')
+  await act(async () =>
+    host
+      .querySelector('textarea')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+  )
+  expect(api.send).toHaveBeenCalledOnce()
+  expect(host.textContent).toContain('Enter will not queue it')
+  let stopped!: () => void
+  vi.mocked(api.stop).mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        stopped = resolve
+      }),
+  )
+  await act(async () => button('Stop task').click())
+  expect(host.textContent).toContain('Stopping task…')
+  await act(async () => {
+    record.running = false
+    record.approvals = []
+    notify(record.id)
+    stopped()
+  })
+  expect(host.querySelector('textarea')!.value).toBe('Next task draft')
+  expect(button('Send message').disabled).toBe(false)
+  expect((await window.nawaHistory.getDraft('session')).text).toBe('Next task draft')
+})
+
+it('restores a failed accepted task for review without replaying tools and preserves a different draft', async () => {
+  reasoningSettings()
+  await type('Original failed request')
+  await act(async () => button('Send message').click())
+  const captured = savedAgentDraft()
+  record.running = false
+  record.approvals = []
+  record.entries[0].activity = {
+    status: 'failed',
+    resources: captured.resources as import('../src/shared/resource-selection').ResourceSelection,
+    context: {
+      version: 1,
+      taskId: 'failed-task',
+      capturedAt: 1,
+      cwd: '/saved-project',
+      model: { profileId: 'local', id: 'agent-model', name: 'Local API' },
+      reasoning: { requested: 'high', effective: 'high', protocol: 'openai-effort' },
+      skills: [{ id: 'research', name: 'Research', sha256: 'a'.repeat(64) }],
+      instructions: [],
+      connections: [],
+      projectInstructions: false,
+      approvalMode: 'scoped-read',
+    },
+  }
+  record.entries.push({ id: 'failure', role: 'status', text: 'Endpoint unavailable' })
+  await act(async () => notify(record.id))
+  await type('Different unsent draft')
+  vi.mocked(api.create).mockResolvedValueOnce({ ...record, id: 'preserved', entries: [] })
+  await act(async () => button('Edit and retry').click())
+  expect(api.send).toHaveBeenCalledOnce()
+  expect(api.decide).not.toHaveBeenCalled()
+  expect(host.querySelector('textarea')!.value).toBe('Original failed request')
+  expect(host.textContent).toContain('Review the restored task')
+  expect((await window.nawaHistory.getDraft('preserved')).text).toBe('Different unsent draft')
+  expect((await window.nawaHistory.getDraft('session')).agent).toEqual(captured)
+})
+
+it('shows one shared Copy action on the final assistant answer only after the turn settles', async () => {
+  const writeText = vi.fn(async () => {})
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+  await act(async () => button('Choose working folder').click())
+  record.entries = [
+    { id: 'question', role: 'user', text: 'Research this', activity: { status: 'running' } },
+    { id: 'commentary', role: 'assistant', text: 'I will inspect the sources.' },
+    { id: 'read', role: 'tool', tool: 'read', text: '', activity: { status: 'completed' } },
+    { id: 'answer', role: 'assistant', text: 'A useful answer.' },
+  ]
+  record.running = true
+  await act(async () => notify(record.id))
+  expect(host.querySelectorAll('button[aria-label="Copy"]')).toHaveLength(0)
+  record.running = false
+  record.entries[0].activity!.status = 'completed'
+  await act(async () => notify(record.id))
+  expect(host.querySelectorAll('button[aria-label="Copy"]')).toHaveLength(1)
+  await act(async () => button('Copy').click())
+  expect(writeText).toHaveBeenCalledWith('A useful answer.')
+  expect(button('Copied')).toBeDefined()
+})
+
+it('preserves typing that arrives during first-send creation and submits only the captured prompt', async () => {
+  let created!: (chat: AgentChat) => void
+  vi.mocked(api.create).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        created = resolve
+      }),
+  )
+  await type('Submitted first task')
+  await act(async () => button('Send message').click())
+  await type('A newer draft while the chat is created')
+  await act(async () => created(structuredClone(record)))
+  expect(api.send).toHaveBeenCalledWith(
+    'session',
+    'Submitted first task',
+    expect.any(String),
+    undefined,
+    defaultTaskOptions,
+  )
+  expect(host.querySelector('textarea')!.value).toBe('A newer draft while the chat is created')
+  expect((await window.nawaHistory.getDraft('session')).text).toBe(
+    'A newer draft while the chat is created',
+  )
+})
+
+it('keeps preparation cancellable after switching away and returning to its conversation', async () => {
+  await act(async () => button('Choose working folder').click())
+  let reject!: (cause: Error) => void
+  vi.mocked(api.send).mockImplementationOnce(
+    () =>
+      new Promise((_, failure) => {
+        reject = failure
+      }),
+  )
+  await type('Long preparation')
+  await act(async () => button('Send message').click())
+  await renderPanel(undefined, { key: 80, id: null })
+  expect(host.textContent).toContain('being prepared in another conversation')
+  await renderPanel(undefined, { key: 81, id: 'session' })
+  expect(host.textContent).toContain('Preparing task…')
+  await act(async () => button('Cancel task preparation').click())
+  expect(api.stop).toHaveBeenCalledWith('session')
+  await act(async () => reject(new Error('Task preparation stopped.')))
+  expect(host.querySelector('textarea')!.value).toBe('Long preparation')
+})
+
+it('lets the user explicitly replace restored context with the current workspace selection', async () => {
+  reasoningSettings()
+  await window.nawaHistory.saveDraft({
+    id: 'A',
+    revision: 0,
+    text: 'Recovered task',
+    agent: savedAgentDraft(),
+  })
+  vi.mocked(api.get).mockImplementation(async (id) => ({ ...record, id }))
+  await renderPanel('/current-workspace', { key: 90, id: 'A' })
+  expect(host.textContent).toContain('Saved draft context')
+  await act(async () => button('Use current workspace selection').click())
+  expect(host.textContent).not.toContain('Saved draft context')
+  expect((await window.nawaHistory.getDraft('A')).agent?.resources).toEqual({
+    opened: '/current-workspace',
+    files: [],
+    directories: [],
+  })
+  await act(async () => button('Send message').click())
+  expect(api.send).toHaveBeenCalledWith(
+    'A',
+    'Recovered task',
+    'local',
+    { opened: '/current-workspace', files: [], directories: [] },
+    savedAgentDraft().options,
+  )
+})
+
+it.each(['skills', 'resources'] as const)(
+  'preserves an unfinished %s-only draft before restoring a failed task',
+  async (kind) => {
+    reasoningSettings()
+    const prior = savedAgentDraft()
+    if (kind === 'skills') prior.resources = { files: [], directories: [] }
+    else prior.options.skillIds = []
+    await window.nawaHistory.saveDraft({ id: 'session', revision: 0, text: '', agent: prior })
+    record.entries = [
+      { id: 'failed', role: 'user', text: 'Retry this task', activity: { status: 'failed' } },
+    ]
+    await renderPanel(undefined, { key: 100, id: 'session' })
+    vi.mocked(api.create).mockResolvedValueOnce({ ...record, id: 'preserved', entries: [] })
+    await act(async () => button('Edit and retry').click())
+    expect(await window.nawaHistory.getDraft('preserved')).toMatchObject({ text: '', agent: prior })
+    expect((await window.nawaHistory.getDraft('session')).agent?.options.skillIds).toEqual([])
+    expect((await window.nawaHistory.getDraft('session')).agent?.resources?.files).toEqual([])
+    expect(host.querySelector('textarea')!.value).toBe('Retry this task')
+    expect(api.send).not.toHaveBeenCalled()
+  },
+)
+
+async function restoreNewDraft(agent: AgentDraftSettings, workspace: string) {
+  await act(async () => root.unmount())
+  const current = await window.nawaHistory.getDraft('general:new')
+  await window.nawaHistory.saveDraft({
+    id: current.id,
+    revision: current.revision,
+    text: '',
+    agent,
+  })
+  root = createRoot(host)
+  await renderPanel(workspace)
+  await act(async () => button('General agent').click())
+}
+
+it('preserves a resource-only draft when New opens a fresh conversation', async () => {
+  reasoningSettings()
+  const prior = savedAgentDraft()
+  prior.options.skillIds = []
+  await restoreNewDraft(prior, '/current-workspace')
+  expect(host.textContent).toContain('Saved draft context')
+  await act(async () => button('New agent chat').click())
+  expect(api.send).not.toHaveBeenCalled()
+  expect(await window.nawaHistory.getDraft('session')).toMatchObject({ text: '', agent: prior })
+  expect((await window.nawaHistory.getDraft('general:new')).agent?.resources?.files ?? []).toEqual(
+    [],
+  )
+  expect(host.textContent).not.toContain('Saved draft context')
+})
+
+it('keeps resource-only restored context when the user begins typing in another workspace', async () => {
+  reasoningSettings()
+  const prior = savedAgentDraft()
+  prior.options.skillIds = []
+  await restoreNewDraft(prior, '/current-workspace')
+  await type('Use the file already attached to this draft')
+  expect((await window.nawaHistory.getDraft('general:new')).agent?.resources).toEqual(
+    prior.resources,
+  )
+  await act(async () => button('Send message').click())
+  expect(api.send).toHaveBeenCalledWith(
+    'session',
+    'Use the file already attached to this draft',
+    'local',
+    prior.resources,
+    prior.options,
+  )
+})
+
+it('does not create an empty history item solely for inherited model and workspace preferences', async () => {
+  const prior = savedAgentDraft()
+  prior.options.skillIds = []
+  prior.resources = { opened: '/current-workspace', files: [], directories: [] }
+  await restoreNewDraft(prior, '/current-workspace')
+  await act(async () => button('New agent chat').click())
+  expect(api.create).not.toHaveBeenCalled()
 })

@@ -1,0 +1,37 @@
+import type { en } from './en'
+
+export const ja = {
+  latest: '最新のメッセージへ',
+  configuration: 'タスクの設定',
+  sourceManagement: 'RAG・分析で管理',
+  noSources: 'ファイルやフォルダーは添付されていません。',
+  partial: '一部完了',
+  sourceInventory:
+    'ファイル: {files} · 検索インデックス: {indexed} · 準備済みの表: {ready} · 要確認: {review} · 変更あり: {changed}',
+  incompleteInventory: '確認済みのファイルのみを集計しています。',
+  enrollmentLimit: '自動更新の上限に達しました。ソースの管理画面から更新してください。',
+  nextRetry: '次回の再試行: {time}',
+  savedAnalysis: '保存済みの分析',
+  noSavedAnalysis: 'このソースの保存済み分析はありません。',
+  historicalResult: '過去の結果です。元のファイルや表は利用できない場合があります。',
+  deleteReceipts: '保存済みの分析を削除',
+  deleteReceiptsQuestion:
+    'このソースの保存済み分析を削除しますか？会話のテキスト、準備済みの表、エクスポートしたSQLiteファイルは保持されます。',
+  delete: '削除',
+  cancel: 'キャンセル',
+  sourceManagerTitle: 'RAG・分析 · ソース',
+  sourceManagerHint: '検索インデックスや表の更新、ソースの状態確認、保存済み分析の管理ができます。',
+  refreshSource: '検索と表を更新',
+  reviewTables: '表データを確認',
+  exactDetails: 'ツールへの正確な入力',
+  command: 'コマンドを実行',
+  readFile: 'ファイルを読む',
+  listFolder: 'フォルダーの内容を確認',
+  writeFile: 'ファイルに書き込む',
+  editFile: 'ファイルを編集',
+  searchWeb: 'ウェブを検索',
+  readWeb: 'ウェブページを読む',
+  connectedTool: '接続済みツールを使用',
+  reviewAction: '実行内容を確認',
+  toolErrors: 'ツールのエラーを{count}件記録',
+} satisfies Record<keyof typeof en, string>

@@ -151,11 +151,11 @@ export function VisualBlock({ kind, source, css = '', lang }: Props) {
   const doc = useMemo(() => {
     if (kind !== 'html') return undefined
     try {
-      return staticHtmlDocument(source, css, dark)
+      return staticHtmlDocument(source, css, dark, lang)
     } catch {
       return null
     }
-  }, [kind, source, css, dark])
+  }, [kind, source, css, dark, lang])
   useEffect(() => {
     const frame = previewFrame.current
     const iframe = htmlFrame.current

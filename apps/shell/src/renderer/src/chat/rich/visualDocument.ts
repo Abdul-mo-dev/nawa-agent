@@ -1,3 +1,5 @@
+import type { Lang } from '@nawa/i18n'
+
 const tags = new Set(
   'a abbr address article aside b bdi bdo blockquote br button caption cite code col colgroup data dd del details dfn div dl dt em fieldset figcaption figure footer h1 h2 h3 h4 h5 h6 header hr i img input ins kbd label legend li main mark meter nav ol option output p pre progress q s samp section select small span strong style sub summary sup table tbody td textarea tfoot th thead time tr u ul var wbr'.split(
     ' ',
@@ -38,9 +40,26 @@ function copyAttrs(element: Element, clean: Element) {
 
 /** Both documents have no browsing context. No model-controlled URL is loaded
  * during parsing, and the sandboxed iframe receives only the static presentation. */
-export function staticHtmlDocument(source: string, css = '', dark = false): string {
+export function staticHtmlDocument(
+  source: string,
+  css = '',
+  dark = false,
+  lang: Lang = 'en',
+): string {
   if (source.length + css.length > limits.characters) throw new Error('Preview too large')
   const input = document.implementation.createHTMLDocument('')
+  // Fragment parsing discards the outer <html> tag. Recover only its opening
+  // attributes in an inert template, without parsing remote resources in a live document.
+  const root =
+    /^\ufeff?\s*(?:(?:<!doctype\s[^>]*>|<!--[\s\S]*?-->)\s*)*<html(?=[\s/>])((?:"[^"]*"|'[^']*'|[^'">])*)>/i.exec(
+      source,
+    )
+  if (root) {
+    const template = input.createElement('template')
+    template.innerHTML = `<div${root[1]}></div>`
+    const attributes = template.content.firstElementChild
+    if (attributes?.localName === 'div') copyAttrs(attributes, input.documentElement)
+  }
   input.documentElement.innerHTML = source
   const output = document.implementation.createHTMLDocument('')
   output.head.innerHTML = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${previewPolicy}"><meta name="referrer" content="no-referrer">`
@@ -88,6 +107,12 @@ export function staticHtmlDocument(source: string, css = '', dark = false): stri
   // Preserve full documents (including body classes) and ordinary fragments.
   copyAttrs(input.documentElement, output.documentElement)
   copyAttrs(input.body, output.body)
+  if (!output.documentElement.lang) output.documentElement.lang = lang
+  if (!['rtl', 'ltr', 'auto'].includes(output.documentElement.dir)) {
+    output.documentElement.dir = /^(ar|he|fa|ur)(?:-|$)/i.test(output.documentElement.lang)
+      ? 'rtl'
+      : 'ltr'
+  }
   copyChildren(input.head, output.head, 0)
   copyChildren(input.body, output.body, 0)
   if (css) {

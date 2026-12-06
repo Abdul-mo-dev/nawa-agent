@@ -39,6 +39,7 @@ export function ChatComposerMenu({
         type="button"
         className={`chat-composer-menu-button ${buttonClassName}`}
         aria-label={label}
+        aria-description={summary === label ? undefined : summary}
         title={summary === label ? label : `${label}: ${summary}`}
         aria-expanded={open}
         aria-haspopup={role === 'menu' ? 'menu' : undefined}
@@ -68,7 +69,6 @@ export function ChatComposerMenu({
         label={label}
         className={`chat-composer-menu-panel ${panelClassName}`}
         placement="above"
-        align="right"
         heightLimit={(height) => Math.min(height - 16, 360)}
         onClose={close}
       >

@@ -103,7 +103,7 @@ export function SourceStatusMenu({
 }: {
   lang: Lang
   summary?: string
-  children: ReactNode
+  children: ReactNode | ((close: () => void) => ReactNode)
   onOpen?(): void
 }) {
   const labels = SOURCE_LABELS[lang]

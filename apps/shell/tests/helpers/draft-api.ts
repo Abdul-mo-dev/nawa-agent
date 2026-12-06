@@ -19,6 +19,7 @@ export function createDraftApi(initial: Record<string, string> = {}): Conversati
       const next = {
         ...current,
         text: input.text,
+        agent: input.agent === undefined ? current.agent : (input.agent ?? undefined),
         revision: current.revision + 1,
         updatedAt: current.updatedAt + 1,
         consumedRevision: null,
@@ -32,6 +33,7 @@ export function createDraftApi(initial: Record<string, string> = {}): Conversati
       const next = {
         ...current,
         text: '',
+        agent: undefined,
         revision: current.revision + 1,
         updatedAt: current.updatedAt + 1,
         consumedRevision: input.revision,

@@ -1,3 +1,4 @@
+import type { ChatSkillsDraft } from '@nawa/ui'
 // Modified for Nawa: product branding and upgrade compatibility.
 import type { IFunctionInfo } from '@univerjs/engine-formula'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -249,6 +250,8 @@ interface ExcelShellProps {
     renderMessage?: (editor: ReactNode) => ReactNode,
   ) => ReactNode
   readonly conversationReset?: number
+  readonly chatSkillsDraft: ChatSkillsDraft
+  readonly onDraftContextChange: () => void
   /// Chat attachments (chips + 📎 button + drag-and-drop), same structure as the
   /// docs/slides AI panels.
   readonly attachments: readonly AttachmentMeta[]
@@ -470,6 +473,8 @@ export function ExcelShell({
   chatSources,
   chatActions,
   conversationReset,
+  chatSkillsDraft,
+  onDraftContextChange,
   attachments,
   attachNotice,
   onPickAttachments,
@@ -977,6 +982,8 @@ export function ExcelShell({
           chatSources={chatSources}
           chatActions={chatActions}
           conversationReset={conversationReset}
+          chatSkillsDraft={chatSkillsDraft}
+          onDraftContextChange={onDraftContextChange}
           isOpen={isCopilotOpen}
           hasContent={sheetHasContent}
           chat={chat}

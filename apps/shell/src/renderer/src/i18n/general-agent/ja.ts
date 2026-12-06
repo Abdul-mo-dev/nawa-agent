@@ -1,0 +1,50 @@
+import type { en } from './en'
+
+export const ja = {
+  mode: 'チャットモード',
+  workspace: 'ワークスペース',
+  agent: '汎用エージェント',
+  open: '汎用エージェントを開く',
+  history: 'エージェントの会話履歴',
+  newChat: '新しいエージェントチャット',
+  savedDraft: '保存された下書き',
+  empty: '調べもの、スクリプトの実行、接続済みサービスの操作などを Nawa に依頼できます。',
+  folder: '作業フォルダー',
+  runningFolder: '実行中のタスクのフォルダー',
+  nextFolder: '選択したフォルダーは次のタスクに適用されます。',
+  chooseFolder: '作業フォルダーを選択',
+  defaultFolder: 'このチャット専用のフォルダー',
+  permissions:
+    'ローカルコマンドはあなたのアカウント権限で実行されます。ウェブや接続済みツールの利用を許可する前に、検索語、URL、サーバーに渡す引数を確認してください。',
+  diskChanges:
+    '未保存の文書を変更するには、エディターのファイルチャットを使用してください。コマンドはディスク上のファイルを操作します。',
+  openDocumentConflict:
+    'このファイルはエディターで開かれています。未保存の内容を変更するにはファイルチャットを使用してください。',
+  openDocument: '文書を開く',
+  modelSettings: 'AI とモデル',
+  compose: 'Nawa にメッセージを送信…',
+  send: 'メッセージを送信',
+  stop: 'タスクを停止',
+  running: 'Nawa が作業中…',
+  approval: 'ツールの実行内容を確認',
+  waiting: 'Nawa が承認を待っています',
+  preparing: 'タスクを準備中…',
+  backgroundPreparation: '別の会話でタスクを準備中です。',
+  cancelPreparation: 'タスクの準備をキャンセル',
+  stopping: 'タスクを停止中…',
+  preparationCancelled: 'タスクをキャンセルしました。下書きは保存されています。',
+  waitingDraft:
+    '次のメッセージを下書きできます。このタスクの完了後に送信してください。Enter キーでは予約送信されません。',
+  draftReadyToSend: '次のメッセージは保存されています。内容を確認して送信してください。',
+  editAndRetry: '編集して再試行',
+  retryDraft:
+    '復元されたタスクと参照先を確認してから送信してください。実行済みの操作は履歴に残ります。以前の下書きがあれば、別の会話に保存されています。',
+  savedContext: '保存された下書きの参照先',
+  useCurrentContext: '現在のワークスペース選択を使う',
+  allow: '今回のみ許可',
+  deny: '拒否',
+  retry: '再試行',
+  you: 'あなた',
+  loading: '会話を読み込み中…',
+  previous: '以前の履歴を表示',
+} satisfies Record<keyof typeof en, string>

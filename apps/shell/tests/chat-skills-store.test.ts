@@ -1,9 +1,13 @@
 import { mkdtemp, mkdir, writeFile, readFile, rm, link, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import JSZip from 'jszip'
-import { afterEach, describe, expect, it } from 'vitest'
-import { ChatSkillsStore, SKILL_IMPORT_LIMITS } from '../src/main/chat-skills-store'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  ChatSkillsStore,
+  SKILL_IMPORT_LIMITS,
+  SKILL_RECOVERY_LIMITS,
+} from '../src/main/chat-skills-store'
 
 const roots: string[] = []
 const markdown =
@@ -16,6 +20,7 @@ async function fixture() {
   return { root, store: new ChatSkillsStore(profile) }
 }
 afterEach(async () => {
+  vi.useRealTimers()
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true })
 })
 
@@ -112,5 +117,81 @@ describe('explicitly imported chat skills', () => {
     await expect(store.resolve(['missing'])).rejects.toThrow()
     await expect(store.resolve(Array(5).fill(imported.id))).rejects.toThrow('selected')
     await expect(store.resolve([imported.id, imported.id])).rejects.toThrow('selected')
+  })
+
+  it('recovers a deleted folder after restart with its resources and captured task snapshot intact', async () => {
+    const { root, store } = await fixture()
+    const source = join(root, 'Readable skill folder')
+    await mkdir(join(source, 'references'), { recursive: true })
+    await writeFile(join(source, 'SKILL.md'), markdown)
+    await writeFile(join(source, 'references', 'guide.bin'), Buffer.from([0, 1, 255, 2]))
+    await writeFile(join(source, '.metadata'), 'original metadata')
+    const skill = await store.importFolder(source)
+    const captured = await store.snapshots([skill.id])
+    const removal = await store.remove(skill.id)
+    expect(removal.receipt).toMatch(/^[a-f0-9]{32}$/)
+    expect(removal.skill).toEqual(skill)
+    expect(removal.expiresAt - removal.deletedAt).toBe(SKILL_RECOVERY_LIMITS.retentionMs)
+    expect(await store.list()).toEqual([])
+    await expect(store.resolve([skill.id])).rejects.toThrow()
+    expect(captured[0]!.body).toBe('Keep headings short.\n')
+    const restarted = new ChatSkillsStore(dirname(store.root))
+    expect(await restarted.deleted()).toEqual([removal])
+    expect(await restarted.restore(removal.receipt)).toEqual(skill)
+    expect(await restarted.deleted()).toEqual([])
+    expect(await readFile(join(store.root, skill.id, 'references', 'guide.bin'))).toEqual(
+      Buffer.from([0, 1, 255, 2]),
+    )
+    expect(await readFile(join(store.root, skill.id, '.metadata'), 'utf8')).toBe(
+      'original metadata',
+    )
+    expect(await readFile(join(source, 'SKILL.md'), 'utf8')).toBe(markdown)
+    await expect(restarted.restore(removal.receipt)).rejects.toThrow()
+  })
+
+  it('rejects forged receipts and restore collisions without overwriting either copy', async () => {
+    const { root, store } = await fixture()
+    const source = join(root, 'style.md')
+    await writeFile(source, markdown)
+    const skill = await store.importMarkdown(source)
+    const removal = await store.remove(skill.id)
+    await writeFile(source, markdown.replace('Keep headings short.', 'Use the new style.'))
+    await store.importMarkdown(source)
+    await expect(store.restore(removal.receipt)).rejects.toThrow('already imported')
+    expect((await store.resolve([skill.id]))[0]!.body).toContain('new style')
+    expect(await store.deleted()).toEqual([removal])
+    for (const receipt of ['../skills', skill.id, removal.receipt + '/skill', '0'.repeat(32)])
+      await expect(store.restore(receipt)).rejects.toThrow()
+    const receiptFile = join(
+      dirname(store.root),
+      'deleted-chat-skills',
+      removal.receipt,
+      'receipt.json',
+    )
+    const metadata = JSON.parse(await readFile(receiptFile, 'utf8'))
+    await writeFile(receiptFile, JSON.stringify({ ...metadata, skillId: '../escape' }))
+    await expect(store.restore(removal.receipt)).rejects.toThrow('Unknown')
+    expect(await store.deleted()).toEqual([])
+  })
+
+  it('expires recovery receipts and bounds retained copies without deleting an installed skill on quota failure', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { root, store } = await fixture()
+    const source = join(root, 'style.md')
+    const receipts = []
+    for (let index = 0; index < SKILL_RECOVERY_LIMITS.count; index++) {
+      await writeFile(source, markdown.replace('name: Word style', `name: Style ${index}`))
+      const skill = await store.importMarkdown(source)
+      receipts.push(await store.remove(skill.id))
+    }
+    await writeFile(source, markdown)
+    const kept = await store.importMarkdown(source)
+    await expect(store.remove(kept.id)).rejects.toThrow('full')
+    expect(await store.list()).toEqual([kept])
+    vi.setSystemTime(Date.now() + SKILL_RECOVERY_LIMITS.retentionMs + 1)
+    await expect(store.restore(receipts[0]!.receipt)).rejects.toThrow('ended')
+    expect(await store.deleted()).toEqual([])
+    expect(await store.list()).toEqual([kept])
+    expect(await readFile(source, 'utf8')).toBe(markdown)
   })
 })

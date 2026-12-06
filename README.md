@@ -12,6 +12,7 @@ The desktop opens on Home. Use the existing **Workspace folders** section to bro
 
 - Open directories, select files and ask questions across the selected sources.
 - Workspace Chat and General Agent display Mermaid diagrams, styled HTML, tables, images and file artifacts directly in their replies. [Inline response guide](docs/general-agent.md#inline-responses-in-workspace-chat-and-general-agent).
+- General Agent and editor drafts restore their selected settings and attachments. Shared editor activity stays compact until expanded, delayed previews preserve reading position, and Skills has a separate management view with recoverable deletion. [Conversation behavior](docs/chat-management.md).
 - Read and edit an open document through its own assistant and editor tools.
 - Review proposed directory file changes before saving them.
 - Prepare selected files for knowledge search and table analysis.

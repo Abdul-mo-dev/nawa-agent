@@ -35,6 +35,7 @@ export function AiComposer({
   sendIconDisabled,
   stopIcon,
   textareaRef,
+  textareaData,
   onChange,
   onSend,
   onQueue,
@@ -73,6 +74,8 @@ export function AiComposer({
   readonly stopIcon?: React.ReactNode
   /** pass a ref to focus the textarea from outside */
   readonly textareaRef?: React.RefObject<HTMLTextAreaElement | null> | undefined
+  /** Host integration markers; keyboard, value, and accessibility remain owned by the composer. */
+  readonly textareaData?: Readonly<Record<`data-${string}`, string | number | boolean | undefined>>
   readonly onChange: (next: string) => void
   readonly onSend: () => void
   /** while busy, Enter queues the draft instead of sending (MiniMax-style queue) */
@@ -126,6 +129,7 @@ export function AiComposer({
       )}
       {leadingControl}
       <textarea
+        {...textareaData}
         readOnly={readOnly}
         ref={ref}
         value={value}
@@ -140,7 +144,7 @@ export function AiComposer({
             e.preventDefault()
             if (canSend) onSend()
             else if (busy && onQueue) onQueue()
-          } else if (e.key === 'Escape' && busy) {
+          } else if (e.key === 'Escape' && busy && !e.nativeEvent.isComposing) {
             e.preventDefault()
             onStop()
           }

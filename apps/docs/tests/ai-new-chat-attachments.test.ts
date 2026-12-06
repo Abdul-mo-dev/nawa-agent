@@ -8,9 +8,8 @@ import { AiPanel } from '../src/renderer/ai/AiPanel'
 import { t } from '../src/renderer/i18n/locale'
 import { AI_PROVIDERS, type AiSettings } from '../src/shared/ipc'
 
-// New chat must drop staged composer attachments along with the transcript:
-// otherwise unsent files silently join the next chat's file context
-// (availableAttachments merges sent + live composer files).
+// A fresh chat must not inherit staged files, while the previous chat keeps
+// those references with its draft so they can be restored together.
 
 const settings: AiSettings = {
   provider: 'anthropic',
@@ -91,7 +90,8 @@ beforeAll(() => {
 })
 
 describe('AiPanel new chat attachments', () => {
-  it('drops staged composer files along with the transcript', async () => {
+  it('starts with a fresh draft and restores staged files with the previous conversation', async () => {
+    localStorage.clear()
     const restoreApis = mockApis()
     try {
       const editor = createEditor()
@@ -108,6 +108,14 @@ describe('AiPanel new chat attachments', () => {
         })
         await flush()
         expect(container.querySelector('.ai-attachments')).not.toBeNull()
+        const input = container.querySelector<HTMLTextAreaElement>('.ai-input-box textarea')!
+        act(() => {
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+            input,
+            'Summarize the attached plan',
+          )
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+        })
 
         // New chat clears the composer strip (transcript goes with it).
         const button = container.querySelector<HTMLButtonElement>(
@@ -117,6 +125,20 @@ describe('AiPanel new chat attachments', () => {
         act(() => button!.click())
         expect(container.querySelector('.ai-attachments')).toBeNull()
         expect(container.querySelectorAll('.ai-msg-historic').length).toBe(0)
+        expect(input.value).toBe('')
+        act(() =>
+          container
+            .querySelector<HTMLButtonElement>('.editor-chat-history-menu-anchor > button')!
+            .click(),
+        )
+        const previous = [
+          ...container.querySelectorAll<HTMLButtonElement>('.chat-history-select'),
+        ].find((row) => row.textContent === 'earlier question')!
+        expect(previous).toBeDefined()
+        act(() => previous.click())
+        expect(input.value).toBe('Summarize the attached plan')
+        expect(container.querySelector('.ai-attachments')).not.toBeNull()
+        expect(container.querySelector('.ai-attachments [data-tip="/tmp/plan.png"]')).not.toBeNull()
       } finally {
         cleanup()
         editor.destroy()

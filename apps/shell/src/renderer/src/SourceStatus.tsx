@@ -3,17 +3,23 @@ import { SOURCE_LABELS, SourceStatusDetails, SourceStatusMenu, sourceStateLabel 
 import type { SourceView } from '../../shared/source-api'
 import type { DirectoryEvidence } from '../../shared/directory-evidence'
 import { useI18n } from './locale'
+import { chatUxLabels } from './i18n/strings-chat-ux'
+import { requestSourceManagement } from './source-management-events'
+import './source-management.css'
 
 /** Displays the same catalog/preparation facts supplied to request preparation. */
-export function SourceStatusBar({
+function SourceStatusContent({
   paths,
   disabled = false,
+  management = false,
 }: {
   paths: readonly string[]
   disabled?: boolean
+  management?: boolean
 }) {
-  const { lang } = useI18n(),
+  const { lang, dateLocale } = useI18n(),
     labels = SOURCE_LABELS[lang]
+  const ux = chatUxLabels(lang)
   const key = JSON.stringify([...new Set(paths)].slice(0, 256))
   const [values, setValues] = useState<SourceView[]>([])
   const [error, setError] = useState(''),
@@ -45,6 +51,8 @@ export function SourceStatusBar({
   )
   useEffect(() => {
     setValues([])
+    setReceipts({})
+    setForgetPath(null)
     void refresh()
     let timer: ReturnType<typeof setTimeout> | undefined
     const off =
@@ -83,16 +91,18 @@ export function SourceStatusBar({
     (value) => value.access === 'detached' || value.source?.availability !== 'available',
   ).length
   const summary = `${labels.sources}: ${JSON.parse(key).length}${changed ? ` · ${changed} ${labels.changed}` : ''}${unavailable ? ` · ${unavailable} ${labels.unavailable}` : ''}`
-  return (
-    <SourceStatusMenu lang={lang} summary={summary}>
+  const content = (
+    <>
       <button type="button" disabled={busy} onClick={() => void refresh(true)}>
         {busy ? '…' : labels.recheck}
       </button>
       {error && <p role="alert">{error}</p>}
-      {!values.length && <p>{labels.unchecked}</p>}
+      {!values.length && <p>{paths.length ? labels.unchecked : ux.noSources}</p>}
       {values.map((value) => (
         <div className="chat-source-status-file" key={value.path}>
-          <strong dir="auto">{value.path.split(/[\\/]/).at(-1)}</strong>
+          <strong dir="auto" title={value.path}>
+            {value.path.split(/[\\/]/).at(-1)}
+          </strong>
           <dl>
             <dt>{labels.saved}</dt>
             <dd>
@@ -107,7 +117,7 @@ export function SourceStatusBar({
             <dt>{labels.search}</dt>
             <dd>
               {sourceStateLabel(value.search?.status, lang)}
-              {value.search?.partial ? ' · partial' : ''}
+              {value.search?.partial ? ` · ${ux.partial}` : ''}
             </dd>
             <dt>{labels.analysis}</dt>
             <dd>{sourceStateLabel(value.analysis?.state, lang)}</dd>
@@ -123,7 +133,7 @@ export function SourceStatusBar({
             {value.source && (
               <>
                 <dt>{labels.checked}</dt>
-                <dd>{new Date(value.source.checkedAt).toLocaleString()}</dd>
+                <dd>{new Date(value.source.checkedAt).toLocaleString(dateLocale)}</dd>
               </>
             )}
           </dl>
@@ -131,29 +141,35 @@ export function SourceStatusBar({
           {value.analysis?.message && <p>{value.analysis.message}</p>}
           {value.inventory && (
             <p>
-              {value.inventory.files}
-              {value.inventory.complete ? '' : '+'} files · Recorded search indexes:{' '}
-              {value.inventory.indexed} · Analysis ready: {value.inventory.analysisReady} · Needs
-              review: {value.inventory.needsReview} · Changed: {value.inventory.changed}.{' '}
-              {value.inventory.complete
-                ? 'Enumeration complete.'
-                : 'Enumeration incomplete; counts cover only visited files.'}{' '}
-              Source versions are checked before use.
+              {ux.sourceInventory
+                .replace(
+                  '{files}',
+                  `${value.inventory.files}${value.inventory.complete ? '' : '+'}`,
+                )
+                .replace('{indexed}', String(value.inventory.indexed))
+                .replace('{ready}', String(value.inventory.analysisReady))
+                .replace('{review}', String(value.inventory.needsReview))
+                .replace('{changed}', String(value.inventory.changed))}{' '}
+              {!value.inventory.complete && ux.incompleteInventory}
             </p>
           )}
-          {value.background?.limitReached && (
-            <p>Automatic update enrollment limit reached. Refresh this file explicitly.</p>
-          )}
+          {value.background?.limitReached && <p>{ux.enrollmentLimit}</p>}
           {value.background &&
             [value.background.search, value.background.analysis]
               .filter((state) => state.retryAt)
               .map((state, index) => (
-                <p key={index}>Retry: {new Date(state.retryAt!).toLocaleString()}</p>
+                <p key={index}>
+                  {ux.nextRetry.replace(
+                    '{time}',
+                    new Date(state.retryAt!).toLocaleString(dateLocale),
+                  )}
+                </p>
               ))}
           {value.errors.map((error, index) => (
             <p key={index}>{error}</p>
           ))}
-          {value.access === 'attached' &&
+          {management &&
+            value.access === 'attached' &&
             value.source?.kind === 'file' &&
             value.source.availability === 'available' && (
               <>
@@ -168,11 +184,7 @@ export function SourceStatusBar({
                     )
                   }
                 >
-                  {lang === 'ar'
-                    ? 'تحديث البحث والجداول'
-                    : lang === 'ja'
-                      ? '検索と表を更新'
-                      : 'Refresh search and tables'}
+                  {ux.refreshSource}
                 </button>
                 {value.analysis?.state === 'needs-review' && (
                   <button
@@ -184,11 +196,7 @@ export function SourceStatusBar({
                       )
                     }
                   >
-                    {lang === 'ar'
-                      ? 'مراجعة بيانات الجداول'
-                      : lang === 'ja'
-                        ? '表データを確認'
-                        : 'Review table data'}
+                    {ux.reviewTables}
                   </button>
                 )}
               </>
@@ -215,48 +223,49 @@ export function SourceStatusBar({
               {labels.locate}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              void window.nawaSources
-                .receipts(value.path)
-                .then((results) =>
-                  setReceipts((previous) => ({ ...previous, [value.path]: results })),
-                )
-                .catch((error) => setError(String(error)))
-            }}
-          >
-            View saved analysis
-          </button>
-          {receipts[value.path]?.length === 0 && <p>No saved analytical receipts.</p>}
-          {receipts[value.path]?.map((receipt) => (
-            <details key={receipt.id}>
-              <summary>
-                {new Date(receipt.createdAt).toLocaleString()} · {receipt.operation} ·{' '}
-                {labels.historical}
-              </summary>
-              <p>Historical result. Source bytes and original tables may no longer be retained.</p>
-              <pre>
-                {JSON.stringify(
-                  {
-                    sources: receipt.sources,
-                    summary: receipt.summary,
-                    rows: receipt.rows,
-                    warnings: receipt.warnings,
-                  },
-                  null,
-                  2,
-                )}
-              </pre>
-            </details>
-          ))}
-          {!!receipts[value.path]?.length &&
+          {management && (
+            <button
+              type="button"
+              onClick={() => {
+                void window.nawaSources
+                  .receipts(value.path)
+                  .then((results) =>
+                    setReceipts((previous) => ({ ...previous, [value.path]: results })),
+                  )
+                  .catch((error) => setError(String(error)))
+              }}
+            >
+              {ux.savedAnalysis}
+            </button>
+          )}
+          {management && receipts[value.path]?.length === 0 && <p>{ux.noSavedAnalysis}</p>}
+          {management &&
+            receipts[value.path]?.map((receipt) => (
+              <details key={receipt.id}>
+                <summary>
+                  {new Date(receipt.createdAt).toLocaleString(dateLocale)} · {receipt.operation} ·{' '}
+                  {labels.historical}
+                </summary>
+                <p>{ux.historicalResult}</p>
+                <pre>
+                  {JSON.stringify(
+                    {
+                      sources: receipt.sources,
+                      summary: receipt.summary,
+                      rows: receipt.rows,
+                      warnings: receipt.warnings,
+                    },
+                    null,
+                    2,
+                  )}
+                </pre>
+              </details>
+            ))}
+          {management &&
+            !!receipts[value.path]?.length &&
             (forgetPath === value.path ? (
               <div>
-                <p>
-                  Delete saved analytical receipts for this source? Conversation text, prepared
-                  tables and exported SQLite files are retained.
-                </p>
+                <p>{ux.deleteReceiptsQuestion}</p>
                 <button
                   type="button"
                   onClick={() => {
@@ -269,20 +278,54 @@ export function SourceStatusBar({
                       .catch((error) => setError(String(error)))
                   }}
                 >
-                  Confirm deletion
+                  {ux.delete}
                 </button>{' '}
                 <button type="button" onClick={() => setForgetPath(null)}>
-                  Cancel
+                  {ux.cancel}
                 </button>
               </div>
             ) : (
               <button type="button" onClick={() => setForgetPath(value.path)}>
-                Delete saved analytical receipts
+                {ux.deleteReceipts}
               </button>
             ))}
         </div>
       ))}
+    </>
+  )
+  if (management)
+    return <div className="chat-source-status-body nawa-source-management">{content}</div>
+  return (
+    <SourceStatusMenu lang={lang} summary={summary}>
+      {(close) => (
+        <>
+          {content}
+          <button
+            type="button"
+            onClick={() => {
+              close()
+              requestSourceManagement(JSON.parse(key))
+            }}
+          >
+            {ux.sourceManagement}
+          </button>
+        </>
+      )}
     </SourceStatusMenu>
+  )
+}
+
+export function SourceStatusBar(props: { paths: readonly string[]; disabled?: boolean }) {
+  return <SourceStatusContent {...props} />
+}
+
+export function SourceManagementPanel({ paths }: { paths: readonly string[] }) {
+  const { lang } = useI18n()
+  return (
+    <>
+      <p className="workspace-scope-help">{chatUxLabels(lang).sourceManagerHint}</p>
+      <SourceStatusContent paths={paths} management />
+    </>
   )
 }
 

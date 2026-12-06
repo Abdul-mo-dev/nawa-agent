@@ -4,12 +4,15 @@ export { AiPanelResizer } from './AiPanelResizer'
 export { AnchoredMenu, AnchoredPopover } from './AnchoredMenu'
 export { agentStatusText } from './strings-agent-status'
 export { AiComposer } from './AiComposer'
+export { ChatToolActivity, type ChatToolActivityItem } from './ChatToolActivity'
+export { subscribeModelSettingsRefresh } from './model-settings-refresh'
 export { ChatPanelHeader, ChatNewButton } from './ChatPanelHeader'
 export { ChatOptionsMenu } from './ChatOptionsMenu'
 export { ChatComposerMenu } from './ChatComposerMenu'
 export { ChatBranchMenu } from './ChatBranchMenu'
 export { ChatMessageActions, CHAT_LABELS } from './ChatMessageActions'
 export { useEditorConversations } from './use-editor-conversations'
+export type { EditorDraftContext, EditorDraftAttachment } from './editor-draft-context'
 export {
   questionIndex,
   turnEnd,

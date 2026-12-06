@@ -78,7 +78,9 @@ export function AnchoredPopover({
         ? (element.querySelector<HTMLElement>(
             '[role="menuitemradio"][aria-checked="true"]:not(:disabled)',
           ) ?? element.querySelector<HTMLElement>(menuItems))
-        : element.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled)')
+        : element.querySelector<HTMLElement>(
+            'input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), a[href], [tabindex="0"]',
+          )
     if (!firstControl) element.tabIndex = -1
     ;(firstControl ?? element).focus({ preventScroll: true })
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)

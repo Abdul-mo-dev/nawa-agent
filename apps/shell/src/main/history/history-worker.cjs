@@ -27,6 +27,86 @@ function string(value, name, max = 4096, empty = false) {
   }
   return value
 }
+// This worker is copied as a standalone asset, so its trusted input decoder must
+// remain self-contained. Match the typed General Agent draft contract.
+function agentDraftSettings(value) {
+  if (value == null) return undefined
+  const object = (input, keys) => {
+    if (
+      !input ||
+      typeof input !== 'object' ||
+      Array.isArray(input) ||
+      Object.keys(input).some((key) => !keys.includes(key))
+    )
+      throw new Error('Invalid General Agent draft settings.')
+    return input
+  }
+  const input = object(value, ['version', 'modelId', 'options', 'resources'])
+  if (input.version !== 1 || JSON.stringify(input).length > 128_000)
+    throw new Error('Invalid General Agent draft settings.')
+  const modelId = string(input.modelId, 'draft model', 120, true)
+  const options = object(input.options, [
+    'reasoning',
+    'skillIds',
+    'projectInstructions',
+    'approvalMode',
+  ])
+  if (
+    !['default', 'off', 'low', 'medium', 'high'].includes(options.reasoning) ||
+    typeof options.projectInstructions !== 'boolean' ||
+    !['ask', 'scoped-read'].includes(options.approvalMode) ||
+    !Array.isArray(options.skillIds) ||
+    options.skillIds.length > 4 ||
+    new Set(options.skillIds).size !== options.skillIds.length ||
+    options.skillIds.some(
+      (id) =>
+        typeof id !== 'string' ||
+        !id.trim() ||
+        id.length > 200 ||
+        /[\\/]/.test(id) ||
+        Array.from(id).some((character) => character.charCodeAt(0) < 32),
+    )
+  )
+    throw new Error('Invalid General Agent draft choices.')
+  let resources
+  if (input.resources !== undefined) {
+    const selected = object(input.resources, ['opened', 'files', 'directories'])
+    const validPath = (p) =>
+      typeof p === 'string' &&
+      p.length <= 32768 &&
+      /^(?:[a-z]:[\\/]|\/|\\\\)/i.test(p) &&
+      !p.includes('\0') &&
+      !p
+        .replace(/\\/g, '/')
+        .split('/')
+        .some((part) => part === '.' || part === '..')
+    if (
+      !Array.isArray(selected.files) ||
+      !Array.isArray(selected.directories) ||
+      selected.files.length + selected.directories.length > 256 ||
+      !selected.files.every(validPath) ||
+      !selected.directories.every(validPath) ||
+      (selected.opened !== undefined && selected.opened !== null && !validPath(selected.opened))
+    )
+      throw new Error('Invalid General Agent draft resources.')
+    resources = {
+      ...(selected.opened !== undefined ? { opened: selected.opened } : {}),
+      files: [...selected.files],
+      directories: [...selected.directories],
+    }
+  }
+  return {
+    version: 1,
+    modelId,
+    options: {
+      reasoning: options.reasoning,
+      skillIds: [...options.skillIds],
+      projectInstructions: options.projectInstructions,
+      approvalMode: options.approvalMode,
+    },
+    ...(resources ? { resources } : {}),
+  }
+}
 function key(value) {
   const windows = /^[a-z]:[\\/]/i.test(value) || value.startsWith('\\\\') || value.startsWith('//')
   let result = (windows ? path.win32.normalize(value) : path.posix.normalize(value)).replace(
@@ -466,6 +546,13 @@ class HistoryStore {
         SELECT id,draft,0,updated_at FROM conversations WHERE deleted_at IS NULL;
       CREATE INDEX IF NOT EXISTS conversations_folder_choices
         ON conversations(workspace_key,updated_at DESC,id DESC) WHERE deleted_at IS NULL`)
+      if (
+        !this.db
+          .prepare('PRAGMA table_info(conversation_drafts)')
+          .all()
+          .some((column) => column.name === 'agent_json')
+      )
+        this.db.exec('ALTER TABLE conversation_drafts ADD COLUMN agent_json TEXT')
     })
   }
   transaction(callback) {
@@ -527,9 +614,10 @@ class HistoryStore {
       revision: row?.revision ?? 0,
       updatedAt: row?.updated_at ?? owner?.updated_at ?? 0,
       consumedRevision: row?.consumed_revision ?? null,
+      ...(row?.agent_json ? { agent: agentDraftSettings(JSON.parse(row.agent_json)) } : {}),
     }
   }
-  writeDraft(id, text, revision, consumedRevision = null) {
+  writeDraft(id, text, revision, consumedRevision = null, agent) {
     if (!Number.isSafeInteger(revision) || revision < 0) throw new Error('Invalid draft revision.')
     text = string(text, 'draft', 1024 * 1024, true)
     const current = this.getDraft(id)
@@ -537,20 +625,43 @@ class HistoryStore {
       throw new Error(
         'This draft changed in another window. Your unsaved text is still here; reload the draft before replacing it.',
       )
-    const next = { id, text, revision: revision + 1, updatedAt: Date.now(), consumedRevision }
+    const settings =
+      consumedRevision !== null || agent === null
+        ? undefined
+        : agent === undefined
+          ? current.agent
+          : agentDraftSettings(agent)
+    const next = {
+      id,
+      text,
+      revision: revision + 1,
+      updatedAt: Date.now(),
+      consumedRevision,
+      ...(settings ? { agent: settings } : {}),
+    }
     this.db
       .prepare(
-        `INSERT INTO conversation_drafts(conversation_id,text,revision,updated_at,consumed_revision)
-      VALUES(?,?,?,?,?) ON CONFLICT(conversation_id) DO UPDATE SET text=excluded.text,
-      revision=excluded.revision,updated_at=excluded.updated_at,consumed_revision=excluded.consumed_revision`,
+        `INSERT INTO conversation_drafts(conversation_id,text,revision,updated_at,consumed_revision,agent_json)
+      VALUES(?,?,?,?,?,?) ON CONFLICT(conversation_id) DO UPDATE SET text=excluded.text,
+      revision=excluded.revision,updated_at=excluded.updated_at,consumed_revision=excluded.consumed_revision,
+      agent_json=excluded.agent_json`,
       )
-      .run(id, text, next.revision, next.updatedAt, consumedRevision)
+      .run(
+        id,
+        text,
+        next.revision,
+        next.updatedAt,
+        consumedRevision,
+        settings ? JSON.stringify(settings) : null,
+      )
     return next
   }
   saveDraft(input) {
     if (!input || typeof input !== 'object' || Array.isArray(input))
       throw new Error('Invalid draft request.')
-    return this.transaction(() => this.writeDraft(input.id, input.text, input.revision))
+    return this.transaction(() =>
+      this.writeDraft(input.id, input.text, input.revision, null, input.agent),
+    )
   }
   consumeDraft(input) {
     if (!input || typeof input !== 'object' || Array.isArray(input))

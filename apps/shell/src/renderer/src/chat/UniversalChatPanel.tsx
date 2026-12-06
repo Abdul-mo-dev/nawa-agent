@@ -29,7 +29,9 @@ export function UniversalChatPanel({
   onHide,
   before,
   scrollRef,
+  contentRef,
   onScroll,
+  scrollControl,
   transcriptNotice,
   children,
   footer,
@@ -45,7 +47,9 @@ export function UniversalChatPanel({
   onHide?: () => void
   before?: ReactNode
   scrollRef?: Ref<HTMLDivElement>
+  contentRef?: Ref<HTMLDivElement>
   onScroll?: UIEventHandler<HTMLDivElement>
+  scrollControl?: ReactNode
   transcriptNotice?: ReactNode
   children?: ReactNode
   footer: ReactNode
@@ -95,6 +99,7 @@ export function UniversalChatPanel({
         {patterns && <EmptySpacePattern placement="chat" active={empty} />}
         {transcriptNotice}
         <div
+          ref={contentRef}
           className="ws-chat-log nawa-chat-pattern-log"
           role="log"
           aria-live="polite"
@@ -104,6 +109,7 @@ export function UniversalChatPanel({
           {patterns && !empty && <PatternBlankSpace placement="chat" />}
         </div>
       </div>
+      {scrollControl && <div className="nawa-chat-scroll-control">{scrollControl}</div>}
       <footer className="ws-chat-footer">{footer}</footer>
     </section>
   )

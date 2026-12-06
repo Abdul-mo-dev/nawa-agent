@@ -7,6 +7,11 @@ import { SourceStatusMenu, SOURCE_LABELS } from './SourceStatusDetails'
 import { ChatComposerMenu } from './ChatComposerMenu'
 import { ChatBranchMenu } from './ChatBranchMenu'
 import {
+  freshEditorDraftContext,
+  snapshotEditorDraftContext,
+  type EditorDraftContext,
+} from './editor-draft-context'
+import {
   exportConversation,
   isFinalAnswer,
   questionIndex,
@@ -34,6 +39,7 @@ interface Version<T> {
   label: string
   messages: T[]
   draft: string
+  draftContext?: EditorDraftContext | undefined
 }
 interface Chat<T> {
   sourceRevision?: string
@@ -151,6 +157,8 @@ export function useEditorConversations<T extends Message>(args: {
   getKey(): string | null
   replace(messages: T[]): void
   setDraft(text: string): void
+  getDraftContext?(): EditorDraftContext
+  restoreDraftContext?(context: EditorDraftContext | undefined): void
   loop(): Loop | null
   send(message: T, text: string, displayText: string): void
   beforeSwitch(): void
@@ -159,6 +167,7 @@ export function useEditorConversations<T extends Message>(args: {
   const latest = useRef(args)
   latest.current = args
   const [session, setSession] = useState<Session<T> | null>(null)
+  const [draftContextRevision, setDraftContextRevision] = useState(0)
   const working = useRef<Session<T> | null>(null),
     boundKey = useRef<string | null>(null)
   const [error, setError] = useState(''),
@@ -350,6 +359,7 @@ export function useEditorConversations<T extends Message>(args: {
                     ...version,
                     messages: snapshot(latest.current.messages),
                     draft: latest.current.draft,
+                    draftContext: snapshotEditorDraftContext(latest.current.getDraftContext?.()),
                   },
             ),
           },
@@ -383,7 +393,7 @@ export function useEditorConversations<T extends Message>(args: {
     setError('')
     return next
   }
-  const replace = (messages: T[], draft: string) => {
+  const replace = (messages: T[], draft: string, draftContext?: EditorDraftContext) => {
     latest.current.beforeSwitch()
     const loop = latest.current.loop()
     loop?.reset()
@@ -413,6 +423,7 @@ export function useEditorConversations<T extends Message>(args: {
     ])
     latest.current.replace(messages)
     latest.current.setDraft(draft)
+    latest.current.restoreDraftContext?.(snapshotEditorDraftContext(draftContext))
   }
   const fileChanges = (document: Session<T> | null) => {
     const chat = document?.chats.find((item) => item.id === document.active)
@@ -459,6 +470,7 @@ export function useEditorConversations<T extends Message>(args: {
         if (!Array.isArray(chat.versions) || chat.versions.length > 100)
           throw new Error('Invalid conversation versions.')
         for (const version of chat.versions) {
+          version.draftContext = snapshotEditorDraftContext(version.draftContext)
           if (
             !Array.isArray(version.messages) ||
             version.messages.some(
@@ -495,7 +507,7 @@ export function useEditorConversations<T extends Message>(args: {
       working.current = document
       boundKey.current = key
       setSession(document)
-      replace(version.messages, version.draft)
+      replace(version.messages, version.draft, version.draftContext)
       setError('')
       return true
     } catch (cause) {
@@ -551,6 +563,7 @@ export function useEditorConversations<T extends Message>(args: {
               label: labels.original,
               messages: snapshot(latest.current.messages),
               draft: latest.current.draft,
+              draftContext: snapshotEditorDraftContext(latest.current.getDraftContext?.()),
             },
           ],
         },
@@ -610,9 +623,9 @@ export function useEditorConversations<T extends Message>(args: {
       500,
     )
     return () => clearTimeout(timer)
-    // Only settled transcript/draft changes schedule a checkpoint.
+    // Context signals cover preferences held outside React state, such as the model ID.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [args.messages, args.draft, args.busy])
+  }, [args.messages, args.draft, args.busy, args.getDraftContext, draftContextRevision])
   const revise = (
     index: number,
     kind: 'edit' | 'retry' | 'regenerate' | 'delete',
@@ -636,6 +649,9 @@ export function useEditorConversations<T extends Message>(args: {
       .slice(start + 1, turnEnd(latest.current.messages, start))
       .some((message) => (message.tools?.length ?? 0) > 0)
     const draft = kind === 'delete' ? latest.current.draft : (text ?? user.text)
+    const currentContext = snapshotEditorDraftContext(latest.current.getDraftContext?.())
+    const draftContext =
+      kind === 'delete' ? currentContext : freshEditorDraftContext(currentContext)
     const next = {
       ...chat,
       active: id,
@@ -657,6 +673,7 @@ export function useEditorConversations<T extends Message>(args: {
                   : labels.remove,
           messages,
           draft,
+          draftContext,
         },
       ],
     }
@@ -664,7 +681,7 @@ export function useEditorConversations<T extends Message>(args: {
       ...document,
       chats: document.chats.map((item) => (item.id === chat.id ? next : item)),
     })
-    replace(messages, draft)
+    replace(messages, draft, draftContext)
     if (kind !== 'delete') {
       if (kind === 'regenerate' || (kind === 'retry' && hasChanges))
         latest.current.loop()?.prepareAnswerRegeneration(answer)
@@ -683,13 +700,16 @@ export function useEditorConversations<T extends Message>(args: {
         item.id === chat.id ? { ...item, active: version.id } : item,
       ),
     })
-    replace(version.messages, version.draft)
+    replace(version.messages, version.draft, version.draftContext)
     setOpen(false)
   }
   const newChat = () => {
     const document = ensure(),
       id = newId(),
       version = newId()
+    const draftContext = freshEditorDraftContext(
+      snapshotEditorDraftContext(latest.current.getDraftContext?.()),
+    )
     if (document.chats.length >= 100)
       throw new Error('Export and remove an older conversation before creating another.')
     persist({
@@ -702,12 +722,12 @@ export function useEditorConversations<T extends Message>(args: {
           title: labels.newChat,
           active: version,
           versions: [
-            { id: version, label: labels.original, messages: [], draft: latest.current.draft },
+            { id: version, label: labels.original, messages: [], draft: '', draftContext },
           ],
         },
       ],
     })
-    replace([], latest.current.draft)
+    replace([], '', draftContext)
   }
   const actions = (index: number, renderMessage?: (editor: ReactNode) => ReactNode) => {
     const message = args.messages[index]
@@ -828,7 +848,7 @@ export function useEditorConversations<T extends Message>(args: {
     persist(document)
     const active = document.chats.find((chat) => chat.id === document.active)!,
       version = active.versions.find((item) => item.id === active.active)!
-    replace(version.messages, version.draft)
+    replace(version.messages, version.draft, version.draftContext)
   }
   const active = session?.chats.find((chat) => chat.id === session.active),
     version = active?.versions.find((item) => item.id === active.active)
@@ -1294,6 +1314,8 @@ export function useEditorConversations<T extends Message>(args: {
     restoreStored,
     restorePersistent,
     rebind,
+    /** Call after changing context that does not already update the editor's state. */
+    draftContextChanged: () => setDraftContextRevision((revision) => revision + 1),
     newChat: () => {
       try {
         newChat()

@@ -146,6 +146,17 @@
 .directory-activity-debug {
   margin-top: 8px;
 }
+.directory-activity-configuration {
+  margin-top: 8px;
+  font-size: 12px;
+}
+.directory-activity-configuration > summary {
+  cursor: pointer;
+  padding-block: 5px;
+}
+.directory-activity-configuration[open] > summary {
+  margin-bottom: 6px;
+}
 .directory-activity pre {
   padding: 8px;
   max-height: 240px;

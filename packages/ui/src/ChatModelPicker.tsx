@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Lang } from '@nawa/i18n'
+import { subscribeModelSettingsRefresh } from './model-settings-refresh'
 
 interface ModelChoice {
   id: string
@@ -102,16 +103,24 @@ export function ChatModelPicker({
       void refresh()
     }
     void refresh()
-    window.addEventListener('focus', refreshRef.current)
-    window.addEventListener('nawa:models-changed', refreshRef.current)
+    const unsubscribe = subscribeModelSettingsRefresh(refreshRef.current)
     return () => {
       alive = false
       sequence++
-      window.removeEventListener('focus', refreshRef.current)
-      window.removeEventListener('nawa:models-changed', refreshRef.current)
+      unsubscribe()
     }
   }, [storageKey])
   const wasDisabled = useRef(disabled)
+  const previousInitial = useRef(initialId)
+  useEffect(() => {
+    if (previousInitial.current === initialId) return
+    previousInitial.current = initialId
+    if (selectedRef.current === initialId) return
+    selectedRef.current = initialId
+    setSelected(initialId)
+    setError(null)
+    refreshRef.current()
+  }, [initialId])
   useEffect(() => {
     if (wasDisabled.current && !disabled) refreshRef.current()
     wasDisabled.current = disabled
@@ -149,11 +158,7 @@ export function ChatModelPicker({
             }
           }}
         >
-          <option value="">
-            {compact
-              ? models.find((model) => model.id === defaultId)?.name || translate('Default')
-              : defaultLabel}
-          </option>
+          <option value="">{compact && !defaultId ? translate('Default') : defaultLabel}</option>
           {selected && !models.some((m) => m.id === selected) && (
             <option value={selected}>{translate('Removed model — choose another')}</option>
           )}

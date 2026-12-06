@@ -4,7 +4,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -14,10 +13,16 @@ import {
   ChatOptionsMenu,
   ChatSkillChips,
   ChatSkillsMenu,
+  ChatMessageActions,
   useChatSkills,
 } from '@nawa/ui'
 import { RichResponse } from '../chat/rich/RichResponse'
-import type { AgentChat, AgentChatSummary, AgentEntry } from '../../../shared/general-agent-api'
+import type {
+  AgentChat,
+  AgentChatSummary,
+  AgentEntry,
+  AgentResources,
+} from '../../../shared/general-agent-api'
 import { Icon } from '../explorer/Icons'
 import { useSidebarText } from '../explorer/sidebar-i18n'
 import { useI18n } from '../locale'
@@ -26,7 +31,7 @@ import './general-agent.css'
 import { ActivityTimeline } from '../chat/activity/ActivityTimeline'
 import { diagnosticText } from '../../../application/directory-actions/activity'
 import { agentTurns } from './activity'
-import { ApprovalDocument } from './ApprovalDocument'
+import { AgentToolApproval } from './AgentToolApproval'
 import { ChatHeaderTarget } from '../explorer/chat-header'
 import {
   UniversalChatPanel,
@@ -44,11 +49,15 @@ import {
   type AgentTaskPreferences,
 } from './AgentTaskOptions'
 import type { AgentTaskOptions } from '../../../shared/general-agent-context'
+import { hasAgentDraftContent, type AgentDraftSettings } from '../../../shared/general-agent-draft'
+import { resourceSelectionKey } from '../../../shared/resource-selection'
+import { JumpToLatest, useChatScroll } from '../chat/useChatScroll'
 import '../directory-chat.css'
 import '../history/history.css'
 
 const errorMessage = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
 const loadSettings = () => window.aiOffice.getAiSettings()
+const NO_PATHS: readonly string[] = []
 
 const TranscriptEntry = memo(function TranscriptEntry({
   role,
@@ -56,7 +65,13 @@ const TranscriptEntry = memo(function TranscriptEntry({
   you,
   chatId,
   turnId,
-}: Pick<AgentEntry, 'role' | 'text' | 'tool'> & { you: string; chatId?: string; turnId?: string }) {
+  showActions = false,
+}: Pick<AgentEntry, 'role' | 'text' | 'tool'> & {
+  you: string
+  chatId?: string
+  turnId?: string
+  showActions?: boolean
+}) {
   const { lang } = useI18n()
   if (role === 'status')
     return (
@@ -71,11 +86,14 @@ const TranscriptEntry = memo(function TranscriptEntry({
       dir="auto"
     >
       {role === 'assistant' ? (
-        <RichResponse
-          text={text}
-          lang={lang}
-          scope={chatId && turnId ? { mode: 'agent', chatId, messageId: turnId } : undefined}
-        />
+        <>
+          <RichResponse
+            text={text}
+            lang={lang}
+            scope={chatId && turnId ? { mode: 'agent', chatId, messageId: turnId } : undefined}
+          />
+          {showActions && <ChatMessageActions text={text} lang={lang} />}
+        </>
       ) : (
         text
       )}
@@ -136,8 +154,8 @@ export function GeneralAgentChat({
   workspaceFolder,
   onAddFolder,
   onSelectFiles,
-  scopePaths = [],
-  scopeDirs = [],
+  scopePaths = NO_PATHS,
+  scopeDirs = NO_PATHS,
 }: Props) {
   const { lang } = useI18n()
   const t = generalAgentLabels(lang)
@@ -160,15 +178,43 @@ export function GeneralAgentChat({
   const [taskOptions, setTaskOptions] = useState<AgentTaskPreferences>({
     ...DEFAULT_AGENT_TASK_PREFERENCES,
   })
-  const skillDraft = useChatSkills()
+  const skillSelection = useChatSkills()
+  const configurationReady = useRef(false)
+  const choices = useRef<AgentDraftSettings>({
+    version: 1,
+    modelId: '',
+    options: { ...DEFAULT_AGENT_TASK_PREFERENCES, skillIds: [] },
+  })
+  const saveChoices = useCallback((update: Partial<AgentDraftSettings>) => {
+    if (!configurationReady.current || !activeDraft.current) return
+    const next = { ...choices.current, ...update }
+    choices.current = next
+    activeDraft.current.replace(activeDraft.current.getSnapshot().text, next)
+  }, [])
+  const skillDraft = {
+    ...skillSelection,
+    toggle: (id: string) => {
+      skillSelection.toggle(id)
+      saveChoices({ options: { ...choices.current.options, skillIds: skillSelection.capture() } })
+    },
+    consume: (ids: readonly string[]) => {
+      skillSelection.consume(ids)
+      saveChoices({ options: { ...choices.current.options, skillIds: skillSelection.capture() } })
+    },
+  }
   const skillDraftRef = useRef(skillDraft)
   skillDraftRef.current = skillDraft
-  const changeTaskOptions = useCallback((update: Partial<AgentTaskPreferences>) => {
-    setTaskOptions((current) => ({ ...current, ...update }))
-  }, [])
+  const changeTaskOptions = useCallback(
+    (update: Partial<AgentTaskPreferences>) => {
+      setTaskOptions((current) => ({ ...current, ...update }))
+      saveChoices({ options: { ...choices.current.options, ...update } })
+    },
+    [saveChoices],
+  )
   const [draft, setDraft] = useState('')
   const [draftReady, setDraftReady] = useState(false)
   const [draftError, setDraftError] = useState<string | null>(null)
+  const [draftAgent, setDraftAgent] = useState<AgentDraftSettings>()
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [ready, setReady] = useState(false)
@@ -176,12 +222,22 @@ export function GeneralAgentChat({
   const [retry, setRetry] = useState(0)
   const loadedList = useRef(false)
   const [pending, setPending] = useState(false)
+  const [preparation, setPreparation] = useState<{
+    ticket: number
+    id?: string
+    cancelled: boolean
+  } | null>(null)
+  const preparingTask = useRef<{ ticket: number; id?: string; cancelled: boolean } | null>(null)
+  const [stoppingId, setStoppingId] = useState<string | null>(null)
+  const [composerNotice, setComposerNotice] = useState<
+    'cancelled' | 'waitingDraft' | 'retry' | null
+  >(null)
+  const composerInput = useRef<HTMLTextAreaElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
   const focusedRequest = useRef(0)
   const focusedComposerRequest = useRef(0)
   const scroll = useRef<HTMLDivElement>(null)
-  const pinned = useRef(true)
-  const previousScroll = useRef<{ height: number; top: number } | null>(null)
+  const transcriptContent = useRef<HTMLDivElement>(null)
   const busy = useRef(false)
   const selected = useRef<string | null>(null)
   const expandedHistory = useRef(false)
@@ -199,8 +255,23 @@ export function GeneralAgentChat({
   const handledRequest = useRef<number | undefined>(undefined)
   const chooseRef = useRef<(id: string | null) => void>(() => {})
   const active = !!chat?.running
+  const preparing =
+    !!preparation &&
+    (preparation.id
+      ? preparation.id === selected.current
+      : preparation.ticket === selection.current)
+  const stopping =
+    !!(preparing && preparation?.cancelled) || !!(chat && stoppingId === chat.id && active)
+  const composerBusy = active || preparing
   const saveFailed = !!chat?.saveError
   const turns = useMemo(() => (chat ? agentTurns(chat) : []), [chat])
+  const scrollState = useChatScroll({
+    viewportRef: scroll,
+    contentRef: transcriptContent,
+    active: visible,
+    resetKey: chat?.id ?? 'general:new',
+    updateKey: chat,
+  })
   const waiting = sessions.find((session) => session.runState === 'waiting')
   const running = sessions.find((session) => session.runState === 'running')
   const saveAttention = sessions.find((session) => session.runState === 'save-failed')
@@ -211,21 +282,61 @@ export function GeneralAgentChat({
       ? { kind: 'error', text: s('Save needs attention') }
       : waiting
         ? { kind: 'attention', text: t.waiting }
-        : running
-          ? { kind: 'busy', text: t.running }
+        : running || preparation
+          ? { kind: 'busy', text: preparation ? t.preparing : t.running }
           : null,
   )
   const bindDraft = useCallback((buffer: DraftBuffer) => {
     draftSubscription.current?.()
     activeDraft.current = buffer
     const update = () => {
-      setDraft(buffer.getSnapshot().text)
+      const snapshot = buffer.getSnapshot()
+      setDraft(snapshot.text)
+      setDraftAgent(snapshot.agent)
+      if (snapshot.agent) {
+        choices.current = snapshot.agent
+        setModel(snapshot.agent.modelId)
+        setTaskOptions(snapshot.agent.options)
+        skillDraftRef.current.restore(snapshot.agent.options.skillIds)
+      }
       setDraftError(buffer.error)
     }
     update()
     draftSubscription.current = buffer.subscribe(update)
     setDraftReady(true)
   }, [])
+  const liveResources = useMemo<AgentResources>(() => {
+    const scope = selectionSnapshot(workspaceFolder ?? null, scopePaths, scopeDirs)
+    return workspaceFolder === undefined
+      ? { files: scope.files, directories: scope.directories }
+      : scope
+  }, [workspaceFolder, scopePaths, scopeDirs])
+  const draftResources =
+    hasAgentDraftContent({ text: draft, agent: draftAgent }) || skillSelection.selected.length
+      ? draftAgent?.resources
+      : undefined
+  configurationReady.current =
+    !loading &&
+    draftReady &&
+    activeDraft.current?.getSnapshot().id === (selected.current ?? 'general:new')
+  choices.current = {
+    version: 1,
+    modelId: model,
+    options: { ...taskOptions, skillIds: skillSelection.selected },
+    resources: draftResources ?? liveResources,
+  }
+  const liveResourceKey = resourceSelectionKey(
+    selectionSnapshot(workspaceFolder ?? null, scopePaths, scopeDirs),
+  )
+  const previousLiveResourceKey = useRef(liveResourceKey)
+  useEffect(() => {
+    if (previousLiveResourceKey.current === liveResourceKey) return
+    previousLiveResourceKey.current = liveResourceKey
+    // An explicit workspace selection change edits the visible draft. Merely
+    // restoring a conversation or remounting must retain its recorded context.
+    if (configurationReady.current && !preparingTask.current)
+      saveChoices({ resources: liveResources })
+  }, [liveResourceKey, liveResources, saveChoices])
   const draftId = selected.current ?? 'general:new'
   useEffect(() => {
     let live = true
@@ -278,16 +389,19 @@ export function GeneralAgentChat({
     summaryVersion.current++
     if (restoreModel.current) {
       restoreModel.current = false
-      setModel(record.modelId)
-      const context = [...record.entries]
-        .reverse()
-        .find((entry) => entry.role === 'user' && entry.activity?.context)?.activity?.context
-      if (context)
-        setTaskOptions({
-          reasoning: context.reasoning.requested,
-          projectInstructions: context.projectInstructions,
-          approvalMode: context.approvalMode,
-        })
+      const draft = drafts.current.get(record.id)?.getSnapshot()
+      if (!draft?.agent) {
+        setModel(record.modelId)
+        const context = [...record.entries]
+          .reverse()
+          .find((entry) => entry.role === 'user' && entry.activity?.context)?.activity?.context
+        if (context)
+          setTaskOptions({
+            reasoning: context.reasoning.requested,
+            projectInstructions: context.projectInstructions,
+            approvalMode: context.approvalMode,
+          })
+      }
     }
     const { id, title, cwd, updatedAt, modelId, archivedAt, trashedAt } = record
     const runState = record.saveError
@@ -359,21 +473,21 @@ export function GeneralAgentChat({
       selection.current++
       expandedHistory.current = false
       sequence.current++
-      pinned.current = true
-      previousScroll.current = null
       restoreModel.current = !!id
       const nextDraft = drafts.current.get(id ?? 'general:new')
-      if (nextDraft) bindDraft(nextDraft)
-      else {
-        setDraft('')
-        setDraftReady(false)
-      }
       setError('')
       setLoadFailed(false)
       setChat(null)
       setModel('')
       setTaskOptions({ ...DEFAULT_AGENT_TASK_PREFERENCES })
       skillDraftRef.current.reset()
+      setDraftAgent(undefined)
+      setComposerNotice(null)
+      if (nextDraft) bindDraft(nextDraft)
+      else {
+        setDraft('')
+        setDraftReady(false)
+      }
       setLoading(!!id)
       if (id) void refresh(id)
     },
@@ -449,15 +563,6 @@ export function GeneralAgentChat({
   useEffect(() => {
     if (ready) onSessionsChange?.(sessions)
   }, [sessions, ready, onSessionsChange])
-  useLayoutEffect(() => {
-    const el = scroll.current
-    if (!visible || !el) return
-    const previous = previousScroll.current
-    if (previous) {
-      el.scrollTop = previous.top + el.scrollHeight - previous.height
-      previousScroll.current = null
-    } else if (pinned.current) el.scrollTop = el.scrollHeight
-  }, [chat, visible])
 
   async function perform(action: () => Promise<void>) {
     if (busy.current) return
@@ -476,7 +581,7 @@ export function GeneralAgentChat({
   }
 
   const changeDraft = (value: string) => {
-    if (draftReady) activeDraft.current?.edit(value)
+    if (draftReady) activeDraft.current?.replace(value, choices.current)
   }
   async function ensureChat() {
     if (chat) return chat
@@ -484,20 +589,19 @@ export function GeneralAgentChat({
     const sourceDraft = activeDraft.current
     const record = await api.create()
     const nextDraft = await DraftBuffer.load(record.id, window.nawaHistory)
-    if (sourceDraft) nextDraft.edit(sourceDraft.getSnapshot().text)
+    if (sourceDraft)
+      nextDraft.replace(sourceDraft.getSnapshot().text, sourceDraft.getSnapshot().agent)
     await nextDraft.flush()
     drafts.current.set(record.id, nextDraft)
     if (alive.current && ticket === selection.current) {
       // Include typing that arrived during chat creation, then redirect future edits atomically.
-      if (sourceDraft) nextDraft.edit(sourceDraft.getSnapshot().text)
+      if (sourceDraft)
+        nextDraft.replace(sourceDraft.getSnapshot().text, sourceDraft.getSnapshot().agent)
       selected.current = record.id
       bindDraft(nextDraft)
       apply(record)
       if (sourceDraft?.getSnapshot().id === 'general:new')
-        void sourceDraft
-          .capture()
-          .then((snapshot) => sourceDraft.consume(snapshot.revision))
-          .catch(() => undefined)
+        await sourceDraft.capture().then((snapshot) => sourceDraft.consume(snapshot.revision))
     }
     return record
   }
@@ -505,45 +609,171 @@ export function GeneralAgentChat({
     const prompt = draft.trim()
     if (
       !prompt ||
+      busy.current ||
       active ||
       saveFailed ||
       loading ||
       loadFailed ||
       !draftReady ||
+      pending ||
+      chat?.saving ||
       !activeDraft.current
     )
       return
     const ticket = selection.current
-    const folderForTurn = workspaceFolder
-    const resources = selectionSnapshot(folderForTurn ?? null, scopePaths, scopeDirs)
+    const resources = choices.current.resources
     const modelForTurn = model
     const selectedSkills = skillDraft.capture()
     const optionsForTurn: AgentTaskOptions = { ...taskOptions, skillIds: selectedSkills }
+    const start = { ticket, id: chat?.id, cancelled: false, accepted: false }
+    preparingTask.current = start
+    setPreparation({ ticket, id: start.id, cancelled: false })
+    setStoppingId(null)
+    setComposerNotice(null)
+    scrollState.followLatest()
     void perform(async () => {
-      const submitted = await activeDraft.current!.capture()
-      if (!alive.current || ticket !== selection.current) return
-      const record = await ensureChat()
-      if (!alive.current || ticket !== selection.current) return
-      const writer = drafts.current.get(record.id)!
-      const captured = await writer.capture()
-      // One backend transaction binds the working folder, resource snapshot and task.
-      await api.send(
-        record.id,
-        prompt,
-        modelForTurn,
-        folderForTurn !== undefined
-          ? resources
-          : resources.files.length || resources.directories.length
-            ? { files: resources.files, directories: resources.directories }
+      try {
+        const submitted = await activeDraft.current!.capture()
+        if (!alive.current || ticket !== selection.current || start.cancelled) return
+        const record = await ensureChat()
+        start.id = record.id
+        if (alive.current) setPreparation({ ticket, id: record.id, cancelled: start.cancelled })
+        if (!alive.current || ticket !== selection.current || start.cancelled) return
+        const writer = drafts.current.get(record.id)!
+        const captured = await writer.capture()
+        if (start.cancelled) return
+        // One backend transaction binds the working folder, resource snapshot and task.
+        await api.send(
+          record.id,
+          prompt,
+          modelForTurn,
+          resources &&
+            ('opened' in resources || resources.files.length || resources.directories.length)
+            ? resources
             : undefined,
-        optionsForTurn,
-      )
-      if (alive.current && ticket === selection.current && selected.current === record.id)
-        skillDraftRef.current.consume(selectedSkills)
-      if (captured.text === submitted.text) await writer.consume(captured.revision)
-      await refresh(record.id)
+          optionsForTurn,
+        )
+        start.accepted = true
+        if (captured.text === submitted.text) await writer.consume(captured.revision)
+        const retained = writer.getSnapshot()
+        if (retained.agent)
+          writer.replace(retained.text, {
+            ...retained.agent,
+            options: {
+              ...retained.agent.options,
+              skillIds: retained.agent.options.skillIds.filter(
+                (id) => !selectedSkills.includes(id),
+              ),
+            },
+          })
+        if (alive.current && ticket === selection.current && selected.current === record.id)
+          skillDraftRef.current.restore(writer.getSnapshot().agent?.options.skillIds ?? [])
+        await refresh(record.id)
+      } catch (cause) {
+        if (!start.cancelled) throw cause
+      } finally {
+        if (preparingTask.current === start) {
+          preparingTask.current = null
+          if (alive.current) {
+            setPreparation(null)
+            if (
+              start.cancelled &&
+              !start.accepted &&
+              (ticket === selection.current || start.id === selected.current)
+            )
+              setComposerNotice('cancelled')
+          }
+        }
+      }
     })
   }
+  function stopTask(includeBackgroundPreparation = false) {
+    const start = preparingTask.current
+    const isPreparing =
+      start &&
+      (includeBackgroundPreparation ||
+        start.id === selected.current ||
+        start.ticket === selection.current)
+    const id = isPreparing ? start.id : chat?.id
+    if (isPreparing) {
+      start.cancelled = true
+      setPreparation({ ticket: start.ticket, id: start.id, cancelled: true })
+    }
+    if (!id) return
+    setStoppingId(id)
+    void api
+      .stop(id)
+      .then(() => refresh(id))
+      .catch((cause) => {
+        if (alive.current && selected.current === id) {
+          setStoppingId(null)
+          setError(errorMessage(cause))
+        }
+      })
+  }
+  const freshChat = () =>
+    void perform(async () => {
+      const ticket = selection.current
+      // Preserve an unfinished new-chat draft as a real history item before making
+      // the New action fresh. Existing conversation drafts already have an owner.
+      const blank =
+        drafts.current.get('general:new') ??
+        (await DraftBuffer.load('general:new', window.nawaHistory))
+      drafts.current.set('general:new', blank)
+      await blank.flush()
+      const prior = blank.getSnapshot()
+      if (hasAgentDraftContent(prior) && selected.current === null) {
+        const record = await ensureChat()
+        await api.rename(record.id, prior.text.trim().slice(0, 80) || t.savedDraft)
+      } else if (hasAgentDraftContent(prior)) {
+        const record = await api.create()
+        const saved = await DraftBuffer.load(record.id, window.nawaHistory)
+        saved.replace(prior.text, prior.agent)
+        await saved.flush()
+        drafts.current.set(record.id, saved)
+        await api.rename(record.id, prior.text.trim().slice(0, 80) || t.savedDraft)
+        await blank.consume(prior.revision)
+      } else if (prior.agent) {
+        blank.replace('', undefined)
+        await blank.flush()
+      }
+      if (!alive.current || ticket !== selection.current) return
+      choose(null)
+      setHistoryOpen(false)
+      requestAnimationFrame(() => composerInput.current?.focus())
+    })
+  const editAndRetry = (user: AgentEntry) =>
+    void perform(async () => {
+      if (!activeDraft.current || active || !draftReady) return
+      const writer = activeDraft.current
+      const ticket = selection.current
+      const prior = await writer.capture()
+      if (hasAgentDraftContent(prior)) {
+        const preserved = await api.create()
+        const saved = await DraftBuffer.load(preserved.id, window.nawaHistory)
+        saved.replace(prior.text, prior.agent)
+        await saved.flush()
+        await api.rename(preserved.id, prior.text.trim().slice(0, 80) || t.savedDraft)
+        drafts.current.set(preserved.id, saved)
+      }
+      if (!alive.current || ticket !== selection.current) return
+      const context = user.activity?.context
+      const settings: AgentDraftSettings = {
+        version: 1,
+        modelId: context?.model.profileId ?? chat?.modelId ?? '',
+        options: {
+          reasoning: context?.reasoning.requested ?? 'default',
+          skillIds: context?.skills.map((skill) => skill.id) ?? [],
+          projectInstructions: context?.projectInstructions ?? true,
+          approvalMode: context?.approvalMode ?? 'ask',
+        },
+        resources: user.activity?.resources ?? { files: [], directories: [] },
+      }
+      writer.replace(user.text, settings)
+      await writer.flush()
+      setComposerNotice('retry')
+      requestAnimationFrame(() => composerInput.current?.focus())
+    })
   const chatId = chat?.id
   useEffect(() => {
     onSessionChange?.(chatId ?? null)
@@ -567,26 +797,38 @@ export function GeneralAgentChat({
     void perform(async () => {
       const page = await api.getHistory(id, before)
       if (selection.current !== ticket || selected.current !== id || !alive.current) return
-      const el = scroll.current
-      if (el) previousScroll.current = { height: el.scrollHeight, top: el.scrollTop }
-      pinned.current = false
+      scrollState.capturePrependAnchor()
       setChat((current) => {
         if (current?.id !== id || current.before !== before) return current
         return { ...current, entries: [...page.entries, ...current.entries], before: page.before }
       })
     })
   }
-  const resources = selectionSnapshot(workspaceFolder ?? null, scopePaths, scopeDirs)
-  const controlsDisabled = loading || loadFailed || pending || active || saveFailed || !draftReady
+  const resources = draftResources
+    ? selectionSnapshot(
+        draftResources.opened ?? null,
+        draftResources.files,
+        draftResources.directories,
+      )
+    : selectionSnapshot(workspaceFolder ?? null, scopePaths, scopeDirs)
+  const savedResourceDiffers =
+    !!draftResources &&
+    resourceSelectionKey(resources) !==
+      resourceSelectionKey(selectionSnapshot(workspaceFolder ?? null, scopePaths, scopeDirs))
+  const workingFolder =
+    draftResources && 'opened' in draftResources
+      ? draftResources.opened
+      : workspaceFolder === undefined
+        ? chat?.cwd
+        : workspaceFolder
+  const controlsDisabled =
+    loading || loadFailed || pending || active || saveFailed || !!chat?.saving || !draftReady
   const newChatAction = (
     <ChatNewButton
       lang={lang}
       label={t.newChat}
-      disabled={loading || pending || saveFailed || !chat}
-      onClick={() => {
-        setError('')
-        choose(null)
-      }}
+      disabled={loading || pending || saveFailed || !draftReady}
+      onClick={freshChat}
     />
   )
   const historyControl = (
@@ -610,8 +852,7 @@ export function GeneralAgentChat({
             headerTarget?.onShowChat?.()
           }}
           onNew={() => {
-            choose(null)
-            setHistoryOpen(false)
+            freshChat()
             headerTarget?.onShowChat?.()
           }}
           onClose={() => setHistoryOpen(false)}
@@ -660,25 +901,74 @@ export function GeneralAgentChat({
           {t.previous}
         </button>
       )}
-      {turns.map(({ user, activity, messages }) => (
-        <Fragment key={activity.id}>
-          {user && <TranscriptEntry {...user} you={t.you} />}
-          <ActivityTimeline activity={activity} loadDetails={loadDetails} />
-          {messages.map((entry) => (
-            <TranscriptEntry
-              key={entry.id}
-              {...entry}
-              you={t.you}
-              chatId={chat?.id}
-              turnId={user?.id}
-            />
-          ))}
-        </Fragment>
-      ))}
+      {turns.map(({ user, activity, messages }) => {
+        const lastAnswer = [...messages].reverse().find((entry) => entry.role === 'assistant')
+        const settled = activity.status !== 'running' && activity.status !== 'waiting'
+        return (
+          <Fragment key={activity.id}>
+            {user && <TranscriptEntry {...user} you={t.you} />}
+            <ActivityTimeline activity={activity} loadDetails={loadDetails} />
+            {messages.map((entry) => (
+              <TranscriptEntry
+                key={entry.id}
+                {...entry}
+                you={t.you}
+                chatId={chat?.id}
+                turnId={user?.id}
+                showActions={settled && entry.id === lastAnswer?.id}
+              />
+            ))}
+            {user?.activity && ['failed', 'cancelled', 'incomplete'].includes(activity.status) && (
+              <div className="pi-retry-actions">
+                <button
+                  type="button"
+                  className="ws-chat-close"
+                  disabled={controlsDisabled}
+                  onClick={() => editAndRetry(user)}
+                >
+                  {t.editAndRetry}
+                </button>
+              </div>
+            )}
+          </Fragment>
+        )
+      })}
     </>
   )
   const footer = (
     <>
+      {preparation && !preparing && (
+        <div role="status" className="ws-chat-notice">
+          {preparation.cancelled ? t.stopping : t.backgroundPreparation}{' '}
+          <button
+            type="button"
+            className="ws-chat-close"
+            disabled={preparation.cancelled}
+            onClick={() => stopTask(true)}
+          >
+            {t.cancelPreparation}
+          </button>
+        </div>
+      )}
+      {(preparing || stopping) && (
+        <p role="status" className="ws-chat-notice">
+          {stopping ? t.stopping : t.preparing}
+        </p>
+      )}
+      {composerBusy && !stopping && (
+        <p role="status" className="ws-chat-notice">
+          {t.waitingDraft}
+        </p>
+      )}
+      {composerNotice && !composerBusy && (
+        <p role="status" className="ws-chat-notice">
+          {composerNotice === 'cancelled'
+            ? t.preparationCancelled
+            : composerNotice === 'retry'
+              ? t.retryDraft
+              : t.draftReadyToSend}
+        </p>
+      )}
       {!!(chat?.archivedAt || chat?.trashedAt) && (
         <div role="status" className="ws-chat-notice">
           {s('Restore this conversation before sending.')}{' '}
@@ -747,37 +1037,19 @@ export function GeneralAgentChat({
       {!!chat?.approvals.length && (
         <div className="pi-approvals">
           {chat.approvals.map((approval) => (
-            <section key={approval.id} className="pi-approval" aria-label={t.approval}>
-              <strong>
-                {t.approval} · <bdi>{approval.tool}</bdi>
-              </strong>
-              <div className="pi-approval-body" tabIndex={0} aria-label={t.approval}>
-                <div className="pi-approval-folder">
-                  {t.folder} · <bdi>{chat.cwd}</bdi>
-                </div>
-                <pre dir="ltr">{approval.details}</pre>
-                <p>{t.permissions}</p>
-                <ApprovalDocument approval={approval} cwd={chat.cwd} onError={setError} />
-              </div>
-              <div className="pi-approval-actions">
-                {[false, true].map((allow) => (
-                  <button
-                    type="button"
-                    key={String(allow)}
-                    className={allow ? 'ex-primary' : 'ex-secondary'}
-                    disabled={pending}
-                    onClick={() =>
-                      void perform(async () => {
-                        await api.decide(chat.id, approval.id, allow)
-                        await refresh(chat.id)
-                      })
-                    }
-                  >
-                    {allow ? t.allow : t.deny}
-                  </button>
-                ))}
-              </div>
-            </section>
+            <AgentToolApproval
+              key={approval.id}
+              approval={approval}
+              cwd={chat.cwd}
+              disabled={pending || stopping}
+              onError={setError}
+              onDecision={(allow) =>
+                void perform(async () => {
+                  await api.decide(chat.id, approval.id, allow)
+                  await refresh(chat.id)
+                })
+              }
+            />
           ))}
         </div>
       )}
@@ -816,7 +1088,7 @@ export function GeneralAgentChat({
               value={taskOptions}
               onChange={changeTaskOptions}
               disabled={controlsDisabled}
-              workingFolder={workspaceFolder === undefined ? chat?.cwd : workspaceFolder}
+              workingFolder={workingFolder}
               onOpenModels={onOpenModels}
             />
           </>
@@ -828,7 +1100,7 @@ export function GeneralAgentChat({
             onRemove={controlsDisabled ? undefined : (id) => skillDraft.consume([id])}
           />
         }
-        labels={{ send: t.send, stop: t.stop }}
+        labels={{ send: t.send, stop: preparing && !active ? t.cancelPreparation : t.stop }}
         onSelectFiles={onSelectFiles}
         onAddFolder={onAddFolder}
         resources={{
@@ -840,7 +1112,10 @@ export function GeneralAgentChat({
             disabled: controlsDisabled,
             loadSettings,
             initialId: model,
-            onChange: setModel,
+            onChange: (id) => {
+              setModel(id)
+              saveChoices({ modelId: id })
+            },
             translate: s,
             emptyHint: s('Add saved models in Models.'),
             onOpenSettings: onOpenModels,
@@ -849,9 +1124,9 @@ export function GeneralAgentChat({
             workspaceFolder === undefined ? (
               <div className="nawa-composer-source-status pi-folder-row">
                 <Icon name="folder" size={16} />
-                <span title={chat?.cwd ?? t.defaultFolder}>
+                <span title={workingFolder ?? t.defaultFolder}>
                   <span className="pi-folder-label">{t.folder}</span>
-                  <bdi>{chat?.cwd ?? t.defaultFolder}</bdi>
+                  <bdi>{workingFolder ?? t.defaultFolder}</bdi>
                 </span>
                 <button
                   type="button"
@@ -862,7 +1137,17 @@ export function GeneralAgentChat({
                   onClick={() =>
                     void perform(async () => {
                       const record = await ensureChat()
-                      apply(await api.pickFolder(record.id))
+                      const picked = await api.pickFolder(record.id)
+                      apply(picked)
+                      if (picked.cwd !== record.cwd) {
+                        const current = choices.current.resources
+                        saveChoices({
+                          resources: {
+                            files: current?.files ?? [],
+                            directories: current?.directories ?? [],
+                          },
+                        })
+                      }
                     })
                   }
                 >
@@ -872,39 +1157,48 @@ export function GeneralAgentChat({
             ) : undefined,
         }}
         notice={
-          active &&
-          workspaceFolder !== undefined &&
-          chat &&
-          workspaceFolder !== chat.cwd && (
-            <p className="pi-running-folder" role="status">
-              {t.runningFolder}: <bdi>{chat.cwd}</bdi>. {t.nextFolder}
-            </p>
-          )
+          <>
+            {savedResourceDiffers && (
+              <p className="pi-running-folder" role="status">
+                {t.savedContext}: <bdi>{resources.opened ?? t.defaultFolder}</bdi>
+                <button
+                  type="button"
+                  className="ws-chat-close"
+                  disabled={controlsDisabled}
+                  onClick={() => saveChoices({ resources: liveResources })}
+                >
+                  {t.useCurrentContext}
+                </button>
+              </p>
+            )}
+            {active && workspaceFolder !== undefined && chat && workspaceFolder !== chat.cwd && (
+              <p className="pi-running-folder" role="status">
+                {t.runningFolder}: <bdi>{chat.cwd}</bdi>. {t.nextFolder}
+              </p>
+            )}
+          </>
         }
         composer={{
           value: draft,
-          busy: active,
-          readOnly: !draftReady,
+          busy: composerBusy,
+          textareaRef: composerInput,
+          readOnly: !draftReady || (pending && !preparing),
           sendDisabled:
             loading ||
             loadFailed ||
             pending ||
             saveFailed ||
+            !!chat?.saving ||
             !draftReady ||
             !!draftError ||
             !!chat?.archivedAt ||
             !!chat?.trashedAt,
           onChange: changeDraft,
           onSend: send,
-          onStop: () => {
-            if (chat)
-              void api
-                .stop(chat.id)
-                .then(() => refresh(chat.id))
-                .catch((cause) => {
-                  if (alive.current && selected.current === chat.id) setError(errorMessage(cause))
-                })
+          onQueue: () => {
+            if (draft.trim()) setComposerNotice('waitingDraft')
           },
+          onStop: () => stopTask(),
         }}
       />
     </>
@@ -920,10 +1214,11 @@ export function GeneralAgentChat({
       history={historyControl}
       options={optionsAction}
       scrollRef={scroll}
-      onScroll={() => {
-        const el = scroll.current
-        if (el) pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
-      }}
+      contentRef={transcriptContent}
+      onScroll={scrollState.onScroll}
+      scrollControl={
+        scrollState.showJumpToLatest && <JumpToLatest onClick={scrollState.jumpToLatest} />
+      }
       footer={footer}
     >
       {transcript}

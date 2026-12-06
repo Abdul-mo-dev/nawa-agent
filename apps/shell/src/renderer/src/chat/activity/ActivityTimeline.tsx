@@ -7,6 +7,7 @@ import { AiTypingIndicator } from '@nawa/ui'
 import { useSidebarText } from '../../explorer/sidebar-i18n'
 import { useI18n } from '../../locale'
 import { agentTaskLabels } from '../../i18n/strings-general-agent-task'
+import { chatUxLabels } from '../../i18n/strings-chat-ux'
 import { AgentTaskContextDetails } from '../../general-agent/AgentTaskContext'
 import './activity.css'
 
@@ -106,7 +107,7 @@ const Step = memo(function Step({
               (step.finishedAt !== undefined ||
                 step.status === 'running' ||
                 step.status === 'waiting') && (
-                <span className="directory-step-time">
+                <span className="directory-step-time" aria-hidden="true">
                   {elapsed(step.startedAt, step.finishedAt ?? now)}
                 </span>
               )}
@@ -182,6 +183,7 @@ export const ActivityTimeline = memo(function ActivityTimeline({
   const { s } = useSidebarText()
   const { lang } = useI18n()
   const taskLabels = agentTaskLabels(lang)
+  const ux = chatUxLabels(lang)
   const [expanded, setExpanded] = useState(false)
   const [now, setNow] = useState(Date.now())
   const [copy, setCopy] = useState('')
@@ -258,7 +260,9 @@ export const ActivityTimeline = memo(function ActivityTimeline({
             )}
           </span>
           {activity.startedAt !== undefined && (activity.finishedAt !== undefined || running) && (
-            <time>{elapsed(activity.startedAt, activity.finishedAt ?? now)}</time>
+            <time aria-hidden="true">
+              {elapsed(activity.startedAt, activity.finishedAt ?? now)}
+            </time>
           )}
           <span className={`directory-activity-caret${open ? ' is-open' : ''}`} aria-hidden="true">
             ›
@@ -266,7 +270,7 @@ export const ActivityTimeline = memo(function ActivityTimeline({
         </button>
         {!!failures && (
           <div className="directory-activity-errors">
-            {s('{count} failed steps', { count: failures })}
+            {ux.toolErrors.replace('{count}', String(failures))}
           </div>
         )}
         {onReview && (
@@ -281,9 +285,7 @@ export const ActivityTimeline = memo(function ActivityTimeline({
       </div>
       {open && (
         <div className="directory-activity-content">
-          {activity.taskContext ? (
-            <AgentTaskContextDetails context={activity.taskContext} />
-          ) : (
+          {!activity.taskContext && (
             <div className="directory-activity-context">
               <span>{activity.model || s('Default')}</span>
               {activity.scope ? (
@@ -309,6 +311,12 @@ export const ActivityTimeline = memo(function ActivityTimeline({
           </ol>
           {!!activity.omitted && (
             <p>{s('{count} earlier steps omitted', { count: activity.omitted })}</p>
+          )}
+          {activity.taskContext && (
+            <details className="directory-activity-configuration">
+              <summary>{ux.configuration}</summary>
+              <AgentTaskContextDetails context={activity.taskContext} />
+            </details>
           )}
           <details className="directory-activity-debug">
             <summary>{s('Debug details')}</summary>

@@ -21,9 +21,17 @@ export function registerChatSkillsIpc(): void {
     allowed(sender)
     return store.resolve(ids)
   })
-  ipcMain.handle(CHAT_SKILLS_CHANNELS.remove, async ({ sender }, id) => {
+  ipcMain.handle(CHAT_SKILLS_CHANNELS.remove, ({ sender }, id) => {
     allowed(sender)
-    await store.remove(id)
+    return store.remove(id)
+  })
+  ipcMain.handle(CHAT_SKILLS_CHANNELS.deleted, ({ sender }) => {
+    allowed(sender)
+    return store.deleted()
+  })
+  ipcMain.handle(CHAT_SKILLS_CHANNELS.restore, ({ sender }, receipt) => {
+    allowed(sender)
+    return store.restore(receipt)
   })
   ipcMain.handle(CHAT_SKILLS_CHANNELS.import, async ({ sender }, kind: unknown) => {
     allowed(sender)

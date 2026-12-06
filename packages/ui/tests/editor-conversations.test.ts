@@ -3,7 +3,9 @@ import { act, createElement, useState, type ReactElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ChatMessageActions } from '../src/ChatMessageActions'
+import { ChatModelPicker } from '../src/ChatModelPicker'
 import { useEditorConversations } from '../src/use-editor-conversations'
+import type { EditorDraftContext } from '../src/editor-draft-context'
 
 interface Message {
   mindmap?: { label: string }
@@ -28,22 +30,33 @@ const initial: Message[] = [
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>
 let manager: ReturnType<typeof useEditorConversations<Message>>,
   visible: Message[],
-  currentDraft: string
+  currentDraft: string,
+  currentDraftContext: EditorDraftContext | undefined
+const initialDraftContext: EditorDraftContext = {
+  version: 1,
+  modelId: 'saved-model',
+  skills: ['research'],
+  attachments: [{ path: '/tmp/notes.txt', name: 'notes.txt', ext: 'txt', sizeBytes: 64 }],
+}
 const loop = { reset: vi.fn(), restore: vi.fn(), prepareAnswerRegeneration: vi.fn() }
 const sent = vi.fn()
 function Probe({
   seed = initial,
   keyName = 'p:c',
   busy = false,
+  model,
 }: {
   seed?: Message[]
   keyName?: string
   busy?: boolean
+  model?: { get(): string; set(id: string): void }
 }) {
   const [messages, setMessages] = useState(seed),
-    [draft, setDraft] = useState('draft')
+    [draft, setDraft] = useState('draft'),
+    [draftContext, setDraftContext] = useState<EditorDraftContext | undefined>(initialDraftContext)
   visible = messages
   currentDraft = draft
+  currentDraftContext = draftContext
   manager = useEditorConversations({
     messages,
     draft,
@@ -52,6 +65,18 @@ function Probe({
     getKey: () => keyName,
     replace: setMessages,
     setDraft,
+    getDraftContext: () => {
+      const context: EditorDraftContext = draftContext ?? {
+        version: 1,
+        skills: [],
+        attachments: [],
+      }
+      return model ? { ...context, modelId: model.get() } : context
+    },
+    restoreDraftContext: (context) => {
+      if (context?.modelId !== undefined) model?.set(context.modelId)
+      setDraftContext(context)
+    },
     loop: () => loop,
     beforeSwitch: () => {},
     send: (message, text, displayText) => {
@@ -82,6 +107,22 @@ function Probe({
           ),
     ),
     manager.sources,
+    model &&
+      createElement(ChatModelPicker, {
+        initialId: model.get(),
+        loadSettings: async () => ({
+          chatModels: ['saved-model', 'alternate-model'].map((id) => ({
+            id,
+            name: id,
+            provider: 'custom',
+            config: { model: id },
+          })),
+        }),
+        onChange: (id) => {
+          model.set(id)
+          manager.draftContextChanged()
+        },
+      }),
   )
 }
 beforeEach(() => {
@@ -97,10 +138,67 @@ afterEach(() => {
   act(() => root.unmount())
   host.remove()
   vi.restoreAllMocks()
+  vi.useRealTimers()
   delete (window as unknown as { projectApi?: unknown }).projectApi
 })
 const actions = (index: number) =>
   (manager.actions(index) as ReactElement<Parameters<typeof ChatMessageActions>[0]>).props
+
+it('checkpoints a model-only change and keeps native saves ordered without typing or switching chats', async () => {
+  act(() => root.unmount())
+  localStorage.clear()
+  vi.useFakeTimers()
+  let modelId = 'saved-model'
+  const model = {
+    get: () => modelId,
+    set: (id: string) => {
+      modelId = id
+    },
+  }
+  let finishFirst!: (result: { revision: number }) => void
+  const save = vi
+    .fn(async (args: { revision: number; state: unknown }) => ({ revision: args.revision + 1 }))
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishFirst = resolve
+        }),
+    )
+  ;(window as unknown as { projectApi: unknown }).projectApi = {
+    loadManagedConversation: vi.fn(async () => null),
+    saveManagedConversation: save,
+  }
+  root = createRoot(host)
+  await act(async () => root.render(createElement(Probe, { model })))
+  await act(async () => vi.advanceTimersByTimeAsync(500))
+  expect(save).toHaveBeenCalledTimes(1)
+  const before = localStorage.getItem('nawa.editor-conversations:v1:p:c')!
+
+  const picker = host.querySelector<HTMLSelectElement>('select[aria-label="Chat model"]')!
+  await act(async () => {
+    picker.value = 'alternate-model'
+    picker.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await act(async () => vi.advanceTimersByTimeAsync(500))
+  const saved = JSON.parse(localStorage.getItem('nawa.editor-conversations:v1:p:c')!)
+  expect(saved.revision).toBe(JSON.parse(before).revision + 1)
+  expect(saved.chats).toHaveLength(1)
+  expect(saved.chats[0].versions[0].draftContext).toEqual({
+    ...initialDraftContext,
+    modelId: 'alternate-model',
+  })
+  expect(saved.chats[0].versions[0].draft).toBe('draft')
+  expect(visible).toEqual(initial)
+  expect(currentDraft).toBe('draft')
+  expect(sent).not.toHaveBeenCalled()
+  expect(save).toHaveBeenCalledTimes(1)
+
+  await act(async () => finishFirst({ revision: 1 }))
+  expect(save).toHaveBeenCalledTimes(2)
+  expect(save.mock.calls.map(([args]) => args.revision)).toEqual([0, 1])
+  expect(save.mock.calls[0][0].state).toEqual(JSON.parse(before))
+  expect(save.mock.calls[1][0].state).toEqual(saved)
+})
 
 it('keeps derived mind-map cards out of durable conversation paths', async () => {
   act(() => root.unmount())
@@ -197,6 +295,13 @@ it('preserves the old chat when starting a new one and restores managed state be
     expect(manager.newChat()).toBe(true)
   })
   expect(visible).toEqual([])
+  expect(currentDraft).toBe('')
+  expect(currentDraftContext).toEqual({
+    version: 1,
+    modelId: 'saved-model',
+    skills: [],
+    attachments: [],
+  })
   act(() => root.unmount())
   root = createRoot(host)
   act(() => root.render(createElement(Probe)))
@@ -207,6 +312,16 @@ it('preserves the old chat when starting a new one and restores managed state be
   const saved = JSON.parse(localStorage.getItem('nawa.editor-conversations:v1:p:c')!)
   expect(saved.chats).toHaveLength(2)
   expect(saved.chats[0].versions[0].messages).toHaveLength(4)
+  expect(saved.chats[0].versions[0].draft).toBe('draft')
+  expect(saved.chats[0].versions[0].draftContext).toEqual(initialDraftContext)
+  const history = host.querySelector<HTMLButtonElement>(
+    '.editor-chat-history-menu-anchor > button',
+  )!
+  act(() => history.click())
+  const previous = host.querySelector<HTMLButtonElement>('.chat-history-select')!
+  act(() => previous.click())
+  expect(currentDraft).toBe('draft')
+  expect(currentDraftContext).toEqual(initialDraftContext)
 })
 
 it('creates an independent branch with a source link', async () => {

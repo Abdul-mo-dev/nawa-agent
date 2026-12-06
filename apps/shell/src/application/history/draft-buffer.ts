@@ -1,4 +1,5 @@
 import type { ConversationDraft, ConversationDraftApi } from '../../shared/conversation-api'
+import { sameAgentDraft, type AgentDraftSettings } from '../../shared/general-agent-draft'
 
 /** One ordered writer for a composer, independent of the conversation transcript. */
 export class DraftBuffer {
@@ -47,9 +48,14 @@ export class DraftBuffer {
   }
 
   edit(text: string): void {
-    if (text === this.snapshot.text) return
+    this.replace(text, this.snapshot.agent)
+  }
+
+  /** Replace one complete draft. Later edits cannot mutate an in-flight submission. */
+  replace(text: string, agent?: AgentDraftSettings): void {
+    if (text === this.snapshot.text && sameAgentDraft(agent, this.snapshot.agent)) return
     this.generation++
-    this.snapshot = { ...this.snapshot, text }
+    this.snapshot = { ...this.snapshot, text, agent: agent && structuredClone(agent) }
     this.emit()
     // Submit promptly, including while a backend run owns the transcript. A
     // detached buffer's queued write still completes after its view unmounts.
@@ -66,8 +72,14 @@ export class DraftBuffer {
   capture(): Promise<ConversationDraft> {
     const generation = this.generation
     const text = this.snapshot.text
+    const agent = this.snapshot.agent && structuredClone(this.snapshot.agent)
     return this.enqueue(async () => {
-      if (generation === this.savedGeneration && text === this.persisted.text) return this.persisted
+      if (
+        generation === this.savedGeneration &&
+        text === this.persisted.text &&
+        sameAgentDraft(agent, this.persisted.agent)
+      )
+        return this.persisted
       try {
         let saved: ConversationDraft
         try {
@@ -75,11 +87,13 @@ export class DraftBuffer {
             id: this.snapshot.id,
             revision: this.persisted.revision,
             text,
+            agent: agent ?? null,
           })
         } catch (error) {
           const current = await this.api.getDraft(this.snapshot.id)
           if (
             current.text === text &&
+            sameAgentDraft(current.agent, agent) &&
             current.revision === this.persisted.revision + 1 &&
             current.consumedRevision === null
           ) {
@@ -92,7 +106,12 @@ export class DraftBuffer {
             if (current.text !== '' || current.consumedRevision !== this.persisted.revision)
               throw error
             this.persisted = current
-            saved = await this.api.saveDraft({ id: current.id, revision: current.revision, text })
+            saved = await this.api.saveDraft({
+              id: current.id,
+              revision: current.revision,
+              text,
+              agent: agent ?? null,
+            })
           }
         }
         this.persisted = saved
@@ -101,6 +120,7 @@ export class DraftBuffer {
         this.snapshot = {
           ...saved,
           text: generation === this.generation ? saved.text : this.snapshot.text,
+          agent: generation === this.generation ? saved.agent : this.snapshot.agent,
         }
         this.emit()
         return saved
@@ -130,10 +150,27 @@ export class DraftBuffer {
       try {
         const result = await this.api.consumeDraft({ id: this.snapshot.id, revision })
         const keepLocal = this.dirty
+        const knownVersion =
+          result.draft.revision === this.persisted.revision &&
+          result.draft.text === this.persisted.text &&
+          sameAgentDraft(result.draft.agent, this.persisted.agent)
+        const consumedReset =
+          result.draft.text === '' &&
+          !result.draft.agent &&
+          result.draft.revision === this.persisted.revision + 1 &&
+          result.draft.consumedRevision === this.persisted.revision
+        // A failed compare-and-swap may return another window's newer draft.
+        // Never adopt that revision beneath unsaved local edits: the next save
+        // would otherwise overwrite that window without a conflict.
+        if (!result.consumed && keepLocal && !knownVersion && !consumedReset)
+          throw new Error(
+            'This draft changed in another window. Your unsaved draft is still here; copy it before reloading.',
+          )
         this.persisted = result.draft
         this.snapshot = {
           ...result.draft,
           text: keepLocal ? this.snapshot.text : result.draft.text,
+          agent: keepLocal ? this.snapshot.agent : result.draft.agent,
         }
         if (this.pendingConsume === revision) this.pendingConsume = undefined
         this.consumeFailure = null

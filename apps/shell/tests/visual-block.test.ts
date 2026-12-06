@@ -35,6 +35,33 @@ describe('inline chat previews', () => {
     ).toContain('.dashboard .tile{color:blue}')
     expect(preview.head.textContent).toContain('.tile{padding:1em}')
   })
+  it('preserves full-document language and direction without admitting root handlers', () => {
+    const preview = parse(
+      staticHtmlDocument(
+        '<!DOCTYPE html><!-- report --><html lang="ar" dir="rtl" class="report" onclick="alert(1)" title="a > b"><head></head><body><p>مرحبا</p></body></html>',
+      ),
+    )
+    expect(preview.documentElement.lang).toBe('ar')
+    expect(preview.documentElement.dir).toBe('rtl')
+    expect(preview.documentElement.className).toBe('report')
+    expect(preview.documentElement.title).toBe('a > b')
+    expect(preview.documentElement.hasAttribute('onclick')).toBe(false)
+    expect(preview.body.textContent).toBe('مرحبا')
+  })
+  it('uses the chat language for fragments and honors an explicit document language', () => {
+    const fragment = parse(staticHtmlDocument('<p>مرحبا</p>', '', false, 'ar'))
+    expect(fragment.documentElement.lang).toBe('ar')
+    expect(fragment.documentElement.dir).toBe('rtl')
+    const explicit = parse(
+      staticHtmlDocument('<html lang="ja"><body>資料</body></html>', '', false, 'ar'),
+    )
+    expect(explicit.documentElement.lang).toBe('ja')
+    expect(explicit.documentElement.dir).toBe('ltr')
+    const misleading = parse(
+      staticHtmlDocument('<pre>&lt;html dir="rtl"&gt;</pre>', '', false, 'en'),
+    )
+    expect(misleading.documentElement.dir).toBe('ltr')
+  })
   it('separates the HTML preview from source and uses a sandboxed frame without scripts', () => {
     const source = '<strong>Quarterly report</strong>'
     const dom = parse(

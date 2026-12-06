@@ -92,8 +92,11 @@ describe('AiPanel collapse (slides)', () => {
 
     const textarea = container.querySelector<HTMLTextAreaElement>('.ai-input-box textarea')
     expect(textarea).not.toBeNull()
+    expect(textarea!.dataset.slidesAiInput).toBe('true')
+    expect(textarea!.dataset.deckUndoReady).toBe('true')
     typeInto(textarea!, 'unsent draft')
     expect(textarea!.value).toBe('unsent draft')
+    expect(textarea!.dataset.deckUndoReady).toBe('false')
 
     // collapse: only the rail is rendered, but the component stays mounted
     act(() => root.render(createElement(AiPanel, panelProps({ open: false }))))
@@ -105,6 +108,7 @@ describe('AiPanel collapse (slides)', () => {
     const restored = container.querySelector<HTMLTextAreaElement>('.ai-input-box textarea')
     expect(restored).not.toBeNull()
     expect(restored!.value).toBe('unsent draft')
+    expect(restored!.dataset.deckUndoReady).toBe('false')
 
     cleanup()
   })

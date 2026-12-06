@@ -1,4 +1,5 @@
-import { lstat, mkdir, open, opendir, realpath, rename, rm } from 'node:fs/promises'
+import { lstat, mkdir, open, opendir, realpath, rename, rm, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import JSZip from 'jszip'
 import { assertZipInflatesWithinLimits } from '@nawa/zip-gate'
@@ -9,7 +10,7 @@ import {
   snapshotAttachedSkills,
   type AttachedSkill,
 } from '@nawa/agent-core'
-import type { ChatSkillSummary } from '@nawa/agent-core/chat-skills-api'
+import type { ChatSkillRemoval, ChatSkillSummary } from '@nawa/agent-core/chat-skills-api'
 
 export const SKILL_IMPORT_LIMITS = {
   bytes: 10 * 1024 * 1024,
@@ -18,6 +19,13 @@ export const SKILL_IMPORT_LIMITS = {
   markdownBytes: 128 * 1024,
   installed: 256,
 } as const
+export const SKILL_RECOVERY_LIMITS = {
+  count: 32,
+  bytes: 128 * 1024 * 1024,
+  retentionMs: 7 * 24 * 60 * 60 * 1000,
+} as const
+const validReceipt = (value: unknown): value is string =>
+  typeof value === 'string' && /^[a-f0-9]{32}$/.test(value)
 const reserved = /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i
 function validPart(value: unknown): value is string {
   return (
@@ -73,8 +81,11 @@ type ImportFiles = Map<string, Buffer>
 /** Only explicit imports under app-owned userData are discoverable by chat. */
 export class ChatSkillsStore {
   readonly root: string
+  private readonly deletedRoot: string
+  private changes: Promise<unknown> = Promise.resolve()
   constructor(userData: string) {
     this.root = resolve(userData, 'skills')
+    this.deletedRoot = resolve(userData, 'deleted-chat-skills')
   }
 
   private async directory(id?: string): Promise<string> {
@@ -99,6 +110,10 @@ export class ChatSkillsStore {
 
   private async describe(id: string): Promise<ChatSkillSummary & { body: string }> {
     const dir = await this.directory(id)
+    return this.describeAt(id, dir)
+  }
+
+  private async describeAt(id: string, dir: string): Promise<ChatSkillSummary & { body: string }> {
     const text = (
       await readBounded(join(dir, 'SKILL.md'), SKILL_IMPORT_LIMITS.markdownBytes)
     ).toString('utf8')
@@ -226,7 +241,7 @@ export class ChatSkillsStore {
     return this.install(id, new Map([['SKILL.md', bytes]]))
   }
 
-  async importFolder(path: string): Promise<ChatSkillSummary> {
+  private async folderFiles(path: string): Promise<ImportFiles> {
     const info = await lstat(path)
     if (!info.isDirectory() || info.isSymbolicLink())
       throw new Error('Skill imports require a folder without symlinks or junctions.')
@@ -251,7 +266,11 @@ export class ChatSkillsStore {
       }
     }
     await visit(path, '')
-    return this.install(basename(resolve(path)), files)
+    return files
+  }
+
+  async importFolder(path: string): Promise<ChatSkillSummary> {
+    return this.install(basename(resolve(path)), await this.folderFiles(path))
   }
 
   async importZip(path: string): Promise<ChatSkillSummary> {
@@ -291,10 +310,141 @@ export class ChatSkillsStore {
     return this.install(id, imported)
   }
 
-  async remove(id: string): Promise<void> {
-    const directory = await this.directory(id)
-    await this.describe(id)
-    // The resolved target is a direct child of the verified app-owned skills root.
-    await rm(directory, { recursive: true, force: false })
+  private change<T>(run: () => Promise<T>): Promise<T> {
+    const pending = this.changes.then(run, run)
+    this.changes = pending.catch(() => undefined)
+    return pending
+  }
+
+  private async recoveryRoot(): Promise<string> {
+    await mkdir(this.deletedRoot, { recursive: true, mode: 0o700 })
+    const info = await lstat(this.deletedRoot)
+    if (
+      !info.isDirectory() ||
+      info.isSymbolicLink() ||
+      relative(await realpath(this.deletedRoot), this.deletedRoot) !== ''
+    )
+      throw new Error('Deleted skills are unavailable.')
+    return this.deletedRoot
+  }
+
+  private async recovery(receipt: string) {
+    if (!validReceipt(receipt)) throw new Error('Unknown deleted skill.')
+    const root = await this.recoveryRoot()
+    const directory = join(root, receipt)
+    for (const path of [directory, join(directory, 'skill')]) {
+      const info = await lstat(path)
+      if (!info.isDirectory() || info.isSymbolicLink() || !within(root, await realpath(path)))
+        throw new Error('Unknown deleted skill.')
+    }
+    const data = JSON.parse(
+      (await readBounded(join(directory, 'receipt.json'), 2048)).toString('utf8'),
+    )
+    if (
+      data?.version !== 1 ||
+      !validId(data.skillId) ||
+      !Number.isSafeInteger(data.deletedAt) ||
+      data.deletedAt < 0 ||
+      data.deletedAt > Date.now() + 60_000 ||
+      data.expiresAt !== data.deletedAt + SKILL_RECOVERY_LIMITS.retentionMs ||
+      !Number.isSafeInteger(data.bytes) ||
+      data.bytes < 0 ||
+      data.bytes > SKILL_IMPORT_LIMITS.bytes
+    )
+      throw new Error('Unknown deleted skill.')
+    return {
+      directory,
+      data: data as { skillId: string; deletedAt: number; expiresAt: number; bytes: number },
+    }
+  }
+
+  private async recoverable(): Promise<Array<ChatSkillRemoval & { bytes: number }>> {
+    const root = await this.recoveryRoot()
+    const out: Array<ChatSkillRemoval & { bytes: number }> = []
+    let visited = 0
+    for await (const entry of await opendir(root)) {
+      if (++visited > SKILL_RECOVERY_LIMITS.count * 4)
+        throw new Error('Deleted skills storage needs attention.')
+      if (!entry.isDirectory() || !validReceipt(entry.name)) continue
+      try {
+        const { directory, data } = await this.recovery(entry.name)
+        if (data.expiresAt <= Date.now()) {
+          await rm(directory, { recursive: true, force: true })
+          continue
+        }
+        const { body: _body, ...skill } = await this.describeAt(
+          data.skillId,
+          join(directory, 'skill'),
+        )
+        out.push({
+          receipt: entry.name,
+          skill,
+          deletedAt: data.deletedAt,
+          expiresAt: data.expiresAt,
+          bytes: data.bytes,
+        })
+      } catch {
+        // Invalid or linked entries are neither exposed nor restored.
+      }
+    }
+    return out.sort((a, b) => b.deletedAt - a.deletedAt)
+  }
+
+  async deleted(): Promise<ChatSkillRemoval[]> {
+    return this.change(async () =>
+      (await this.recoverable()).map(({ bytes: _bytes, ...item }) => item),
+    )
+  }
+
+  async remove(id: string): Promise<ChatSkillRemoval> {
+    return this.change(async () => {
+      const directory = await this.directory(id)
+      const { body: _body, ...skill } = await this.describe(id)
+      const files = await this.folderFiles(directory)
+      const bytes = [...files.values()].reduce((total, file) => total + file.length, 0)
+      const previous = await this.recoverable()
+      if (
+        previous.length >= SKILL_RECOVERY_LIMITS.count ||
+        previous.reduce((total, item) => total + item.bytes, bytes) > SKILL_RECOVERY_LIMITS.bytes
+      )
+        throw new Error(
+          'Deleted skills storage is full. Restore a skill or wait for its recovery period to end.',
+        )
+      const receipt = randomUUID().replaceAll('-', '')
+      const target = join(await this.recoveryRoot(), receipt)
+      await mkdir(target, { mode: 0o700 })
+      const deletedAt = Date.now()
+      const expiresAt = deletedAt + SKILL_RECOVERY_LIMITS.retentionMs
+      try {
+        await writeFile(
+          join(target, 'receipt.json'),
+          JSON.stringify({ version: 1, skillId: id, deletedAt, expiresAt, bytes }),
+          { flag: 'wx', mode: 0o600 },
+        )
+        // Move the whole imported copy. Original import sources and accepted task snapshots are untouched.
+        await rename(directory, join(target, 'skill'))
+      } catch (error) {
+        await rm(target, { recursive: true, force: true })
+        throw error
+      }
+      return { receipt, skill, deletedAt, expiresAt }
+    })
+  }
+
+  async restore(receipt: string): Promise<ChatSkillSummary> {
+    return this.change(async () => {
+      const { directory, data } = await this.recovery(receipt)
+      if (data.expiresAt <= Date.now())
+        throw new Error(
+          'This skill’s recovery period has ended. Import it again from its original source.',
+        )
+      // install claims the destination exclusively; an existing import is never overwritten.
+      const restored = await this.install(
+        data.skillId,
+        await this.folderFiles(join(directory, 'skill')),
+      )
+      await rm(directory, { recursive: true, force: true })
+      return restored
+    })
   }
 }
