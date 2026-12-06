@@ -1,0 +1,30 @@
+[
+  {
+    "check": "lint",
+    "exit_code": 0
+  },
+  {
+    "check": "theme",
+    "exit_code": 0
+  },
+  {
+    "check": "boundaries",
+    "exit_code": 0
+  },
+  {
+    "check": "comments",
+    "exit_code": 0
+  },
+  {
+    "check": "help-languages",
+    "exit_code": 0
+  },
+  {
+    "check": "diff",
+    "exit_code": 0
+  },
+  {
+    "check": "architecture",
+    "exit_code": 0
+  }
+]

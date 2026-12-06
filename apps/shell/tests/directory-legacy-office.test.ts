@@ -18,9 +18,9 @@ import {
 import {
   ApprovalController,
   DirectoryActionClient,
-} from '../src/renderer/src/directory-actions/controller'
-import { actionClaimCorrection } from '../src/renderer/src/directory-actions/evidence'
-import { selectionKey } from '../src/renderer/src/ai/directory-selection'
+} from '../src/application/directory-actions/controller'
+import { actionClaimCorrection } from '../src/application/directory-actions/evidence'
+import { selectionKey } from '../src/application/ai/directory-selection'
 import {
   fileCapabilities,
   SPREADSHEET_COPY_EXTENSIONS,

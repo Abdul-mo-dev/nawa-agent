@@ -1,8 +1,8 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { memo, useEffect, useState } from 'react'
-import { activitySteps } from './model'
+import { activitySteps } from '../../../../application/activity/model'
 import type { ActivityStep, ChatActivity } from '../../../../shared/chat-activity'
-import type { LoadStepDetails, StepDetails } from './model'
+import type { LoadStepDetails, StepDetails } from '../../../../application/activity/model'
 import { AiTypingIndicator } from '@nawa/ui'
 import { useSidebarText } from '../../explorer/sidebar-i18n'
 import './activity.css'

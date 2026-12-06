@@ -9,12 +9,14 @@ export function ChatNewButton({
   lang,
   onClick,
   disabled,
+  label: customLabel,
 }: {
   lang: Lang
   onClick(): void
   disabled?: boolean | undefined
+  label?: string
 }) {
-  const label = CHAT_LABELS[lang].newChat
+  const label = customLabel ?? CHAT_LABELS[lang].newChat
   return (
     <button
       type="button"

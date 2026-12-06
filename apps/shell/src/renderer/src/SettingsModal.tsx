@@ -51,6 +51,7 @@ import { IntegrationsPane, skillUpdateDue } from './IntegrationsPane'
 import { MyAgentSettings } from './myagent/MyAgentSettings'
 import { LocalModelsSettings } from './local-models/LocalModelsSettings'
 import { KnowledgeSettings } from './KnowledgeSettings'
+import { AppearanceSettings } from './appearance/AppearanceSettings'
 import './settings.css'
 
 // ── Settings modal (opened from the account menu) ─────────
@@ -2021,6 +2022,7 @@ export function SettingsModal({
                       onPick={(v) => applyTheme(v as UiTheme)}
                     />
                   </div>
+                  <AppearanceSettings />
                   <div className="set-field">
                     <div className="set-field-text">
                       <label className="set-field-label">{t('documentTheme')}</label>

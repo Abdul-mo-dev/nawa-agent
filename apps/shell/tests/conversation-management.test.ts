@@ -7,7 +7,11 @@ function fixture() {
   const store = new HistoryStore(':memory:')
   stores.push(store)
   const record = store.create({ folder: null, folderName: 'Workspace' })
-  const scope = { opened: null, files: ['C:\\work\\report.xlsx'], directories: [] }
+  const scope = {
+    opened: null,
+    files: [join(process.cwd(), 'work', 'report.xlsx')],
+    directories: [],
+  }
   store.save({
     ...record,
     draft: 'unsent draft',

@@ -4,6 +4,7 @@ import { fetchPublicPage } from '@nawa/electron-utils/public-page'
 import { GeneralAgentMcpClient } from './mcp-client'
 import { readAgentMcpServers } from './mcp-config'
 import type { PiTurn } from './pi'
+import { ToolRegistry } from '../tools/registry'
 
 function parameters(properties: Record<string, object>, required: string[] = []) {
   return { type: 'object', properties, required, additionalProperties: false }
@@ -65,12 +66,17 @@ export function createGeneralAgentHostTools(
   cwd: string,
   loadSettings: () => AiSettings,
   supportsImages = false,
+  native?: PiTurn['hostTools'],
 ): NonNullable<PiTurn['hostTools']> & { close(): Promise<void> } {
   let client: GeneralAgentMcpClient | undefined
+  const registry = new ToolRegistry([...definitions, ...(native?.definitions ?? [])])
+  const nativeNames = new Set(native?.definitions.map((tool) => tool.name) ?? [])
   return {
-    definitions,
-    async execute({ name, input }, signal) {
+    definitions: registry.list(),
+    async execute({ id, name, input }, signal) {
       signal.throwIfAborted()
+      registry.get(name)
+      if (nativeNames.has(name)) return native!.execute({ id, name, input }, signal)
       switch (name) {
         case 'web_search': {
           const limit = Number(input.maxResults ?? 5)

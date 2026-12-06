@@ -5,6 +5,7 @@ import {
   access,
   mkdir,
   open,
+  opendir,
   readFile,
   readdir,
   realpath,
@@ -42,6 +43,18 @@ function validPath(value: unknown): value is string {
 export function containsPath(root: string, candidate: string): boolean {
   const rel = relative(root, candidate)
   return rel === '' || (!isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`))
+}
+
+async function hasVisibleSubfolder(directory: string): Promise<boolean> {
+  try {
+    const entries = await opendir(directory)
+    for await (const entry of entries) {
+      if (entry.isDirectory() && !hidden(directory, entry.name, true)) return true
+    }
+  } catch {
+    // Unreadable directories cannot expose expandable children.
+  }
+  return false
 }
 
 function samePath(a: string, b: string): boolean {
@@ -327,8 +340,12 @@ export class WorkspaceFolderStore {
       try {
         const info = await stat(path)
         if (entry.isDirectory()) {
-          // Lazy expansion also covers leaf directories containing documents, not just subfolders.
-          folders.push({ path, name: entry.name, mtimeMs: info.mtimeMs, hasSubfolders: true })
+          folders.push({
+            path,
+            name: entry.name,
+            mtimeMs: info.mtimeMs,
+            hasSubfolders: await hasVisibleSubfolder(path),
+          })
         } else if (info.nlink === 1) {
           files.push({
             path,

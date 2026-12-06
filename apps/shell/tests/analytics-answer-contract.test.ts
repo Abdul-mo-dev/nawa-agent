@@ -8,8 +8,8 @@ import {
   type AnalyticsEnvelope,
   type AnalyticsResult,
 } from '../src/shared/analytics-api'
-import { analyticalResultSummary } from '../src/renderer/src/analytics/result-summary'
-import { analyticalHistoryContext } from '../src/renderer/src/analytics/history-context'
+import { analyticalResultSummary } from '../src/application/analytics/result-summary'
+import { analyticalHistoryContext } from '../src/application/analytics/history-context'
 
 let root: string, paths: string[], engine: AnalyticsEngine
 let first: { id: string; sqlTable: string }, second: { id: string; sqlTable: string }

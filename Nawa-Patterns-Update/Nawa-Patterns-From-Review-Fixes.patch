@@ -1,0 +1,2984 @@
+diff --git a/apps/shell/src/main/appearance-ipc.ts b/apps/shell/src/main/appearance-ipc.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..78d60366fab4d52fdfc372f192a68d7cff6afb85
+--- /dev/null
++++ b/apps/shell/src/main/appearance-ipc.ts
+@@ -0,0 +1,52 @@
++import { app, ipcMain, webContents, type IpcMainInvokeEvent, type WebContents } from 'electron'
++import { join } from 'node:path'
++import { pathToFileURL } from 'node:url'
++import {
++  APPEARANCE_PREFERENCES_CHANGED,
++  sameAppearancePreferences,
++} from '../shared/appearance-preferences'
++import { HOME_CHANNELS } from '../shared/home-api'
++import { AppearancePreferencesService } from './appearance-preferences'
++
++export function registerAppearanceIpc(options: {
++  settingsPath(): string
++  isHomeSender(sender: WebContents): boolean
++  assertSender(sender: WebContents): void
++}): void {
++  const service = new AppearancePreferencesService(options.settingsPath)
++  const shellUrl = new URL(
++    (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) ||
++      pathToFileURL(join(__dirname, '../renderer/index.html')).href,
++  )
++  shellUrl.hash = ''
++  const trusted = (sender: WebContents) =>
++    !sender.isDestroyed() &&
++    options.isHomeSender(sender) &&
++    sender.mainFrame.url.split('#')[0] === shellUrl.href
++  const assertAccess = (event: IpcMainInvokeEvent) => {
++    if (event.senderFrame !== event.sender.mainFrame || !trusted(event.sender))
++      throw new Error('Appearance settings are available only in the main application frame.')
++    options.assertSender(event.sender)
++  }
++  ipcMain.handle(HOME_CHANNELS.getAppearancePreferences, (event) => {
++    assertAccess(event)
++    return service.get()
++  })
++  ipcMain.handle(HOME_CHANNELS.setAppearancePreferences, (event, patch: unknown) => {
++    assertAccess(event)
++    const previous = service.get()
++    const next = service.set(patch)
++    if (!sameAppearancePreferences(previous, next)) {
++      for (const contents of webContents.getAllWebContents()) {
++        if (!trusted(contents)) continue
++        try {
++          contents.send(APPEARANCE_PREFERENCES_CHANGED, next)
++        } catch {
++          // A view can close between enumeration and delivery. The saved value
++          // still succeeds and will be read when that view is opened again.
++        }
++      }
++    }
++    return next
++  })
++}
+diff --git a/apps/shell/src/main/appearance-preferences.ts b/apps/shell/src/main/appearance-preferences.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6672550ecdd4bbf95e833834b1aca5870671980a
+--- /dev/null
++++ b/apps/shell/src/main/appearance-preferences.ts
+@@ -0,0 +1,33 @@
++import {
++  mergeAppearancePreferences,
++  normalizeAppearancePreferences,
++  sameAppearancePreferences,
++  type AppearancePreferences,
++} from '../shared/appearance-preferences'
++import { readAppSettings, writeAppSetting } from './app-settings'
++
++const SETTINGS_KEY = 'appearancePreferences'
++
++/** The main process owns the durable preference shared by every shell view. */
++export class AppearancePreferencesService {
++  private cached: AppearancePreferences | null = null
++
++  constructor(private readonly settingsPath: () => string) {}
++
++  get(): AppearancePreferences {
++    this.cached ??= normalizeAppearancePreferences(
++      readAppSettings(this.settingsPath())[SETTINGS_KEY],
++    )
++    return { ...this.cached }
++  }
++
++  set(patch: unknown): AppearancePreferences {
++    const current = this.get()
++    const next = mergeAppearancePreferences(current, patch)
++    if (sameAppearancePreferences(current, next)) return current
++    // Never announce a preference that cannot survive the next launch.
++    writeAppSetting(this.settingsPath(), SETTINGS_KEY, next)
++    this.cached = next
++    return { ...next }
++  }
++}
+diff --git a/apps/shell/src/main/index.ts b/apps/shell/src/main/index.ts
+index 8b3fbb6b2aba07b63d76965f33626a9e18451f49..9927ac72213697c20e09a63fc05e3f9869adaaf2 100644
+--- a/apps/shell/src/main/index.ts
++++ b/apps/shell/src/main/index.ts
+@@ -11,6 +11,7 @@ import { registerWorkspaceIpc } from './workspace-ipc'
+ import { fingerprintSource } from '@nawa/project-store'
+ import { registerLocalModelsIpc } from './local-models/ipc'
+ import { registerRuntimeSetupIpc } from './runtime-setup/ipc'
++import { registerAppearanceIpc } from './appearance-ipc'
+ import { requirePcApproval } from './offline-license'
+ import { PREVIEW_RE, registerFilePreviewIpc } from './file-preview'
+ import { configureDirectoryNative } from './directory-actions/native-runtime'
+@@ -1615,6 +1616,12 @@ function statEntries(paths: string[]): RecentEntry[] {
+ }
+ 
+ function registerHomeIpc(): void {
++  registerAppearanceIpc({
++    settingsPath: APP_SETTINGS_PATH,
++    isHomeSender: (sender) =>
++      !shellWindow?.isDestroyed() && shellWindow?.webContents.id === sender.id,
++    assertSender: assertDirectoryStagePicker,
++  })
+   const localModels = registerLocalModelsIpc(
+     (sender) => !shellWindow?.isDestroyed() && shellWindow?.webContents.id === sender.id,
+   )
+@@ -1643,7 +1650,12 @@ function registerHomeIpc(): void {
+     },
+   }))
+ 
+-  const agentFolder = registerGeneralAgentIpc(() => shellWindow, workspaces.authorizeFolder, workspaces.authorizeResource, workspaces.selectedTools)
++  const agentFolder = registerGeneralAgentIpc(
++    () => shellWindow,
++    workspaces.authorizeFolder,
++    workspaces.authorizeResource,
++    workspaces.selectedTools,
++  )
+ 
+   registerChatArtifactsIpc({
+     getWindow: () => shellWindow,
+diff --git a/apps/shell/src/preload/index.ts b/apps/shell/src/preload/index.ts
+index 95c47b57a3cc821054b953f5a81f23e92d7192b1..f1cf5deb1c4efd243c2d31755fbf449e6946b962 100644
+--- a/apps/shell/src/preload/index.ts
++++ b/apps/shell/src/preload/index.ts
+@@ -30,6 +30,10 @@ import type {
+ import { installDropOpenBridge } from '@nawa/electron-utils/drop-open'
+ import type { UpdateUiState } from '../shared/update-api'
+ import { normalizeAiPanelPrefs } from '@nawa/ui/ai-panel-prefs'
++import {
++  APPEARANCE_PREFERENCES_CHANGED,
++  normalizeAppearancePreferences,
++} from '../shared/appearance-preferences'
+ import type {
+   DefaultAppStatus,
+   FolderListing,
+@@ -358,6 +362,23 @@ const homeApi: HomeApi = {
+     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.getDocumentTheme)
+     return result === 'dark' || result === 'light' ? result : 'follow'
+   },
++  async getAppearancePreferences() {
++    return normalizeAppearancePreferences(
++      await ipcRenderer.invoke(HOME_CHANNELS.getAppearancePreferences),
++    )
++  },
++  async setAppearancePreferences(patch) {
++    return normalizeAppearancePreferences(
++      await ipcRenderer.invoke(HOME_CHANNELS.setAppearancePreferences, patch),
++    )
++  },
++  onAppearancePreferencesChanged(handler) {
++    const listener = (_event: IpcRendererEvent, prefs: unknown) => {
++      handler(normalizeAppearancePreferences(prefs))
++    }
++    ipcRenderer.on(APPEARANCE_PREFERENCES_CHANGED, listener)
++    return () => ipcRenderer.removeListener(APPEARANCE_PREFERENCES_CHANGED, listener)
++  },
+   async setDocumentTheme(theme) {
+     if (theme !== 'light' && theme !== 'dark' && theme !== 'follow')
+       throw new Error('Invalid document theme.')
+diff --git a/apps/shell/src/renderer/src/SettingsModal.tsx b/apps/shell/src/renderer/src/SettingsModal.tsx
+index 2d9ec8c39929ba05cd91eecb1c86d85f0c4a5a2a..62da6e6c98219d65087d9e245b98a6ae01b4c6c5 100644
+--- a/apps/shell/src/renderer/src/SettingsModal.tsx
++++ b/apps/shell/src/renderer/src/SettingsModal.tsx
+@@ -51,6 +51,7 @@ import { IntegrationsPane, skillUpdateDue } from './IntegrationsPane'
+ import { MyAgentSettings } from './myagent/MyAgentSettings'
+ import { LocalModelsSettings } from './local-models/LocalModelsSettings'
+ import { KnowledgeSettings } from './KnowledgeSettings'
++import { AppearanceSettings } from './appearance/AppearanceSettings'
+ import './settings.css'
+ 
+ // ── Settings modal (opened from the account menu) ─────────
+@@ -2021,6 +2022,7 @@ export function SettingsModal({
+                       onPick={(v) => applyTheme(v as UiTheme)}
+                     />
+                   </div>
++                  <AppearanceSettings />
+                   <div className="set-field">
+                     <div className="set-field-text">
+                       <label className="set-field-label">{t('documentTheme')}</label>
+diff --git a/apps/shell/src/renderer/src/WorkspaceChat.tsx b/apps/shell/src/renderer/src/WorkspaceChat.tsx
+index 754e5d2a4643cfb493ffa99ada038eecb9f03185..cd96326e431a12fe6129ef3a31efb7e376c53a7d 100644
+--- a/apps/shell/src/renderer/src/WorkspaceChat.tsx
++++ b/apps/shell/src/renderer/src/WorkspaceChat.tsx
+@@ -1327,6 +1327,7 @@ function DirectoryChat({
+   )
+   return (
+     <UniversalChatPanel
++      empty={!messages.length}
+       label={s('Chat with {folder}', { folder: folderName })}
+       newChat={newChatAction}
+       history={conversationControl}
+diff --git a/apps/shell/src/renderer/src/appearance/AppearanceSettings.tsx b/apps/shell/src/renderer/src/appearance/AppearanceSettings.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..48d99c5386f6857179bc3252f5eb331bd14936a7
+--- /dev/null
++++ b/apps/shell/src/renderer/src/appearance/AppearanceSettings.tsx
+@@ -0,0 +1,229 @@
++import { useId, useRef, useState } from 'react'
++import {
++  DEFAULT_APPEARANCE_PREFERENCES,
++  type AppearancePreferences,
++} from '../../../shared/appearance-preferences'
++import { useI18n } from '../locale'
++import { appearanceStrings } from '../i18n/strings-appearance'
++import { PatternArtwork } from './PatternArtwork'
++import { updateAppearancePreferences, useAppearancePreferences } from './appearance-store'
++import './appearance.css'
++import './appearance-settings.css'
++
++const PATTERNS = ['arabesque', 'floral', 'lattice', 'none'] as const
++const INTENSITIES = ['subtle', 'balanced', 'strong'] as const
++const COLORS = ['theme', 'neutral'] as const
++const PLACEMENTS = ['chat', 'directory', 'sidebar'] as const
++
++/** Shared appearance controls. The store owns live updates, persistence and rollback. */
++export function AppearanceSettings() {
++  const { lang } = useI18n()
++  const labels = appearanceStrings[lang]
++  const preferences = useAppearancePreferences()
++  const id = useId()
++  const requests = useRef({
++    nextId: 0,
++    pending: 0,
++    latest: {} as Partial<Record<keyof AppearancePreferences, number>>,
++    failed: {} as Partial<AppearancePreferences>,
++  })
++  const [feedback, setFeedback] = useState<{
++    pending: number
++    failed: Partial<AppearancePreferences> | null
++    saved: boolean
++  }>({ pending: 0, failed: null, saved: false })
++  const saving = feedback.pending > 0
++  const enabled = preferences.pattern !== 'none'
++
++  const save = (patch: Partial<AppearancePreferences>) => {
++    const state = requests.current
++    const id = ++state.nextId
++    const fields = Object.keys(patch) as (keyof AppearancePreferences)[]
++    for (const field of fields) {
++      state.latest[field] = id
++      delete state.failed[field]
++    }
++    state.pending += 1
++    const publishFeedback = (saved: boolean) =>
++      setFeedback({
++        pending: state.pending,
++        failed: Object.keys(state.failed).length ? { ...state.failed } : null,
++        saved,
++      })
++    publishFeedback(false)
++    // Keep controls focusable while the shared store serializes writes. Disabling
++    // native radios here would interrupt their arrow-key navigation on each save.
++    void updateAppearancePreferences(patch).then(
++      () => {
++        state.pending -= 1
++        publishFeedback(true)
++      },
++      () => {
++        state.pending -= 1
++        // A newer choice supersedes only the same fields. Keep unrelated failures
++        // visible, and never retry a value the user has already changed again.
++        const failed = Object.fromEntries(
++          fields
++            .filter((field) => state.latest[field] === id)
++            .map((field) => [field, patch[field]]),
++        ) as Partial<AppearancePreferences>
++        state.failed = { ...state.failed, ...failed }
++        publishFeedback(false)
++      },
++    )
++  }
++
++  return (
++    <section
++      className="nawa-appearance-settings"
++      aria-labelledby={`${id}-title`}
++      dir={lang === 'ar' ? 'rtl' : 'ltr'}
++    >
++      <h4 id={`${id}-title`} className="nawa-settings-heading">
++        {labels.title}
++      </h4>
++      <p className="nawa-appearance-description">{labels.description}</p>
++      <fieldset className="nawa-appearance-controls" aria-busy={saving}>
++        <legend className="ex-sr-only">{labels.title}</legend>
++        <fieldset className="nawa-pattern-options">
++          <legend>{labels.patternStyle}</legend>
++          <div className="nawa-pattern-options-grid">
++            {PATTERNS.map((pattern) => (
++              <label className="nawa-pattern-option" key={pattern}>
++                <input
++                  type="radio"
++                  name={`${id}-pattern`}
++                  value={pattern}
++                  checked={preferences.pattern === pattern}
++                  onChange={() => save({ pattern })}
++                />
++                <span className="nawa-pattern-thumbnail" aria-hidden="true">
++                  {pattern === 'none' ? (
++                    <span className="nawa-pattern-none-mark" />
++                  ) : (
++                    <PatternArtwork pattern={pattern} />
++                  )}
++                </span>
++                <span className="nawa-pattern-option-label">{labels[pattern]}</span>
++              </label>
++            ))}
++          </div>
++        </fieldset>
++
++        <fieldset className="nawa-appearance-details" disabled={!enabled}>
++          <legend className="ex-sr-only">{labels.patternStyle}</legend>
++          <div className="nawa-appearance-selects">
++            <label className="nawa-appearance-select">
++              <span>{labels.intensity}</span>
++              <select
++                value={preferences.intensity}
++                onChange={(event) =>
++                  save({ intensity: event.target.value as AppearancePreferences['intensity'] })
++                }
++              >
++                {INTENSITIES.map((intensity) => (
++                  <option key={intensity} value={intensity}>
++                    {labels[intensity]}
++                  </option>
++                ))}
++              </select>
++            </label>
++            <label className="nawa-appearance-select">
++              <span>{labels.color}</span>
++              <select
++                value={preferences.color}
++                onChange={(event) =>
++                  save({ color: event.target.value as AppearancePreferences['color'] })
++                }
++              >
++                {COLORS.map((color) => (
++                  <option key={color} value={color}>
++                    {labels[color]}
++                  </option>
++                ))}
++              </select>
++            </label>
++          </div>
++          <fieldset className="nawa-appearance-placements">
++            <legend>{labels.placements}</legend>
++            {PLACEMENTS.map((placement) => (
++              <label key={placement}>
++                <input
++                  type="checkbox"
++                  checked={preferences[placement]}
++                  onChange={(event) => save({ [placement]: event.target.checked })}
++                  aria-describedby={placement === 'sidebar' ? `${id}-sidebar-hint` : undefined}
++                />
++                <span>{labels[placement]}</span>
++              </label>
++            ))}
++          </fieldset>
++          <p className="nawa-appearance-hint" id={`${id}-sidebar-hint`}>
++            {labels.sidebarHint}
++          </p>
++        </fieldset>
++      </fieldset>
++
++      <figure
++        className="nawa-appearance-preview nawa-pattern-theme"
++        data-intensity={preferences.intensity}
++        data-color={preferences.color}
++        aria-labelledby={`${id}-preview`}
++      >
++        <figcaption id={`${id}-preview`}>{labels.preview}</figcaption>
++        <div className="nawa-appearance-preview-panels">
++          {(['sidebar', 'directory', 'chat'] as const).map((placement) => (
++            <div
++              className={`nawa-appearance-preview-${placement}`}
++              key={placement}
++              data-placement={placement}
++            >
++              <span>
++                {placement === 'sidebar'
++                  ? labels.previewSidebar
++                  : placement === 'directory'
++                    ? labels.previewDirectory
++                    : labels.previewChat}
++              </span>
++              {preferences.pattern !== 'none' && preferences[placement] && (
++                <PatternArtwork
++                  pattern={preferences.pattern}
++                  className="nawa-appearance-preview-art"
++                />
++              )}
++            </div>
++          ))}
++        </div>
++        <p className="nawa-appearance-hint">{enabled ? labels.previewHint : labels.previewOff}</p>
++      </figure>
++
++      <div className="nawa-appearance-actions">
++        <button
++          className="set-btn"
++          type="button"
++          onClick={() => save({ ...DEFAULT_APPEARANCE_PREFERENCES })}
++        >
++          {labels.reset}
++        </button>
++        <span className="nawa-appearance-status" role="status" aria-live="polite">
++          {saving ? labels.saving : feedback.saved && !feedback.failed ? labels.saved : ''}
++        </span>
++      </div>
++      {feedback.failed && (
++        <div className="nawa-appearance-error" role="alert">
++          <span>{labels.saveError}</span>
++          <button
++            className="set-btn"
++            type="button"
++            aria-disabled={saving}
++            onClick={() => {
++              if (!saving && feedback.failed) save(feedback.failed)
++            }}
++          >
++            {labels.retry}
++          </button>
++        </div>
++      )}
++    </section>
++  )
++}
+diff --git a/apps/shell/src/renderer/src/appearance/EmptySpacePattern.tsx b/apps/shell/src/renderer/src/appearance/EmptySpacePattern.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..efe7ad98edd09d1df986b270331905153d212e95
+--- /dev/null
++++ b/apps/shell/src/renderer/src/appearance/EmptySpacePattern.tsx
+@@ -0,0 +1,38 @@
++import { PatternArtwork } from './PatternArtwork'
++import { useAppearancePreferences } from './appearance-store'
++import './appearance.css'
++
++export type PatternPlacement = 'chat' | 'directory' | 'sidebar'
++
++export function EmptySpacePattern({
++  placement,
++  active = true,
++}: {
++  placement: PatternPlacement
++  active?: boolean
++}) {
++  const preferences = useAppearancePreferences()
++  if (preferences.pattern === 'none' || !preferences[placement]) return null
++  return (
++    <div
++      className={`nawa-pattern-theme nawa-empty-pattern nawa-empty-pattern--${placement}`}
++      data-pattern-placement={placement}
++      data-pattern-style={preferences.pattern}
++      data-intensity={preferences.intensity}
++      data-color={preferences.color}
++      data-active={active}
++      aria-hidden="true"
++    >
++      <PatternArtwork pattern={preferences.pattern} />
++    </div>
++  )
++}
++
++/** This flex space never reserves height or pushes folder rows into scrolling. */
++export function SidebarPattern() {
++  return (
++    <div className="nawa-sidebar-pattern-space" aria-hidden="true">
++      <EmptySpacePattern placement="sidebar" />
++    </div>
++  )
++}
+diff --git a/apps/shell/src/renderer/src/appearance/PatternArtwork.tsx b/apps/shell/src/renderer/src/appearance/PatternArtwork.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..ca6bdbbd3c0cb700d33bebb6b44232ebfef7aeba
+--- /dev/null
++++ b/apps/shell/src/renderer/src/appearance/PatternArtwork.tsx
+@@ -0,0 +1,63 @@
++import { useId } from 'react'
++import type { PatternStyle } from '../../../shared/appearance-preferences'
++
++const PETAL_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315]
++
++/** Small native vector tiles are shared by settings thumbnails and live surfaces. */
++export function PatternArtwork({
++  pattern,
++  className = '',
++}: {
++  pattern: Exclude<PatternStyle, 'none'>
++  className?: string
++}) {
++  const tileId = `nawa-ornament-${useId().replace(/:/g, '')}`
++  return (
++    <svg
++      className={`nawa-pattern-artwork ${className}`.trim()}
++      viewBox="0 0 360 360"
++      fill="none"
++      xmlns="http://www.w3.org/2000/svg"
++      aria-hidden="true"
++      focusable="false"
++    >
++      <defs>
++        <pattern id={tileId} width="120" height="120" patternUnits="userSpaceOnUse">
++          <g stroke="currentColor" strokeWidth="1.15" strokeLinejoin="round" strokeLinecap="round">
++            {pattern === 'arabesque' && (
++              <>
++                <path d="M60 12 74 26 94 26 94 46 108 60 94 74 94 94 74 94 60 108 46 94 26 94 26 74 12 60 26 46 26 26 46 26Z" />
++                <path d="M60 28 70 42 87 37 82 54 96 60 82 66 87 83 70 78 60 92 50 78 33 83 38 66 24 60 38 54 33 37 50 42Z" />
++                <path d="m60 42 18 18-18 18-18-18Z M47 47h26v26H47Z" />
++                <path d="M0 0 26 26M120 0 94 26M120 120 94 94M0 120 26 94M60 0v12M120 60h-12M60 120v-12M0 60h12" />
++                <path d="m0 42 18 18L0 78m120-36-18 18 18 18M42 0l18 18L78 0M42 120l18-18 18 18" />
++              </>
++            )}
++            {pattern === 'floral' && (
++              <>
++                {PETAL_ANGLES.map((angle) => (
++                  <path
++                    key={angle}
++                    transform={`rotate(${angle} 60 60)`}
++                    d="M60 54C46 42 48 23 60 12c12 11 14 30 0 42Zm0-8V25"
++                  />
++                ))}
++                <circle cx="60" cy="60" r="6" />
++                <path d="M0 0C17 0 18 18 30 30M120 0c-17 0-18 18-30 30M0 120c17 0 18-18 30-30M120 120c-17 0-18-18-30-30" />
++                <path d="M0 60c17-14 27-14 37 0-10 14-20 14-37 0Zm120 0c-17-14-27-14-37 0 10 14 20 14 37 0Z" />
++              </>
++            )}
++            {pattern === 'lattice' && (
++              <>
++                <path d="M60 0 120 60 60 120 0 60Z M60 20l40 40-40 40-40-40Z" />
++                <path d="M0 0h30L0 30m90-30h30v30m0 60v30H90m-60 0H0V90" />
++                <path d="M60 40 80 60 60 80 40 60Z" />
++              </>
++            )}
++          </g>
++        </pattern>
++      </defs>
++      <rect width="360" height="360" fill={`url(#${tileId})`} />
++    </svg>
++  )
++}
+diff --git a/apps/shell/src/renderer/src/appearance/appearance-settings.css b/apps/shell/src/renderer/src/appearance/appearance-settings.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..768bd508c0a4ab13a3d5e3ea7abf3a4e5830295b
+--- /dev/null
++++ b/apps/shell/src/renderer/src/appearance/appearance-settings.css
+@@ -0,0 +1,305 @@
++.nawa-appearance-settings {
++  min-width: 0;
++  padding-block: 20px;
++  border-block-end: 1px solid var(--border-subtle);
++  color: var(--text-primary);
++}
++
++.nawa-appearance-description,
++.nawa-appearance-hint {
++  margin: 0 0 12px;
++  color: var(--text-secondary);
++  font-size: 12px;
++  line-height: 1.5;
++}
++
++.nawa-appearance-controls,
++.nawa-appearance-details,
++.nawa-pattern-options,
++.nawa-appearance-placements {
++  min-inline-size: 0;
++  margin: 0;
++  padding: 0;
++  border: 0;
++}
++
++.nawa-pattern-options > legend,
++.nawa-appearance-placements > legend {
++  margin-block-end: 8px;
++  padding: 0;
++  font-size: 13px;
++  font-weight: 600;
++}
++
++.nawa-pattern-options-grid {
++  display: grid;
++  grid-template-columns: repeat(4, minmax(0, 1fr));
++  gap: 8px;
++}
++
++.nawa-pattern-option {
++  position: relative;
++  display: flex;
++  flex-direction: column;
++  overflow: hidden;
++  border: 1px solid var(--border);
++  border-radius: 8px;
++  background: var(--surface);
++  cursor: pointer;
++}
++
++.nawa-pattern-option:hover {
++  border-color: var(--ex-accent, var(--color-brand-secondary));
++}
++
++.nawa-pattern-option:has(input:checked) {
++  border-color: var(--ex-accent, var(--color-brand-secondary));
++  background: var(--ex-accent-soft, var(--surface-subtle));
++}
++
++.nawa-pattern-option:has(input:focus-visible) {
++  outline: 2px solid var(--ex-accent, var(--color-brand-secondary));
++  outline-offset: 2px;
++}
++
++.nawa-pattern-option input {
++  position: absolute;
++  z-index: 1;
++  inset-block-start: 8px;
++  inset-inline-end: 8px;
++  margin: 0;
++  accent-color: var(--ex-accent, var(--color-brand-secondary));
++}
++
++.nawa-pattern-thumbnail {
++  display: grid;
++  place-items: center;
++  height: 72px;
++  overflow: hidden;
++  color: var(--ex-accent, var(--color-brand-secondary));
++  pointer-events: none;
++}
++
++.nawa-pattern-thumbnail svg {
++  width: 122px;
++  height: 122px;
++  opacity: 0.5;
++}
++
++.nawa-pattern-none-mark {
++  width: 28px;
++  height: 28px;
++  border: 1px solid var(--text-tertiary);
++  border-radius: 50%;
++  position: relative;
++}
++
++.nawa-pattern-none-mark::after {
++  content: '';
++  position: absolute;
++  width: 1px;
++  height: 28px;
++  inset-block-start: -1px;
++  inset-inline-start: 13px;
++  background: var(--text-tertiary);
++  transform: rotate(45deg);
++}
++
++.nawa-pattern-option-label {
++  padding: 6px 8px 10px;
++  text-align: center;
++  font-size: 12px;
++  line-height: 1.35;
++  overflow-wrap: anywhere;
++}
++
++.nawa-appearance-selects {
++  display: grid;
++  grid-template-columns: repeat(2, minmax(0, 1fr));
++  gap: 16px;
++  margin-block: 16px;
++}
++
++.nawa-appearance-select {
++  display: flex;
++  flex-direction: column;
++  gap: 6px;
++  font-size: 13px;
++}
++
++.nawa-appearance-select select {
++  min-width: 0;
++  min-height: 32px;
++  padding: 5px 8px;
++  border: 1px solid var(--border);
++  border-radius: 6px;
++  color: var(--text-primary);
++  background: var(--surface);
++  font: inherit;
++}
++
++.nawa-appearance-select select:focus-visible,
++.nawa-appearance-placements input:focus-visible {
++  outline: 2px solid var(--ex-accent, var(--color-brand-secondary));
++  outline-offset: 2px;
++}
++
++.nawa-appearance-details:disabled {
++  opacity: 0.55;
++}
++
++.nawa-appearance-placements label {
++  display: flex;
++  align-items: center;
++  gap: 8px;
++  min-height: 30px;
++  font-size: 13px;
++}
++
++.nawa-appearance-placements input {
++  flex-shrink: 0;
++  margin: 0;
++  accent-color: var(--ex-accent, var(--color-brand-secondary));
++}
++
++.nawa-appearance-placements + .nawa-appearance-hint {
++  margin-block-start: 5px;
++}
++
++.nawa-appearance-preview {
++  margin: 16px 0;
++}
++
++.nawa-appearance-preview figcaption {
++  margin-block-end: 8px;
++  font-size: 13px;
++  font-weight: 600;
++}
++
++.nawa-appearance-preview-panels {
++  display: grid;
++  grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.1fr) minmax(0, 1.1fr);
++  min-height: 140px;
++  overflow: hidden;
++  border: 1px solid var(--border);
++  border-radius: 8px;
++  background: var(--surface);
++}
++
++.nawa-appearance-preview-panels > div {
++  position: relative;
++  isolation: isolate;
++  display: grid;
++  place-items: center;
++  min-width: 0;
++  padding: 12px;
++  overflow: hidden;
++  font-size: 11px;
++  text-align: center;
++}
++
++.nawa-appearance-preview-panels > div + div {
++  border-inline-start: 1px solid var(--border);
++}
++
++.nawa-appearance-preview-panels > div > span {
++  position: relative;
++  z-index: 1;
++}
++
++.nawa-appearance-preview-sidebar {
++  background: var(--sidebar-background);
++}
++
++.nawa-appearance-preview-art {
++  position: absolute;
++  z-index: -1;
++  width: 140px;
++  height: 140px;
++  color: var(--nawa-pattern-color);
++  opacity: var(--nawa-pattern-opacity);
++  pointer-events: none;
++}
++
++.nawa-appearance-preview-chat .nawa-appearance-preview-art {
++  inset-block-start: -55px;
++  inset-inline-end: -45px;
++  mask-image: radial-gradient(circle at top right, currentColor 20%, transparent 70%);
++}
++
++.nawa-appearance-preview-directory .nawa-appearance-preview-art {
++  inset-block-end: -50px;
++  inset-inline-end: -40px;
++  mask-image: radial-gradient(circle at bottom right, currentColor 20%, transparent 70%);
++}
++
++.nawa-appearance-preview-sidebar .nawa-appearance-preview-art {
++  width: 80px;
++  height: 80px;
++  inset-block-end: -25px;
++  inset-inline-start: -20px;
++}
++
++[dir='rtl'] .nawa-appearance-preview-chat .nawa-appearance-preview-art {
++  mask-image: radial-gradient(circle at top left, currentColor 20%, transparent 70%);
++}
++
++[dir='rtl'] .nawa-appearance-preview-directory .nawa-appearance-preview-art {
++  mask-image: radial-gradient(circle at bottom left, currentColor 20%, transparent 70%);
++}
++
++.nawa-appearance-preview > .nawa-appearance-hint {
++  margin-block-start: 7px;
++}
++
++.nawa-appearance-actions {
++  display: flex;
++  align-items: center;
++  flex-wrap: wrap;
++  gap: 10px;
++}
++
++.nawa-appearance-status {
++  font-size: 12px;
++  color: var(--text-secondary);
++}
++
++.nawa-appearance-error {
++  display: flex;
++  align-items: center;
++  gap: 12px;
++  margin-block-start: 12px;
++  padding: 10px;
++  border: 1px solid var(--danger-border);
++  border-radius: 6px;
++  color: var(--danger);
++  background: var(--danger-bg);
++  font-size: 12px;
++  line-height: 1.5;
++}
++
++.nawa-appearance-error > span {
++  flex: 1;
++}
++
++.nawa-appearance-error button[aria-disabled='true'] {
++  opacity: 0.55;
++  cursor: default;
++}
++
++@media (max-width: 620px) {
++  .nawa-pattern-options-grid {
++    grid-template-columns: repeat(2, minmax(0, 1fr));
++  }
++}
++
++@media (forced-colors: active) {
++  .nawa-appearance-preview-art {
++    display: none;
++  }
++
++  .nawa-pattern-option:has(input:checked) {
++    outline: 2px solid Highlight;
++    outline-offset: -2px;
++  }
++}
+diff --git a/apps/shell/src/renderer/src/appearance/appearance-store.ts b/apps/shell/src/renderer/src/appearance/appearance-store.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..917f0bc349c3e03ec9b97d526a49001f45ecd75d
+--- /dev/null
++++ b/apps/shell/src/renderer/src/appearance/appearance-store.ts
+@@ -0,0 +1,143 @@
++import { useEffect, useSyncExternalStore } from 'react'
++import {
++  DEFAULT_APPEARANCE_PREFERENCES,
++  mergeAppearancePreferences,
++  normalizeAppearancePreferences,
++  sameAppearancePreferences,
++  type AppearancePreferences,
++} from '../../../shared/appearance-preferences'
++
++export interface AppearanceBridge {
++  getAppearancePreferences(): Promise<AppearancePreferences>
++  setAppearancePreferences(patch: Partial<AppearancePreferences>): Promise<AppearancePreferences>
++  onAppearancePreferencesChanged(handler: (preferences: AppearancePreferences) => void): () => void
++}
++
++/** One renderer store keeps previews and every mounted chat mode in sync. */
++export function createAppearanceStore(bridge: AppearanceBridge) {
++  let confirmed = { ...DEFAULT_APPEARANCE_PREFERENCES }
++  let snapshot = confirmed
++  let initialization: Promise<void> | undefined
++  let unsubscribe: (() => void) | undefined
++  let eventVersion = 0
++  let generation = 0
++  let draining = false
++  const listeners = new Set<() => void>()
++  const pending: {
++    patch: Partial<AppearancePreferences>
++    resolve: (preferences: AppearancePreferences) => void
++    reject: (error: unknown) => void
++  }[] = []
++
++  const publish = () => {
++    const next = pending.reduce(
++      (preferences, operation) => mergeAppearancePreferences(preferences, operation.patch),
++      confirmed,
++    )
++    if (sameAppearancePreferences(snapshot, next)) return
++    snapshot = next
++    listeners.forEach((listener) => listener())
++  }
++
++  const initialize = () => {
++    if (initialization) return initialization
++    const currentGeneration = generation
++    // Subscribe before reading: a slow initial read must not overwrite a newer event.
++    unsubscribe = bridge.onAppearancePreferencesChanged((preferences) => {
++      if (currentGeneration !== generation) return
++      eventVersion += 1
++      confirmed = normalizeAppearancePreferences(preferences)
++      publish()
++    })
++    const readVersion = eventVersion
++    initialization = Promise.resolve()
++      .then(() => bridge.getAppearancePreferences())
++      .then((preferences) => {
++        if (generation !== currentGeneration || eventVersion !== readVersion) return
++        confirmed = normalizeAppearancePreferences(preferences)
++        publish()
++      })
++      // An unreadable preference must not prevent the workspace from opening.
++      .catch(() => {})
++    return initialization
++  }
++
++  const drain = async () => {
++    if (draining) return
++    draining = true
++    await initialize()
++    while (pending.length) {
++      const operation = pending[0]
++      const writeVersion = eventVersion
++      try {
++        const saved = normalizeAppearancePreferences(
++          await bridge.setAppearancePreferences(operation.patch),
++        )
++        // Broadcasts can include an even newer change from another shell window.
++        if (eventVersion === writeVersion) confirmed = saved
++        pending.shift()
++        publish()
++        operation.resolve(saved)
++      } catch (error) {
++        pending.shift()
++        publish()
++        operation.reject(error)
++      }
++    }
++    draining = false
++  }
++
++  return {
++    initialize,
++    getSnapshot: () => snapshot,
++    subscribe(listener: () => void) {
++      listeners.add(listener)
++      return () => listeners.delete(listener)
++    },
++    update(patch: Partial<AppearancePreferences>): Promise<AppearancePreferences> {
++      return new Promise((resolve, reject) => {
++        pending.push({ patch: { ...patch }, resolve, reject })
++        publish()
++        void drain()
++      })
++    },
++    dispose() {
++      generation += 1
++      unsubscribe?.()
++      unsubscribe = undefined
++      initialization = undefined
++      eventVersion = 0
++      confirmed = { ...DEFAULT_APPEARANCE_PREFERENCES }
++      publish()
++    },
++  }
++}
++
++export const appearanceStore = createAppearanceStore({
++  getAppearancePreferences: () =>
++    window.aiOffice?.getAppearancePreferences?.() ??
++    Promise.resolve({ ...DEFAULT_APPEARANCE_PREFERENCES }),
++  setAppearancePreferences: (patch) => {
++    if (!window.aiOffice?.setAppearancePreferences) {
++      return Promise.reject(new Error('Appearance settings are unavailable.'))
++    }
++    return window.aiOffice.setAppearancePreferences(patch)
++  },
++  onAppearancePreferencesChanged: (handler) =>
++    window.aiOffice?.onAppearancePreferencesChanged?.(handler) ?? (() => {}),
++})
++
++export const initializeAppearancePreferences = appearanceStore.initialize
++export const updateAppearancePreferences = appearanceStore.update
++
++export function useAppearancePreferences() {
++  const preferences = useSyncExternalStore(
++    appearanceStore.subscribe,
++    appearanceStore.getSnapshot,
++    () => DEFAULT_APPEARANCE_PREFERENCES,
++  )
++  useEffect(() => {
++    void initializeAppearancePreferences()
++  }, [])
++  return preferences
++}
+diff --git a/apps/shell/src/renderer/src/appearance/appearance.css b/apps/shell/src/renderer/src/appearance/appearance.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..b26a164518fc890594ce267efd14f8d2ad5bfedb
+--- /dev/null
++++ b/apps/shell/src/renderer/src/appearance/appearance.css
+@@ -0,0 +1,139 @@
++.nawa-pattern-theme {
++  --nawa-pattern-color: var(--ex-accent, var(--accent));
++  --nawa-pattern-opacity: var(--ornament-opacity-subtle);
++}
++.nawa-pattern-theme[data-color='neutral'] {
++  --nawa-pattern-color: var(--ex-muted, var(--text-secondary));
++}
++.nawa-pattern-theme[data-intensity='balanced'] {
++  --nawa-pattern-opacity: var(--ornament-opacity-balanced);
++}
++.nawa-pattern-theme[data-intensity='strong'] {
++  --nawa-pattern-opacity: var(--ornament-opacity-strong);
++}
++.nawa-pattern-surface {
++  position: relative;
++  isolation: isolate;
++  container: nawa-empty-surface / size;
++}
++.workspace-chat-main .ws-chat-scroll.nawa-pattern-surface {
++  background: var(--sidebar-background);
++}
++.workspace-chat-main.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main)
++  .ws-chat-scroll.nawa-pattern-surface
++  .ws-chat-log {
++  background: transparent;
++}
++.nawa-pattern-artwork {
++  display: block;
++  inline-size: 100%;
++  block-size: 100%;
++  pointer-events: none;
++}
++.nawa-empty-pattern {
++  position: absolute;
++  inset: 0;
++  z-index: -1;
++  overflow: hidden;
++  color: var(--nawa-pattern-color);
++  opacity: var(--nawa-pattern-opacity);
++  pointer-events: none;
++  user-select: none;
++  transition:
++    opacity 160ms ease,
++    visibility 160ms;
++}
++.nawa-empty-pattern[data-active='false'] {
++  opacity: 0;
++  visibility: hidden;
++}
++.nawa-empty-pattern .nawa-pattern-artwork {
++  position: absolute;
++  inline-size: 340px;
++  block-size: 340px;
++}
++.nawa-empty-pattern--chat {
++  inset-block-end: auto;
++  inset-inline-start: auto;
++  inline-size: min(60%, 240px);
++  block-size: min(30%, 140px);
++  mask-image: radial-gradient(ellipse at right top, var(--text) 0%, transparent 85%);
++}
++.nawa-empty-pattern--chat .nawa-pattern-artwork {
++  inset-block-start: -105px;
++  inset-inline-end: -105px;
++}
++.nawa-empty-pattern--directory {
++  inset-block-start: auto;
++  inset-inline-start: auto;
++  inline-size: min(55%, 280px);
++  block-size: min(30%, 180px);
++  opacity: calc(var(--nawa-pattern-opacity) * 0.8);
++  mask-image: radial-gradient(ellipse at right bottom, var(--text) 0%, transparent 85%);
++}
++.nawa-empty-pattern--directory .nawa-pattern-artwork {
++  inline-size: 400px;
++  block-size: 400px;
++  inset-block-end: -145px;
++  inset-inline-end: -125px;
++}
++.ex-tree-scroll.nawa-pattern-tree-scroll {
++  display: flex;
++  flex-direction: column;
++}
++.nawa-pattern-tree-content {
++  flex: none;
++}
++.nawa-sidebar-pattern-space {
++  position: relative;
++  isolation: isolate;
++  flex: 1 0 0;
++  min-block-size: 0;
++  container: nawa-sidebar-space / size;
++}
++.nawa-empty-pattern--sidebar {
++  display: none;
++  opacity: calc(var(--nawa-pattern-opacity) * 0.7);
++  mask-image: radial-gradient(ellipse at left bottom, var(--text), transparent 80%);
++}
++.nawa-empty-pattern--sidebar .nawa-pattern-artwork {
++  inline-size: 180px;
++  block-size: 180px;
++  inset-block-end: -35px;
++  inset-inline-start: -40px;
++}
++@container nawa-sidebar-space (min-height: 160px) {
++  .nawa-empty-pattern--sidebar {
++    display: block;
++  }
++}
++@container nawa-empty-surface (max-height: 240px) {
++  .nawa-empty-pattern {
++    display: none;
++  }
++}
++@container nawa-empty-surface (max-width: 260px) {
++  .nawa-empty-pattern {
++    display: none;
++  }
++}
++.nawa-empty-pattern--chat:dir(rtl) {
++  mask-image: radial-gradient(ellipse at left top, var(--text) 0%, transparent 85%);
++}
++.nawa-empty-pattern--directory:dir(rtl) {
++  mask-image: radial-gradient(ellipse at left bottom, var(--text) 0%, transparent 85%);
++}
++.nawa-empty-pattern--sidebar:dir(rtl) {
++  mask-image: radial-gradient(ellipse at right bottom, var(--text), transparent 80%);
++}
++@media (prefers-reduced-motion: reduce) {
++  .nawa-empty-pattern {
++    transition: none;
++  }
++}
++@media (forced-colors: active), print {
++  .nawa-empty-pattern,
++  .nawa-pattern-artwork {
++    display: none;
++  }
++}
+diff --git a/apps/shell/src/renderer/src/chat/UniversalChatPanel.tsx b/apps/shell/src/renderer/src/chat/UniversalChatPanel.tsx
+index 113cd39b5b79d35fd0e7c5e559521639539b1db1..5dac9acdab09514699b4b760f32185e5f80ebfd7 100644
+--- a/apps/shell/src/renderer/src/chat/UniversalChatPanel.tsx
++++ b/apps/shell/src/renderer/src/chat/UniversalChatPanel.tsx
+@@ -1,4 +1,11 @@
+-import { useContext, type ComponentProps, type ReactNode, type Ref, type RefObject, type UIEventHandler } from 'react'
++import {
++  useContext,
++  type ComponentProps,
++  type ReactNode,
++  type Ref,
++  type RefObject,
++  type UIEventHandler,
++} from 'react'
+ import { createPortal } from 'react-dom'
+ import { AiComposer, ChatPanelHeader, CHAT_LABELS } from '@nawa/ui'
+ import { useI18n } from '../locale'
+@@ -7,11 +14,28 @@ import { ChatHeaderTarget } from '../explorer/chat-header'
+ import { ChatModeSelector } from '../explorer/chat-mode'
+ import { Icon } from '../explorer/Icons'
+ import { ChatResourceRow, ChatResourceMenu } from './ChatResources'
++import { EmptySpacePattern } from '../appearance/EmptySpacePattern'
+ 
+ /** Presentation only. Runtime adapters retain ownership of execution, storage and permissions. */
+-export function UniversalChatPanel({ label, runtime, headingRef, newChat, history, options, onHide, before, scrollRef, onScroll, transcriptNotice, children, footer }: {
++export function UniversalChatPanel({
++  label,
++  runtime,
++  empty = false,
++  headingRef,
++  newChat,
++  history,
++  options,
++  onHide,
++  before,
++  scrollRef,
++  onScroll,
++  transcriptNotice,
++  children,
++  footer,
++}: {
+   label: string
+   runtime?: 'agent' | 'workspace'
++  empty?: boolean
+   headingRef?: Ref<HTMLHeadingElement>
+   newChat?: ReactNode
+   history?: ReactNode
+@@ -28,28 +52,59 @@ export function UniversalChatPanel({ label, runtime, headingRef, newChat, histor
+   const { s } = useSidebarText()
+   const target = useContext(ChatHeaderTarget)
+   return (
+-    <section className={`ws-chat workspace-chat-main nawa-chat-panel${runtime === 'agent' ? ' pi-chat' : ''}`} aria-label={label}>
+-      {headingRef && <h2 ref={headingRef} tabIndex={-1} className="ex-sr-only">{label}</h2>}
+-      {target ? <>
+-        {target.active !== false && <>
+-          {createPortal(newChat, target.newChat)}
+-          {createPortal(options, target.options)}
+-        </>}
+-        {(target.sharedHistory === 'owner' || (target.active !== false && target.sharedHistory !== 'consumer')) && createPortal(history, target.history)}
+-      </> : <ChatPanelHeader lang={lang} leadingControl={newChat} onCollapse={onHide} collapseLabel={s('Hide chat')}>
+-        {history}{options}
+-      </ChatPanelHeader>}
++    <section
++      className={`ws-chat workspace-chat-main nawa-chat-panel${runtime === 'agent' ? ' pi-chat' : ''}`}
++      aria-label={label}
++    >
++      {headingRef && (
++        <h2 ref={headingRef} tabIndex={-1} className="ex-sr-only">
++          {label}
++        </h2>
++      )}
++      {target ? (
++        <>
++          {target.active !== false && (
++            <>
++              {createPortal(newChat, target.newChat)}
++              {createPortal(options, target.options)}
++            </>
++          )}
++          {(target.sharedHistory === 'owner' ||
++            (target.active !== false && target.sharedHistory !== 'consumer')) &&
++            createPortal(history, target.history)}
++        </>
++      ) : (
++        <ChatPanelHeader
++          lang={lang}
++          leadingControl={newChat}
++          onCollapse={onHide}
++          collapseLabel={s('Hide chat')}
++        >
++          {history}
++          {options}
++        </ChatPanelHeader>
++      )}
+       {before}
+-      <div className="ws-chat-scroll" ref={scrollRef} onScroll={onScroll}>
++      <div className="ws-chat-scroll nawa-pattern-surface" ref={scrollRef} onScroll={onScroll}>
++        <EmptySpacePattern placement="chat" active={empty} />
+         {transcriptNotice}
+-        <div className="ws-chat-log" role="log" aria-live="polite" aria-label={label}>{children}</div>
++        <div className="ws-chat-log" role="log" aria-live="polite" aria-label={label}>
++          {children}
++        </div>
+       </div>
+       <footer className="ws-chat-footer">{footer}</footer>
+     </section>
+   )
+ }
+ 
+-export function ChatHistoryControl({ anchorRef, open, onToggle, children, status, disabled }: {
++export function ChatHistoryControl({
++  anchorRef,
++  open,
++  onToggle,
++  children,
++  status,
++  disabled,
++}: {
+   anchorRef: RefObject<HTMLDivElement | null>
+   open: boolean
+   onToggle(): void
+@@ -60,20 +115,56 @@ export function ChatHistoryControl({ anchorRef, open, onToggle, children, status
+   const { lang } = useI18n()
+   const label = CHAT_LABELS[lang].history
+   const sidebar = useContext(ChatHeaderTarget)?.historyPlacement === 'sidebar'
+-  return <div className="nawa-directory-history-anchor" ref={anchorRef}>
+-    <button type="button" className={sidebar ? 'nawa-chat-history ex-nav-item' : 'nawa-chat-history ex-tool'}
+-      aria-label={label} title={label} aria-haspopup="dialog" aria-expanded={open} onClick={onToggle} disabled={disabled}>
+-      <Icon name="recent" size={16} />
+-      {sidebar && <span className="ex-nav-label">{label}</span>}
+-    </button>
+-    {children}
+-    {status && <span role="status" className="ex-sr-only">{status}</span>}
+-  </div>
++  return (
++    <div className="nawa-directory-history-anchor" ref={anchorRef}>
++      <button
++        type="button"
++        className={sidebar ? 'nawa-chat-history ex-nav-item' : 'nawa-chat-history ex-tool'}
++        aria-label={label}
++        title={label}
++        aria-haspopup="dialog"
++        aria-expanded={open}
++        onClick={onToggle}
++        disabled={disabled}
++      >
++        <Icon name="recent" size={16} />
++        {sidebar && <span className="ex-nav-label">{label}</span>}
++      </button>
++      {children}
++      {status && (
++        <span role="status" className="ex-sr-only">
++          {status}
++        </span>
++      )}
++    </div>
++  )
+ }
+ 
+-export function UniversalChatComposer({ resources, composer, disabled, onSelectFiles, onAddFolder, notice, resourceKey, labels }: {
++export function UniversalChatComposer({
++  resources,
++  composer,
++  disabled,
++  onSelectFiles,
++  onAddFolder,
++  notice,
++  resourceKey,
++  labels,
++}: {
+   resources: ComponentProps<typeof ChatResourceRow>
+-  composer: Omit<ComponentProps<typeof AiComposer>, 'layout' | 'leadingControl' | 'footerStart' | 'iconOnly' | 'sendIconEnabled' | 'placeholder' | 'ariaLabel' | 'hintIdle' | 'hintBusy' | 'sendLabel' | 'stopLabel'>
++  composer: Omit<
++    ComponentProps<typeof AiComposer>,
++    | 'layout'
++    | 'leadingControl'
++    | 'footerStart'
++    | 'iconOnly'
++    | 'sendIconEnabled'
++    | 'placeholder'
++    | 'ariaLabel'
++    | 'hintIdle'
++    | 'hintBusy'
++    | 'sendLabel'
++    | 'stopLabel'
++  >
+   disabled?: boolean
+   onSelectFiles?: () => void
+   onAddFolder?: () => void
+@@ -82,19 +173,44 @@ export function UniversalChatComposer({ resources, composer, disabled, onSelectF
+   labels?: { send: string; stop: string }
+ }) {
+   const { s } = useSidebarText()
+-  return <fieldset className="ws-chat-composer" disabled={disabled}>
+-    <ChatResourceRow key={resourceKey} {...resources} />
+-    {notice}
+-    <AiComposer {...composer} layout="inline" iconOnly sendIconEnabled={<Icon name="up" size={20} />}
+-      placeholder={s('Message Nawa')} ariaLabel={s('Message Nawa')}
+-      hintIdle={s('Enter to send')} hintBusy={s('Esc to stop')} sendLabel={labels?.send ?? s('Send')} stopLabel={labels?.stop ?? s('Stop')}
+-      leadingControl={<ChatResourceMenu selection={resources.selection} onSelectFiles={onSelectFiles} onAddFolder={onAddFolder} />}
+-      footerStart={<div className="nawa-composer-controls"><ChatModeSelector /></div>}
+-    />
+-  </fieldset>
++  return (
++    <fieldset className="ws-chat-composer" disabled={disabled}>
++      <ChatResourceRow key={resourceKey} {...resources} />
++      {notice}
++      <AiComposer
++        {...composer}
++        layout="inline"
++        iconOnly
++        sendIconEnabled={<Icon name="up" size={20} />}
++        placeholder={s('Message Nawa')}
++        ariaLabel={s('Message Nawa')}
++        hintIdle={s('Enter to send')}
++        hintBusy={s('Esc to stop')}
++        sendLabel={labels?.send ?? s('Send')}
++        stopLabel={labels?.stop ?? s('Stop')}
++        leadingControl={
++          <ChatResourceMenu
++            selection={resources.selection}
++            onSelectFiles={onSelectFiles}
++            onAddFolder={onAddFolder}
++          />
++        }
++        footerStart={
++          <div className="nawa-composer-controls">
++            <ChatModeSelector />
++          </div>
++        }
++      />
++    </fieldset>
++  )
+ }
+ 
+ export function ChatEmpty({ children }: { children?: ReactNode }) {
+   const { s } = useSidebarText()
+-  return <div className="ws-chat-empty"><h2>{s('Ask Nawa')}</h2><p>{children ?? s('Select files in the main panel, then ask a question.')}</p></div>
++  return (
++    <div className="ws-chat-empty">
++      <h2>{s('Ask Nawa')}</h2>
++      <p>{children ?? s('Select files in the main panel, then ask a question.')}</p>
++    </div>
++  )
+ }
+diff --git a/apps/shell/src/renderer/src/explorer/ExplorerHome.tsx b/apps/shell/src/renderer/src/explorer/ExplorerHome.tsx
+index a0d3af356ed15b7b11ee7a980fe3c1dbb5dfc8cb..bf644d53ef0919d154e08045132bb6864626728c 100644
+--- a/apps/shell/src/renderer/src/explorer/ExplorerHome.tsx
++++ b/apps/shell/src/renderer/src/explorer/ExplorerHome.tsx
+@@ -24,6 +24,7 @@ import {
+ } from '../navigation/ShellNavigation'
+ import { HomeScreen } from '../navigation/HomeScreen'
+ import { useWorkspaceRuns } from '../chat/useWorkspaceRuns'
++import { EmptySpacePattern, SidebarPattern } from '../appearance/EmptySpacePattern'
+ import '../navigation/navigation.css'
+ import type { CSSProperties, MouseEvent } from 'react'
+ import type { FolderRoot, HomeApi, RecentPage } from '../../../shared/home-api'
+@@ -1551,38 +1552,41 @@ export function ExplorerHome({ editorTab }: Props) {
+                   ))}
+                 </div>
+               )}
+-              <div className="ex-tree-scroll">
+-                {rootsLoading && !roots.length ? (
+-                  <p className="ex-nav-help" role="status">
+-                    {t('loading')}
+-                  </p>
+-                ) : currentRoot ? (
+-                  <DirectoryTree
+-                    root={currentRoot}
+-                    revision={revision}
+-                    selectedPath={
+-                      editorActive && editorTab?.filePath
+-                        ? parentPath(editorTab.filePath)
+-                        : currentContext?.kind === 'folder'
+-                          ? currentContext.path
+-                          : (folder ?? undefined)
+-                    }
+-                    get={directory}
+-                    load={loadDirectory}
+-                    navigate={(path) => navigate({ kind: 'folder', path })}
+-                    onContext={(event, item, isRoot) => showItemMenu(event, item, isRoot, true)}
+-                  />
+-                ) : (
+-                  <button
+-                    className="ex-add-empty"
+-                    onClick={() => {
+-                      void addRoot()
+-                    }}
+-                  >
+-                    <Icon name="plus" />
+-                    <span>{t('rootsEmpty')}</span>
+-                  </button>
+-                )}
++              <div className="ex-tree-scroll nawa-pattern-tree-scroll">
++                <div className="nawa-pattern-tree-content">
++                  {rootsLoading && !roots.length ? (
++                    <p className="ex-nav-help" role="status">
++                      {t('loading')}
++                    </p>
++                  ) : currentRoot ? (
++                    <DirectoryTree
++                      root={currentRoot}
++                      revision={revision}
++                      selectedPath={
++                        editorActive && editorTab?.filePath
++                          ? parentPath(editorTab.filePath)
++                          : currentContext?.kind === 'folder'
++                            ? currentContext.path
++                            : (folder ?? undefined)
++                      }
++                      get={directory}
++                      load={loadDirectory}
++                      navigate={(path) => navigate({ kind: 'folder', path })}
++                      onContext={(event, item, isRoot) => showItemMenu(event, item, isRoot, true)}
++                    />
++                  ) : (
++                    <button
++                      className="ex-add-empty"
++                      onClick={() => {
++                        void addRoot()
++                      }}
++                    >
++                      <Icon name="plus" />
++                      <span>{t('rootsEmpty')}</span>
++                    </button>
++                  )}
++                </div>
++                <SidebarPattern />
+               </div>
+               <div className="ex-nav-footer">
+                 <div className="ex-local-badge" title={t('local')}>
+@@ -1817,7 +1821,10 @@ export function ExplorerHome({ editorTab }: Props) {
+                 <p>{t('loading')}</p>
+               </div>
+             ) : !items.length ? (
+-              <div className="ex-empty">
++              <div className="ex-empty nawa-pattern-surface">
++                {!search && (location.kind === 'home' || location.kind === 'folder') && (
++                  <EmptySpacePattern placement="directory" />
++                )}
+                 <FolderGlyph size={86} />
+                 <h2>
+                   {search
+diff --git a/apps/shell/src/renderer/src/general-agent/GeneralAgentChat.tsx b/apps/shell/src/renderer/src/general-agent/GeneralAgentChat.tsx
+index 9eb7de0cd470864d9f86e1ff6096239a880f4f4f..7b3ba98a38e79a3685822fe58bc421b2cab2984f 100644
+--- a/apps/shell/src/renderer/src/general-agent/GeneralAgentChat.tsx
++++ b/apps/shell/src/renderer/src/general-agent/GeneralAgentChat.tsx
+@@ -849,6 +849,7 @@ export function GeneralAgentChat({
+   return (
+     <UniversalChatPanel
+       runtime="agent"
++      empty={!loading && !loadFailed && !chat?.entries.length}
+       label={t.agent}
+       headingRef={title}
+       newChat={newChatAction}
+diff --git a/apps/shell/src/renderer/src/i18n/appearance/ar.ts b/apps/shell/src/renderer/src/i18n/appearance/ar.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e8ba8b2ba32879a501e67413017d22227d38b81d
+--- /dev/null
++++ b/apps/shell/src/renderer/src/i18n/appearance/ar.ts
+@@ -0,0 +1,34 @@
++import type { en } from './en'
++
++export const ar = {
++  title: 'المظهر',
++  description: 'أضف زخارف هادئة إلى المساحات الفارغة في وضعَي المحادثة.',
++  patternStyle: 'نمط الزخرفة',
++  arabesque: 'أرابيسك هندسي',
++  floral: 'أرابيسك نباتي',
++  lattice: 'شبكة بسيطة',
++  none: 'بلا زخارف',
++  intensity: 'وضوح الزخرفة',
++  subtle: 'خفيف',
++  balanced: 'متوازن',
++  strong: 'بارز',
++  color: 'لون الزخرفة',
++  theme: 'حسب السمة',
++  neutral: 'محايد',
++  placements: 'إظهار الزخارف في',
++  chat: 'لوحات المحادثة الفارغة',
++  directory: 'لوحات المجلدات الفارغة',
++  sidebar: 'المساحة غير المستخدمة في الشريط الجانبي',
++  sidebarHint: 'تظهر زخرفة الشريط الجانبي فقط عندما تترك شجرة المجلدات مساحة كافية.',
++  preview: 'معاينة مباشرة',
++  previewSidebar: 'المجلدات',
++  previewDirectory: 'مجلد فارغ',
++  previewChat: 'اسأل ناوا',
++  previewOff: 'الزخارف متوقفة.',
++  previewHint: 'تتوافق مع السمة. تختفي الزخارف عند ظهور المحتوى.',
++  saving: 'جارٍ حفظ المظهر…',
++  saved: 'تم حفظ المظهر.',
++  saveError: 'تعذّر حفظ بعض تغييرات المظهر. يرجى إعادة المحاولة.',
++  retry: 'إعادة المحاولة',
++  reset: 'استعادة المظهر الموصى به',
++} satisfies Record<keyof typeof en, string>
+diff --git a/apps/shell/src/renderer/src/i18n/appearance/en.ts b/apps/shell/src/renderer/src/i18n/appearance/en.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..992ceeeeae2898cc1d10463e34d76cbdb101e8ab
+--- /dev/null
++++ b/apps/shell/src/renderer/src/i18n/appearance/en.ts
+@@ -0,0 +1,32 @@
++export const en = {
++  title: 'Appearance',
++  description: 'Add quiet patterns to empty spaces in both chat modes.',
++  patternStyle: 'Pattern style',
++  arabesque: 'Geometric arabesque',
++  floral: 'Floral arabesque',
++  lattice: 'Minimal lattice',
++  none: 'None',
++  intensity: 'Intensity',
++  subtle: 'Subtle',
++  balanced: 'Balanced',
++  strong: 'Strong',
++  color: 'Pattern color',
++  theme: 'Follow theme',
++  neutral: 'Neutral',
++  placements: 'Show patterns in',
++  chat: 'Empty chat panels',
++  directory: 'Empty directory panels',
++  sidebar: 'Unused sidebar space',
++  sidebarHint: 'The sidebar accent only appears when the folder tree leaves enough room.',
++  preview: 'Live preview',
++  previewSidebar: 'Folders',
++  previewDirectory: 'Empty directory',
++  previewChat: 'Ask Nawa',
++  previewOff: 'Patterns are off.',
++  previewHint: 'Matches your theme. Patterns disappear when content appears.',
++  saving: 'Saving appearance…',
++  saved: 'Appearance saved.',
++  saveError: 'Could not save some appearance changes. Please try again.',
++  retry: 'Retry',
++  reset: 'Restore recommended appearance',
++} as const
+diff --git a/apps/shell/src/renderer/src/i18n/appearance/ja.ts b/apps/shell/src/renderer/src/i18n/appearance/ja.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b4da24e0e10190594b638b10945d49503d8f355c
+--- /dev/null
++++ b/apps/shell/src/renderer/src/i18n/appearance/ja.ts
+@@ -0,0 +1,34 @@
++import type { en } from './en'
++
++export const ja = {
++  title: '外観',
++  description: '両方のチャットモードの空きスペースに控えめな模様を表示します。',
++  patternStyle: '模様の種類',
++  arabesque: '幾何学アラベスク',
++  floral: '植物アラベスク',
++  lattice: 'シンプルな格子',
++  none: 'なし',
++  intensity: '模様の濃さ',
++  subtle: '控えめ',
++  balanced: '標準',
++  strong: 'はっきり',
++  color: '模様の色',
++  theme: 'テーマに合わせる',
++  neutral: 'ニュートラル',
++  placements: '模様の表示場所',
++  chat: '空のチャットパネル',
++  directory: '空のフォルダーパネル',
++  sidebar: 'サイドバーの空きスペース',
++  sidebarHint: 'フォルダーツリーの下に十分な余白がある場合のみ表示します。',
++  preview: 'ライブプレビュー',
++  previewSidebar: 'フォルダー',
++  previewDirectory: '空のフォルダー',
++  previewChat: 'Nawa に質問',
++  previewOff: '模様はオフです。',
++  previewHint: 'テーマに合わせて表示します。内容が表示されると模様は消えます。',
++  saving: '外観を保存中…',
++  saved: '外観を保存しました。',
++  saveError: '外観の変更の一部を保存できませんでした。もう一度お試しください。',
++  retry: '再試行',
++  reset: '推奨の外観に戻す',
++} satisfies Record<keyof typeof en, string>
+diff --git a/apps/shell/src/renderer/src/i18n/help/topics/settings-integrations.ar.md b/apps/shell/src/renderer/src/i18n/help/topics/settings-integrations.ar.md
+index 227eb72bef3cb99f3c24d5093793616242388dc6..c0f3455971d8b23384badeba754b3be5ebb73528 100644
+--- a/apps/shell/src/renderer/src/i18n/help/topics/settings-integrations.ar.md
++++ b/apps/shell/src/renderer/src/i18n/help/topics/settings-integrations.ar.md
+@@ -17,6 +17,17 @@
+ 
+ فاتح / داكن / اتباع النظام. يتبع خيار اتباع النظام مظهر نظام التشغيل، وتتبدّل مظهر المحرّرات تزامنًا من دون وميض.
+ 
++## زخارف المظهر
++
++افتح **الإعدادات ← عام ← المظهر** لتخصيص زخارف المساحات الفارغة. اختر صورة مصغرة لنمط **أرابيسك هندسي** أو **أرابيسك نباتي** أو **شبكة بسيطة**؛ ويوقف خيار **بلا زخارف** جميع الزخارف.
++
++- **وضوح الزخرفة**: خفيف أو متوازن أو بارز.
++- **لون الزخرفة**: حسب السمة أو محايد. تتبع المعاينة المباشرة السمة الفاتحة أو الداكنة الحالية.
++- **إظهار الزخارف في**: اختر لوحات المحادثة الفارغة، ولوحات المجلدات الفارغة، والمساحة غير المستخدمة في الشريط الجانبي، كلًا على حدة.
++- **استعادة المظهر الموصى به** يعيد الأرابيسك الهندسي بوضوح خفيف ولون حسب السمة، مع تفعيله في لوحات المحادثة والمجلدات الفارغة. زخرفة الشريط الجانبي متوقفة افتراضيًا.
++
++تُطبَّق التغييرات فورًا في محادثة الوكيل العام ومحادثة مساحة العمل، وتبقى محفوظة بعد إعادة تشغيل Nawa. تختفي الزخارف عند ظهور المحتوى. تظهر زخرفة الشريط الجانبي فقط عند وجود مساحة كافية أسفل شجرة المجلدات، وتختفي عندما تمتلئ هذه المساحة. إذا تعذّر حفظ تغيير، تعرض الرسالة زر **إعادة المحاولة**.
++
+ ## عام
+ 
+ - **إرسال إحصاءات استخدام مجهولة الهوية** — مفعّل افتراضيًا. يستخدم Google Analytics 4 ويرسل عنوان IP العام وبيانات النقل؛ أما محتوى المستندات وأسماء الملفات فلا تُجمع أبدًا، وكل حدث يحمل نوعًا فقط مثل «فُتح ملف .docx». يمكنك إيقافه هنا في أي وقت.
+diff --git a/apps/shell/src/renderer/src/i18n/help/topics/settings-integrations.en.md b/apps/shell/src/renderer/src/i18n/help/topics/settings-integrations.en.md
+index 88ecbfbfa9ec91d3f9645246852aee8020c4883e..ed2ea41cf38892cef309da3439640d6d20abff59 100644
+--- a/apps/shell/src/renderer/src/i18n/help/topics/settings-integrations.en.md
++++ b/apps/shell/src/renderer/src/i18n/help/topics/settings-integrations.en.md
+@@ -17,6 +17,17 @@ AI model configuration has its own article; **AI Media & Search** is where you t
+ 
+ Light / Dark / System. System follows the OS appearance, and the editors re-skin in sync without flashing.
+ 
++## Appearance patterns
++
++Open **Settings → General → Appearance** to customize decoration in empty spaces. Choose a thumbnail for **Geometric arabesque**, **Floral arabesque**, or **Minimal lattice**; **None** turns all patterns off.
++
++- **Intensity**: Subtle, Balanced, or Strong.
++- **Pattern color**: Follow theme or Neutral. The live preview follows the current light or dark theme.
++- **Show patterns in**: choose empty chat panels, empty directory panels, and unused sidebar space independently.
++- **Restore recommended appearance** restores geometric arabesque with subtle intensity and theme color, enabled in empty chat and directory panels. The sidebar accent is off by default.
++
++Changes apply immediately to both General Agent and Workspace Chat and remain saved after restarting Nawa. Patterns disappear when content appears. The sidebar accent only appears when enough space remains below the folder tree and hides as that space fills. If a change cannot be saved, the message offers **Retry**.
++
+ ## General
+ 
+ - **Send anonymous usage statistics** — on by default. It uses Google Analytics 4 and sends your public IP address and transport metadata; document contents and file names are never collected, and every event carries only a type like "opened a .docx". Turn it off here at any time.
+diff --git a/apps/shell/src/renderer/src/i18n/help/topics/settings-integrations.ja.md b/apps/shell/src/renderer/src/i18n/help/topics/settings-integrations.ja.md
+index 19e0210aea539f72fabfb18e9223fe1d301fb663..345487e2cf5b7aa80eeb6b3506b097cfc60ef860 100644
+--- a/apps/shell/src/renderer/src/i18n/help/topics/settings-integrations.ja.md
++++ b/apps/shell/src/renderer/src/i18n/help/topics/settings-integrations.ja.md
+@@ -17,6 +17,17 @@
+ 
+ ライト／ダーク／システムに従う の 3 種類です。システムに従う場合は OS の外観に合わせて変化し、エディターの配色も同期して切り替わり、ちらつきません。
+ 
++## 外観の模様
++
++**設定 → 一般 → 外観**で、空きスペースに表示する模様を変更できます。サムネイルから**幾何学アラベスク**、**植物アラベスク**、**シンプルな格子**を選びます。**なし**を選ぶと、すべての模様がオフになります。
++
++- **模様の濃さ**：控えめ、標準、はっきり。
++- **模様の色**：テーマに合わせる、またはニュートラル。ライブプレビューは現在のライト／ダークテーマに従います。
++- **模様の表示場所**：空のチャットパネル、空のフォルダーパネル、サイドバーの空きスペースを個別に選択できます。
++- **推奨の外観に戻す**：幾何学アラベスク、控えめな濃さ、テーマに合わせた色に戻し、空のチャットとフォルダーパネルで表示します。サイドバーの模様は既定ではオフです。
++
++変更は汎用エージェントとワークスペースチャットの両方にすぐに反映され、Nawa を再起動しても保存されます。内容が表示されると模様は消えます。サイドバーの模様はフォルダーツリーの下に十分な余白がある場合のみ表示され、余白がなくなると非表示になります。変更を保存できない場合は、メッセージの**再試行**から保存をやり直せます。
++
+ ## 一般
+ 
+ - **匿名の使用状況統計を送信** — 既定で有効です。Google Analytics 4 を使用し、公開 IP アドレスと通信メタデータを送信します。文書の内容やファイル名は収集されず、各イベントが持つのは「.docx を開いた」のような種類だけです。ここでいつでも無効にできます。
+diff --git a/apps/shell/src/renderer/src/i18n/strings-appearance.ts b/apps/shell/src/renderer/src/i18n/strings-appearance.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0531916a941e02b40bdb2939d7bc5c99230df4f9
+--- /dev/null
++++ b/apps/shell/src/renderer/src/i18n/strings-appearance.ts
+@@ -0,0 +1,5 @@
++import { en } from './appearance/en'
++import { ar } from './appearance/ar'
++import { ja } from './appearance/ja'
++
++export const appearanceStrings = { en, ar, ja }
+diff --git a/apps/shell/src/renderer/src/main.tsx b/apps/shell/src/renderer/src/main.tsx
+index 94f5fb1ef399a6a71087b6e2bc4dfd8a21b538da..0995932c5f5ac8e700cd16db9051d39f7a1ca777 100644
+--- a/apps/shell/src/renderer/src/main.tsx
++++ b/apps/shell/src/renderer/src/main.tsx
+@@ -12,6 +12,7 @@ import '@nawa/ui/ui-direction.css'
+ import './shell.css'
+ import './tabbar.css'
+ import { applyAiPanelPrefs, DEFAULT_AI_PANEL_PREFS, installScreenTips } from '@nawa/ui'
++import { initializeAppearancePreferences } from './appearance/appearance-store'
+ 
+ installScreenTips()
+ 
+@@ -30,6 +31,7 @@ void Promise.all([
+   window.aiOffice.onboardingSeen().catch(() => true),
+   window.aiOffice.getTheme().catch(() => 'system' as const),
+   window.aiOffice.getAiPanelPrefs().catch(() => DEFAULT_AI_PANEL_PREFS),
++  initializeAppearancePreferences(),
+ ]).then(([lang, onboardingSeen, theme, aiPanelPrefs]) => {
+   document.documentElement.lang = htmlLang(lang)
+   document.documentElement.dir = htmlDir(lang)
+diff --git a/apps/shell/src/shared/appearance-preferences.ts b/apps/shell/src/shared/appearance-preferences.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f154a0570f4c074e172b7e22d4476679bfaadf09
+--- /dev/null
++++ b/apps/shell/src/shared/appearance-preferences.ts
+@@ -0,0 +1,70 @@
++export type PatternStyle = 'arabesque' | 'floral' | 'lattice' | 'none'
++export type PatternIntensity = 'subtle' | 'balanced' | 'strong'
++export type PatternColor = 'theme' | 'neutral'
++
++/** App chrome only; these preferences never affect document content or exports. */
++export interface AppearancePreferences {
++  pattern: PatternStyle
++  intensity: PatternIntensity
++  color: PatternColor
++  chat: boolean
++  directory: boolean
++  sidebar: boolean
++}
++
++export const DEFAULT_APPEARANCE_PREFERENCES: Readonly<AppearancePreferences> = Object.freeze({
++  pattern: 'arabesque',
++  intensity: 'subtle',
++  color: 'theme',
++  chat: true,
++  directory: true,
++  sidebar: false,
++})
++
++export const APPEARANCE_PREFERENCES_CHANGED = 'app:appearance-preferences-changed'
++
++/** Malformed fields preserve the current choice, including explicit false values. */
++export function mergeAppearancePreferences(
++  current: AppearancePreferences,
++  patch: unknown,
++): AppearancePreferences {
++  const raw =
++    patch !== null && typeof patch === 'object' && !Array.isArray(patch)
++      ? (patch as Record<string, unknown>)
++      : {}
++  return {
++    pattern:
++      raw.pattern === 'arabesque' ||
++      raw.pattern === 'floral' ||
++      raw.pattern === 'lattice' ||
++      raw.pattern === 'none'
++        ? raw.pattern
++        : current.pattern,
++    intensity:
++      raw.intensity === 'subtle' || raw.intensity === 'balanced' || raw.intensity === 'strong'
++        ? raw.intensity
++        : current.intensity,
++    color: raw.color === 'theme' || raw.color === 'neutral' ? raw.color : current.color,
++    chat: typeof raw.chat === 'boolean' ? raw.chat : current.chat,
++    directory: typeof raw.directory === 'boolean' ? raw.directory : current.directory,
++    sidebar: typeof raw.sidebar === 'boolean' ? raw.sidebar : current.sidebar,
++  }
++}
++
++export function normalizeAppearancePreferences(input: unknown): AppearancePreferences {
++  return mergeAppearancePreferences(DEFAULT_APPEARANCE_PREFERENCES, input)
++}
++
++export function sameAppearancePreferences(
++  a: AppearancePreferences,
++  b: AppearancePreferences,
++): boolean {
++  return (
++    a.pattern === b.pattern &&
++    a.intensity === b.intensity &&
++    a.color === b.color &&
++    a.chat === b.chat &&
++    a.directory === b.directory &&
++    a.sidebar === b.sidebar
++  )
++}
+diff --git a/apps/shell/src/shared/home-api.ts b/apps/shell/src/shared/home-api.ts
+index 6c24282ab2e593bb70f43e5c41529238e69da1da..c29edddfe4bbe69d6c5132c5e776d86fe8505ddc 100644
+--- a/apps/shell/src/shared/home-api.ts
++++ b/apps/shell/src/shared/home-api.ts
+@@ -15,6 +15,7 @@ import type {
+ import type { UpdateChannel, UpdateUiState } from './update-api'
+ import type { AiPanelPrefs } from '@nawa/ui/ai-panel-prefs'
+ import type { WorkspaceApi } from './workspace-api'
++import type { AppearancePreferences } from './appearance-preferences'
+ 
+ /** UI language; kept self-contained here (mirrors Lang in @nawa/i18n) */
+ 
+@@ -274,6 +275,11 @@ export interface HomeApi extends WorkspaceApi {
+   getTheme(): Promise<UiTheme>
+   /** switch + persist the UI theme; broadcasts 'app:theme-changed' to all web contents */
+   setTheme(theme: UiTheme): Promise<void>
++  /** Decorative chrome preferences shared by both chat modes and the directory panel. */
++  getAppearancePreferences(): Promise<AppearancePreferences>
++  /** Merge and persist validated fields, then notify every open shell view. */
++  setAppearancePreferences(patch: Partial<AppearancePreferences>): Promise<AppearancePreferences>
++  onAppearancePreferencesChanged(handler: (prefs: AppearancePreferences) => void): () => void
+   /** current document page theme preference (upstream issue #1811, persisted in userData/app-settings.json) */
+   getDocumentTheme(): Promise<DocTheme>
+   /** switch + persist the document page theme; broadcasts 'app:document-theme-changed' to all web contents */
+@@ -491,6 +497,8 @@ export const HOME_CHANNELS = {
+   setOnboardingSeen: 'home:set-onboarding-seen',
+   getTheme: 'home:get-theme',
+   setTheme: 'home:set-theme',
++  getAppearancePreferences: 'home:get-appearance-preferences',
++  setAppearancePreferences: 'home:set-appearance-preferences',
+   getDocumentTheme: 'home:get-document-theme',
+   setDocumentTheme: 'home:set-document-theme',
+   getAutoSaveDefault: 'home:get-auto-save-default',
+diff --git a/apps/shell/tests/appearance-ipc.test.ts b/apps/shell/tests/appearance-ipc.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..579564b69edc27cb43e63a4472c015ef67a6b132
+--- /dev/null
++++ b/apps/shell/tests/appearance-ipc.test.ts
+@@ -0,0 +1,167 @@
++import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
++import { tmpdir } from 'node:os'
++import { join } from 'node:path'
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
++import type { HomeApi } from '../src/shared/home-api'
++import { HOME_CHANNELS } from '../src/shared/home-api'
++import {
++  APPEARANCE_PREFERENCES_CHANGED,
++  DEFAULT_APPEARANCE_PREFERENCES,
++} from '../src/shared/appearance-preferences'
++import { readAppSettings } from '../src/main/app-settings'
++
++const mocks = vi.hoisted(() => ({
++  handlers: new Map<string, (...args: any[]) => any>(),
++  exposed: new Map<string, unknown>(),
++  contents: vi.fn(),
++  invoke: vi.fn(),
++  on: vi.fn(),
++  remove: vi.fn(),
++  send: vi.fn(),
++}))
++vi.mock('electron', () => ({
++  app: { isPackaged: false },
++  ipcMain: {
++    handle: (channel: string, handler: (...args: any[]) => any) =>
++      mocks.handlers.set(channel, handler),
++  },
++  webContents: { getAllWebContents: mocks.contents },
++  contextBridge: {
++    exposeInMainWorld: (name: string, api: unknown) => mocks.exposed.set(name, api),
++  },
++  ipcRenderer: {
++    invoke: mocks.invoke,
++    on: mocks.on,
++    removeListener: mocks.remove,
++    send: mocks.send,
++  },
++  webUtils: { getPathForFile: () => '' },
++}))
++import { registerAppearanceIpc } from '../src/main/appearance-ipc'
++import '../src/preload/index'
++
++const api = mocks.exposed.get('aiOffice') as HomeApi
++let directory: string
++let settingsPath: string
++beforeEach(() => {
++  vi.clearAllMocks()
++  mocks.handlers.clear()
++  vi.stubEnv('ELECTRON_RENDERER_URL', 'http://localhost:5199/')
++  directory = mkdtempSync(join(tmpdir(), 'nawa-appearance-ipc-'))
++  settingsPath = join(directory, 'app-settings.json')
++})
++afterEach(() => {
++  rmSync(directory, { recursive: true, force: true })
++  vi.unstubAllEnvs()
++})
++
++function fixture() {
++  const makeSender = (url = 'http://localhost:5199/#workspace') => ({
++    mainFrame: { url },
++    isDestroyed: () => false,
++    send: vi.fn(),
++  })
++  const sender = makeSender(),
++    otherShell = makeSender(),
++    foreign = makeSender('https://example.org/')
++  const assertSender = vi.fn()
++  registerAppearanceIpc({
++    settingsPath: () => settingsPath,
++    isHomeSender: (candidate) => candidate === sender || candidate === otherShell,
++    assertSender,
++  })
++  mocks.contents.mockReturnValue([sender, otherShell, foreign])
++  const get = mocks.handlers.get(HOME_CHANNELS.getAppearancePreferences)!
++  const set = mocks.handlers.get(HOME_CHANNELS.setAppearancePreferences)!
++  const event = { sender, senderFrame: sender.mainFrame }
++  mocks.invoke.mockImplementation(async (channel, ...args) =>
++    mocks.handlers.get(channel)!(event, ...args),
++  )
++  return { sender, otherShell, foreign, assertSender, event, get, set }
++}
++
++describe('appearance IPC and preload', () => {
++  it('round-trips real preload calls and broadcasts only after persistence succeeds', async () => {
++    const { sender, otherShell, foreign } = fixture()
++    sender.send.mockImplementation((channel, preferences) => {
++      expect(channel).toBe(APPEARANCE_PREFERENCES_CHANGED)
++      expect(readAppSettings(settingsPath).appearancePreferences).toEqual(preferences)
++    })
++    await expect(api.getAppearancePreferences()).resolves.toEqual(DEFAULT_APPEARANCE_PREFERENCES)
++    const next = await api.setAppearancePreferences({ pattern: 'floral', chat: false })
++    expect(next).toEqual({ ...DEFAULT_APPEARANCE_PREFERENCES, pattern: 'floral', chat: false })
++    expect(sender.send).toHaveBeenCalledTimes(1)
++    expect(otherShell.send).toHaveBeenCalledWith(APPEARANCE_PREFERENCES_CHANGED, next)
++    expect(foreign.send).not.toHaveBeenCalled()
++    await expect(api.setAppearancePreferences({ pattern: 'floral' })).resolves.toEqual(next)
++    expect(sender.send).toHaveBeenCalledTimes(1)
++    const changed = vi.fn(),
++      unsubscribe = api.onAppearancePreferencesChanged(changed)
++    const listener = mocks.on.mock.calls.find(
++      ([channel]) => channel === APPEARANCE_PREFERENCES_CHANGED,
++    )![1]
++    listener({}, next)
++    expect(changed).toHaveBeenCalledWith(next)
++    unsubscribe()
++    expect(mocks.remove).toHaveBeenCalledWith(APPEARANCE_PREFERENCES_CHANGED, listener)
++  })
++
++  it('rejects child frames, unrelated senders, navigated pages and staged editors', () => {
++    const { get, set, sender, foreign, assertSender, event } = fixture()
++    for (const invalid of [
++      { sender, senderFrame: { ...sender.mainFrame } },
++      { sender: foreign, senderFrame: foreign.mainFrame },
++    ]) {
++      expect(() => get(invalid)).toThrow('main application frame')
++      expect(() => set(invalid, { pattern: 'none' })).toThrow('main application frame')
++    }
++    sender.mainFrame.url = 'http://localhost:5199/other.html'
++    expect(() => set(event, { pattern: 'none' })).toThrow('main application frame')
++    sender.mainFrame.url = 'http://localhost:5199/'
++    assertSender.mockImplementation(() => {
++      throw new Error('Staged editor')
++    })
++    expect(() => set(event, { pattern: 'none' })).toThrow('Staged editor')
++    expect(sender.send).not.toHaveBeenCalled()
++  })
++
++  it('propagates a durable-write failure through the preload without broadcasting or changing cached preferences', async () => {
++    const { sender, otherShell } = fixture()
++    await api.getAppearancePreferences()
++    mkdirSync(settingsPath)
++    await expect(api.setAppearancePreferences({ pattern: 'none' })).rejects.toThrow()
++    await expect(api.getAppearancePreferences()).resolves.toEqual(DEFAULT_APPEARANCE_PREFERENCES)
++    expect(sender.send).not.toHaveBeenCalled()
++    expect(otherShell.send).not.toHaveBeenCalled()
++    rmSync(settingsPath, { recursive: true })
++    await expect(api.setAppearancePreferences({ pattern: 'none' })).resolves.toMatchObject({
++      pattern: 'none',
++    })
++    expect(sender.send).toHaveBeenCalledTimes(1)
++  })
++
++  it('does not fail a saved change when one shell closes during delivery', async () => {
++    const { sender, otherShell } = fixture()
++    sender.send.mockImplementation(() => {
++      throw new Error('Renderer closed')
++    })
++    const next = await api.setAppearancePreferences({ color: 'neutral' })
++    expect(readAppSettings(settingsPath).appearancePreferences).toEqual(next)
++    expect(otherShell.send).toHaveBeenCalledWith(APPEARANCE_PREFERENCES_CHANGED, next)
++  })
++
++  it('normalizes malformed main-process payloads at the preload boundary', async () => {
++    mocks.invoke.mockResolvedValue({ pattern: 'floral', sidebar: 'true' })
++    await expect(api.getAppearancePreferences()).resolves.toEqual({
++      ...DEFAULT_APPEARANCE_PREFERENCES,
++      pattern: 'floral',
++    })
++    const changed = vi.fn()
++    api.onAppearancePreferencesChanged(changed)
++    const listener = mocks.on.mock.calls.find(
++      ([channel]) => channel === APPEARANCE_PREFERENCES_CHANGED,
++    )![1]
++    listener({}, null)
++    expect(changed).toHaveBeenCalledWith(DEFAULT_APPEARANCE_PREFERENCES)
++  })
++})
+diff --git a/apps/shell/tests/appearance-preferences.test.ts b/apps/shell/tests/appearance-preferences.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ca07900c09a25bca34141be2cf7e4aa8caa55c03
+--- /dev/null
++++ b/apps/shell/tests/appearance-preferences.test.ts
+@@ -0,0 +1,130 @@
++import {
++  mkdirSync,
++  mkdtempSync,
++  readFileSync,
++  readdirSync,
++  renameSync,
++  rmSync,
++  writeFileSync,
++} from 'node:fs'
++import { tmpdir } from 'node:os'
++import { join } from 'node:path'
++import { afterEach, beforeEach, describe, expect, it } from 'vitest'
++import { AppearancePreferencesService } from '../src/main/appearance-preferences'
++import { readAppSettings, writeAppSetting } from '../src/main/app-settings'
++import {
++  DEFAULT_APPEARANCE_PREFERENCES,
++  mergeAppearancePreferences,
++  normalizeAppearancePreferences,
++} from '../src/shared/appearance-preferences'
++
++let directory: string
++let settingsPath: string
++beforeEach(() => {
++  directory = mkdtempSync(join(tmpdir(), 'nawa-appearance-'))
++  settingsPath = join(directory, 'app-settings.json')
++})
++afterEach(() => rmSync(directory, { recursive: true, force: true }))
++
++describe('appearance preference validation', () => {
++  it('defaults corrupt, absent and non-object settings without sharing mutable defaults', () => {
++    for (const raw of [undefined, null, false, 0, 'floral', ['floral']]) {
++      expect(normalizeAppearancePreferences(raw)).toEqual(DEFAULT_APPEARANCE_PREFERENCES)
++    }
++    const result = normalizeAppearancePreferences(undefined)
++    result.pattern = 'none'
++    expect(DEFAULT_APPEARANCE_PREFERENCES.pattern).toBe('arabesque')
++  })
++
++  it('preserves previous valid values when a partial patch contains malformed fields', () => {
++    const current = normalizeAppearancePreferences({
++      pattern: 'floral',
++      intensity: 'strong',
++      color: 'neutral',
++      chat: false,
++      directory: false,
++      sidebar: true,
++    })
++    expect(
++      mergeAppearancePreferences(current, {
++        pattern: 'unknown',
++        intensity: 10,
++        color: 'blue',
++        chat: 'true',
++        directory: 0,
++        sidebar: null,
++      }),
++    ).toEqual(current)
++    expect(mergeAppearancePreferences(current, { pattern: 'none', sidebar: false })).toEqual({
++      ...current,
++      pattern: 'none',
++      sidebar: false,
++    })
++  })
++})
++
++describe('durable appearance preferences', () => {
++  it('persists every choice across service recreation and preserves unrelated app settings', () => {
++    writeAppSetting(settingsPath, 'language', 'ar')
++    const service = new AppearancePreferencesService(() => settingsPath)
++    expect(service.get()).toEqual(DEFAULT_APPEARANCE_PREFERENCES)
++    // Another setting can change while this service has a cached appearance value.
++    writeAppSetting(settingsPath, 'theme', 'dark')
++    const chosen = service.set({
++      pattern: 'floral',
++      intensity: 'balanced',
++      color: 'neutral',
++      chat: false,
++      directory: true,
++      sidebar: true,
++    })
++    expect(new AppearancePreferencesService(() => settingsPath).get()).toEqual(chosen)
++    expect(readAppSettings(settingsPath)).toEqual({
++      language: 'ar',
++      theme: 'dark',
++      appearancePreferences: chosen,
++    })
++    expect(service.set({ pattern: 'lattice' })).toEqual({ ...chosen, pattern: 'lattice' })
++    expect(service.set({ pattern: 'none' })).toEqual({ ...chosen, pattern: 'none' })
++    expect(service.set(DEFAULT_APPEARANCE_PREFERENCES)).toEqual(DEFAULT_APPEARANCE_PREFERENCES)
++    expect(new AppearancePreferencesService(() => settingsPath).get()).toEqual(
++      DEFAULT_APPEARANCE_PREFERENCES,
++    )
++  })
++
++  it('keeps cached and stored values unchanged on failed replacement, then permits retry', () => {
++    const service = new AppearancePreferencesService(() => settingsPath)
++    const saved = service.set({ pattern: 'lattice', sidebar: true })
++    const bytes = readFileSync(settingsPath, 'utf8')
++    const backupPath = join(directory, 'saved.json')
++    renameSync(settingsPath, backupPath)
++    // A directory at the target forces a real rename failure on every platform.
++    mkdirSync(settingsPath)
++    expect(() => service.set({ pattern: 'none' })).toThrow()
++    expect(service.get()).toEqual(saved)
++    expect(readFileSync(backupPath, 'utf8')).toBe(bytes)
++    expect(readdirSync(directory).some((name) => name.endsWith('.tmp'))).toBe(false)
++    rmSync(settingsPath, { recursive: true })
++    renameSync(backupPath, settingsPath)
++    expect(service.set({ pattern: 'none' })).toEqual({ ...saved, pattern: 'none' })
++    expect(new AppearancePreferencesService(() => settingsPath).get().pattern).toBe('none')
++  })
++
++  it('recovers invalid saved fields and does not expose mutable cached values', () => {
++    writeFileSync(
++      settingsPath,
++      JSON.stringify({
++        appearancePreferences: { pattern: 'floral', intensity: 'bad', chat: false },
++      }),
++    )
++    const service = new AppearancePreferencesService(() => settingsPath)
++    const expected = { ...DEFAULT_APPEARANCE_PREFERENCES, pattern: 'floral', chat: false }
++    const read = service.get()
++    expect(read).toEqual(expected)
++    read.pattern = 'none'
++    expect(service.get()).toEqual(expected)
++    const saved = service.set({ color: 'neutral' })
++    saved.pattern = 'none'
++    expect(service.get()).toEqual({ ...expected, color: 'neutral' })
++  })
++})
+diff --git a/apps/shell/tests/appearance-settings.test.ts b/apps/shell/tests/appearance-settings.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..91012c00b9cf4549d47387b044fd807bf009b259
+--- /dev/null
++++ b/apps/shell/tests/appearance-settings.test.ts
+@@ -0,0 +1,222 @@
++/** @vitest-environment jsdom */
++import { act, createElement } from 'react'
++import { createRoot, type Root } from 'react-dom/client'
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
++import {
++  DEFAULT_APPEARANCE_PREFERENCES,
++  type AppearancePreferences,
++} from '../src/shared/appearance-preferences'
++import { AppearanceSettings } from '../src/renderer/src/appearance/AppearanceSettings'
++import { LocaleProvider } from '../src/renderer/src/locale'
++import type { Lang } from '@nawa/i18n'
++
++let preferences: AppearancePreferences
++const listeners = new Set<() => void>()
++const persist = vi.fn<(patch: Partial<AppearancePreferences>) => Promise<void>>()
++const update = vi.fn(async (patch: Partial<AppearancePreferences>) => {
++  const previous = preferences
++  preferences = { ...preferences, ...patch }
++  listeners.forEach((listener) => listener())
++  try {
++    await persist(patch)
++    return preferences
++  } catch (error) {
++    preferences = previous
++    listeners.forEach((listener) => listener())
++    throw error
++  }
++})
++
++vi.mock('../src/renderer/src/appearance/appearance-store', async () => {
++  const { useSyncExternalStore } = await import('react')
++  return {
++    useAppearancePreferences: () =>
++      useSyncExternalStore(
++        (listener) => {
++          listeners.add(listener)
++          return () => listeners.delete(listener)
++        },
++        () => preferences,
++      ),
++    updateAppearancePreferences: (patch: Partial<AppearancePreferences>) => update(patch),
++  }
++})
++
++;(
++  globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
++).IS_REACT_ACT_ENVIRONMENT = true
++
++let host: HTMLDivElement
++let root: Root
++
++beforeEach(() => {
++  preferences = { ...DEFAULT_APPEARANCE_PREFERENCES }
++  persist.mockReset().mockResolvedValue(undefined)
++  update.mockClear()
++  host = document.createElement('div')
++  document.body.append(host)
++  root = createRoot(host)
++})
++
++afterEach(() => {
++  act(() => root.unmount())
++  host.remove()
++  listeners.clear()
++})
++
++async function open(lang: Lang = 'en') {
++  await act(async () => {
++    root.render(createElement(LocaleProvider, { initial: lang }, createElement(AppearanceSettings)))
++  })
++}
++
++async function click(selector: string) {
++  await act(async () => {
++    host.querySelector<HTMLElement>(selector)!.click()
++  })
++}
++
++async function chooseSelect(index: number, value: string) {
++  await act(async () => {
++    const select = host.querySelectorAll('select')[index]
++    select.value = value
++    select.dispatchEvent(new Event('change', { bubbles: true }))
++  })
++}
++
++const preview = (placement: string) => host.querySelector(`[data-placement="${placement}"] svg`)
++
++describe('appearance settings', () => {
++  it('previews the default shared chat and directory treatment, with an optional sidebar', async () => {
++    await open()
++    expect(host.querySelector<HTMLInputElement>('input[value="arabesque"]')!.checked).toBe(true)
++    expect(preview('chat')).not.toBeNull()
++    expect(preview('directory')).not.toBeNull()
++    expect(preview('sidebar')).toBeNull()
++
++    await click('input[value="floral"]')
++    expect(update).toHaveBeenLastCalledWith({ pattern: 'floral' })
++    expect(host.querySelector<HTMLInputElement>('input[value="floral"]')!.checked).toBe(true)
++    expect(host.querySelector('[role="status"]')!.textContent).toBe('Appearance saved.')
++  })
++
++  it('turns all decorations off without losing the previous placement choices', async () => {
++    await open()
++    await click('input[value="none"]')
++    expect(host.querySelectorAll('.nawa-appearance-preview-panels svg')).toHaveLength(0)
++    expect(host.querySelector('select')!.matches(':disabled')).toBe(true)
++    expect(host.querySelector('input[value="floral"]')!.matches(':disabled')).toBe(false)
++    expect(host.querySelector<HTMLButtonElement>('.nawa-appearance-actions button')!.disabled).toBe(
++      false,
++    )
++    expect(host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true)
++    expect(host.textContent).toContain('Patterns are off.')
++
++    await click('input[value="lattice"]')
++    expect(host.querySelector('select')!.matches(':disabled')).toBe(false)
++    expect(preview('chat')).not.toBeNull()
++    expect(preview('directory')).not.toBeNull()
++    expect(preview('sidebar')).toBeNull()
++  })
++
++  it('updates preview intensity, color and placement independently', async () => {
++    await open()
++    await chooseSelect(0, 'strong')
++    expect(update).toHaveBeenLastCalledWith({ intensity: 'strong' })
++    expect(host.querySelector('.nawa-appearance-preview')!.getAttribute('data-intensity')).toBe(
++      'strong',
++    )
++    await chooseSelect(1, 'neutral')
++    expect(update).toHaveBeenLastCalledWith({ color: 'neutral' })
++    expect(host.querySelector('.nawa-appearance-preview')!.getAttribute('data-color')).toBe(
++      'neutral',
++    )
++
++    await act(async () => {
++      host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[2].click()
++    })
++    expect(update).toHaveBeenLastCalledWith({ sidebar: true })
++    expect(preview('sidebar')).not.toBeNull()
++    await act(async () => {
++      host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[0].click()
++    })
++    expect(update).toHaveBeenLastCalledWith({ chat: false })
++    expect(preview('chat')).toBeNull()
++    expect(preview('directory')).not.toBeNull()
++  })
++
++  it('keeps a failed save visible and retries the same change', async () => {
++    persist.mockRejectedValueOnce(new Error('disk full'))
++    await open()
++    await click('input[value="floral"]')
++    expect(host.querySelector('[role="alert"]')!.textContent).toContain('Could not save')
++    expect(host.querySelector<HTMLInputElement>('input[value="arabesque"]')!.checked).toBe(true)
++    await click('[role="alert"] button')
++    expect(update).toHaveBeenNthCalledWith(1, { pattern: 'floral' })
++    expect(update).toHaveBeenNthCalledWith(2, { pattern: 'floral' })
++    expect(host.querySelector('[role="alert"]')).toBeNull()
++    expect(host.querySelector<HTMLInputElement>('input[value="floral"]')!.checked).toBe(true)
++  })
++
++  it('shows pending persistence while the live preview already reflects the choice', async () => {
++    let resolveSave!: () => void
++    persist.mockImplementationOnce(
++      () =>
++        new Promise<void>((resolve) => {
++          resolveSave = resolve
++        }),
++    )
++    await open()
++    const radio = host.querySelector<HTMLInputElement>('input[value="lattice"]')!
++    radio.focus()
++    await click('input[value="lattice"]')
++    expect(host.querySelector<HTMLInputElement>('input[value="lattice"]')!.checked).toBe(true)
++    expect(host.querySelector('[role="status"]')!.textContent).toBe('Saving appearance…')
++    expect(radio.matches(':disabled')).toBe(false)
++    expect(document.activeElement).toBe(radio)
++    await act(async () => {
++      resolveSave()
++    })
++    expect(host.querySelector('input')!.matches(':disabled')).toBe(false)
++  })
++
++  it('restores all recommended settings together', async () => {
++    preferences = {
++      pattern: 'none',
++      intensity: 'strong',
++      color: 'neutral',
++      chat: false,
++      directory: false,
++      sidebar: true,
++    }
++    await open()
++    await click('.nawa-appearance-actions button')
++    expect(update).toHaveBeenLastCalledWith(DEFAULT_APPEARANCE_PREFERENCES)
++    expect(preferences).toEqual(DEFAULT_APPEARANCE_PREFERENCES)
++  })
++
++  it.each([
++    ['ar', 'rtl', 'المظهر', 'أرابيسك هندسي'],
++    ['ja', 'ltr', '外観', '幾何学アラベスク'],
++  ] as const)(
++    'localizes controls for %s and preserves native form accessibility',
++    async (lang, direction, heading, pattern) => {
++      await open(lang)
++      expect(host.querySelector('section')!.getAttribute('dir')).toBe(direction)
++      expect(host.querySelector('h4')!.textContent).toBe(heading)
++      expect(
++        host.querySelector('input[value="arabesque"]')!.closest('label')!.textContent,
++      ).toContain(pattern)
++      expect(host.querySelectorAll('input[type="radio"]')).toHaveLength(4)
++      expect(host.querySelectorAll('select')).toHaveLength(2)
++      expect([...host.querySelectorAll('select')].every((select) => select.closest('label'))).toBe(
++        true,
++      )
++      expect(
++        [...host.querySelectorAll('svg')].every(
++          (svg) => svg.getAttribute('aria-hidden') === 'true',
++        ),
++      ).toBe(true)
++    },
++  )
++})
+diff --git a/apps/shell/tests/appearance-store.test.ts b/apps/shell/tests/appearance-store.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b0b62b9d28d4f22204619c7a89449ea9857903dc
+--- /dev/null
++++ b/apps/shell/tests/appearance-store.test.ts
+@@ -0,0 +1,225 @@
++import { describe, expect, it, vi } from 'vitest'
++import {
++  createAppearanceStore,
++  type AppearanceBridge,
++} from '../src/renderer/src/appearance/appearance-store'
++import {
++  DEFAULT_APPEARANCE_PREFERENCES,
++  mergeAppearancePreferences,
++  type AppearancePreferences,
++} from '../src/shared/appearance-preferences'
++
++function deferred<T>() {
++  let resolve!: (value: T) => void
++  let reject!: (reason: unknown) => void
++  const promise = new Promise<T>((yes, no) => {
++    resolve = yes
++    reject = no
++  })
++  return { promise, resolve, reject }
++}
++
++const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
++const defaults = () => ({ ...DEFAULT_APPEARANCE_PREFERENCES })
++
++function fixture(initialRead: Promise<AppearancePreferences> = Promise.resolve(defaults())) {
++  const changes = new Set<(preferences: AppearancePreferences) => void>()
++  const writes: {
++    patch: Partial<AppearancePreferences>
++    result: ReturnType<typeof deferred<AppearancePreferences>>
++  }[] = []
++  const bridge = {
++    getAppearancePreferences: vi.fn(() => initialRead),
++    setAppearancePreferences: vi.fn((patch: Partial<AppearancePreferences>) => {
++      const result = deferred<AppearancePreferences>()
++      writes.push({ patch, result })
++      return result.promise
++    }),
++    onAppearancePreferencesChanged: vi.fn(
++      (listener: (preferences: AppearancePreferences) => void) => {
++        changes.add(listener)
++        return () => changes.delete(listener)
++      },
++    ),
++  } satisfies AppearanceBridge
++  const store = createAppearanceStore(bridge)
++  const emit = (preferences: AppearancePreferences) => {
++    for (const listener of changes) listener(preferences)
++  }
++  return { store, bridge, writes, emit, changes }
++}
++
++describe('shared appearance store', () => {
++  it('previews changes immediately and serializes writes while preserving every queued choice', async () => {
++    const { store, bridge, writes } = fixture()
++    await store.initialize()
++    const listener = vi.fn()
++    store.subscribe(listener)
++
++    const first = store.update({ pattern: 'floral' })
++    expect(store.getSnapshot()).toEqual({ ...defaults(), pattern: 'floral' })
++    const second = store.update({ intensity: 'strong', sidebar: true })
++    expect(store.getSnapshot()).toEqual({
++      ...defaults(),
++      pattern: 'floral',
++      intensity: 'strong',
++      sidebar: true,
++    })
++    expect(listener).toHaveBeenCalledTimes(2)
++    await settle()
++    expect(bridge.setAppearancePreferences).toHaveBeenCalledTimes(1)
++    expect(writes[0].patch).toEqual({ pattern: 'floral' })
++
++    const firstSaved = mergeAppearancePreferences(defaults(), writes[0].patch)
++    writes[0].result.resolve(firstSaved)
++    await expect(first).resolves.toEqual(firstSaved)
++    await settle()
++    expect(bridge.setAppearancePreferences).toHaveBeenCalledTimes(2)
++    expect(writes[1].patch).toEqual({ intensity: 'strong', sidebar: true })
++    expect(store.getSnapshot()).toEqual({ ...firstSaved, intensity: 'strong', sidebar: true })
++
++    const secondSaved = mergeAppearancePreferences(firstSaved, writes[1].patch)
++    writes[1].result.resolve(secondSaved)
++    await expect(second).resolves.toEqual(secondSaved)
++    expect(store.getSnapshot()).toEqual(secondSaved)
++    // Confirmation causes no extra render when the optimistic snapshot is already correct.
++    expect(listener).toHaveBeenCalledTimes(2)
++    store.dispose()
++  })
++
++  it('rolls back only the failed patch and still persists queued changes', async () => {
++    const { store, bridge, writes } = fixture()
++    await store.initialize()
++    const failed = store.update({ pattern: 'floral', color: 'neutral' })
++    const failedExpectation = expect(failed).rejects.toThrow('Disk full')
++    const following = store.update({ intensity: 'balanced', sidebar: true })
++    await settle()
++    writes[0].result.reject(new Error('Disk full'))
++    await failedExpectation
++    await settle()
++    expect(bridge.setAppearancePreferences).toHaveBeenCalledTimes(2)
++    expect(store.getSnapshot()).toEqual({ ...defaults(), intensity: 'balanced', sidebar: true })
++    expect(writes[1].patch).toEqual({ intensity: 'balanced', sidebar: true })
++    const saved = mergeAppearancePreferences(defaults(), writes[1].patch)
++    writes[1].result.resolve(saved)
++    await expect(following).resolves.toEqual(saved)
++    expect(store.getSnapshot()).toEqual(saved)
++    store.dispose()
++  })
++
++  it('subscribes before reading and does not replace a newer broadcast with a slow initial read', async () => {
++    const read = deferred<AppearancePreferences>()
++    const { store, bridge, emit } = fixture(read.promise)
++    const ready = store.initialize()
++    expect(bridge.onAppearancePreferencesChanged).toHaveBeenCalledTimes(1)
++    expect(bridge.getAppearancePreferences).not.toHaveBeenCalled()
++    await settle()
++    const fromAnotherWindow = { ...defaults(), pattern: 'lattice', color: 'neutral' } as const
++    emit(fromAnotherWindow)
++    expect(store.getSnapshot()).toEqual(fromAnotherWindow)
++    read.resolve({ ...defaults(), pattern: 'none' })
++    await ready
++    expect(store.getSnapshot()).toEqual(fromAnotherWindow)
++    store.dispose()
++  })
++
++  it('preserves an immediate user edit while loading unrelated persisted preferences', async () => {
++    const read = deferred<AppearancePreferences>()
++    const { store, bridge, writes } = fixture(read.promise)
++    const saving = store.update({ pattern: 'floral', chat: true })
++    expect(store.getSnapshot()).toEqual({ ...defaults(), pattern: 'floral', chat: true })
++    await settle()
++    expect(bridge.setAppearancePreferences).not.toHaveBeenCalled()
++
++    const persisted = {
++      ...defaults(),
++      pattern: 'none',
++      intensity: 'strong',
++      color: 'neutral',
++      chat: false,
++      sidebar: true,
++    } as const
++    read.resolve(persisted)
++    await settle()
++    expect(store.getSnapshot()).toEqual({ ...persisted, pattern: 'floral', chat: true })
++    expect(writes).toHaveLength(1)
++    const saved = mergeAppearancePreferences(persisted, writes[0].patch)
++    writes[0].result.resolve(saved)
++    await expect(saving).resolves.toEqual(saved)
++    expect(store.getSnapshot()).toEqual(saved)
++    store.dispose()
++  })
++
++  it('keeps the latest external broadcast when an older successful write response arrives later', async () => {
++    const { store, emit, writes } = fixture()
++    await store.initialize()
++    const saving = store.update({ pattern: 'floral' })
++    await settle()
++    const ownSaved = { ...defaults(), pattern: 'floral' } as const
++    // The main process broadcasts the durable value before replying to invoke.
++    emit(ownSaved)
++    const newerSaved = { ...ownSaved, pattern: 'lattice', color: 'neutral' } as const
++    emit(newerSaved)
++    // An unacknowledged local edit stays visible, while unrelated new fields sync.
++    expect(store.getSnapshot()).toEqual({ ...newerSaved, pattern: 'floral' })
++    writes[0].result.resolve(ownSaved)
++    await expect(saving).resolves.toEqual(ownSaved)
++    expect(store.getSnapshot()).toEqual(newerSaved)
++    store.dispose()
++  })
++
++  it('syncs other windows without writing back and keeps pending local fields during the merge', async () => {
++    const { store, bridge, emit, writes } = fixture()
++    await store.initialize()
++    const external = { ...defaults(), pattern: 'lattice', color: 'neutral', chat: false } as const
++    emit(external)
++    expect(store.getSnapshot()).toEqual(external)
++    expect(bridge.setAppearancePreferences).not.toHaveBeenCalled()
++    const saving = store.update({ intensity: 'strong' })
++    await settle()
++    const latest = { ...external, sidebar: true, directory: false }
++    emit(latest)
++    expect(store.getSnapshot()).toEqual({ ...latest, intensity: 'strong' })
++    const ownSaved = { ...latest, intensity: 'strong' } as const
++    emit(ownSaved)
++    writes[0].result.resolve(ownSaved)
++    await saving
++    expect(store.getSnapshot()).toEqual(ownSaved)
++    expect(bridge.setAppearancePreferences).toHaveBeenCalledTimes(1)
++    store.dispose()
++  })
++
++  it('recovers from an initial read failure and allows later preference changes', async () => {
++    const read = deferred<AppearancePreferences>()
++    const { store, writes } = fixture(read.promise)
++    const ready = store.initialize()
++    read.reject(new Error('IPC temporarily unavailable'))
++    await expect(ready).resolves.toBeUndefined()
++    expect(store.getSnapshot()).toEqual(defaults())
++    const saving = store.update({ pattern: 'none' })
++    await settle()
++    const saved = { ...defaults(), pattern: 'none' } as const
++    writes[0].result.resolve(saved)
++    await saving
++    expect(store.getSnapshot()).toEqual(saved)
++    store.dispose()
++  })
++
++  it('shares one initialization and detaches subscriptions when disposed', async () => {
++    const { store, bridge, emit, changes } = fixture()
++    await Promise.all([store.initialize(), store.initialize(), store.initialize()])
++    expect(bridge.getAppearancePreferences).toHaveBeenCalledTimes(1)
++    expect(changes.size).toBe(1)
++    const listener = vi.fn(),
++      unsubscribe = store.subscribe(listener)
++    emit({ ...defaults(), pattern: 'floral' })
++    expect(listener).toHaveBeenCalledTimes(1)
++    unsubscribe()
++    emit({ ...defaults(), pattern: 'none' })
++    expect(listener).toHaveBeenCalledTimes(1)
++    store.dispose()
++    expect(changes.size).toBe(0)
++    emit({ ...defaults(), pattern: 'lattice' })
++    expect(store.getSnapshot()).toEqual(defaults())
++  })
++})
+diff --git a/apps/shell/tests/appearance-surfaces.test.ts b/apps/shell/tests/appearance-surfaces.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f5e310c8a339e4e6eff2652bb411b556f924024f
+--- /dev/null
++++ b/apps/shell/tests/appearance-surfaces.test.ts
+@@ -0,0 +1,145 @@
++/** @vitest-environment jsdom */
++import { act, createElement } from 'react'
++import { createRoot, type Root } from 'react-dom/client'
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
++import type { HomeApi } from '../src/shared/home-api'
++import {
++  DEFAULT_APPEARANCE_PREFERENCES,
++  mergeAppearancePreferences,
++  type AppearancePreferences,
++} from '../src/shared/appearance-preferences'
++import {
++  appearanceStore,
++  initializeAppearancePreferences,
++  updateAppearancePreferences,
++} from '../src/renderer/src/appearance/appearance-store'
++import { EmptySpacePattern } from '../src/renderer/src/appearance/EmptySpacePattern'
++import { ChatEmpty, UniversalChatPanel } from '../src/renderer/src/chat/UniversalChatPanel'
++
++let host: HTMLDivElement
++let root: Root
++let preferences: AppearancePreferences
++let receiveChange: ((next: AppearancePreferences) => void) | undefined
++
++beforeEach(async () => {
++  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
++  preferences = { ...DEFAULT_APPEARANCE_PREFERENCES }
++  window.aiOffice = {
++    getAppearancePreferences: async () => ({ ...preferences }),
++    setAppearancePreferences: async (patch: Partial<AppearancePreferences>) => {
++      preferences = mergeAppearancePreferences(preferences, patch)
++      receiveChange?.(preferences)
++      return { ...preferences }
++    },
++    onAppearancePreferencesChanged: (handler: (next: AppearancePreferences) => void) => {
++      receiveChange = handler
++      return () => {
++        receiveChange = undefined
++      }
++    },
++  } as unknown as HomeApi
++  await initializeAppearancePreferences()
++  host = document.createElement('div')
++  document.body.append(host)
++  root = createRoot(host)
++})
++
++afterEach(() => {
++  act(() => root.unmount())
++  host.remove()
++  appearanceStore.dispose()
++  vi.unstubAllGlobals()
++})
++
++function panel(runtime: 'agent' | 'workspace', empty: boolean) {
++  return createElement(
++    UniversalChatPanel,
++    {
++      key: runtime,
++      label: runtime,
++      runtime,
++      empty,
++      footer: createElement('textarea', { 'aria-label': `${runtime} message` }),
++    },
++    empty ? createElement(ChatEmpty) : createElement('p', null, 'A conversation is underway.'),
++  )
++}
++
++async function change(patch: Partial<AppearancePreferences>) {
++  await act(async () => {
++    await updateAppearancePreferences(patch)
++  })
++}
++
++describe('shared decorative surfaces', () => {
++  it('updates the same pattern in both chat modes and honors the shared chat switch', async () => {
++    act(() => root.render([panel('agent', true), panel('workspace', true)]))
++    const ornaments = () => [
++      ...host.querySelectorAll<HTMLElement>('[data-pattern-placement="chat"]'),
++    ]
++    expect(ornaments()).toHaveLength(2)
++    expect(ornaments().map((node) => node.dataset.patternStyle)).toEqual(['arabesque', 'arabesque'])
++
++    await change({ pattern: 'floral' })
++    expect(ornaments().map((node) => node.dataset.patternStyle)).toEqual(['floral', 'floral'])
++
++    await change({ chat: false })
++    expect(ornaments()).toHaveLength(0)
++    expect(host.querySelectorAll('textarea')).toHaveLength(2)
++    expect(host.textContent).toContain('Ask Nawa')
++  })
++
++  it('deactivates the ornament when a conversation gains content without changing the other mode', () => {
++    act(() => root.render([panel('agent', true), panel('workspace', true)]))
++    act(() => root.render([panel('agent', false), panel('workspace', true)]))
++    const agentPattern = host.querySelector<HTMLElement>('.pi-chat [data-pattern-placement="chat"]')
++    const workspacePattern = host.querySelector<HTMLElement>(
++      '[aria-label="workspace"] [data-pattern-placement="chat"]',
++    )
++    expect(agentPattern?.dataset.active).toBe('false')
++    expect(workspacePattern?.dataset.active).toBe('true')
++    expect(agentPattern?.getAttribute('aria-hidden')).toBe('true')
++    expect(host.textContent).toContain('A conversation is underway.')
++    expect(host.querySelector('.ws-chat-footer [data-pattern-placement]')).toBeNull()
++  })
++
++  it('applies None to every placement and restores only the enabled placements', async () => {
++    act(() =>
++      root.render(
++        createElement(
++          'div',
++          null,
++          createElement(EmptySpacePattern, { placement: 'chat' }),
++          createElement(EmptySpacePattern, { placement: 'directory' }),
++          createElement(EmptySpacePattern, { placement: 'sidebar' }),
++        ),
++      ),
++    )
++    const placements = () =>
++      [...host.querySelectorAll<HTMLElement>('[data-pattern-placement]')].map(
++        (node) => node.dataset.patternPlacement,
++      )
++    expect(placements()).toEqual(['chat', 'directory'])
++    await change({ sidebar: true })
++    expect(placements()).toEqual(['chat', 'directory', 'sidebar'])
++    await change({ pattern: 'none' })
++    expect(placements()).toEqual([])
++    await change({ pattern: 'lattice', directory: false })
++    expect(placements()).toEqual(['chat', 'sidebar'])
++  })
++
++  it('reflects a preference broadcast from another view in all mounted chat surfaces', () => {
++    act(() => root.render([panel('agent', true), panel('workspace', true)]))
++    act(() =>
++      receiveChange?.({
++        ...DEFAULT_APPEARANCE_PREFERENCES,
++        pattern: 'lattice',
++        intensity: 'strong',
++      }),
++    )
++    const ornaments = [...host.querySelectorAll<HTMLElement>('[data-pattern-placement="chat"]')]
++    expect(ornaments).toHaveLength(2)
++    expect(ornaments.every((node) => node.dataset.patternStyle === 'lattice')).toBe(true)
++    expect(ornaments.every((node) => node.getAttribute('aria-hidden') === 'true')).toBe(true)
++  })
++})
+diff --git a/apps/shell/tests/settings-appearance-integration.test.ts b/apps/shell/tests/settings-appearance-integration.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5f935455c2bb1fca969d0a88472a4853ed308cbe
+--- /dev/null
++++ b/apps/shell/tests/settings-appearance-integration.test.ts
+@@ -0,0 +1,186 @@
++/** @vitest-environment jsdom */
++import { act, createElement, useState } from 'react'
++import { createRoot, type Root } from 'react-dom/client'
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
++import { DEFAULT_AI_PANEL_PREFS } from '@nawa/ui'
++import type { HomeApi } from '../src/shared/home-api'
++import {
++  DEFAULT_APPEARANCE_PREFERENCES,
++  mergeAppearancePreferences,
++  type AppearancePreferences,
++} from '../src/shared/appearance-preferences'
++import { SettingsModal } from '../src/renderer/src/SettingsModal'
++import { LocaleProvider } from '../src/renderer/src/locale'
++import { appearanceStore } from '../src/renderer/src/appearance/appearance-store'
++
++let host: HTMLDivElement
++let root: Root
++let saved: AppearancePreferences
++let onPreferenceChanged: ((preferences: AppearancePreferences) => void) | undefined
++const read = vi.fn<() => Promise<AppearancePreferences>>()
++const write = vi.fn<(patch: Partial<AppearancePreferences>) => Promise<AppearancePreferences>>()
++
++function SettingsHarness() {
++  const [open, setOpen] = useState(true)
++  return createElement(
++    LocaleProvider,
++    { initial: 'en' },
++    createElement(
++      'button',
++      { onClick: () => setOpen(true), 'data-open-settings': true },
++      'Open settings',
++    ),
++    open
++      ? createElement(SettingsModal, {
++          status: null,
++          loggingOut: false,
++          loginWaiting: false,
++          loginUrl: null,
++          urlCopied: false,
++          onOpenLoginUrl: vi.fn(),
++          onCopyLoginUrl: vi.fn(),
++          onClose: () => setOpen(false),
++          onLogin: vi.fn(),
++          onLogout: vi.fn(),
++          initialSection: 'about',
++        })
++      : null,
++  )
++}
++
++beforeEach(() => {
++  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
++  saved = { ...DEFAULT_APPEARANCE_PREFERENCES }
++  read.mockReset().mockImplementation(async () => ({ ...saved }))
++  write.mockReset().mockImplementation(async (patch) => {
++    saved = mergeAppearancePreferences(saved, patch)
++    onPreferenceChanged?.(saved)
++    return { ...saved }
++  })
++  window.aiOffice = {
++    getTheme: async () => 'system',
++    getDocumentTheme: async () => 'follow',
++    getDefaultSaveDir: async () => '',
++    getAnalyticsEnabled: async () => true,
++    getAiPanelPrefs: async () => DEFAULT_AI_PANEL_PREFS,
++    getUpdateChannel: async () => 'stable',
++    getAppVersion: async () => '1.0.0',
++    githubStars: async () => null,
++    getAppearancePreferences: read,
++    setAppearancePreferences: write,
++    onAppearancePreferencesChanged: (handler: (preferences: AppearancePreferences) => void) => {
++      onPreferenceChanged = handler
++      return () => {
++        onPreferenceChanged = undefined
++      }
++    },
++  } as unknown as HomeApi
++  host = document.createElement('div')
++  document.body.append(host)
++  root = createRoot(host)
++})
++
++afterEach(() => {
++  act(() => root.unmount())
++  host.remove()
++  appearanceStore.dispose()
++  vi.unstubAllGlobals()
++})
++
++async function click(element: HTMLElement) {
++  await act(async () => {
++    element.click()
++  })
++}
++
++async function general() {
++  const button = [...host.querySelectorAll<HTMLButtonElement>('.set-nav-item')].find(
++    (button) => button.textContent === 'General',
++  )!
++  await click(button)
++}
++
++async function open() {
++  await act(async () => {
++    root.render(createElement(SettingsHarness))
++  })
++  await general()
++}
++
++describe('Settings General appearance integration', () => {
++  it('shows Appearance in General and restores a saved choice after closing and reopening', async () => {
++    await open()
++    expect(host.querySelector('.set-nav-item.active')!.textContent).toBe('General')
++    expect(host.querySelector('.nawa-appearance-settings h4')!.textContent).toBe('Appearance')
++    expect(host.querySelector<HTMLInputElement>('input[value="arabesque"]')!.checked).toBe(true)
++
++    await click(host.querySelector('input[value="floral"]')!)
++    expect(write).toHaveBeenLastCalledWith({ pattern: 'floral' })
++    expect(saved.pattern).toBe('floral')
++    await click(host.querySelector('.set-close')!)
++    expect(host.querySelector('.nawa-appearance-settings')).toBeNull()
++
++    // Drop the renderer cache, as a fresh shell window would, to prove this uses
++    // the stored preference instead of merely retaining the old settings tree.
++    appearanceStore.dispose()
++    await click(host.querySelector('[data-open-settings]')!)
++    await general()
++    expect(read).toHaveBeenCalledTimes(2)
++    expect(host.querySelector<HTMLInputElement>('input[value="floral"]')!.checked).toBe(true)
++    expect(host.querySelector<HTMLInputElement>('input[value="arabesque"]')!.checked).toBe(false)
++  })
++
++  it('retains focus and the latest selection while rapid radio changes are saved', async () => {
++    let rejectFirst!: (error: Error) => void
++    write.mockImplementationOnce(
++      () =>
++        new Promise((_, reject) => {
++          rejectFirst = reject
++        }),
++    )
++    await open()
++    const floral = host.querySelector<HTMLInputElement>('input[value="floral"]')!
++    floral.focus()
++    await click(floral)
++    expect(document.activeElement).toBe(floral)
++    expect(floral.matches(':disabled')).toBe(false)
++    const lattice = host.querySelector<HTMLInputElement>('input[value="lattice"]')!
++    lattice.focus()
++    await click(lattice)
++    expect(lattice.checked).toBe(true)
++    expect(document.activeElement).toBe(lattice)
++
++    await act(async () => {
++      rejectFirst(new Error('transient write error'))
++    })
++    expect(write).toHaveBeenNthCalledWith(2, { pattern: 'lattice' })
++    expect(saved.pattern).toBe('lattice')
++    expect(lattice.checked).toBe(true)
++    expect(host.querySelector('.nawa-appearance-error')).toBeNull()
++    expect(document.activeElement).toBe(lattice)
++  })
++
++  it('keeps an unrelated failed change visible until it is retried', async () => {
++    write.mockRejectedValueOnce(new Error('disk unavailable'))
++    await open()
++    await click(host.querySelector('input[value="floral"]')!)
++    expect(host.querySelector('.nawa-appearance-error')).not.toBeNull()
++
++    await act(async () => {
++      const intensity = host.querySelector<HTMLSelectElement>('.nawa-appearance-select select')!
++      intensity.value = 'strong'
++      intensity.dispatchEvent(new Event('change', { bubbles: true }))
++    })
++    expect(saved.intensity).toBe('strong')
++    expect(host.querySelector('.nawa-appearance-error')).not.toBeNull()
++    expect(host.querySelector('.nawa-appearance-status')!.textContent).not.toContain('saved')
++    await click(host.querySelector('.nawa-appearance-error button')!)
++    expect(write).toHaveBeenLastCalledWith({ pattern: 'floral' })
++    expect(saved).toEqual({
++      ...DEFAULT_APPEARANCE_PREFERENCES,
++      intensity: 'strong',
++      pattern: 'floral',
++    })
++    expect(host.querySelector('.nawa-appearance-error')).toBeNull()
++  })
++})
+diff --git a/packages/ui/src/tokens.css b/packages/ui/src/tokens.css
+index 8e0ece51fea4c1ea4051fe437f2c3b5014a8f084..d457142ffe03a1ebe1e0e6450c0dce79a72cb19e 100644
+--- a/packages/ui/src/tokens.css
++++ b/packages/ui/src/tokens.css
+@@ -25,6 +25,9 @@
+   --text-tertiary: #909499;
+   --text-muted: #616870;
+   --text-dim: #605e5c;
++  --ornament-opacity-subtle: 0.07;
++  --ornament-opacity-balanced: 0.11;
++  --ornament-opacity-strong: 0.16;
+   --hover: #f5f5f5;
+   --pressed: #edebe9;
+   --active-bg: #eaeaea;
+@@ -104,6 +107,9 @@
+   --text-tertiary: #a0a0a0;
+   --text-muted: #949494;
+   --text-dim: #a0a0a0;
++  --ornament-opacity-subtle: 0.09;
++  --ornament-opacity-balanced: 0.14;
++  --ornament-opacity-strong: 0.19;
+   --hover: #333;
+   --pressed: #3c3c3c;
+   --active-bg: #454545;
+@@ -166,6 +172,9 @@
+     --text-tertiary: #a0a0a0;
+     --text-muted: #949494;
+     --text-dim: #a0a0a0;
++    --ornament-opacity-subtle: 0.09;
++    --ornament-opacity-balanced: 0.14;
++    --ornament-opacity-strong: 0.19;
+     --hover: #333;
+     --pressed: #3c3c3c;
+     --active-bg: #454545;

@@ -1,0 +1,137 @@
+[
+  {
+    "name": "light default surfaces",
+    "value": [
+      {
+        "placement": "directory",
+        "opacity": "0.056",
+        "display": "block",
+        "width": 280,
+        "height": 107
+      },
+      {
+        "placement": "chat",
+        "opacity": "0.07",
+        "display": "block",
+        "width": 240,
+        "height": 88
+      },
+      {
+        "placement": "chat",
+        "opacity": "0.07",
+        "display": "block",
+        "width": 240,
+        "height": 88
+      }
+    ]
+  },
+  {
+    "name": "dark opacity",
+    "value": "0.09"
+  },
+  {
+    "name": "corner separation",
+    "value": [
+      {
+        "patternBottom": 572.390625,
+        "titleTop": 600.609375
+      },
+      {
+        "patternBottom": 572.390625,
+        "titleTop": 600.609375
+      }
+    ]
+  },
+  {
+    "name": "live preferences",
+    "value": {
+      "pattern": "floral",
+      "intensity": "strong",
+      "color": "neutral",
+      "chat": true,
+      "directory": true,
+      "sidebar": true
+    }
+  },
+  {
+    "name": "crowded sidebar hidden",
+    "value": true
+  },
+  {
+    "name": "spare sidebar visible",
+    "value": true
+  },
+  {
+    "name": "reload preferences",
+    "value": {
+      "pattern": "floral",
+      "intensity": "strong",
+      "color": "neutral",
+      "chat": true,
+      "directory": true,
+      "sidebar": true
+    }
+  },
+  {
+    "name": "none removes decorations",
+    "value": true
+  },
+  {
+    "name": "reset restores defaults",
+    "value": {
+      "pattern": "arabesque",
+      "intensity": "subtle",
+      "color": "theme",
+      "chat": true,
+      "directory": true,
+      "sidebar": false
+    }
+  },
+  {
+    "name": "populated content hides patterns",
+    "value": true
+  },
+  {
+    "name": "reduced motion",
+    "value": "0s"
+  },
+  {
+    "name": "forced colors",
+    "value": [
+      "none",
+      "none",
+      "none"
+    ]
+  },
+  {
+    "name": "radio focus after save",
+    "value": {
+      "tag": "INPUT",
+      "value": "floral",
+      "checked": true
+    }
+  },
+  {
+    "name": "second arrow selection",
+    "value": "lattice"
+  },
+  {
+    "name": "RTL placement",
+    "value": {
+      "direction": "rtl",
+      "left": "-105px",
+      "right": "5px"
+    }
+  },
+  {
+    "name": "narrow overflow",
+    "value": {
+      "width": 580,
+      "scrollWidth": 580
+    }
+  },
+  {
+    "name": "page errors",
+    "value": []
+  }
+]

@@ -2,13 +2,14 @@ import {
   Fragment,
   memo,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react'
-import { AiComposer, ChatModelPicker } from '@nawa/ui'
+import { ChatNewButton, ChatOptionsMenu } from '@nawa/ui'
 import { RichResponse } from '../chat/rich/RichResponse'
 import type { AgentChat, AgentChatSummary, AgentEntry } from '../../../shared/general-agent-api'
 import { Icon } from '../explorer/Icons'
@@ -17,9 +18,22 @@ import { useI18n } from '../locale'
 import { generalAgentLabels } from './labels'
 import './general-agent.css'
 import { ActivityTimeline } from '../chat/activity/ActivityTimeline'
-import { diagnosticText } from '../directory-actions/activity'
+import { diagnosticText } from '../../../application/directory-actions/activity'
 import { agentTurns } from './activity'
 import { ApprovalDocument } from './ApprovalDocument'
+import { ChatHeaderTarget } from '../explorer/chat-header'
+import {
+  UniversalChatPanel,
+  UniversalChatComposer,
+  ChatHistoryControl,
+  ChatEmpty,
+} from '../chat/UniversalChatPanel'
+import { selectionSnapshot } from '../../../application/ai/directory-selection'
+import { usePanelActivity } from '../explorer/panel-state'
+import { AgentHistoryPanel } from './AgentHistoryPanel'
+import { DraftBuffer } from '../../../application/history/draft-buffer'
+import '../directory-chat.css'
+import '../history/history.css'
 
 const errorMessage = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
 const loadSettings = () => window.aiOffice.getAiSettings()
@@ -41,7 +55,7 @@ const TranscriptEntry = memo(function TranscriptEntry({
   return (
     <div
       className={`ws-chat-msg ws-chat-${role}`}
-      aria-label={role === 'assistant' ? 'Pi' : you}
+      aria-label={role === 'assistant' ? 'Nawa' : you}
       dir="auto"
     >
       {role === 'assistant' ? (
@@ -60,10 +74,17 @@ const TranscriptEntry = memo(function TranscriptEntry({
 interface Props {
   visible: boolean
   focusTitleRequest?: number
+  focusComposerRequest?: number
   request?: { key: number; id: string | null }
   onSessionsChange?: (sessions: AgentChatSummary[]) => void
   onSessionChange?: (id: string | null) => void
   onOpenModels?: () => void
+  /** Undefined is the standalone picker; null selects the chat's private folder. */
+  workspaceFolder?: string | null
+  onAddFolder?: () => void
+  onSelectFiles?: () => void
+  scopePaths?: readonly string[]
+  scopeDirs?: readonly string[]
 }
 
 function sameSummary(a: AgentChatSummary | undefined, b: AgentChatSummary) {
@@ -73,6 +94,8 @@ function sameSummary(a: AgentChatSummary | undefined, b: AgentChatSummary) {
     a.cwd === b.cwd &&
     a.updatedAt === b.updatedAt &&
     a.modelId === b.modelId &&
+    a.archivedAt === b.archivedAt &&
+    a.trashedAt === b.trashedAt &&
     a.runState === b.runState
   )
 }
@@ -93,19 +116,38 @@ function mergeSnapshot(previous: AgentChat | null, next: AgentChat): AgentChat {
 export function GeneralAgentChat({
   visible,
   focusTitleRequest,
+  focusComposerRequest,
   request,
   onSessionsChange,
   onSessionChange,
   onOpenModels,
+  workspaceFolder,
+  onAddFolder,
+  onSelectFiles,
+  scopePaths = [],
+  scopeDirs = [],
 }: Props) {
   const { lang } = useI18n()
   const t = generalAgentLabels(lang)
   const { s } = useSidebarText()
   const api = window.nawaGeneralAgent
+  const headerTarget = useContext(ChatHeaderTarget)
+  const headerAttached = !!headerTarget
+  const modeActive = headerTarget?.active !== false
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const onHistoryOpenChange = headerTarget?.onHistoryOpenChange
+  useEffect(() => {
+    if (!modeActive || headerTarget?.sharedHistory === 'consumer') return
+    onHistoryOpenChange?.(historyOpen)
+    return () => onHistoryOpenChange?.(false)
+  }, [modeActive, historyOpen, onHistoryOpenChange, headerTarget?.sharedHistory])
+  const historyAnchor = useRef<HTMLDivElement>(null)
   const [sessions, setSessions] = useState<AgentChatSummary[]>([])
   const [chat, setChat] = useState<AgentChat | null>(null)
   const [model, setModel] = useState('')
   const [draft, setDraft] = useState('')
+  const [draftReady, setDraftReady] = useState(false)
+  const [draftError, setDraftError] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [ready, setReady] = useState(false)
@@ -115,6 +157,7 @@ export function GeneralAgentChat({
   const [pending, setPending] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
   const focusedRequest = useRef(0)
+  const focusedComposerRequest = useRef(0)
   const scroll = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const previousScroll = useRef<{ height: number; top: number } | null>(null)
@@ -125,20 +168,88 @@ export function GeneralAgentChat({
   const selection = useRef(0)
   const sequence = useRef(0)
   const alive = useRef(false)
-  const drafts = useRef(new Map<string | null, string>())
+  const drafts = useRef(new Map<string, DraftBuffer>())
+  const activeDraft = useRef<DraftBuffer | null>(null)
+  const draftSubscription = useRef<(() => void) | undefined>(undefined)
   const shown = useRef(visible)
   shown.current = visible
   const restoreModel = useRef(false)
   const initialized = useRef(false)
   const handledRequest = useRef<number | undefined>(undefined)
+  const chooseRef = useRef<(id: string | null) => void>(() => {})
   const active = !!chat?.running
+  const saveFailed = !!chat?.saveError
   const turns = useMemo(() => (chat ? agentTurns(chat) : []), [chat])
+  const waiting = sessions.find((session) => session.runState === 'waiting')
+  const running = sessions.find((session) => session.runState === 'running')
+  const saveAttention = sessions.find((session) => session.runState === 'save-failed')
+  usePanelActivity(
+    'ai',
+    'general-agent',
+    saveAttention || draftError
+      ? { kind: 'error', text: s('Save needs attention') }
+      : waiting
+        ? { kind: 'attention', text: t.waiting }
+        : running
+          ? { kind: 'busy', text: t.running }
+          : null,
+  )
+  const bindDraft = useCallback((buffer: DraftBuffer) => {
+    draftSubscription.current?.()
+    activeDraft.current = buffer
+    const update = () => {
+      setDraft(buffer.getSnapshot().text)
+      setDraftError(buffer.error)
+    }
+    update()
+    draftSubscription.current = buffer.subscribe(update)
+    setDraftReady(true)
+  }, [])
+  const draftId = selected.current ?? 'general:new'
+  useEffect(() => {
+    let live = true
+    setDraftReady(false)
+    setDraftError(null)
+    const cached = drafts.current.get(draftId)
+    void (cached ? Promise.resolve(cached) : DraftBuffer.load(draftId, window.nawaHistory))
+      .then((buffer) => {
+        if (!live) return
+        drafts.current.set(draftId, buffer)
+        bindDraft(buffer)
+      })
+      .catch((cause) => {
+        if (live) setDraftError(errorMessage(cause))
+      })
+    return () => {
+      live = false
+      draftSubscription.current?.()
+      draftSubscription.current = undefined
+      const current = activeDraft.current
+      if (current) void current.flush().catch(() => undefined)
+    }
+  }, [draftId, bindDraft, retry])
+  useEffect(() => {
+    if (!modeActive || (!headerAttached && !visible)) setHistoryOpen(false)
+  }, [modeActive, headerAttached, visible])
 
   useEffect(() => {
     if (!visible || !focusTitleRequest || focusedRequest.current === focusTitleRequest) return
     focusedRequest.current = focusTitleRequest
     title.current?.focus()
   }, [visible, focusTitleRequest])
+  useEffect(() => {
+    if (
+      !visible ||
+      !focusComposerRequest ||
+      focusedComposerRequest.current === focusComposerRequest
+    )
+      return
+    const control = title.current?.parentElement?.querySelector<HTMLElement>('.nawa-chat-mode')
+    if (control) {
+      focusedComposerRequest.current = focusComposerRequest
+      control.focus()
+    }
+  }, [visible, focusComposerRequest])
 
   const apply = useCallback((record: AgentChat) => {
     if (selected.current !== record.id) return
@@ -148,10 +259,27 @@ export function GeneralAgentChat({
       restoreModel.current = false
       setModel(record.modelId)
     }
-    const { id, title, cwd, updatedAt, modelId } = record
-    const runState = record.running ? (record.approvals.length ? 'waiting' : 'running') : undefined
+    const { id, title, cwd, updatedAt, modelId, archivedAt, trashedAt } = record
+    const runState = record.saveError
+      ? 'save-failed'
+      : record.saving
+        ? 'saving'
+        : record.running
+          ? record.approvals.length
+            ? 'waiting'
+            : 'running'
+          : undefined
     setSessions((old) => {
-      const summary: AgentChatSummary = { id, title, cwd, updatedAt, modelId, runState }
+      const summary: AgentChatSummary = {
+        id,
+        title,
+        cwd,
+        updatedAt,
+        modelId,
+        runState,
+        archivedAt,
+        trashedAt,
+      }
       if (
         sameSummary(
           old.find((item) => item.id === id),
@@ -178,6 +306,10 @@ export function GeneralAgentChat({
         }
       } catch (cause) {
         if (alive.current && selected.current === id && ticket === sequence.current) {
+          if (/general agent chat not found/i.test(errorMessage(cause))) {
+            chooseRef.current(null)
+            return
+          }
           setError(errorMessage(cause))
           setLoadFailed(true)
           setLoading(false)
@@ -200,8 +332,12 @@ export function GeneralAgentChat({
       pinned.current = true
       previousScroll.current = null
       restoreModel.current = !!id
-      if (!id) drafts.current.delete(null)
-      setDraft(drafts.current.get(id) ?? '')
+      const nextDraft = drafts.current.get(id ?? 'general:new')
+      if (nextDraft) bindDraft(nextDraft)
+      else {
+        setDraft('')
+        setDraftReady(false)
+      }
       setError('')
       setLoadFailed(false)
       setChat(null)
@@ -209,8 +345,9 @@ export function GeneralAgentChat({
       setLoading(!!id)
       if (id) void refresh(id)
     },
-    [refresh],
+    [refresh, bindDraft],
   )
+  chooseRef.current = choose
 
   useEffect(() => {
     alive.current = true
@@ -307,33 +444,62 @@ export function GeneralAgentChat({
   }
 
   const changeDraft = (value: string) => {
-    drafts.current.set(selected.current, value)
-    setDraft(value)
+    if (draftReady) activeDraft.current?.edit(value)
   }
   async function ensureChat() {
     if (chat) return chat
     const ticket = selection.current
+    const sourceDraft = activeDraft.current
     const record = await api.create()
+    const nextDraft = await DraftBuffer.load(record.id, window.nawaHistory)
+    if (sourceDraft) nextDraft.edit(sourceDraft.getSnapshot().text)
+    await nextDraft.flush()
+    drafts.current.set(record.id, nextDraft)
     if (alive.current && ticket === selection.current) {
+      // Include typing that arrived during chat creation, then redirect future edits atomically.
+      if (sourceDraft) nextDraft.edit(sourceDraft.getSnapshot().text)
       selected.current = record.id
-      if (drafts.current.has(null)) {
-        drafts.current.set(record.id, drafts.current.get(null)!)
-        drafts.current.delete(null)
-      }
+      bindDraft(nextDraft)
       apply(record)
+      if (sourceDraft?.getSnapshot().id === 'general:new')
+        void sourceDraft
+          .capture()
+          .then((snapshot) => sourceDraft.consume(snapshot.revision))
+          .catch(() => undefined)
     }
     return record
   }
   function send() {
     const prompt = draft.trim()
-    if (!prompt || active || loading || loadFailed) return
+    if (
+      !prompt ||
+      active ||
+      saveFailed ||
+      loading ||
+      loadFailed ||
+      !draftReady ||
+      !activeDraft.current
+    )
+      return
+    const ticket = selection.current
+    const folderForTurn = workspaceFolder
+    const resources = selectionSnapshot(folderForTurn ?? null, scopePaths, scopeDirs)
     void perform(async () => {
+      const submitted = await activeDraft.current!.capture()
+      if (!alive.current || ticket !== selection.current) return
       const record = await ensureChat()
-      await api.send(record.id, prompt, model)
-      if (drafts.current.get(record.id) === draft) {
-        drafts.current.delete(record.id)
-        if (alive.current && selected.current === record.id) setDraft('')
-      }
+      if (!alive.current || ticket !== selection.current) return
+      const writer = drafts.current.get(record.id)!
+      const captured = await writer.capture()
+      // One backend transaction binds the working folder, resource snapshot and task.
+      if (folderForTurn !== undefined) await api.send(record.id, prompt, model, resources)
+      else if (resources.files.length || resources.directories.length)
+        await api.send(record.id, prompt, model, {
+          files: resources.files,
+          directories: resources.directories,
+        })
+      else await api.send(record.id, prompt, model)
+      if (captured.text === submitted.text) await writer.consume(captured.revision)
       await refresh(record.id)
     })
   }
@@ -369,224 +535,335 @@ export function GeneralAgentChat({
       })
     })
   }
-  const controlsDisabled = loading || loadFailed || pending || active
-  const history = (
+  const resources = selectionSnapshot(workspaceFolder ?? null, scopePaths, scopeDirs)
+  const controlsDisabled = loading || loadFailed || pending || active || saveFailed || !draftReady
+  const newChatAction = (
+    <ChatNewButton
+      lang={lang}
+      label={t.newChat}
+      disabled={loading || pending || saveFailed || !chat}
+      onClick={() => {
+        setError('')
+        choose(null)
+      }}
+    />
+  )
+  const historyControl = (
+    <ChatHistoryControl
+      anchorRef={historyAnchor}
+      open={historyOpen}
+      onToggle={() => {
+        if (!historyOpen) headerTarget?.onPrepareHistory?.()
+        setHistoryOpen((open) => !open)
+      }}
+    >
+      {historyOpen && (
+        <AgentHistoryPanel
+          sessions={sessions}
+          currentId={chat?.id ?? null}
+          anchorRef={historyAnchor}
+          placement={headerTarget?.historyPlacement ?? 'below'}
+          onOpen={(id) => {
+            choose(id)
+            setHistoryOpen(false)
+            headerTarget?.onShowChat?.()
+          }}
+          onNew={() => {
+            choose(null)
+            setHistoryOpen(false)
+            headerTarget?.onShowChat?.()
+          }}
+          onClose={() => setHistoryOpen(false)}
+        />
+      )}
+    </ChatHistoryControl>
+  )
+  const optionsAction = headerTarget && (
+    <ChatOptionsMenu lang={lang} className="ex-tool">
+      {(closeMenu) => (
+        <>
+          {headerTarget.panelActions(closeMenu)}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              closeMenu()
+              if (headerTarget.sharedHistory === 'consumer') headerTarget.onOpenSharedHistory?.()
+              else {
+                headerTarget.onPrepareHistory?.()
+                setHistoryOpen(true)
+              }
+            }}
+          >
+            <Icon name="recent" size={16} />
+            {s('Manage history')}
+          </button>
+        </>
+      )}
+    </ChatOptionsMenu>
+  )
+  const transcript = (
     <>
-      <button
-        type="button"
-        className="ai-header-btn"
-        title={t.newChat}
-        aria-label={t.newChat}
-        disabled={loading || pending || !chat}
-        onClick={() => {
-          setError('')
-          choose(null)
+      {loading ? (
+        <p role="status">{t.loading}</p>
+      ) : (
+        !chat?.entries.length && !loadFailed && <ChatEmpty>{t.empty}</ChatEmpty>
+      )}
+      {chat?.before && (
+        <button
+          type="button"
+          className="ws-chat-close pi-earlier"
+          disabled={pending}
+          onClick={earlier}
+        >
+          {t.previous}
+        </button>
+      )}
+      {turns.map(({ user, activity, messages }) => (
+        <Fragment key={activity.id}>
+          {user && <TranscriptEntry {...user} you={t.you} />}
+          <ActivityTimeline activity={activity} loadDetails={loadDetails} />
+          {messages.map((entry) => (
+            <TranscriptEntry
+              key={entry.id}
+              {...entry}
+              you={t.you}
+              chatId={chat?.id}
+              turnId={user?.id}
+            />
+          ))}
+        </Fragment>
+      ))}
+    </>
+  )
+  const footer = (
+    <>
+      {!!(chat?.archivedAt || chat?.trashedAt) && (
+        <div role="status" className="ws-chat-notice">
+          {s('Restore this conversation before sending.')}{' '}
+          <button
+            type="button"
+            className="ws-chat-close"
+            disabled={pending}
+            onClick={() =>
+              void perform(async () => {
+                if (chat.trashedAt) await api.restore(chat.id)
+                else await api.archive(chat.id, false)
+                await refresh(chat.id)
+              })
+            }
+          >
+            {s('Restore')}
+          </button>
+        </div>
+      )}
+      {chat?.saving && (
+        <p role="status" className="ws-chat-notice">
+          {s('Saving conversation')}
+        </p>
+      )}
+      {chat?.saveError && (
+        <div role="alert" className="ws-chat-notice">
+          {s('Save needs attention')}: {chat.saveError}{' '}
+          <button
+            type="button"
+            className="ws-chat-close"
+            disabled={pending}
+            onClick={() =>
+              void perform(async () => {
+                await api.retrySave(chat.id)
+                await refresh(chat.id)
+              })
+            }
+          >
+            {s('Retry saving')}
+          </button>
+        </div>
+      )}
+      {draftError && (
+        <div role="alert" className="ws-chat-notice">
+          {s('Save needs attention')}: {draftError}{' '}
+          <button
+            type="button"
+            className="ws-chat-close"
+            onClick={() => {
+              if (draftReady && activeDraft.current)
+                void activeDraft.current
+                  .flush()
+                  .catch((cause) => setDraftError(errorMessage(cause)))
+              else setRetry((value) => value + 1)
+            }}
+          >
+            {s('Retry saving')}
+          </button>
+        </div>
+      )}
+      {active && (
+        <div role="status" className="ex-sr-only">
+          {chat?.approvals.length ? t.waiting : t.running}
+        </div>
+      )}
+      {!!chat?.approvals.length && (
+        <div className="pi-approvals">
+          {chat.approvals.map((approval) => (
+            <section key={approval.id} className="pi-approval" aria-label={t.approval}>
+              <strong>
+                {t.approval} · <bdi>{approval.tool}</bdi>
+              </strong>
+              <div className="pi-approval-body" tabIndex={0} aria-label={t.approval}>
+                <div className="pi-approval-folder">
+                  {t.folder} · <bdi>{chat.cwd}</bdi>
+                </div>
+                <pre dir="ltr">{approval.details}</pre>
+                <p>{t.permissions}</p>
+                <ApprovalDocument approval={approval} cwd={chat.cwd} onError={setError} />
+              </div>
+              <div className="pi-approval-actions">
+                {[false, true].map((allow) => (
+                  <button
+                    type="button"
+                    key={String(allow)}
+                    className={allow ? 'ex-primary' : 'ex-secondary'}
+                    disabled={pending}
+                    onClick={() =>
+                      void perform(async () => {
+                        await api.decide(chat.id, approval.id, allow)
+                        await refresh(chat.id)
+                      })
+                    }
+                  >
+                    {allow ? t.allow : t.deny}
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+      {error && (
+        <div className="ws-chat-notice" role="alert">
+          {error}{' '}
+          {onOpenModels && /model|provider|profile|api key/i.test(error) && (
+            <button type="button" className="ws-chat-close" onClick={onOpenModels}>
+              {t.modelSettings}
+            </button>
+          )}
+          {loadFailed && (
+            <button
+              type="button"
+              className="ws-chat-close"
+              onClick={() => {
+                setError('')
+                if (ready && selected.current) void refresh(selected.current)
+                else setRetry((n) => n + 1)
+              }}
+            >
+              {t.retry}
+            </button>
+          )}
+        </div>
+      )}
+      <UniversalChatComposer
+        resourceKey={chat?.id ?? 'draft'}
+        labels={{ send: t.send, stop: t.stop }}
+        onSelectFiles={onSelectFiles}
+        onAddFolder={onAddFolder}
+        resources={{
+          selection: resources,
+          disabled: controlsDisabled,
+          model: {
+            lang,
+            compact: true,
+            disabled: controlsDisabled,
+            loadSettings,
+            initialId: model,
+            onChange: setModel,
+            translate: s,
+            emptyHint: s('Add saved models in Models.'),
+            onOpenSettings: onOpenModels,
+          },
+          sourceOverride:
+            workspaceFolder === undefined ? (
+              <div className="nawa-composer-source-status pi-folder-row">
+                <Icon name="folder" size={16} />
+                <span title={chat?.cwd ?? t.defaultFolder}>
+                  <span className="pi-folder-label">{t.folder}</span>
+                  <bdi>{chat?.cwd ?? t.defaultFolder}</bdi>
+                </span>
+                <button
+                  type="button"
+                  className="pi-folder-button"
+                  disabled={controlsDisabled}
+                  title={t.chooseFolder}
+                  aria-label={t.chooseFolder}
+                  onClick={() =>
+                    void perform(async () => {
+                      const record = await ensureChat()
+                      apply(await api.pickFolder(record.id))
+                    })
+                  }
+                >
+                  {t.chooseFolder}
+                </button>
+              </div>
+            ) : undefined,
         }}
-      >
-        <Icon name="plus" size={17} />
-      </button>
-      <select
-        className="pi-history"
-        aria-label={t.history}
-        value={chat?.id ?? ''}
-        disabled={loading || pending || !sessions.length}
-        onChange={(event) => {
-          const id = event.currentTarget.value
-          if (!id) return
-          choose(id)
+        notice={
+          active &&
+          workspaceFolder !== undefined &&
+          chat &&
+          workspaceFolder !== chat.cwd && (
+            <p className="pi-running-folder" role="status">
+              {t.runningFolder}: <bdi>{chat.cwd}</bdi>. {t.nextFolder}
+            </p>
+          )
+        }
+        composer={{
+          value: draft,
+          busy: active,
+          readOnly: !draftReady,
+          sendDisabled:
+            loading ||
+            loadFailed ||
+            pending ||
+            saveFailed ||
+            !draftReady ||
+            !!draftError ||
+            !!chat?.archivedAt ||
+            !!chat?.trashedAt,
+          onChange: changeDraft,
+          onSend: send,
+          onStop: () => {
+            if (chat)
+              void api
+                .stop(chat.id)
+                .then(() => refresh(chat.id))
+                .catch((cause) => {
+                  if (alive.current && selected.current === chat.id) setError(errorMessage(cause))
+                })
+          },
         }}
-      >
-        {!chat && <option value="">{t.newChat}</option>}
-        {sessions.map((item) => (
-          <option key={item.id} value={item.id}>
-            {item.title}
-          </option>
-        ))}
-      </select>
+      />
     </>
   )
   return (
-    <div className="ws-chat workspace-chat-main nawa-chat-panel pi-chat">
-      <header className="pi-screen-header">
-        <h1 ref={title} tabIndex={-1}>
-          {t.agent}
-        </h1>
-        <div className="pi-history-row">{history}</div>
-      </header>
-      <div className="pi-folder-row">
-        <Icon name="folder" size={16} />
-        <span title={chat?.cwd ?? t.defaultFolder}>
-          <span className="pi-folder-label">{t.folder}</span>
-          <bdi>{chat?.cwd ?? t.defaultFolder}</bdi>
-        </span>
-        <button
-          type="button"
-          className="pi-folder-button"
-          disabled={controlsDisabled}
-          title={t.chooseFolder}
-          aria-label={t.chooseFolder}
-          onClick={() =>
-            void perform(async () => {
-              const record = await ensureChat()
-              apply(await api.pickFolder(record.id))
-            })
-          }
-        >
-          {t.chooseFolder}
-        </button>
-      </div>
-      <div
-        className="ws-chat-scroll"
-        ref={scroll}
-        onScroll={() => {
-          const el = scroll.current
-          if (el) pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
-        }}
-      >
-        <div className="ws-chat-log" aria-label={t.agent}>
-          {loading ? (
-            <p role="status">{t.loading}</p>
-          ) : (
-            !chat?.entries.length &&
-            !loadFailed && (
-              <div className="ws-chat-empty">
-                <Icon name="code" size={28} />
-                <h2>{t.newChat}</h2>
-                <p>{t.empty}</p>
-              </div>
-            )
-          )}
-          {chat?.before && (
-            <button
-              type="button"
-              className="ws-chat-close pi-earlier"
-              disabled={pending}
-              onClick={earlier}
-            >
-              {t.previous}
-            </button>
-          )}
-          {turns.map(({ user, activity, messages }) => (
-            <Fragment key={activity.id}>
-              {user && <TranscriptEntry {...user} you={t.you} />}
-              <ActivityTimeline activity={activity} loadDetails={loadDetails} />
-              {messages.map((entry) => (
-                <TranscriptEntry
-                  key={entry.id}
-                  {...entry}
-                  you={t.you}
-                  chatId={chat?.id}
-                  turnId={user?.id}
-                />
-              ))}
-            </Fragment>
-          ))}
-        </div>
-      </div>
-      <footer className="ws-chat-footer">
-        {active && (
-          <div role="status" className="ex-sr-only">
-            {chat?.approvals.length ? t.waiting : t.running}
-          </div>
-        )}
-        {!!chat?.approvals.length && (
-          <div className="pi-approvals">
-            {chat.approvals.map((approval) => (
-              <section key={approval.id} className="pi-approval" aria-label={t.approval}>
-                <strong>
-                  {t.approval} · <bdi>{approval.tool}</bdi>
-                </strong>
-                <div className="pi-approval-body" tabIndex={0} aria-label={t.approval}>
-                  <div className="pi-approval-folder">
-                    {t.folder} · <bdi>{chat.cwd}</bdi>
-                  </div>
-                  <pre dir="ltr">{approval.details}</pre>
-                  <p>{t.permissions}</p>
-                  <ApprovalDocument approval={approval} cwd={chat.cwd} onError={setError} />
-                </div>
-                <div className="pi-approval-actions">
-                  {[false, true].map((allow) => (
-                    <button
-                      type="button"
-                      key={String(allow)}
-                      className={allow ? 'ex-primary' : 'ex-secondary'}
-                      disabled={pending}
-                      onClick={() =>
-                        void perform(async () => {
-                          await api.decide(chat.id, approval.id, allow)
-                          await refresh(chat.id)
-                        })
-                      }
-                    >
-                      {allow ? t.allow : t.deny}
-                    </button>
-                  ))}
-                </div>
-              </section>
-            ))}
-          </div>
-        )}
-        {error && (
-          <div className="ws-chat-notice" role="alert">
-            {error}{' '}
-            {onOpenModels && /model|provider|profile|api key/i.test(error) && (
-              <button type="button" className="ws-chat-close" onClick={onOpenModels}>
-                {t.modelSettings}
-              </button>
-            )}
-            {loadFailed && (
-              <button
-                type="button"
-                className="ws-chat-close"
-                onClick={() => {
-                  setError('')
-                  if (ready && selected.current) void refresh(selected.current)
-                  else setRetry((n) => n + 1)
-                }}
-              >
-                {t.retry}
-              </button>
-            )}
-          </div>
-        )}
-        <div className="ws-chat-composer">
-          <AiComposer
-            value={draft}
-            ariaLabel={t.compose}
-            placeholder={t.compose}
-            hintIdle=""
-            hintBusy=""
-            iconOnly
-            sendLabel={t.send}
-            stopLabel={t.stop}
-            busy={active}
-            sendDisabled={loading || loadFailed || pending}
-            onChange={changeDraft}
-            onSend={send}
-            onStop={() => {
-              if (chat)
-                void api
-                  .stop(chat.id)
-                  .then(() => refresh(chat.id))
-                  .catch((cause) => {
-                    if (alive.current && selected.current === chat.id) setError(errorMessage(cause))
-                  })
-            }}
-            footerStart={
-              <ChatModelPicker
-                key={chat?.id || 'draft'}
-                compact
-                disabled={controlsDisabled}
-                loadSettings={loadSettings}
-                initialId={model}
-                onChange={setModel}
-                translate={s}
-                onOpenSettings={onOpenModels}
-              />
-            }
-          />
-        </div>
-      </footer>
-    </div>
+    <UniversalChatPanel
+      runtime="agent"
+      empty={!loading && !loadFailed && !chat?.entries.length}
+      patterns={!loading && !loadFailed}
+      label={t.agent}
+      headingRef={title}
+      newChat={newChatAction}
+      history={historyControl}
+      options={optionsAction}
+      scrollRef={scroll}
+      onScroll={() => {
+        const el = scroll.current
+        if (el) pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+      }}
+      footer={footer}
+    >
+      {transcript}
+    </UniversalChatPanel>
   )
 }

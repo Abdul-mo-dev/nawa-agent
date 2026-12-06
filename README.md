@@ -8,14 +8,14 @@ Nawa is an office workspace built on an [upstream open-source project](NOTICE). 
 
 ## What Nawa provides
 
-The desktop opens on Home. Use Files for folder browsing and selected-source Workspace Chat, Search to find files across registered folders, and General Agent for Pi tasks. Each open document keeps its own editor tab and File Chat.
+The desktop opens on Home. Use the existing **Workspace folders** section to browse folders in the shared directory panel; there is no separate Workspace folders navigation tab. The sidebar lists folders; the main panel lists their files. Choose **Workspace chat** or **General agent** in the composer, and choose a model above the composer on the right. **Conversation history**, directly below Workspace folders, opens beside the sidebar for the selected chat mode. Search finds files across registered folders, and each open document keeps its own editor tab and File Chat.
 
 - Open directories, select files and ask questions across the selected sources.
 - Workspace Chat and General Agent display Mermaid diagrams, styled HTML, tables, images and file artifacts directly in their replies. [Inline response guide](docs/general-agent.md#inline-responses-in-workspace-chat-and-general-agent).
 - Read and edit an open document through its own assistant and editor tools.
 - Review proposed directory file changes before saving them.
 - Prepare selected files for knowledge search and table analysis.
-- Open **General Agent** in the desktop navigation to write code, run scripts and inspect command results with the Pi harness. Each tool call shows its arguments for approval. See the [General agent guide](docs/general-agent.md).
+- Choose **General agent** in the shared composer to write code, run scripts and inspect command results with the Pi harness. The opened folder supplies its working directory for the next task, and selected files and folders are included as resource references. It can also start without an open folder. Each tool call shows its arguments for approval. See the [General agent guide](docs/general-agent.md).
 - Configure local llama.cpp models or remote API providers, with model selection per chat.
 - Use the bundled `nawa` CLI or optional MCP integrations for document automation.
 
@@ -73,7 +73,7 @@ nawa docs check report.docx --json
 
 ## Documentation
 
-The [documentation index](docs/README.md) covers chat behavior, models, knowledge, analytics, supported formats and deployment.
+The [documentation index](docs/README.md) covers chat behavior, models, knowledge, analytics, supported formats and deployment. The [codebase review](docs/nawa-codebase-review.md) explains the architecture, shared chat layout, persistence boundaries and validation scope in one place.
 
 For bugs and feature requests, use [Nawa issues](https://github.com/Abdul-mo-dev/nawa-agent/issues). For security reports, follow [SECURITY.md](SECURITY.md).
 

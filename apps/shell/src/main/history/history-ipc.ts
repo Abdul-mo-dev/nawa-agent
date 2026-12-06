@@ -1,5 +1,5 @@
 import { app, ipcMain, shell, type WebContents } from 'electron'
-import { join } from 'node:path'
+import { conversationDatabasePath } from '../conversations/database'
 import { Worker } from 'node:worker_threads'
 import { CONVERSATION_CHANNEL, isHistoryScanCancelled } from '../../shared/conversation-api'
 import workerSource from './history-worker.cjs?raw'
@@ -20,10 +20,14 @@ interface WorkerReply {
 const OPERATIONS = new Set([
   'initialize',
   'list',
+  'listFolders',
   'create',
   'get',
   'export',
   'save',
+  'getDraft',
+  'saveDraft',
+  'consumeDraft',
   'rename',
   'delete',
   'restore',
@@ -40,13 +44,16 @@ const OPERATIONS = new Set([
 
 /** A single trusted worker owns the SQLite connection; filesystem scans are bounded and asynchronous. */
 export function registerHistoryIpc(options: Options) {
-  const databasePath = join(app.getPath('userData'), 'history', 'conversations.sqlite3')
+  const databasePath = conversationDatabasePath(app.getPath('userData'))
   let worker: Worker | null = null
   let ready: Promise<void> | null = null
   let nextId = 0
   let closing = false
   let quitRequested = false
+  let beforeClose: (() => Promise<unknown>) | undefined
+  let busyConversation: ((id: string) => boolean) | undefined
   let beforeRead: (() => Promise<unknown>) | undefined
+  let afterPurge: ((id: string) => void) | undefined
   const clients = new Set<number>()
   const pending = new Map<
     number,
@@ -165,6 +172,13 @@ export function registerHistoryIpc(options: Options) {
     }
     if (typeof operation !== 'string' || !OPERATIONS.has(operation))
       throw new Error('Unsupported history operation.')
+    if (
+      operation === 'save' &&
+      payload &&
+      typeof payload === 'object' &&
+      'consumeDraftRevision' in payload
+    )
+      throw new Error('Draft consumption belongs to an accepted backend request.')
     const owner = event.sender.id
     if (!clients.has(owner)) {
       clients.add(owner)
@@ -178,7 +192,34 @@ export function registerHistoryIpc(options: Options) {
       shell.showItemInFolder(databasePath)
       return
     }
-    if (['list', 'get', 'create'].includes(operation)) await beforeRead?.()
+    if (
+      ['list', 'listFolders', 'get', 'create', 'getDraft', 'saveDraft', 'consumeDraft'].includes(
+        operation,
+      )
+    )
+      await beforeRead?.()
+    if (
+      [
+        'save',
+        'rename',
+        'delete',
+        'restore',
+        'purge',
+        'archive',
+        'branch',
+        'revise',
+        'switchVersion',
+        'capture',
+      ].includes(operation) &&
+      payload &&
+      typeof payload === 'object' &&
+      'id' in payload &&
+      typeof payload.id === 'string' &&
+      busyConversation?.(payload.id)
+    )
+      throw new Error(
+        'Wait for the active conversation task to finish before changing its history.',
+      )
     const scanning = operation === 'capture' || operation === 'compare'
     const roots = scanning ? await options.roots() : []
     if (
@@ -209,6 +250,14 @@ export function registerHistoryIpc(options: Options) {
       payload = { ...payload, sourceId: known?.sourceId, chatKind }
     }
     const result = await call(operation, payload, owner, roots)
+    if (
+      operation === 'purge' &&
+      payload &&
+      typeof payload === 'object' &&
+      'id' in payload &&
+      typeof payload.id === 'string'
+    )
+      afterPurge?.(payload.id)
     if (scanning && isHistoryScanCancelled(result)) return result
     if (scanning && JSON.stringify(roots) !== JSON.stringify(await options.roots())) {
       throw new Error('Workspace folders changed during the fingerprint check. Check again.')
@@ -224,6 +273,7 @@ export function registerHistoryIpc(options: Options) {
     const instance = worker
     void (async () => {
       try {
+        await beforeClose?.()
         await call('close', {})
       } catch {
         /* SQLite transactions remain crash-safe. */
@@ -236,6 +286,31 @@ export function registerHistoryIpc(options: Options) {
     })()
   })
   return {
+    beforeClose: (callback: () => Promise<unknown>) => {
+      beforeClose = callback
+    },
+    guardActiveRuns: (callback: (id: string) => boolean) => {
+      busyConversation = callback
+    },
+    onPurged: (callback: (id: string) => void) => {
+      afterPurge = callback
+    },
+    repository: {
+      get: async (id: string) => {
+        await beforeRead?.()
+        return (await call('get', {
+          id,
+        })) as import('../../shared/conversation-api').ConversationRecord
+      },
+      save: (input: import('../../shared/conversation-api').HistorySave) =>
+        call('save', input) as ReturnType<
+          import('../../shared/conversation-api').ConversationHistoryApi['save']
+        >,
+      consumeDraft: (input: { id: string; revision: number }) =>
+        call('consumeDraft', input) as ReturnType<
+          import('../../shared/conversation-api').ConversationHistoryApi['consumeDraft']
+        >,
+    },
     artifactSelection: async (id: string, messageId: string) => {
       await beforeRead?.()
       return (await call('artifactSelection', { id, messageId })) as {

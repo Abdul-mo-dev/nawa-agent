@@ -24,6 +24,7 @@ import type {
   DirectoryPrepareContext,
 } from '../../shared/directory-actions-api'
 import { DIRECTORY_ACTION_CHANNEL } from '../../shared/directory-actions-api'
+import { createDirectoryActionsClient } from '../../shared/directory-actions-client'
 import { DirectoryActionManager } from './manager'
 import { assertOriginalClosed, nativeBlank, openNativeStage } from './native-runtime'
 import { copyWorkspacePaths, regularFile, hashFile } from './file-safety'
@@ -212,11 +213,7 @@ export function registerDirectoryActionsIpc(options: {
         throw new Error('Unknown file-search action.')
     }
   })
-  ipcMain.handle(DIRECTORY_ACTION_CHANNEL, async (event, action: unknown, ...args: unknown[]) => {
-    if (event.senderFrame !== event.sender.mainFrame || !options.isHomeSender(event.sender))
-      throw new Error('Directory actions are available only from the Nawa workspace.')
-    const owner = event.sender.id
-    trackOwner(event.sender)
+  const dispatch = async (owner: number, action: unknown, ...args: unknown[]) => {
     const m = getManager()
     const id = () => {
       if (typeof args[0] !== 'string' || args[0].length > 100)
@@ -327,7 +324,35 @@ export function registerDirectoryActionsIpc(options: {
       default:
         throw new Error('Unknown directory action.')
     }
+  }
+  ipcMain.handle(DIRECTORY_ACTION_CHANNEL, async (event, action: unknown, ...args: unknown[]) => {
+    if (event.senderFrame !== event.sender.mainFrame || !options.isHomeSender(event.sender))
+      throw new Error('Directory actions are available only from the Nawa workspace.')
+    trackOwner(event.sender)
+    return dispatch(event.sender.id, action, ...args)
   })
+  // Private negative owners are never exposed by preload. Unlike renderer owners,
+  // their lifetime is the run, not the selected panel or WebContents.
+  let nextOwner = -1
+  const createRunOwner = () => {
+    const owner = nextOwner--
+    let closed = false
+    const pending = new Set<Promise<unknown>>()
+    const api = createDirectoryActionsClient((action, ...args) => {
+      if (closed) return Promise.reject(new Error('The run has ended.'))
+      const work = dispatch(owner, action, ...args)
+      pending.add(work)
+      void work.then(() => pending.delete(work), () => pending.delete(work))
+      return work
+    })
+    return { api, async close() {
+      closed = true
+      await getManager().cancelOwner(owner)
+      await Promise.allSettled([...pending])
+      // A begin racing with cancellation may have allocated a new manager run.
+      await getManager().cancelOwner(owner)
+    } }
+  }
   const expiry = setInterval(() => {
     void manager?.expire().catch(console.error)
   }, 60000)
@@ -345,6 +370,7 @@ export function registerDirectoryActionsIpc(options: {
     return key
   }
   return {
+    createRunOwner,
     holdRelocations: (events: import('@nawa/project-store').SourceOperation[]) => {
       for (const event of events) if (event.kind === 'move') hold(event.oldPath, event.newPath!)
     },

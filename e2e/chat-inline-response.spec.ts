@@ -136,7 +136,6 @@ test('Workspace and General Agent render the same inline report, including after
       },
       'http://127.0.0.1:' + address.port + '/v1',
     )
-    await seed(session.cwd)
     let remoteLoads = 0
     await page.route('https://assets.example.org/demo.png', async (route) => {
       remoteLoads++
@@ -223,22 +222,36 @@ test('Workspace and General Agent render the same inline report, including after
       await expect(tsv.getByRole('cell', { name: 'Osaka' })).toBeVisible()
       await expect(tsv.getByRole('cell', { name: '23' })).toBeVisible()
     }
-    await page.getByTestId('shell-destination-agent').click()
+    await page.getByTestId('shell-destination-files').click()
+    await page.getByRole('treeitem', { name: 'Documents', exact: true }).click()
+    const panel = page.locator('.nawa-workspace-control-panel')
+    if (!(await panel.isVisible()))
+      await page.locator('.ex-file-controls .ex-assistant-toggle').click()
+    await page.getByRole('combobox', { name: 'Chat mode', exact: true }).selectOption('agent')
     const pi = page.locator('.pi-chat')
     await pi.getByRole('textbox', { name: 'Message Pi…' }).fill(piQuestion)
     await pi.getByRole('button', { name: 'Send message' }).click()
     const piReply = pi.locator('[data-chat-rich-response]').last()
     await checkReply(piReply)
-    await expect(pi.getByRole('combobox', { name: 'Agent conversations' })).toHaveValue(session.id)
+    await expect
+      .poll(() =>
+        page.evaluate(async (id) => (await window.nawaGeneralAgent.get(id)).cwd, session.id),
+      )
+      .toBe(documents)
+    const history = page.locator('.ex-quick-nav .nawa-chat-history')
+    await history.click()
+    const agentHistory = page.getByRole('dialog', { name: 'Agent conversations', exact: true })
+    await expect(agentHistory.locator(`[data-conversation-id="${session.id}"]`)).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    await page.keyboard.press('Escape')
     expect(remoteLoads).toBe(0)
 
-    await page.getByTestId('shell-destination-files').click()
-    await page.getByRole('treeitem', { name: 'Documents', exact: true }).click()
+    await page.getByRole('combobox', { name: 'Chat mode', exact: true }).selectOption('workspace')
     for (const name of ['report.txt', 'proof.png', 'notes.md', 'sales.csv', 'summary.tsv'])
       await page.locator('.ex-file-row').filter({ hasText: name }).getByRole('checkbox').check()
-    const ws = page.locator('.nawa-workspace-control-panel')
-    if (!(await ws.isVisible()))
-      await page.locator('.ex-file-controls .ex-assistant-toggle').click()
+    const ws = page.locator('.nawa-workspace-panel[aria-label="Workspace chat"]')
     await ws
       .getByRole('combobox', { name: 'Chat model', exact: true })
       .selectOption('inline-report')
@@ -274,11 +287,20 @@ test('Workspace and General Agent render the same inline report, including after
     await page.reload()
     await checkReply(workspaceReply)
     await expect(ws.getByRole('button', { name: /Load image from/ })).toBeVisible()
-    await page.getByTestId('shell-destination-agent').click()
-    await expect(pi.getByRole('combobox', { name: 'Agent conversations' })).toHaveValue(session.id)
-    await pi.getByRole('button', { name: 'New agent chat' }).click()
+    await page.getByRole('combobox', { name: 'Chat mode', exact: true }).selectOption('agent')
+    await history.click()
+    await expect(agentHistory.locator(`[data-conversation-id="${session.id}"]`)).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    await page.keyboard.press('Escape')
+    await page
+      .locator('.nawa-workspace-chat-header')
+      .getByRole('button', { name: 'New agent chat' })
+      .click()
     await expect(pi.locator('[data-chat-rich-response]')).toHaveCount(0)
-    await pi.getByRole('combobox', { name: 'Agent conversations' }).selectOption(session.id)
+    await history.click()
+    await agentHistory.locator(`[data-conversation-id="${session.id}"]`).click()
     await checkReply(piReply)
     await expect(pi.getByRole('button', { name: /Load image from/ })).toBeVisible()
     expect(remoteLoads).toBe(1)
@@ -292,7 +314,7 @@ test('Workspace and General Agent render the same inline report, including after
           async (path) => {
             return (await window.aiOfficeTabs.list()).some((tab) => tab.filePath === path)
           },
-          join(session.cwd, 'report.txt'),
+          join(documents, 'report.txt'),
         ),
       )
       .toBe(true)

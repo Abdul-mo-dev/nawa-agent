@@ -1,3 +1,4 @@
+import type { ResourceSelection } from './resource-selection'
 import type { ActivityStatus } from './directory-activity'
 
 export const GENERAL_AGENT_CHANNEL = 'nawa:general-agent:v1'
@@ -9,7 +10,20 @@ export interface AgentChatSummary {
   cwd: string
   modelId: string
   updatedAt: number
-  runState?: 'running' | 'waiting'
+  archivedAt?: number | null
+  trashedAt?: number | null
+  runState?: 'running' | 'waiting' | 'saving' | 'save-failed'
+}
+export interface AgentHistoryQuery {
+  view?: 'active' | 'archived' | 'trash'
+  folder?: string | null
+  query?: string
+  offset?: number
+  limit?: number
+}
+export interface AgentHistoryList {
+  conversations: AgentChatSummary[]
+  total: number
 }
 export interface AgentEntryActivity {
   status: ActivityStatus
@@ -19,6 +33,7 @@ export interface AgentEntryActivity {
   model?: string
   cwd?: string
   targets?: string[]
+  resources?: ResourceSelection
   revision?: number
 }
 export interface AgentEntry {
@@ -44,19 +59,37 @@ export interface AgentHistoryPage {
 }
 export interface AgentChat extends AgentChatSummary, AgentHistoryPage {
   running: boolean
+  saving?: boolean
+  saveError?: string
   approvals: AgentApproval[]
 }
+export interface AgentHistoryExport {
+  chat: AgentChatSummary
+  entries: Array<AgentEntry & { input?: string }>
+}
+export type AgentResources = Omit<ResourceSelection, 'opened'> & { readonly opened?: string | null }
 export interface GeneralAgentApi {
   showMcpConfig(): Promise<void>
   checkMcpConfig(): Promise<string[]>
   list(): Promise<AgentChatSummary[]>
+  query(input?: AgentHistoryQuery): Promise<AgentHistoryList>
+  listFolders(input?: Pick<AgentHistoryQuery, 'view'>): Promise<string[]>
+  rename(id: string, title: string): Promise<void>
+  archive(id: string, archived: boolean): Promise<void>
+  delete(id: string): Promise<void>
+  restore(id: string): Promise<void>
+  purge(id: string): Promise<void>
+  export(id: string): Promise<AgentHistoryExport>
   create(): Promise<AgentChat>
   get(id: string): Promise<AgentChat>
   getHistory(id: string, before: string): Promise<AgentHistoryPage>
   getToolDetails(id: string, entryId: string): Promise<AgentToolDetails>
   pickFolder(id: string): Promise<AgentChat>
-  send(id: string, prompt: string, modelId?: string): Promise<void>
+  /** Use a registered workspace folder; null restores this chat's private working folder. */
+  setWorkspaceFolder(id: string, folder: string | null): Promise<AgentChat>
+  send(id: string, prompt: string, modelId?: string, resources?: AgentResources): Promise<void>
   stop(id: string): Promise<void>
+  retrySave(id: string): Promise<void>
   decide(id: string, approvalId: string, allow: boolean): Promise<void>
   onChanged(callback: (id: string) => void): () => void
 }

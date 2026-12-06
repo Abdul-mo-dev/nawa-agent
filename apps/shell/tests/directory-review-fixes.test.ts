@@ -7,25 +7,25 @@ import {
   type ActionDependencies,
 } from '../src/main/directory-actions/manager'
 import { hashFile } from '../src/main/directory-actions/file-safety'
-import { analyticsSkill } from '../src/renderer/src/analytics/skill'
-import { directoryRoute, routedDirectorySkill } from '../src/renderer/src/directory-actions/routing'
-import { createDirectorySkill } from '../src/renderer/src/ai/directory-skill'
-import { directoryInspectionSkill } from '../src/renderer/src/directory-actions/inspection-skill'
+import { analyticsSkill } from '../src/application/analytics/skill'
+import { directoryRoute, routedDirectorySkill } from '../src/application/directory-actions/routing'
+import { createDirectorySkill } from '../src/application/ai/directory-skill'
+import { directoryInspectionSkill } from '../src/application/directory-actions/inspection-skill'
 import {
   myAgentKnowledgeSkill,
   prepareMyAgentKnowledgeSkill,
-} from '../src/renderer/src/rag/myagent-skill'
+} from '../src/application/rag/myagent-skill'
 import {
   DirectoryActionClient,
   ApprovalController,
   directoryMutationSkill,
-} from '../src/renderer/src/directory-actions/controller'
+} from '../src/application/directory-actions/controller'
 import {
   actionClaimCorrection,
   historyCandidates,
   restoreCompletedHistory,
-} from '../src/renderer/src/directory-actions/evidence'
-import { activityFacts } from '../src/renderer/src/directory-actions/activity'
+} from '../src/application/directory-actions/evidence'
+import { activityFacts } from '../src/application/directory-actions/activity'
 import type { HistoryMessage } from '../src/shared/conversation-api'
 import type { DirectoryActionsApi } from '../src/shared/directory-actions-api'
 

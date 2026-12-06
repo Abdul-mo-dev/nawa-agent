@@ -1,0 +1,154 @@
+{
+  "date": "2026-12-05",
+  "commit": "77a703bb9a7e82010ed35f1b0c30cb7fd9ea44e9",
+  "tree": "1e912224356457b70e69f76cac8503b64791d35d",
+  "source_zip": "Nawa-Patterns-Source.zip",
+  "branch": "feature/appearance-patterns",
+  "baselines": [
+    {
+      "name": "Review fixes",
+      "commit": "ba4d60f5a45735b14454d9d3b6fb9a361e3b315e",
+      "tree": "678852b6f857644a31185d042383e24518f5cfb8",
+      "patch": "Nawa-Patterns-From-Review-Fixes.patch",
+      "sha256": "e0bbeb9969596abebda3b34f5f2fa894dd7ac050cbe3e19636ed17cd735d7c99",
+      "bytes": 117731
+    },
+    {
+      "name": "Updated source reviewed earlier",
+      "commit": "598f8c45676473a7b74bb4811386784d027a7a37",
+      "tree": "63ff8e6c38a519a9d9d96a77a50bdf1759704179",
+      "patch": "Nawa-Patterns-From-Updated-Source.patch",
+      "sha256": "e562180647f7340cfe2a45b36bafc5e6be839051c28aedb9f92be35f2423fa5b",
+      "bytes": 726801
+    },
+    {
+      "name": "Original GitHub source",
+      "commit": "74a7c59812894f1be25a520909a9279b9e961ec9",
+      "tree": "c3774011e382b54cedc3328702c90201bd74e3ba",
+      "patch": "Nawa-Patterns-Cumulative.patch",
+      "sha256": "99f0edad486a1a4187b6e48c4fd542fd3e8c15f975d256a256c9b8887b13b3a8",
+      "bytes": 1083395
+    }
+  ],
+  "validation": {
+    "focused_tests": 109,
+    "test_files": 17,
+    "architecture_tests": 22,
+    "shell_typecheck": "passed",
+    "shell_build": "passed",
+    "lint_errors": 0,
+    "existing_lint_warnings": 2,
+    "headless_electron": "passed; production React/CSS and mocked preference bridge",
+    "windows_packaged_app_tested": false,
+    "powershell_executed": false,
+    "patches_verified": 3,
+    "exact_tree_match": true,
+    "source_zip_byte_match": true
+  },
+  "source_sha256": "eb8c5c1345e920bf2ca736ca43f458458fbedcb07339b48f7baa212b92cffee1",
+  "source_bytes": 27225907,
+  "source_files": 4889,
+  "changed_files": 32,
+  "kit_files": [
+    {
+      "path": "Apply-Nawa-Patterns.ps1",
+      "bytes": 12082,
+      "sha256": "4342b727dc64c4539119d2aff62748deee0109b1fa2b551b1a8f131c497a60d1"
+    },
+    {
+      "path": "Nawa-Patterns-Cumulative.patch",
+      "bytes": 1083395,
+      "sha256": "99f0edad486a1a4187b6e48c4fd542fd3e8c15f975d256a256c9b8887b13b3a8"
+    },
+    {
+      "path": "Nawa-Patterns-From-Review-Fixes.patch",
+      "bytes": 117731,
+      "sha256": "e0bbeb9969596abebda3b34f5f2fa894dd7ac050cbe3e19636ed17cd735d7c99"
+    },
+    {
+      "path": "Nawa-Patterns-From-Updated-Source.patch",
+      "bytes": 726801,
+      "sha256": "e562180647f7340cfe2a45b36bafc5e6be839051c28aedb9f92be35f2423fa5b"
+    },
+    {
+      "path": "Nawa-Patterns-Implementation.md",
+      "bytes": 10041,
+      "sha256": "71b7846ba9d0072451a283795edf19d7d96205aa5c4c011c85c6309e7d8db5b2"
+    },
+    {
+      "path": "README.md",
+      "bytes": 5320,
+      "sha256": "dc5f6d3f25287ec9acf4008dfbb200682eb418c409b06194856ea9e876b9b9ef"
+    },
+    {
+      "path": "validation/architecture.log",
+      "bytes": 2586,
+      "sha256": "a238cf7c129c23df628b9abc6c8674a0d7c70196701f57b0623b5a422a467e02"
+    },
+    {
+      "path": "validation/boundaries.log",
+      "bytes": 88,
+      "sha256": "f7bd898893dd9acb54bc895b5e5377c88e9bd81b3c514e4a7aa3a7a65660869e"
+    },
+    {
+      "path": "validation/build.log",
+      "bytes": 20952,
+      "sha256": "bf4057f0e29669a88f2ff30b46807ae9eebc8edf70eb3d19de4f8547a744884e"
+    },
+    {
+      "path": "validation/checks.json",
+      "bytes": 375,
+      "sha256": "4b171e71a1169776e606cf8822ebd4ba84eebb4384ff209970d655b45b89f5c5"
+    },
+    {
+      "path": "validation/comments.log",
+      "bytes": 27,
+      "sha256": "2636f037b50b50a7b13752f27b454de6fad9d7ea5a202511758b9b039b2a39ca"
+    },
+    {
+      "path": "validation/diff.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "validation/format.log",
+      "bytes": 2140,
+      "sha256": "daf8cc47bf1c9c024586f99e256d260c55cc1b3433a66687506c4f50fa1fcf08"
+    },
+    {
+      "path": "validation/help-languages.log",
+      "bytes": 172,
+      "sha256": "f9947846cbcaefdd3357bda23c29c08d705f207cd6f44c3e1d91f6e0e8703a31"
+    },
+    {
+      "path": "validation/lint.log",
+      "bytes": 776,
+      "sha256": "9286eb3b45dbb7c825f34133cb5c0c703255b27081c4ec902a66a9f82bbb17da"
+    },
+    {
+      "path": "validation/patch-verification.json",
+      "bytes": 709,
+      "sha256": "cf380438c6a0c4dfc2bf5d7a77459f0fc1c0022544f37e9590314e64380ad138"
+    },
+    {
+      "path": "validation/tests.log",
+      "bytes": 264,
+      "sha256": "a57fdabbb900beecbaf2b91d85548c48e4b479eb6283672984c6fe0ce84edb52"
+    },
+    {
+      "path": "validation/theme.log",
+      "bytes": 35,
+      "sha256": "8fc678a1efd2c01889121977e696e75b10cc826b9fce2030667fa0a79c258dde"
+    },
+    {
+      "path": "validation/typecheck.log",
+      "bytes": 198,
+      "sha256": "e7ac346ae91d454da55f1ef0c6c6d2870b2a10aa00e093ff4c28916ceb89b4f0"
+    },
+    {
+      "path": "validation/visual-check-results.json",
+      "bytes": 2364,
+      "sha256": "6efb4dab390aca9f3b8a44a4aae37f3245cc001e44e859b01644410b18ccd8a3"
+    }
+  ]
+}

@@ -1,16 +1,25 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openConversationDatabase, migrateGeneralAgentHistory } from '../conversations/database'
+import {
+  isResourcePath,
+  resourcePathKey,
+  type ResourceSelection,
+} from '../../shared/resource-selection'
 import type {
   AgentChatSummary,
   AgentEntry,
   AgentEntryActivity,
   AgentHistoryPage,
+  AgentHistoryQuery,
+  AgentHistoryList,
+  AgentHistoryExport,
   AgentToolDetails,
 } from '../../shared/general-agent-api'
 
-const summaryColumns = 'id, title, cwd, modelId, updatedAt'
+const summaryColumns = 'id, title, cwd, modelId, updatedAt, archivedAt, trashedAt'
 export const MAX_VIEW = 2_000_000
 const PAGE_SIZE = 60
 const MAX_PAGE_ENTRIES = 1000
@@ -19,9 +28,15 @@ const MAX_PAGE_ENTRIES = 1000
 export class GeneralAgentStore {
   private readonly db: DatabaseSync
 
-  constructor(readonly directory: string) {
+  constructor(
+    readonly directory: string,
+    databasePath = join(directory, 'chats.sqlite3'),
+  ) {
     mkdirSync(directory, { recursive: true, mode: 0o700 })
-    this.db = new DatabaseSync(join(directory, 'chats.sqlite3'))
+    this.db = openConversationDatabase(databasePath)
+    this.db.function('nawa_resource_path_key', { deterministic: true }, (value) =>
+      resourcePathKey(String(value)),
+    )
     this.db.exec(`
       PRAGMA journal_mode=WAL;
       PRAGMA foreign_keys=ON;
@@ -36,6 +51,22 @@ export class GeneralAgentStore {
       CREATE INDEX IF NOT EXISTS entries_chat ON entries(chatId, seq);
     `)
     this.transaction(() => {
+      const chatColumns = new Set(
+        this.db
+          .prepare('PRAGMA table_info(chats)')
+          .all()
+          .map((column) => column.name),
+      )
+      for (const name of ['archivedAt', 'trashedAt', 'deletedAt'])
+        if (!chatColumns.has(name)) this.db.exec(`ALTER TABLE chats ADD COLUMN ${name} INTEGER`)
+      if (!chatColumns.has('cwdKey'))
+        this.db.exec("ALTER TABLE chats ADD COLUMN cwdKey TEXT NOT NULL DEFAULT ''")
+      this.db.exec(
+        'CREATE INDEX IF NOT EXISTS chats_visible_updated ON chats(deletedAt,trashedAt,archivedAt,updatedAt DESC,id DESC)',
+      )
+      this.db.exec(
+        'CREATE INDEX IF NOT EXISTS chats_folder_updated ON chats(cwdKey,deletedAt,trashedAt,archivedAt,updatedAt DESC,id DESC)',
+      )
       const columns = this.db
         .prepare('PRAGMA table_info(entries)')
         .all()
@@ -57,7 +88,21 @@ export class GeneralAgentStore {
         `)
       }
     })
-    for (const { id } of this.db.prepare('SELECT id FROM chats WHERE running=1').all())
+    if (databasePath !== join(directory, 'chats.sqlite3')) {
+      try {
+        migrateGeneralAgentHistory(this.db, join(directory, 'chats.sqlite3'))
+      } catch (error) {
+        this.db.close()
+        throw error
+      }
+    }
+    // Covers both old common-DB rows and rows just imported from the legacy DB.
+    this.db.exec(
+      "UPDATE chats SET cwdKey=nawa_resource_path_key(cwd) WHERE cwdKey='' AND cwd<>'' AND deletedAt IS NULL",
+    )
+    for (const { id } of this.db
+      .prepare('SELECT id FROM chats WHERE running=1 AND deletedAt IS NULL')
+      .all())
       this.finish(
         String(id),
         'Nawa closed during this turn. Check any tool results before retrying.',
@@ -65,11 +110,12 @@ export class GeneralAgentStore {
       )
   }
 
-  private transaction(fn: () => void) {
+  private transaction<T>(fn: () => T): T {
     this.db.exec('BEGIN IMMEDIATE')
     try {
-      fn()
+      const result = fn()
       this.db.exec('COMMIT')
+      return result
     } catch (error) {
       this.db.exec('ROLLBACK')
       throw error
@@ -77,13 +123,88 @@ export class GeneralAgentStore {
   }
 
   list(): AgentChatSummary[] {
+    return this.query({ limit: 50 }).conversations
+  }
+
+  query(input: AgentHistoryQuery = {}): AgentHistoryList {
+    if (!input || typeof input !== 'object' || Array.isArray(input))
+      throw new Error('Invalid history query.')
+    if (input.view !== undefined && !['active', 'archived', 'trash'].includes(input.view))
+      throw new Error('Invalid history view.')
+    const filters = [
+      'deletedAt IS NULL',
+      input.view === 'trash' ? 'trashedAt IS NOT NULL' : 'trashedAt IS NULL',
+    ]
+    if (input.view !== 'trash')
+      filters.push(input.view === 'archived' ? 'archivedAt IS NOT NULL' : 'archivedAt IS NULL')
+    const args: Array<string | number> = []
+    if (Object.hasOwn(input, 'folder')) {
+      if (input.folder === null) {
+        filters.push('cwdKey=? || id')
+        args.push(resourcePathKey(join(this.directory, 'work')) + '/')
+      } else {
+        if (!isResourcePath(input.folder)) throw new Error('Invalid history folder.')
+        filters.push('cwdKey=?')
+        args.push(resourcePathKey(input.folder))
+      }
+    }
+    if (
+      input.query !== undefined &&
+      (typeof input.query !== 'string' || input.query.length > 200 || input.query.includes('\0'))
+    )
+      throw new Error('Invalid history search.')
+    const query = input.query?.trim()
+    if (query) {
+      filters.push(
+        "(title LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM entries WHERE chatId=chats.id AND text LIKE ? ESCAPE '\\'))",
+      )
+      const pattern = `%${query.replace(/[\\%_]/g, '\\$&')}%`
+      args.push(pattern, pattern)
+    }
+    if (input.offset !== undefined && (!Number.isSafeInteger(input.offset) || input.offset < 0))
+      throw new Error('Invalid history offset.')
+    if (input.limit !== undefined && (!Number.isSafeInteger(input.limit) || input.limit <= 0))
+      throw new Error('Invalid history page size.')
+    const offset =
+      Number.isSafeInteger(input.offset) && input.offset! >= 0
+        ? Math.min(input.offset!, 1000000)
+        : 0
+    const limit =
+      Number.isSafeInteger(input.limit) && input.limit! > 0 ? Math.min(input.limit!, 2000) : 50
+    const where = filters.join(' AND ')
+    const total = Number(
+      this.db.prepare(`SELECT count(*) AS n FROM chats WHERE ${where}`).get(...args)?.n ?? 0,
+    )
+    const conversations = this.db
+      .prepare(
+        `SELECT ${summaryColumns} FROM chats WHERE ${where} ORDER BY updatedAt DESC,id DESC LIMIT ? OFFSET ?`,
+      )
+      .all(...args, limit, offset) as unknown as AgentChatSummary[]
+    return { conversations, total }
+  }
+
+  listFolders(input: Pick<AgentHistoryQuery, 'view'> = {}): string[] {
+    if (!input || typeof input !== 'object' || Array.isArray(input))
+      throw new Error('Invalid history query.')
+    if (input.view !== undefined && !['active', 'archived', 'trash'].includes(input.view))
+      throw new Error('Invalid history view.')
+    const visibility =
+      input.view === 'trash'
+        ? 'trashedAt IS NOT NULL'
+        : `trashedAt IS NULL AND archivedAt IS ${input.view === 'archived' ? 'NOT ' : ''}NULL`
     return this.db
-      .prepare(`SELECT ${summaryColumns} FROM chats ORDER BY updatedAt DESC, rowid DESC`)
-      .all() as unknown as AgentChatSummary[]
+      .prepare(
+        `SELECT MAX(cwd) AS cwd FROM chats WHERE deletedAt IS NULL AND ${visibility}
+      AND cwdKey<>? || id GROUP BY cwdKey ORDER BY cwd`,
+      )
+      .all(resourcePathKey(join(this.directory, 'work')) + '/')
+      .map((row) => String(row.cwd))
   }
 
   summary(id: string): AgentChatSummary {
-    const row = this.db.prepare(`SELECT ${summaryColumns} FROM chats WHERE id=?`).get(id)
+    const row = this.db
+      .prepare(`SELECT ${summaryColumns} FROM chats WHERE id=? AND deletedAt IS NULL`)
+      .get(id)
     if (!row) throw new Error('General agent chat not found.')
     return row as unknown as AgentChatSummary
   }
@@ -93,16 +214,28 @@ export class GeneralAgentStore {
     const cwd = join(this.directory, 'work', id)
     mkdirSync(cwd, { recursive: true, mode: 0o700 })
     this.db
-      .prepare('INSERT INTO chats(id,title,cwd,updatedAt) VALUES(?,?,?,?)')
-      .run(id, 'New chat', cwd, Date.now())
+      .prepare('INSERT INTO chats(id,title,cwd,cwdKey,updatedAt) VALUES(?,?,?,?,?)')
+      .run(id, 'New chat', cwd, resourcePathKey(cwd), Date.now())
     return id
   }
 
   setFolder(id: string, path: string) {
-    this.db.prepare('UPDATE chats SET cwd=?,updatedAt=? WHERE id=?').run(path, Date.now(), id)
+    this.assertEditable(id)
+    if (!isResourcePath(path)) throw new Error('Invalid working folder.')
+    this.db
+      .prepare('UPDATE chats SET cwd=?,cwdKey=?,updatedAt=? WHERE id=?')
+      .run(path, resourcePathKey(path), Date.now(), id)
+  }
+
+  defaultFolder(id: string): string {
+    this.summary(id)
+    const cwd = join(this.directory, 'work', id)
+    mkdirSync(cwd, { recursive: true, mode: 0o700 })
+    return cwd
   }
 
   history(id: string, before?: string, budget = MAX_VIEW): AgentHistoryPage {
+    this.summary(id)
     let upperBound = Number.MAX_SAFE_INTEGER
     if (before !== undefined && before !== 'latest') {
       const cursor = this.db
@@ -154,6 +287,7 @@ export class GeneralAgentStore {
 
   /** A missing pre-migration cwd is deliberately unavailable for local artifact access. */
   artifactFolder(chatId: string, userEntryId: string): string {
+    this.summary(chatId)
     const row = this.db
       .prepare(
         "SELECT json_extract(activity, '$.cwd') AS cwd FROM entries WHERE chatId=? AND id=? AND role='user'",
@@ -165,6 +299,7 @@ export class GeneralAgentStore {
   }
 
   getToolDetails(id: string, entryId: string): AgentToolDetails {
+    this.summary(id)
     const row = this.db
       .prepare(
         "SELECT toolInput,text,activity FROM entries WHERE chatId=? AND id=? AND role='tool'",
@@ -190,6 +325,7 @@ export class GeneralAgentStore {
     tool?: string,
     activity?: AgentEntryActivity,
   ) {
+    this.summary(chatId)
     const id = randomUUID()
     this.db
       .prepare('INSERT INTO entries(chatId,id,role,text,tool,activity) VALUES(?,?,?,?,?,?)')
@@ -213,22 +349,35 @@ export class GeneralAgentStore {
     this.db.prepare('UPDATE entries SET text=? WHERE id=?').run(text, id)
   }
 
-  start(id: string, prompt: string, modelId: string) {
+  start(
+    id: string,
+    prompt: string,
+    modelId: string,
+    targets: string[] = [],
+    cwd?: string,
+    resources?: ResourceSelection,
+  ) {
     this.transaction(() => {
+      // The service has already acquired this turn's shared run lease.
+      this.assertEditable(id, true)
       if (!this.db.prepare('SELECT 1 FROM entries WHERE chatId=? LIMIT 1').get(id))
         this.db
-          .prepare('UPDATE chats SET title=? WHERE id=?')
+          .prepare("UPDATE chats SET title=? WHERE id=? AND title='New chat'")
           .run(prompt.replace(/\s+/g, ' ').slice(0, 80), id)
       const now = Date.now()
       this.append(id, 'user', prompt, undefined, {
         status: 'running',
         startedAt: now,
         model: modelId,
-        cwd: this.summary(id).cwd,
+        cwd: cwd ?? this.summary(id).cwd,
+        ...(targets.length ? { targets } : {}),
+        ...(resources ? { resources } : {}),
       })
       this.db
-        .prepare('UPDATE chats SET running=1, modelId=?,updatedAt=? WHERE id=?')
-        .run(modelId, now, id)
+        .prepare(
+          'UPDATE chats SET running=1, modelId=?,updatedAt=?,cwd=COALESCE(?,cwd),cwdKey=COALESCE(?,cwdKey) WHERE id=?',
+        )
+        .run(modelId, now, cwd ?? null, cwd === undefined ? null : resourcePathKey(cwd), id)
     })
   }
 
@@ -238,6 +387,7 @@ export class GeneralAgentStore {
     status: 'completed' | 'failed' | 'cancelled' | 'incomplete',
   ) {
     this.transaction(() => {
+      this.summary(id)
       const now = Date.now()
       const user = this.db
         .prepare(
@@ -270,5 +420,115 @@ export class GeneralAgentStore {
 
   close() {
     this.db.close()
+  }
+
+  private hasTable(name: string): boolean {
+    return !!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name)
+  }
+
+  private assertIdle(id: string): AgentChatSummary {
+    const chat = this.summary(id)
+    if (
+      this.db.prepare('SELECT running FROM chats WHERE id=?').get(id)?.running ||
+      (this.hasTable('agent_runs') &&
+        this.db
+          .prepare('SELECT 1 FROM agent_runs WHERE conversation_id=? AND finished_at IS NULL')
+          .get(id))
+    )
+      throw new Error(
+        'Wait for the active conversation task to finish before changing its history.',
+      )
+    return chat
+  }
+
+  private assertEditable(id: string, acceptedRun = false): AgentChatSummary {
+    const chat = acceptedRun ? this.summary(id) : this.assertIdle(id)
+    if (acceptedRun && this.db.prepare('SELECT running FROM chats WHERE id=?').get(id)?.running)
+      throw new Error('Wait for the active conversation task to finish before starting another.')
+    if (chat.archivedAt != null || chat.trashedAt != null)
+      throw new Error('Restore this conversation before sending.')
+    return chat
+  }
+
+  rename(id: string, title: string): void {
+    this.assertIdle(id)
+    if (typeof title !== 'string' || !title.trim() || title.length > 200 || title.includes('\0'))
+      throw new Error('Invalid conversation title.')
+    this.db
+      .prepare('UPDATE chats SET title=?,updatedAt=? WHERE id=?')
+      .run(title.trim(), Date.now(), id)
+  }
+
+  archive(id: string, archived: boolean): void {
+    const chat = this.assertIdle(id)
+    if (chat.trashedAt != null) throw new Error('Restore this conversation from Trash first.')
+    if (typeof archived !== 'boolean') throw new Error('Invalid archive state.')
+    this.db
+      .prepare('UPDATE chats SET archivedAt=?,updatedAt=? WHERE id=?')
+      .run(archived ? Date.now() : null, Date.now(), id)
+  }
+
+  delete(id: string): void {
+    this.assertIdle(id)
+    this.db
+      .prepare('UPDATE chats SET trashedAt=?,updatedAt=? WHERE id=?')
+      .run(Date.now(), Date.now(), id)
+  }
+
+  restore(id: string): void {
+    const chat = this.assertIdle(id)
+    if (chat.trashedAt == null) throw new Error('Conversation is not in Trash.')
+    this.db.prepare('UPDATE chats SET trashedAt=NULL,updatedAt=? WHERE id=?').run(Date.now(), id)
+  }
+
+  export(id: string): AgentHistoryExport {
+    const chat = this.summary(id)
+    const entries = this.db
+      .prepare(
+        'SELECT id,role,text,tool,activity,toolInput FROM entries WHERE chatId=? ORDER BY seq',
+      )
+      .all(id)
+      .map((row) => ({
+        id: String(row.id),
+        role: row.role as AgentEntry['role'],
+        text: String(row.text),
+        ...(row.tool ? { tool: String(row.tool) } : {}),
+        ...(row.activity
+          ? { activity: JSON.parse(String(row.activity)) as AgentEntryActivity }
+          : {}),
+        ...(row.toolInput ? { input: String(row.toolInput) } : {}),
+      }))
+    return { chat, entries }
+  }
+
+  purge(id: string): void {
+    if (!/^[\da-f-]{36}$/i.test(id)) throw new Error('Invalid general chat ID.')
+    this.transaction(() => {
+      const row = this.db.prepare('SELECT deletedAt,trashedAt FROM chats WHERE id=?').get(id)
+      if (!row || (row.deletedAt == null && row.trashedAt == null))
+        throw new Error('Move this conversation to Trash before deleting permanently.')
+      if (row.deletedAt == null) this.assertIdle(id)
+      if (this.hasTable('agent_runs')) {
+        if (this.hasTable('agent_run_events'))
+          this.db
+            .prepare(
+              'DELETE FROM agent_run_events WHERE run_id IN (SELECT id FROM agent_runs WHERE conversation_id=?)',
+            )
+            .run(id)
+        this.db.prepare('DELETE FROM agent_runs WHERE conversation_id=?').run(id)
+      }
+      if (this.hasTable('conversation_drafts'))
+        this.db.prepare('DELETE FROM conversation_drafts WHERE conversation_id=?').run(id)
+      this.db.prepare('DELETE FROM entries WHERE chatId=?').run(id)
+      // Preserve the identity so delayed writes and a repeated legacy import cannot resurrect it.
+      this.db
+        .prepare(
+          "UPDATE chats SET deletedAt=COALESCE(deletedAt,?),title='Deleted conversation',cwd='',cwdKey='',modelId='',running=0 WHERE id=?",
+        )
+        .run(Date.now(), id)
+    })
+    // A failed filesystem cleanup can be retried for the tombstoned ID. Never
+    // roll back the committed deletion or remove the user's generated work files.
+    rmSync(join(this.directory, 'sessions', id), { recursive: true, force: true })
   }
 }

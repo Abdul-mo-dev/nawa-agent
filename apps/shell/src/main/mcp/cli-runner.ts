@@ -109,6 +109,8 @@ export function createCliRunner(paths: CliRunnerPaths): CliRunner {
         let stdout = ''
         let stderr = ''
         let settled = false
+        let stoppingReason: string | undefined
+        let termination: Promise<void> | undefined
         let outputBytes = 0
         const outputDecoder = new StringDecoder('utf8')
         const errorDecoder = new StringDecoder('utf8')
@@ -119,18 +121,25 @@ export function createCliRunner(paths: CliRunnerPaths): CliRunner {
           options.signal?.removeEventListener('abort', abort)
           resolve(outcome)
         }
-        const terminate = (): void => {
+        const terminate = (reason: string): void => {
+          if (stoppingReason !== undefined) return
+          stoppingReason = reason
+          clearTimeout(timer)
           if (!child.pid) return
           if (process.platform === 'win32') {
-            const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
-              windowsHide: true,
-              shell: false,
-            })
-            killer.on('error', () => {
-              child.kill()
-            })
-            killer.on('close', (code) => {
-              if (code !== 0) child.kill()
+            termination = new Promise<void>((done) => {
+              const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+                windowsHide: true,
+                shell: false,
+              })
+              killer.on('error', () => {
+                child.kill()
+                done()
+              })
+              killer.on('close', (code) => {
+                if (code !== 0) child.kill()
+                done()
+              })
             })
           } else {
             try {
@@ -141,22 +150,19 @@ export function createCliRunner(paths: CliRunnerPaths): CliRunner {
           }
         }
         const abort = () => {
-          terminate()
-          finish({ ok: false, code: -1, stdout, stderr: `${stderr}\nNawa cancelled` })
+          terminate('Nawa cancelled')
         }
         const timer = setTimeout(() => {
-          terminate()
-          finish({ ok: false, code: -1, stdout, stderr: `${stderr}\nNawa timed out` })
+          terminate('Nawa timed out')
         }, timeoutMs)
         const max = Number.isFinite(options.maxOutputBytes)
           ? Math.min(MAX_CLI_OUTPUT_BYTES, Math.max(1024, Math.floor(options.maxOutputBytes!)))
           : 4 * 1024 * 1024
         const append = (chunk: Buffer, err: boolean) => {
-          if (settled) return
+          if (settled || stoppingReason === 'CLI output exceeded its safety limit.') return
           outputBytes += chunk.length
           if (outputBytes > max) {
-            terminate()
-            finish({ ok: false, code: -1, stdout, stderr: 'CLI output exceeded its safety limit.' })
+            terminate('CLI output exceeded its safety limit.')
             return
           }
           if (err) stderr += errorDecoder.write(chunk)
@@ -167,25 +173,29 @@ export function createCliRunner(paths: CliRunnerPaths): CliRunner {
         options.signal?.addEventListener('abort', abort, { once: true })
         if (options.signal?.aborted) abort()
         child.on('error', (err) => {
-          finish({ ok: false, code: -1, stdout, stderr: `${stderr}\n${String(err)}` })
+          if (child.pid) terminate(String(err))
+          else finish({ ok: false, code: -1, stdout, stderr: `${stderr}\n${String(err)}` })
         })
-        child.on('close', (code) => {
+        child.on('close', async (code) => {
           if (settled) return
+          // On Windows, the root child can close while taskkill is still draining
+          // its descendants. A cancelled native tool must not release its run early.
+          await termination
           stdout += outputDecoder.end()
           stderr += errorDecoder.end()
           const json = parseJson(stdout)
+          const ok = code === 0 && json?.status === 'ok'
           finish({
-            ok: code === 0 && json?.status === 'ok',
+            ok,
             code: code ?? -1,
             json,
             stdout,
-            stderr,
+            stderr: !ok && stoppingReason ? `${stderr}\n${stoppingReason}` : stderr,
           })
         })
         child.stdin?.on('error', (error) => {
           if (!settled && (error as NodeJS.ErrnoException).code !== 'EPIPE') {
-            terminate()
-            finish({ ok: false, code: -1, stdout, stderr: `${stderr}\n${String(error)}` })
+            terminate(String(error))
           }
         })
         if (options.input !== undefined) child.stdin?.end(options.input)

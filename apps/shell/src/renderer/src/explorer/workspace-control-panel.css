@@ -602,8 +602,24 @@ html[data-ai-panel-side='right'] .nawa-workspace-control-panel.is-drawer {
   text-overflow: ellipsis;
 }
 .nawa-chat-mode {
-  flex: 0 1 auto;
-  max-width: 38%;
+  grid-area: model;
+  width: 100%;
+  max-width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--ex-muted);
+  font-size: 12px;
+}
+.nawa-workspace-chat-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.nawa-workspace-chat-header > .nawa-chat-header-actions {
+  flex: none;
 }
 .pi-history-row {
   display: flex;

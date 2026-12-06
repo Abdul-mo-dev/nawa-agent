@@ -15,6 +15,7 @@ import type {
 import type { UpdateChannel, UpdateUiState } from './update-api'
 import type { AiPanelPrefs } from '@nawa/ui/ai-panel-prefs'
 import type { WorkspaceApi } from './workspace-api'
+import type { AppearancePreferences } from './appearance-preferences'
 
 /** UI language; kept self-contained here (mirrors Lang in @nawa/i18n) */
 
@@ -274,6 +275,11 @@ export interface HomeApi extends WorkspaceApi {
   getTheme(): Promise<UiTheme>
   /** switch + persist the UI theme; broadcasts 'app:theme-changed' to all web contents */
   setTheme(theme: UiTheme): Promise<void>
+  /** Decorative chrome preferences shared by both chat modes and the directory panel. */
+  getAppearancePreferences(): Promise<AppearancePreferences>
+  /** Merge and persist validated fields, then notify every open shell view. */
+  setAppearancePreferences(patch: Partial<AppearancePreferences>): Promise<AppearancePreferences>
+  onAppearancePreferencesChanged(handler: (prefs: AppearancePreferences) => void): () => void
   /** current document page theme preference (upstream issue #1811, persisted in userData/app-settings.json) */
   getDocumentTheme(): Promise<DocTheme>
   /** switch + persist the document page theme; broadcasts 'app:document-theme-changed' to all web contents */
@@ -491,6 +497,8 @@ export const HOME_CHANNELS = {
   setOnboardingSeen: 'home:set-onboarding-seen',
   getTheme: 'home:get-theme',
   setTheme: 'home:set-theme',
+  getAppearancePreferences: 'home:get-appearance-preferences',
+  setAppearancePreferences: 'home:set-appearance-preferences',
   getDocumentTheme: 'home:get-document-theme',
   setDocumentTheme: 'home:set-document-theme',
   getAutoSaveDefault: 'home:get-auto-save-default',

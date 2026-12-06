@@ -6,7 +6,7 @@ for (const [lang, removedLabel, backLabel] of [
   ['ja', 'AIに質問', '戻る'],
   ['ar', 'اسأل الذكاء الاصطناعي', 'رجوع'],
 ] as const) {
-  test(`${lang}: desktop navigation exposes the four shell destinations`, async () => {
+  test(`${lang}: folder navigation and history share one sidebar across chat modes`, async () => {
     const launched = await launchShell({
       onboardingSeen: true,
       lang,
@@ -15,7 +15,9 @@ for (const [lang, removedLabel, backLabel] of [
     const { page } = launched
     try {
       const navigation = page.locator('.ex-quick-nav')
-      await expect(navigation.locator('button')).toHaveCount(4)
+      await expect(navigation.locator('[data-testid^="shell-destination-"]')).toHaveCount(2)
+      await expect(page.getByTestId('shell-destination-agent')).toHaveCount(0)
+      await expect(page.locator('.ex-navigation > .ex-chat-history-slot .nawa-chat-history')).toBeVisible()
       await expect(page.getByRole('button', { name: removedLabel, exact: true })).toHaveCount(0)
       await page.getByTestId('shell-destination-files').click()
       await page.locator('.ex-file-options').click()
@@ -25,7 +27,17 @@ for (const [lang, removedLabel, backLabel] of [
       )
       await page.keyboard.press('Escape')
 
-      for (const destination of ['agent', 'files', 'home']) {
+      const mode = page.locator('.nawa-workspace-panel:not([hidden]) .ai-input-box .nawa-chat-mode')
+      for (const value of ['agent', 'workspace']) {
+        await mode.selectOption(value)
+        await expect(mode).toHaveValue(value)
+        await expect(page.getByTestId('shell-destination-files')).toHaveAttribute(
+          'aria-current',
+          'page',
+        )
+        await expect(page.locator('.ex-navigation')).toBeVisible()
+      }
+      for (const destination of ['files', 'home']) {
         const button = page.getByTestId('shell-destination-' + destination)
         await button.click()
         await expect(button).toHaveAttribute('aria-current', 'page')

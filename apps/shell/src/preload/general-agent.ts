@@ -12,13 +12,26 @@ const api: GeneralAgentApi = {
   showMcpConfig: () => invoke('showMcpConfig'),
   checkMcpConfig: () => invoke('checkMcpConfig'),
   list: () => invoke('list'),
+  query: (input) => invoke('query', input),
+  listFolders: (input) => invoke('listFolders', input),
+  rename: (id, title) => invoke('rename', id, title),
+  archive: (id, archived) => invoke('archive', id, archived),
+  delete: (id) => invoke('delete', id),
+  restore: (id) => invoke('restore', id),
+  purge: (id) => invoke('purge', id),
+  export: (id) => invoke('export', id),
   create: () => invoke('create'),
   get: (id) => invoke('get', id),
   getHistory: (id, before) => invoke('getHistory', id, before),
   getToolDetails: (id, entryId) => invoke('getToolDetails', id, entryId),
   pickFolder: (id) => invoke('pickFolder', id),
-  send: (id, prompt, modelId) => invoke('send', id, prompt, modelId),
+  setWorkspaceFolder: (id, folder) => invoke('setWorkspaceFolder', id, folder),
+  send: (id, prompt, modelId, resources) =>
+    resources === undefined
+      ? invoke('send', id, prompt, modelId)
+      : invoke('send', id, prompt, modelId, resources),
   stop: (id) => invoke('stop', id),
+  retrySave: (id) => invoke('retrySave', id),
   decide: (id, approvalId, allow) => invoke('decide', id, approvalId, allow),
   onChanged(callback) {
     const listener = (_event: IpcRendererEvent, id: string) => callback(id)

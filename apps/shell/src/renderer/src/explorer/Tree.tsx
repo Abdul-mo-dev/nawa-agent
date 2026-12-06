@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import type { FolderRoot } from '../../../shared/home-api'
 import type { DirectoryState } from './useDirectories'
-import { basename, EXPANDED_KEY, isWithin, samePath } from './model'
+import { EXPANDED_KEY, isWithin, samePath } from './model'
 import type { Item } from './model'
-import { DocumentIcon, FolderGlyph, Icon } from './Icons'
+import { FolderGlyph, Icon } from './Icons'
+import { useI18n } from '../locale'
+import { explorerText } from './strings'
 
 interface Props {
   root: FolderRoot
@@ -13,7 +15,6 @@ interface Props {
   get: (path: string) => DirectoryState | undefined
   load: (path: string, force?: boolean) => Promise<unknown>
   navigate: (path: string) => void
-  openFile: (path: string) => void
   onContext: (event: MouseEvent, item: Item, root: boolean) => void
 }
 export function DirectoryTree({
@@ -23,9 +24,10 @@ export function DirectoryTree({
   get,
   load,
   navigate,
-  openFile,
   onContext,
 }: Props) {
+  const { lang } = useI18n()
+  const t = explorerText(lang)
   const [expanded, setExpanded] = useState<Set<string>>(() => {
     try {
       const saved: unknown = JSON.parse(localStorage.getItem(EXPANDED_KEY) || '[]')
@@ -39,11 +41,8 @@ export function DirectoryTree({
       return new Set([root.path])
     }
   })
-  const [limits, setLimits] = useState<Record<string, number>>({})
   const [focused, setFocused] = useState(root.path)
   const tree = useRef<HTMLDivElement>(null)
-  const expandedRef = useRef(expanded)
-  expandedRef.current = expanded
   useEffect(() => {
     setExpanded((old) => new Set([...old, root.path]))
     setFocused(root.path)
@@ -53,8 +52,9 @@ export function DirectoryTree({
     // Saved expansion paths are preferences, not evidence that a directory still exists.
     // Discover each expanded child through its current parent listing before loading it.
     const loadExpanded = (path: string, depth = 0) => {
-      if (depth > 40 || !expanded.has(path)) return
-      void load(path)
+      if (depth > 40) return
+      if (depth === 0 || expanded.has(path)) void load(path)
+      if (!expanded.has(path)) return
       const state = get(path)
       if (!state?.listing || state.loading || state.stale || state.error || state.listing.missing)
         return
@@ -98,12 +98,7 @@ export function DirectoryTree({
       row?.scrollIntoView({ block: 'nearest' })
     })
   }
-  const keyDown = (
-    e: KeyboardEvent<HTMLElement>,
-    path: string,
-    folder: boolean,
-    parent?: string,
-  ) => {
+  const keyDown = (e: KeyboardEvent<HTMLElement>, path: string, parent?: string) => {
     const rtl = getComputedStyle(e.currentTarget).direction === 'rtl'
     const rows = [...(tree.current?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? [])]
     const index = rows.findIndex((row) => row.dataset.path === path)
@@ -112,28 +107,38 @@ export function DirectoryTree({
     else if (e.key === 'ArrowUp') next = rows[Math.max(0, index - 1)]
     else if (e.key === 'Home') next = rows[0]
     else if (e.key === 'End') next = rows[rows.length - 1]
-    else if (e.key === (rtl ? 'ArrowLeft' : 'ArrowRight') && folder) {
-      if (!expandedRef.current.has(path)) toggle(path)
-      else next = rows[index + 1]
+    else if (e.key === (rtl ? 'ArrowLeft' : 'ArrowRight')) {
+      if (e.currentTarget.getAttribute('aria-expanded') === 'false') toggle(path)
+      else if (
+        e.currentTarget.getAttribute('aria-expanded') === 'true' &&
+        rows[index + 1]?.dataset.path &&
+        isWithin(rows[index + 1].dataset.path!, path)
+      )
+        next = rows[index + 1]
     } else if (e.key === (rtl ? 'ArrowRight' : 'ArrowLeft')) {
-      if (folder && expandedRef.current.has(path)) toggle(path)
+      if (e.currentTarget.getAttribute('aria-expanded') === 'true') toggle(path)
       else if (parent) focusRow(parent)
     } else if (e.key === 'Enter' || e.key === ' ') {
-      folder ? navigate(path) : openFile(path)
+      navigate(path)
     } else return
     e.preventDefault()
     e.stopPropagation()
     if (next?.dataset.path) focusRow(next.dataset.path)
   }
-  const render = (path: string, name: string, depth: number, parent?: string): ReactNode => {
+  const render = (
+    path: string, name: string, depth: number, parent?: string, hint = false,
+  ): ReactNode => {
     if (depth > 40) return null
-    const state = (root.readable ?? root.usable) ? get(path) : undefined,
-      open = expanded.has(path)
+    const state = (root.readable ?? root.usable) ? get(path) : undefined
     const folders = [...(state?.listing?.folders ?? [])].sort((a, b) =>
       a.name.localeCompare(b.name, undefined, { numeric: true }),
     )
-    const files = [...(state?.listing?.files ?? [])].sort((a, b) =>
-      a.name.localeCompare(b.name, undefined, { numeric: true }),
+    const hasChildren = state?.listing && !state.stale && !state.listing.missing
+      ? folders.length > 0
+      : hint
+    const open = hasChildren && expanded.has(path)
+    const showStatus = expanded.has(path) && (
+      state?.loading || state?.error || state?.listing?.missing || !(root.readable ?? root.usable)
     )
     const current = !!selectedPath && samePath(path, selectedPath)
     const item: Item = { path, name, kind: 'folder', ext: '', mtimeMs: 0, sizeBytes: 0 }
@@ -142,7 +147,7 @@ export function DirectoryTree({
         <div
           role="treeitem"
           aria-label={name}
-          aria-expanded={open}
+          aria-expanded={hasChildren ? open : undefined}
           aria-selected={current}
           aria-level={depth + 1}
           className={`ex-tree-row${current ? ' is-current' : ''}`}
@@ -154,94 +159,59 @@ export function DirectoryTree({
             setFocused(path)
             navigate(path)
           }}
-          onKeyDown={(event) => keyDown(event, path, true, parent)}
+          onKeyDown={(event) => keyDown(event, path, parent)}
           onContextMenu={(event) => onContext(event, item, depth === 0)}
           title={path}
         >
+          {hasChildren ? (
           <button
             type="button"
             tabIndex={-1}
             className={`ex-tree-toggle${open ? ' is-open' : ''}`}
-            aria-label={`${open ? 'Collapse' : 'Expand'} ${name}`}
+            aria-label={`${t(open ? 'collapseFolder' : 'expandFolder')} · ${name}`}
             onClick={(event) => {
               event.stopPropagation()
               toggle(path)
+              focusRow(path)
             }}
           >
             <Icon name="chevron" size={12} />
           </button>
+          ) : <span className="ex-tree-toggle-spacer" aria-hidden="true" />}
           <FolderGlyph size={20} open={open} />
           <span className="ex-tree-name" dir="auto">
             {name}
           </span>
           {depth === 0 && <span className="ex-root-dot" aria-hidden="true" />}
         </div>
-        {open && (
+        {(open || showStatus) && (
           <div role="group">
-            {!(root.readable ?? root.usable) && (
+            {(!(root.readable ?? root.usable) || state?.listing?.missing) && (
               <div className="ex-tree-message ex-error" role="status">
-                This folder is unavailable. Reconnect it or remove it from the workspace.
+                {t('folderUnavailable')}
               </div>
             )}
             {state?.loading && !state.listing && (
               <div className="ex-tree-message" role="status">
-                Loading…
+                {t('loading')}
               </div>
             )}
             {state?.error && (
               <div className="ex-tree-message ex-error">
                 <span>{state.error}</span>
                 <button type="button" onClick={() => void load(path, true)}>
-                  Retry
+                  {t('retry')}
                 </button>
               </div>
             )}
-            {folders.map((folder) => render(folder.path, folder.name, depth + 1, path))}
-            {files.slice(0, limits[path] ?? 100).map((file) => (
-              <div
-                key={file.path}
-                role="treeitem"
-                aria-label={file.name}
-                aria-level={depth + 2}
-                aria-selected={selectedPath ? samePath(selectedPath, file.path) : false}
-                data-path={file.path}
-                className={`ex-tree-row ex-tree-file${selectedPath && samePath(selectedPath, file.path) ? ' is-current' : ''}`}
-                tabIndex={samePath(focused, file.path) ? 0 : -1}
-                style={{ paddingInlineStart: 26 + Math.min(depth + 1, 9) * 16 }}
-                title={file.path}
-                onFocus={() => setFocused(file.path)}
-                onClick={() => openFile(file.path)}
-                onKeyDown={(event) => keyDown(event, file.path, false, path)}
-                onContextMenu={(event) => onContext(event, { ...file, kind: 'file' }, false)}
-              >
-                <DocumentIcon ext={file.ext} size={20} />
-                <span className="ex-tree-name" dir="auto">
-                  {file.name}
-                </span>
-              </div>
-            ))}
-            {files.length > (limits[path] ?? 100) && (
-              <div className="ex-tree-message">
-                <button
-                  type="button"
-                  onClick={() => setLimits((old) => ({ ...old, [path]: (old[path] ?? 100) + 100 }))}
-                >
-                  Show more files ({files.length - (limits[path] ?? 100)})
-                </button>
-              </div>
-            )}
-            {state?.listing &&
-              !state.loading &&
-              !state.error &&
-              !folders.length &&
-              !files.length && <div className="ex-tree-message">No supported documents</div>}
+            {open && folders.map((folder) => render(folder.path, folder.name, depth + 1, path, folder.hasSubfolders))}
           </div>
         )}
       </div>
     )
   }
   return (
-    <div ref={tree} role="tree" className="ex-tree" aria-label={`${basename(root.path)} documents`}>
+    <div ref={tree} role="tree" className="ex-tree" aria-label={`${t('folders')} · ${root.name}`}>
       {render(root.path, root.name, 0)}
     </div>
   )

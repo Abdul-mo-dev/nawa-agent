@@ -41,15 +41,16 @@ it('restores desktop destinations and the existing Explorer folder preference wh
   expect(initialDestination()).toBe('search')
   rememberDestination('agent')
   vi.stubGlobal('nawaGeneralAgent', undefined)
-  expect(initialDestination()).toBe('home')
+  expect(initialDestination()).toBe('files')
   vi.stubGlobal('nawaGeneralAgent', {})
-  expect(initialDestination()).toBe('agent')
+  expect(initialDestination()).toBe('files')
 })
 it('shows an actionable waiting state in the permanent navigation while an editor is active', async () => {
   vi.stubGlobal('nawaGeneralAgent', {})
   const run = activeSession([session('active', 'running'), session('decision', 'waiting')])
   expect(run?.id).toBe('decision')
   const open = vi.fn()
+  const openActivity = vi.fn()
   await act(async () =>
     root.render(
       createElement(ShellNavigation, {
@@ -59,14 +60,19 @@ it('shows an actionable waiting state in the permanent navigation while an edito
         onToggleNavigation: vi.fn(),
         onSettings: vi.fn(),
         onHelp: vi.fn(),
+        onOpenActivity: openActivity,
       }),
     ),
   )
-  const agent = box.querySelector<HTMLButtonElement>('[data-testid="shell-destination-agent"]')!
-  expect(agent.getAttribute('aria-label')).toContain('Waiting for you')
+  const folders = box.querySelector<HTMLButtonElement>('[data-testid="shell-destination-files"]')!
+  expect(folders.getAttribute('aria-label')).toContain('Files')
+  expect(folders.getAttribute('aria-label')).toContain('Waiting for you')
+  expect(box.querySelector('[data-testid="shell-destination-agent"]')).toBeNull()
   expect(box.querySelector('[aria-current="page"]')).toBeNull()
-  await act(async () => agent.click())
-  expect(open).toHaveBeenCalledWith('agent')
+  await act(async () => folders.click())
+  expect(open).toHaveBeenCalledWith('files')
+  await act(async () => box.querySelector<HTMLButtonElement>('.ex-run-state')!.click())
+  expect(openActivity).toHaveBeenCalledOnce()
 })
 it('opens a saved Pi session, a new draft, or a recent document from Home using their distinct owners', async () => {
   const entry = {

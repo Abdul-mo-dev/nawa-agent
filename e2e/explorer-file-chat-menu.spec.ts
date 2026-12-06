@@ -97,9 +97,11 @@ test('file context actions prepare exact tables, index only selected files and r
     await page.getByRole('menuitemcheckbox', { name: 'Compact spacing', exact: true }).click()
     const panel = page.locator('.nawa-workspace-control-panel')
     const composer = panel.locator('.ai-input-box')
-    const history = panel.locator('.nawa-chat-history')
+    const history = page.locator('.ex-quick-nav .nawa-chat-history')
     await expect(history).toBeEnabled()
-    const model = composer.getByRole('combobox', { name: 'Chat model', exact: true })
+    const model = panel
+      .locator('.nawa-composer-model')
+      .getByRole('combobox', { name: 'Chat model', exact: true })
     await expect(model).toBeVisible()
     const longModelName = 'Local analysis profile with a deliberately long name for the composer'
     await page.evaluate(async (name) => {
@@ -127,7 +129,7 @@ test('file context actions prepare exact tables, index only selected files and r
       `${longModelName} · local-analysis-model-with-a-long-server-name (custom)`,
     )
     await expect(history).toHaveAccessibleName(/history/i)
-    await expect(history).toHaveAttribute('aria-haspopup', 'menu')
+    await expect(history).toHaveAttribute('aria-haspopup', 'dialog')
     await expect(model).toHaveCSS('text-overflow', 'ellipsis')
     await expect(panel.locator('.ws-chat-head')).toHaveCount(0)
     const header = panel.locator('.nawa-workspace-chat-header')
@@ -139,17 +141,14 @@ test('file context actions prepare exact tables, index only selected files and r
     await expect(index).toBeVisible()
     const draft = composer.getByRole('textbox', { name: 'Message Nawa' })
     expect((await history.boundingBox())!.y).toBeLessThan((await draft.boundingBox())!.y)
-    // Model selection and the draft belong to the same composer even when it wraps.
+    // The model sits above the composer, within the same horizontal bounds.
     const modelBounds = (await model.boundingBox())!,
       inputBounds = (await composer.boundingBox())!
     expect(modelBounds.x).toBeGreaterThanOrEqual(inputBounds.x - 1)
     expect(modelBounds.x + modelBounds.width).toBeLessThanOrEqual(
       inputBounds.x + inputBounds.width + 1,
     )
-    expect(modelBounds.y).toBeGreaterThanOrEqual(inputBounds.y - 1)
-    expect(modelBounds.y + modelBounds.height).toBeLessThanOrEqual(
-      inputBounds.y + inputBounds.height + 1,
-    )
+    expect(modelBounds.y + modelBounds.height).toBeLessThanOrEqual(inputBounds.y + 1)
     await draft.fill('Draft retained while expanding and switching chats')
     await header.locator('.ai-panel-collapse').click()
     await expect(panel).toBeHidden()
@@ -184,7 +183,7 @@ test('file context actions prepare exact tables, index only selected files and r
     await header.getByRole('button', { name: 'Dock panel', exact: true }).click()
     await expect(panel).not.toHaveClass(/is-expanded/)
     await history.click()
-    const conversations = page.getByRole('region', { name: 'Conversation history' })
+    const conversations = page.getByRole('dialog', { name: 'Conversation history' })
     const activeConversation = conversations.locator(
       'button[data-conversation-id][aria-current="true"]',
     )

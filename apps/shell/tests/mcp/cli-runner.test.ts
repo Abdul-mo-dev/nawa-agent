@@ -1,16 +1,21 @@
 // Modified for Nawa: product branding and upgrade compatibility.
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { dirname, join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   cliErrorMessage,
   createCliRunner,
   MAX_CLI_OUTPUT_BYTES,
 } from '../../src/main/mcp/cli-runner'
 
+const directories: string[] = []
+afterEach(() => {
+  for (const directory of directories.splice(0)) rmSync(directory, { force: true, recursive: true })
+})
 function script(body: string): string {
   const dir = mkdtempSync(join(tmpdir(), 'nawa-cli-runner-'))
+  directories.push(dir)
   const file = join(dir, 'child.js')
   writeFileSync(file, body)
   return file
@@ -44,4 +49,21 @@ describe('createCliRunner output cap', () => {
     expect(outcome.ok).toBe(true)
     expect(outcome.json).toMatchObject({ status: 'ok' })
   }, 30_000)
+
+  it('does not resolve cancellation until the native child has exited', async () => {
+    const entry = script(
+      "require('node:fs').writeFileSync(process.argv[2], String(process.pid)); setInterval(() => {}, 1000)",
+    )
+    const pidPath = join(dirname(entry), 'child.pid')
+    const stop = new AbortController()
+    const runner = createCliRunner({ executable: process.execPath, entry })
+    const running = runner.run([pidPath], { signal: stop.signal })
+    await vi.waitFor(() => expect(existsSync(pidPath)).toBe(true))
+    const pid = Number(readFileSync(pidPath, 'utf8'))
+    stop.abort()
+    const result = await running
+    expect(result.ok).toBe(false)
+    expect(result.stderr).toContain('cancelled')
+    expect(() => process.kill(pid, 0)).toThrow()
+  })
 })

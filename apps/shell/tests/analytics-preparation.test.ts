@@ -3,7 +3,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AnalyticsSettings } from '../src/renderer/src/analytics/AnalyticsSettings'
-import { analyticsSkill } from '../src/renderer/src/analytics/skill'
+import { analyticsSkill } from '../src/application/analytics/skill'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { DEFAULT_ANALYTICS_SETTINGS } from '../src/shared/analytics-api'
 

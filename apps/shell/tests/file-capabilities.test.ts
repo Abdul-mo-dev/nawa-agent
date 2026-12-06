@@ -9,7 +9,7 @@ import {
   actionClaimCorrection,
   isResumeRequest,
   modelActionCheckpoints,
-} from '../src/renderer/src/directory-actions/evidence'
+} from '../src/application/directory-actions/evidence'
 import type { HistoryMessage } from '../src/shared/conversation-api'
 
 it('reports different extraction, native and analytical coverage precisely', () => {

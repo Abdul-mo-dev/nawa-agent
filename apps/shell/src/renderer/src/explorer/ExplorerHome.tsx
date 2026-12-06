@@ -3,6 +3,7 @@ import { useSidebarText } from './sidebar-i18n'
 import { aiPanelPhysicalSide, useAiPanelPrefs } from '@nawa/ui'
 import type { PanelActivity } from './panel-state'
 import { WorkspaceControlPanel } from './WorkspaceControlPanel'
+import { initialChatMode, rememberChatMode, type ChatMode } from './chat-mode'
 import { WorkspaceSearch } from './WorkspaceSearch'
 import { StarredGroupFilter, StarredGroupPicker } from './StarredGroups'
 import { PanelDialog } from './PanelDialog'
@@ -22,6 +23,8 @@ import {
   type ShellDestination,
 } from '../navigation/ShellNavigation'
 import { HomeScreen } from '../navigation/HomeScreen'
+import { useWorkspaceRuns } from '../chat/useWorkspaceRuns'
+import { EmptySpacePattern, SidebarPattern } from '../appearance/EmptySpacePattern'
 import '../navigation/navigation.css'
 import type { CSSProperties, MouseEvent } from 'react'
 import type { FolderRoot, HomeApi, RecentPage } from '../../../shared/home-api'
@@ -88,15 +91,30 @@ export function ExplorerHome({ editorTab }: Props) {
   const { s, dir } = useSidebarText()
   const { side: aiPanelSide } = useAiPanelPrefs()
   const [destination, setDestination] = useState<ShellDestination>(initialDestination)
-  const [agentOpened, setAgentOpened] = useState(destination === 'agent')
+  const [chatMode, setChatMode] = useState<ChatMode>(initialChatMode)
+  const [agentOpened, setAgentOpened] = useState(chatMode === 'agent')
   const [agentRequest, setAgentRequest] = useState<{ key: number; id: string | null }>()
+  const [workspaceRequest, setWorkspaceRequest] = useState<{ key: number; id: string }>()
+  const [currentAgentId, setCurrentAgentId] = useState<string | null>(null)
   const [sessions, setSessions] = useAgentSessions(agentOpened)
-  const [agentSession, setAgentSession] = useState<string | null>(null)
   const [agentFocusRequest, setAgentFocusRequest] = useState(0)
+  const [agentComposerFocusRequest, setAgentComposerFocusRequest] = useState(0)
+  const [chatHistoryTarget, setChatHistoryTarget] = useState<HTMLDivElement | null>(null)
+  const [chatHistoryOpen, setChatHistoryOpen] = useState(false)
   const run = activeSession(sessions)
+  const workspaceRuns = useWorkspaceRuns()
+  const workspaceRun = [...workspaceRuns].sort((a, b) => {
+    const priority = { waiting: 0, 'save-failed': 1, saving: 2, running: 3 }
+    return priority[a.status] - priority[b.status] || b.updatedAt - a.updatedAt
+  })[0]
+  const workspaceAttention =
+    workspaceRun &&
+    (!run || workspaceRun.status === 'waiting' || workspaceRun.status === 'save-failed')
+  const activity = workspaceAttention ? { runState: workspaceRun.status } : run
   const agentLabels = generalAgentLabels(lang)
   const workspaceSearchOpen = destination === 'search'
   useEffect(() => rememberDestination(destination), [destination])
+  useEffect(() => rememberChatMode(chatMode), [chatMode])
   const [panelActivity, setPanelActivity] = useState<PanelActivity | undefined>()
   const t = explorerText(lang)
   const [prefs, setPrefs] = useState<Preferences>(() => {
@@ -204,7 +222,6 @@ export function ExplorerHome({ editorTab }: Props) {
   const currentRoot = roots.find((root) => samePath(root.path, treeRoot || '')) ?? roots[0]
   const state = folder ? directory(folder) : undefined
   const showFiles = destination === 'files' && !editorActive && !settingsOpen
-  const showAgent = destination === 'agent' && !editorActive && !settingsOpen
   const drawer = windowWidth < 1100
   const [drawerOpen, setDrawerOpen] = useState(false)
   useEffect(() => {
@@ -222,7 +239,13 @@ export function ExplorerHome({ editorTab }: Props) {
     ? basename(folder)
     : t(location.kind === 'home' ? 'files' : (location.kind as 'recent' | 'starred'))
   const suspended =
-    !!menu || !!dialog || !!groupPaths || settingsOpen || !!fileTools || !!fileDetails
+    !!menu ||
+    !!dialog ||
+    !!groupPaths ||
+    settingsOpen ||
+    !!fileTools ||
+    !!fileDetails ||
+    chatHistoryOpen
   const statusFiles = (fileDetails ?? menu?.items ?? [])
     .filter(
       (item) =>
@@ -268,13 +291,41 @@ export function ExplorerHome({ editorTab }: Props) {
   }
   const openAgent = (id?: string | null) => {
     if (id !== undefined) setAgentRequest((prev) => ({ key: (prev?.key ?? 0) + 1, id }))
-    openDestination('agent')
+    setChatMode('agent')
+    setAgentOpened(true)
+    openDestination('files')
+    showAssistant()
+  }
+
+  const changeChatMode = (mode: ChatMode) => {
+    if (mode === 'agent') {
+      setAgentComposerFocusRequest((value) => value + 1)
+      setChatMode('agent')
+      setAgentOpened(true)
+      showAssistant()
+    } else {
+      setChatMode('workspace')
+      showAssistant()
+    }
+    requestAnimationFrame(() =>
+      explorer.current
+        ?.querySelector<HTMLElement>('.nawa-workspace-panel:not([hidden]) .nawa-chat-mode')
+        ?.focus(),
+    )
   }
 
   const enterAgent = (id?: string | null) => {
     setAgentFocusRequest((value) => value + 1)
     openAgent(id)
   }
+  const enterWorkspace = (id: string) => {
+    setWorkspaceRequest((previous) => ({ key: (previous?.key ?? 0) + 1, id }))
+    setChatMode('workspace')
+    openDestination('files')
+    showAssistant()
+  }
+  const openActivity = () =>
+    workspaceAttention ? enterWorkspace(workspaceRun.id) : enterAgent(run?.id)
   const toggleNavigation = () => {
     changePrefs({ navigationVisible: !prefs.navigationVisible })
     // The wide sidebar and the collapsed toolbar render different buttons.
@@ -673,6 +724,7 @@ export function ExplorerHome({ editorTab }: Props) {
     }
   }
   const ask = (list: Item[]) => {
+    setChatMode('workspace')
     setSettingsOpen(false)
     setDestination('files')
     void window.aiOfficeTabs.activate('home').catch(failure)
@@ -1205,19 +1257,27 @@ export function ExplorerHome({ editorTab }: Props) {
       size={28}
     />
   )
+  const openFiles = () => {
+    if (currentRoot && (location.kind === 'home' || (showFiles && location.kind !== 'folder')))
+      navigate({ kind: 'folder', path: currentRoot.path })
+    else openDestination('files')
+  }
+  const chatFiles = selectedItems.filter((item) => item.kind === 'file').map((item) => item.path)
+  const chatDirectories = selectedItems
+    .filter((item) => item.kind === 'folder')
+    .map((item) => item.path)
   const quickNavigation = (
     <ShellNavigation
       destination={!editorActive && !settingsOpen ? destination : undefined}
       collapsed={!navigationVisible}
-      activity={run}
+      activity={activity}
+      historyControl={
+        !navigationVisible && <div ref={setChatHistoryTarget} className="ex-chat-history-slot" />
+      }
+      onOpenActivity={openActivity}
       onOpen={(next) => {
         if (next === 'agent') openAgent(run?.id)
-        else if (
-          next === 'files' &&
-          currentRoot &&
-          (location.kind === 'home' || (showFiles && location.kind !== 'folder'))
-        )
-          navigate({ kind: 'folder', path: currentRoot.path })
+        else if (next === 'files') openFiles()
         else openDestination(next)
       }}
       onToggleNavigation={toggleNavigation}
@@ -1225,7 +1285,13 @@ export function ExplorerHome({ editorTab }: Props) {
       onHelp={() => void act(() => window.aiOffice.openHelp())}
     />
   )
+  const selectChatFiles = () => {
+    setDestination('files')
+    if (drawer) setDrawerOpen(false)
+    setTimeout(() => explorer.current?.querySelector<HTMLElement>('.ex-file-list')?.focus(), 0)
+  }
   const selectSearchResult = (path: string) => {
+    setChatMode('workspace')
     navigate({ kind: 'folder', path: parentPath(path) })
     setSelected(new Set([path]))
     anchor.current = path
@@ -1419,120 +1485,109 @@ export function ExplorerHome({ editorTab }: Props) {
                 </button>
               </div>
               {quickNavigation}
-              {showAgent ? (
-                <div className="ex-agent-sessions">
-                  <h2>{agentLabels.history}</h2>
-                  {sessions.map((session) => (
+              <div className="ex-nav-section">
+                <h2>
+                  <button
+                    type="button"
+                    className="ex-folder-section-label"
+                    data-testid="shell-destination-files"
+                    aria-current={showFiles ? 'page' : undefined}
+                    onClick={openFiles}
+                  >
+                    {t('folders')}
+                  </button>
+                </h2>
+                {activity && (
+                  <button
+                    type="button"
+                    className={
+                      'ex-run-state' +
+                      (activity.runState === 'waiting' || activity.runState === 'save-failed'
+                        ? ' is-waiting'
+                        : '')
+                    }
+                    onClick={openActivity}
+                  >
+                    {activity.runState === 'save-failed'
+                      ? s('Save needs attention')
+                      : activity.runState === 'saving'
+                        ? s('Saving conversation')
+                        : t(activity.runState === 'waiting' ? 'awaitingReview' : 'taskRunning')}
+                  </button>
+                )}
+                <ToolButton
+                  icon="plus"
+                  label={t('add')}
+                  disabled={busy || rootsLoading}
+                  onClick={() => {
+                    void addRoot()
+                  }}
+                />
+                <ToolButton
+                  icon="minus"
+                  label={t('remove')}
+                  disabled={!currentRoot || busy}
+                  onClick={() => {
+                    if (currentRoot) beginDialog({ kind: 'remove', root: currentRoot })
+                  }}
+                />
+              </div>
+              <div ref={setChatHistoryTarget} className="ex-chat-history-slot" />
+              {roots.length > 1 && (
+                <div className="ex-root-tabs" role="tablist" aria-label={t('rootTabs')}>
+                  {roots.map((root) => (
                     <button
-                      key={session.id}
-                      aria-current={agentSession === session.id ? 'true' : undefined}
-                      title={session.cwd}
-                      onClick={() => openAgent(session.id)}
+                      role="tab"
+                      aria-selected={currentRoot?.path === root.path}
+                      key={root.path}
+                      title={root.path}
+                      onClick={() => {
+                        setActiveRoot(root.path)
+                        navigate({ kind: 'folder', path: root.path })
+                      }}
                     >
-                      <bdi>{session.title}</bdi>
-                      {session.runState && (
-                        <small>
-                          {t(session.runState === 'waiting' ? 'awaitingReview' : 'taskRunning')}
-                        </small>
-                      )}
+                      <FolderGlyph size={15} />
+                      <span>{root.name}</span>
                     </button>
                   ))}
-                  <button className="ex-home-link" onClick={() => openAgent(null)}>
-                    <Icon name="plus" size={15} />
-                    {agentLabels.newChat}
-                  </button>
                 </div>
-              ) : (
-                <>
-                  <div className="ex-file-shortcuts">
-                    {(['recent', 'starred'] as const).map((kind) => (
-                      <button
-                        type="button"
-                        key={kind}
-                        data-testid={'shell-files-' + kind}
-                        aria-current={showFiles && location.kind === kind ? 'page' : undefined}
-                        className={
-                          'ex-nav-item' + (showFiles && location.kind === kind ? ' is-current' : '')
-                        }
-                        onClick={() => navigate({ kind })}
-                      >
-                        <Icon name={kind === 'recent' ? 'recent' : 'star'} size={16} />
-                        {t(kind)}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="ex-nav-section">
-                    <h2>{t('folders')}</h2>
-                    <ToolButton
-                      icon="plus"
-                      label={t('add')}
-                      disabled={busy || rootsLoading}
+              )}
+              <div className="ex-tree-scroll nawa-pattern-tree-scroll">
+                <div className="nawa-pattern-tree-content">
+                  {rootsLoading && !roots.length ? (
+                    <p className="ex-nav-help" role="status">
+                      {t('loading')}
+                    </p>
+                  ) : currentRoot ? (
+                    <DirectoryTree
+                      root={currentRoot}
+                      revision={revision}
+                      selectedPath={
+                        editorActive && editorTab?.filePath
+                          ? parentPath(editorTab.filePath)
+                          : currentContext?.kind === 'folder'
+                            ? currentContext.path
+                            : (folder ?? undefined)
+                      }
+                      get={directory}
+                      load={loadDirectory}
+                      navigate={(path) => navigate({ kind: 'folder', path })}
+                      onContext={(event, item, isRoot) => showItemMenu(event, item, isRoot, true)}
+                    />
+                  ) : (
+                    <button
+                      className="ex-add-empty"
                       onClick={() => {
                         void addRoot()
                       }}
-                    />
-                    <ToolButton
-                      icon="minus"
-                      label={t('remove')}
-                      disabled={!currentRoot || busy}
-                      onClick={() => {
-                        if (currentRoot) beginDialog({ kind: 'remove', root: currentRoot })
-                      }}
-                    />
-                  </div>
-                  {roots.length > 1 && (
-                    <div className="ex-root-tabs" role="tablist" aria-label={t('rootTabs')}>
-                      {roots.map((root) => (
-                        <button
-                          role="tab"
-                          aria-selected={currentRoot?.path === root.path}
-                          key={root.path}
-                          title={root.path}
-                          onClick={() => {
-                            setActiveRoot(root.path)
-                            navigate({ kind: 'folder', path: root.path })
-                          }}
-                        >
-                          <FolderGlyph size={15} />
-                          <span>{root.name}</span>
-                        </button>
-                      ))}
-                    </div>
+                    >
+                      <Icon name="plus" />
+                      <span>{t('rootsEmpty')}</span>
+                    </button>
                   )}
-                  <div className="ex-tree-scroll">
-                    {rootsLoading && !roots.length ? (
-                      <p className="ex-nav-help" role="status">
-                        {t('loading')}
-                      </p>
-                    ) : currentRoot ? (
-                      <DirectoryTree
-                        root={currentRoot}
-                        revision={revision}
-                        selectedPath={
-                          editorActive && editorTab?.filePath
-                            ? editorTab.filePath
-                            : (currentContext?.path ?? folder ?? undefined)
-                        }
-                        get={directory}
-                        load={loadDirectory}
-                        navigate={(path) => navigate({ kind: 'folder', path })}
-                        openFile={openFile}
-                        onContext={(event, item, isRoot) => showItemMenu(event, item, isRoot, true)}
-                      />
-                    ) : (
-                      <button
-                        className="ex-add-empty"
-                        onClick={() => {
-                          void addRoot()
-                        }}
-                      >
-                        <Icon name="plus" />
-                        <span>{t('rootsEmpty')}</span>
-                      </button>
-                    )}
-                  </div>
-                </>
-              )}
+                </div>
+                <SidebarPattern />
+              </div>
               <div className="ex-nav-footer">
                 <div className="ex-local-badge" title={t('local')}>
                   <span aria-hidden="true" />
@@ -1646,24 +1701,6 @@ export function ExplorerHome({ editorTab }: Props) {
           {notice && !showFiles && (
             <div className="ex-notice" role={notice.error ? 'alert' : 'status'}>
               {notice.text}
-            </div>
-          )}
-          {agentOpened && !!window.nawaGeneralAgent && (
-            <div
-              hidden={!showAgent}
-              className="ex-agent-screen nawa-panel-theme"
-              data-testid="shell-agent"
-            >
-              <Suspense fallback={<p role="status">{agentLabels.loading}</p>}>
-                <GeneralAgentChat
-                  visible={showAgent}
-                  focusTitleRequest={agentFocusRequest}
-                  request={agentRequest}
-                  onSessionChange={setAgentSession}
-                  onSessionsChange={setSessions}
-                  onOpenModels={() => openSettings('aiModel')}
-                />
-              </Suspense>
             </div>
           )}
           {editorTab?.kind === 'preview' && editorTab.filePath ? (
@@ -1784,7 +1821,10 @@ export function ExplorerHome({ editorTab }: Props) {
                 <p>{t('loading')}</p>
               </div>
             ) : !items.length ? (
-              <div className="ex-empty">
+              <div className="ex-empty nawa-pattern-surface">
+                {!search && (location.kind === 'home' || location.kind === 'folder') && (
+                  <EmptySpacePattern placement="directory" />
+                )}
                 <FolderGlyph size={86} />
                 <h2>
                   {search
@@ -1831,6 +1871,7 @@ export function ExplorerHome({ editorTab }: Props) {
               <FileList
                 key={folder ?? location.kind}
                 items={items}
+                decorate={!search && (location.kind === 'home' || location.kind === 'folder')}
                 roots={roots}
                 selected={selected}
                 cutPaths={cutPaths}
@@ -1889,7 +1930,34 @@ export function ExplorerHome({ editorTab }: Props) {
           />
         )}
         <WorkspaceControlPanel
-          onOpenGeneralAgent={() => enterAgent(run?.id)}
+          mode={chatMode}
+          onModeChange={changeChatMode}
+          historyTarget={chatHistoryTarget}
+          onHistoryOpenChange={setChatHistoryOpen}
+          onShowChat={() => {
+            openDestination('files')
+            showAssistant()
+          }}
+          agent={
+            agentOpened && !!window.nawaGeneralAgent ? (
+              <Suspense fallback={<p role="status">{agentLabels.loading}</p>}>
+                <GeneralAgentChat
+                  visible={inspectorVisible && chatMode === 'agent'}
+                  workspaceFolder={folder}
+                  scopePaths={chatFiles}
+                  scopeDirs={chatDirectories}
+                  onSelectFiles={selectChatFiles}
+                  focusTitleRequest={agentFocusRequest}
+                  focusComposerRequest={agentComposerFocusRequest}
+                  request={agentRequest}
+                  onSessionsChange={setSessions}
+                  onSessionChange={setCurrentAgentId}
+                  onOpenModels={() => openSettings('aiModel')}
+                  onAddFolder={() => void addRoot()}
+                />
+              </Suspense>
+            ) : undefined
+          }
           visible={inspectorVisible}
           drawer={drawer}
           settingsOpen={settingsOpen}
@@ -1905,67 +1973,37 @@ export function ExplorerHome({ editorTab }: Props) {
           onOpenSettings={() => openSettings('knowledge')}
           onClose={closeAssistant}
           assistant={
-            (folder && currentRootPath) || selectedItems.length > 0 ? (
-              <WorkspaceChat
-                folder={folder}
-                folderName={folder ? basename(folder) : 'Selected items'}
-                registeredRoots={roots.map((root) => root.path)}
-                onSelectFiles={() => {
-                  setDestination('files')
-                  if (drawer) setDrawerOpen(false)
-                  setTimeout(
-                    () => explorer.current?.querySelector<HTMLElement>('.ex-file-list')?.focus(),
-                    0,
-                  )
-                }}
-                onNavigateToFolder={(path) => {
-                  if (path === null) {
-                    navigate({ kind: 'home' })
-                    return true
-                  }
-                  if (!rootFor(path, roots)) {
-                    notify(s('This folder is not in a registered workspace.'), true)
-                    return false
-                  }
-                  navigate({ kind: 'folder', path })
+            <WorkspaceChat
+              navigationReady={!rootsLoading}
+              request={workspaceRequest}
+              currentAgentId={currentAgentId}
+              folder={folder}
+              folderName={folder ? basename(folder) : s('Workspace selection')}
+              registeredRoots={roots.map((root) => root.path)}
+              onOpenAgentHistory={window.nawaGeneralAgent ? enterAgent : undefined}
+              onActivateWorkspaceMode={() => setChatMode('workspace')}
+              onSelectFiles={selectChatFiles}
+              onNavigateToFolder={(path) => {
+                if (path === null) {
+                  navigate({ kind: 'home' })
                   return true
-                }}
-                onAddFolder={() => {
-                  void addRoot()
-                }}
-                scopePaths={selectedItems
-                  .filter((item) => item.kind === 'file')
-                  .map((item) => item.path)}
-                scopeDirs={selectedItems
-                  .filter((item) => item.kind === 'folder')
-                  .map((item) => item.path)}
-                onOpenFile={openFile}
-                onOpenModels={() => openSettings('aiModel')}
-                onClose={closeAssistant}
-              />
-            ) : (
-              <div className="ex-pane-empty">
-                <span className="ex-ai-orb">
-                  <Icon name="sparkles" size={32} />
-                </span>
-                <h2>{t('chooseFolder')}</h2>
-                <p>{t('chooseFolderHelp')}</p>
-                <button
-                  className="ex-secondary"
-                  onClick={() => {
-                    void addRoot()
-                  }}
-                >
-                  <Icon name="plus" size={15} />
-                  {t('add')}
-                </button>
-                <div className="ex-readonly">
-                  <Icon name="check" size={13} />
-                  {t('readOnly')}
-                </div>
-                {openGeneralButton}
-              </div>
-            )
+                }
+                if (!rootFor(path, roots)) {
+                  notify(s('This folder is not in a registered workspace.'), true)
+                  return false
+                }
+                navigate({ kind: 'folder', path })
+                return true
+              }}
+              onAddFolder={() => {
+                void addRoot()
+              }}
+              scopePaths={chatFiles}
+              scopeDirs={chatDirectories}
+              onOpenFile={openFile}
+              onOpenModels={() => openSettings('aiModel')}
+              onClose={closeAssistant}
+            />
           }
         />
       </div>

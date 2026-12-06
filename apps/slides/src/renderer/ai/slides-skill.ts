@@ -16,7 +16,7 @@ import {
   formatSkeletonForPrompt,
   skeletonRole,
   type LayoutSkeleton,
-} from './layout-skeleton'
+} from '../../shared/layout-skeleton'
 import { t } from '../i18n/locale'
 import systemPrompt from './prompts/system.md?raw'
 import { placeholderInstruction } from './redact'

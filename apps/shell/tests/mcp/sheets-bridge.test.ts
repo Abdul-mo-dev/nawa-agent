@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
 
@@ -107,13 +108,13 @@ describe('XLSM stage save authority', () => {
     handlers.get('sheets:mcp-ready')!({ sender: target })
     const authorizeSave = vi.fn()
     const control = createSheetsControl({ openBlankTab: async () => 21, authorizeSave })
-    const path = 'C:\\stage\\macro.xlsm'
+    const path = join(process.cwd(), 'stage', 'macro.xlsm')
     await expect(control.saveStagedXlsm(21, path)).rejects.toThrow('directory stage')
     grants.registerDirectoryStage(target, path)
     grants.configureDirectoryStage(target, 'edit')
-    await expect(control.saveStagedXlsm(21, 'C:\\stage\\other.xlsm')).rejects.toThrow(
-      'staged output',
-    )
+    await expect(
+      control.saveStagedXlsm(21, join(process.cwd(), 'stage', 'other.xlsm')),
+    ).rejects.toThrow('staged output')
     const pending = control.saveStagedXlsm(21, path)
     const command = await nextCommand(21)
     expect(command.command).toBe('save_sheet')

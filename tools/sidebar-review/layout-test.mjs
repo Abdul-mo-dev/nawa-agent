@@ -81,13 +81,14 @@ const checkChat = async () => {
     }),
   )
   check(
-    'History is in the main header, with New chat replacing the logo',
+    'History is beside folder navigation, while New chat remains in the chat header',
     await page
       .locator('.nawa-workspace-chat-header')
       .evaluate(
         (node) =>
-          !!node.querySelector('.nawa-chat-history') &&
-          !!node.firstElementChild.querySelector('.nawa-chat-new') &&
+          !node.querySelector('.nawa-chat-history, .nawa-chat-mode') &&
+          !!document.querySelector('.ex-quick-nav .nawa-chat-history') &&
+          !!node.querySelector('.nawa-chat-new') &&
           !node.querySelector('.nawa-chat-brand, .nawa-icon'),
       ),
   )
@@ -116,16 +117,21 @@ try {
   await page.getByRole('grid', { name: 'Files', exact: true }).waitFor()
   const navigation = page.locator('.ex-quick-nav')
   check(
-    'Four named icon buttons share the top sidebar row',
+    'Workspace folders and history are adjacent in the folder sidebar',
     await navigation.evaluate((node) => {
-      const buttons = [...node.querySelectorAll('button')]
+      const buttons = [...node.querySelectorAll('[data-testid^="shell-destination-"]')]
+      const folders = node.querySelector('[data-testid="shell-destination-files"]')
+      const history = node.querySelector('.nawa-chat-history')
       return (
-        buttons.length === 4 &&
+        buttons.length === 3 &&
         buttons.every(
           (button) =>
-            button.getAttribute('aria-label') && button.title && !button.textContent.trim(),
+            button.getAttribute('aria-label') && button.title && button.textContent.trim(),
         ) &&
-        new Set(buttons.map((button) => button.getBoundingClientRect().y)).size === 1 &&
+        !node.querySelector('[data-testid="shell-destination-agent"]') &&
+        folders &&
+        history &&
+        history.getBoundingClientRect().top >= folders.getBoundingClientRect().bottom &&
         node === node.parentElement.firstElementChild
       )
     }),
@@ -138,7 +144,7 @@ try {
   )
   await checkChat()
   await page.getByRole('button', { name: 'Conversation history', exact: true }).click()
-  await page.getByRole('region', { name: 'Conversation history', exact: true }).waitFor()
+  await page.getByRole('dialog', { name: 'Conversation history', exact: true }).waitFor()
   await page.keyboard.press('Escape')
   check(
     'History returns focus to its icon',
@@ -174,6 +180,18 @@ try {
   check(
     'Compact model picker retains model selection',
     (await page.getByRole('combobox', { name: 'Chat model', exact: true }).inputValue()) === 'one',
+  )
+  check(
+    'Model selection sits above the composer on the right',
+    await page.locator('.nawa-workspace-panel:not([hidden]) .ws-chat-composer').evaluate((node) => {
+      const model = node.querySelector('.nawa-composer-model').getBoundingClientRect()
+      const input = node.querySelector('.ai-input-box').getBoundingClientRect()
+      return (
+        model.bottom <= input.top + 1 &&
+        model.right <= input.right + 1 &&
+        model.right >= input.right - 2
+      )
+    }),
   )
   await composer.fill('A multiline draft\nkeeps the next line.\nAnd another line.')
   await page.waitForFunction(
@@ -277,6 +295,8 @@ try {
   )
   await page.getByRole('button', { name: 'Dock panel', exact: true }).click()
   await page.setViewportSize({ width: 900, height: 700 })
+  if (!(await page.locator('.nawa-workspace-control-panel').isVisible()))
+    await page.locator('.ex-file-controls .ex-assistant-toggle').click()
   await page.getByRole('dialog', { name: 'Chat', exact: true }).waitFor()
   await checkChat()
   await shot('drawer')

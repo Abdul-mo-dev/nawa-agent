@@ -52,8 +52,8 @@ export default tseslint.config(
     files: [
       'apps/browser/server/workspace.mjs',
       'apps/shell/src/main/directory-actions/file-safety.ts',
-      'apps/shell/src/renderer/src/directory-actions/controller.ts',
-      'apps/shell/src/renderer/src/directory-actions/filesystem-tools.ts',
+      'apps/shell/src/application/directory-actions/controller.ts',
+      'apps/shell/src/application/directory-actions/filesystem-tools.ts',
       'apps/shell/src/renderer/src/explorer/model.ts',
       'packages/file-parse/src/rag-text.ts',
     ],

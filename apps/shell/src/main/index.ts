@@ -11,6 +11,7 @@ import { registerWorkspaceIpc } from './workspace-ipc'
 import { fingerprintSource } from '@nawa/project-store'
 import { registerLocalModelsIpc } from './local-models/ipc'
 import { registerRuntimeSetupIpc } from './runtime-setup/ipc'
+import { registerAppearanceIpc } from './appearance-ipc'
 import { requirePcApproval } from './offline-license'
 import { PREVIEW_RE, registerFilePreviewIpc } from './file-preview'
 import { configureDirectoryNative } from './directory-actions/native-runtime'
@@ -1615,7 +1616,12 @@ function statEntries(paths: string[]): RecentEntry[] {
 }
 
 function registerHomeIpc(): void {
-  const agentFolder = registerGeneralAgentIpc(() => shellWindow)
+  registerAppearanceIpc({
+    settingsPath: APP_SETTINGS_PATH,
+    isHomeSender: (sender) =>
+      !shellWindow?.isDestroyed() && shellWindow?.webContents.id === sender.id,
+    assertSender: assertDirectoryStagePicker,
+  })
   const localModels = registerLocalModelsIpc(
     (sender) => !shellWindow?.isDestroyed() && shellWindow?.webContents.id === sender.id,
   )
@@ -1643,6 +1649,13 @@ function registerHomeIpc(): void {
       else afterFileMoved(oldPath, newPath, false, operationId)
     },
   }))
+
+  const agentFolder = registerGeneralAgentIpc(
+    () => shellWindow,
+    workspaces.authorizeFolder,
+    workspaces.authorizeResource,
+    workspaces.selectedTools,
+  )
 
   registerChatArtifactsIpc({
     getWindow: () => shellWindow,

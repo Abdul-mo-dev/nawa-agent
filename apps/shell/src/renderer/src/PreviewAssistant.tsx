@@ -1,4 +1,5 @@
 // Modified for Nawa: product branding and upgrade compatibility.
+import { initializeHistory } from './history/initialize-history'
 import { AiPanelResizer } from '@nawa/ui'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AgentLoop, agentRunCompletion, type AgentRunOutcome } from '@nawa/agent-core'
@@ -19,6 +20,7 @@ import {
   CHAT_LABELS,
 } from '@nawa/ui'
 import { HistoryPanel } from './history/HistoryPanel'
+import { EmptySpacePattern, PatternBlankSpace } from './appearance/EmptySpacePattern'
 import '@nawa/ui/markdown.css'
 import '@nawa/ui/chat-model-picker.css'
 import type { ConversationRecord, HistoryMessage } from '../../shared/conversation-api'
@@ -32,9 +34,8 @@ import { createShellTransport } from './ai/transport'
 import {
   ConversationBuffer,
   flushDetachedBuffers,
-  initializeHistory,
   retainUntilSaved,
-} from './history/conversation-buffer'
+} from '../../application/history/conversation-buffer'
 import './directory-chat.css'
 
 export function PreviewAssistant({
@@ -470,14 +471,15 @@ function PreviewConversation({
         {t.connected}: <bdi>{preview.name}</bdi>
       </div>
       <div
-        className="ws-chat-scroll"
+        className="ws-chat-scroll nawa-pattern-surface nawa-chat-pattern-scroll"
         ref={scrollRef}
         onScroll={(event) => {
           const element = event.currentTarget
           follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80
         }}
       >
-        <div className="ws-chat-log" role="log" aria-live="polite">
+        <EmptySpacePattern placement="chat" active={!data.messages.length} />
+        <div className="ws-chat-log nawa-chat-pattern-log" role="log" aria-live="polite">
           {!data.messages.length && (
             <div className="ws-chat-empty">
               <h2>{t.empty}</h2>
@@ -536,6 +538,7 @@ function PreviewConversation({
                 )}
             </div>
           ))}
+          {!!data.messages.length && <PatternBlankSpace placement="chat" />}
         </div>
       </div>
       {notice && (

@@ -2,14 +2,23 @@
 import { act, createElement, StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createDraftApi } from './helpers/draft-api'
 import { GeneralAgentChat } from '../src/renderer/src/general-agent/GeneralAgentChat'
+import { ChatModeContext } from '../src/renderer/src/explorer/chat-mode'
 import type { AgentChat, GeneralAgentApi } from '../src/shared/general-agent-api'
 
 const sessionsChanged = vi.fn()
+const modeChanged = vi.fn()
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>
 let record: AgentChat, api: GeneralAgentApi, notify: (id: string) => void
 
-function Panel() {
+function Panel({
+  workspaceFolder,
+  request,
+}: {
+  workspaceFolder?: string | null
+  request?: { key: number; id: string | null }
+}) {
   const [visible, setVisible] = useState(false)
   return createElement(
     'main',
@@ -22,7 +31,12 @@ function Panel() {
     createElement(
       'div',
       { hidden: !visible },
-      createElement(GeneralAgentChat, { visible, onSessionsChange: sessionsChanged }),
+      createElement(GeneralAgentChat, {
+        visible,
+        workspaceFolder,
+        request,
+        onSessionsChange: sessionsChanged,
+      }),
     ),
   )
 }
@@ -44,9 +58,23 @@ const type = async (value: string) => {
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
 }
+const renderPanel = async (
+  workspaceFolder?: string | null,
+  request?: { key: number; id: string | null },
+) =>
+  act(async () =>
+    root.render(
+      createElement(
+        ChatModeContext.Provider,
+        { value: { mode: 'agent', onChange: modeChanged } },
+        createElement(StrictMode, {}, createElement(Panel, { workspaceFolder, request })),
+      ),
+    ),
+  )
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   localStorage.clear()
+  modeChanged.mockClear()
   record = {
     id: 'session',
     title: 'New chat',
@@ -59,6 +87,18 @@ beforeEach(async () => {
   }
   api = {
     showMcpConfig: vi.fn(),
+    query: vi.fn(async () => ({ conversations: [], total: 0 })),
+    listFolders: vi.fn(async () => []),
+    rename: vi.fn(async () => {}),
+    archive: vi.fn(async () => {}),
+    delete: vi.fn(async () => {}),
+    restore: vi.fn(async () => {}),
+    purge: vi.fn(async () => {}),
+    export: vi.fn(async () => ({ chat: record, entries: record.entries })),
+    retrySave: vi.fn(async () => {
+      delete record.saveError
+      notify(record.id)
+    }),
     checkMcpConfig: vi.fn(),
     list: vi.fn(async () => []),
     getHistory: vi.fn(async () => ({ entries: [] })),
@@ -69,10 +109,15 @@ beforeEach(async () => {
       record.cwd = '/project'
       return structuredClone(record)
     }),
-    send: vi.fn(async (_id, text, modelId) => {
+    setWorkspaceFolder: vi.fn(async (_id, folder) => {
+      record.cwd = folder ?? '/tasks'
+      return structuredClone(record)
+    }),
+    send: vi.fn(async (_id, text, modelId, resources) => {
       record = {
         ...record,
         modelId: modelId || '',
+        cwd: resources && 'opened' in resources ? (resources.opened ?? '/tasks') : record.cwd,
         running: true,
         title: text,
         entries: [{ id: 'user', role: 'user', text }],
@@ -101,6 +146,7 @@ beforeEach(async () => {
   const onChanged = () => () => {}
   Object.assign(window, {
     nawaGeneralAgent: api,
+    nawaHistory: createDraftApi(),
     nawaRag: { progress, onChanged },
     nawaAnalytics: { progress, onChanged },
     aiOffice: {
@@ -114,7 +160,7 @@ beforeEach(async () => {
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
-  await act(async () => root.render(createElement(StrictMode, {}, createElement(Panel))))
+  await renderPanel()
   await act(async () => {
     button('General agent').click()
   })
@@ -139,6 +185,7 @@ it('sends a task without a folder, reviews the exact command and stops after a m
   expect(api.send).toHaveBeenCalledTimes(1)
   expect(api.create).toHaveBeenCalledOnce()
   expect(api.send).toHaveBeenCalledWith('session', 'Report my Node version', 'local')
+  expect(api.setWorkspaceFolder).not.toHaveBeenCalled()
   expect(host.querySelector('.pi-approval pre')?.textContent).toContain('node --version')
   expect(api.decide).not.toHaveBeenCalled()
   await act(async () => button('Files').click())
@@ -164,7 +211,14 @@ it('preserves a failed draft and reopens a saved chat with its working directory
   expect(host.querySelector('textarea')?.value).toBe('Run tests')
   await act(async () => button('New agent chat').click())
   expect(host.querySelector('textarea')?.value).toBe('')
-  await select('Agent conversations', 'session')
+  await act(async () => button('Conversation history').click())
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>(
+        '.nawa-agent-history-panel [data-conversation-id="session"]',
+      )!
+      .click(),
+  )
   expect(host.querySelector('textarea')?.value).toBe('Run tests')
   expect(host.querySelector('.pi-folder-row bdi')?.textContent).toBe('/project')
 })
@@ -184,7 +238,7 @@ it('keeps a newly selected conversation when a previous refresh finishes late', 
     finish({ ...record, entries: [{ id: 'old', role: 'assistant', text: 'Old answer' }] }),
   )
   expect(host.querySelector('.pi-chat')?.textContent).not.toContain('Old answer')
-  expect(host.querySelector('.pi-history')?.textContent).toContain('New agent chat')
+  expect(host.querySelector('.ws-chat-empty h2')?.textContent).toBe('Ask Nawa')
   expect(host.querySelector('.pi-folder-row bdi')?.textContent).toBe('New folder for this chat')
 })
 
@@ -308,4 +362,196 @@ it('publishes an offscreen waiting session without fetching its transcript or re
   expect(api.get).not.toHaveBeenCalled()
   expect(host.querySelector('.pi-chat')?.closest('[hidden]')).not.toBeNull()
   expect(api.decide).not.toHaveBeenCalled()
+})
+
+it('uses the opened workspace on the next task and leaves an active run in its original folder', async () => {
+  await renderPanel('/workspace')
+  expect(api.create).not.toHaveBeenCalled()
+  expect(api.setWorkspaceFolder).not.toHaveBeenCalled()
+  expect(button('Choose working folder')).toBeUndefined()
+  await select('Chat model', 'local')
+  await type('Inspect the opened folder')
+  await act(async () => button('Send message').click())
+  expect(api.setWorkspaceFolder).not.toHaveBeenCalled()
+  expect(api.send).toHaveBeenCalledWith('session', 'Inspect the opened folder', 'local', {
+    opened: '/workspace',
+    files: [],
+    directories: [],
+  })
+  expect(record.cwd).toBe('/workspace')
+
+  await renderPanel('/workspace/Archive')
+  expect(api.setWorkspaceFolder).not.toHaveBeenCalled()
+  expect(record.cwd).toBe('/workspace')
+  expect(host.querySelector('.pi-approval-folder')?.textContent).toContain('/workspace')
+  expect(host.querySelector('.pi-approval-folder')?.textContent).not.toContain('Archive')
+  await act(async () => button('Files').click())
+  expect(api.stop).not.toHaveBeenCalled()
+  await act(async () => button('General agent').click())
+  await act(async () => button('Stop task').click())
+  await type('Now inspect Archive')
+  await act(async () => button('Send message').click())
+  expect(api.send).toHaveBeenLastCalledWith('session', 'Now inspect Archive', 'local', {
+    opened: '/workspace/Archive',
+    files: [],
+    directories: [],
+  })
+  expect(record.cwd).toBe('/workspace/Archive')
+  expect(api.pickFolder).not.toHaveBeenCalled()
+})
+
+it('restores the private task directory when the shared folder panel is cleared', async () => {
+  await act(async () => button('Choose working folder').click())
+  expect(record.cwd).toBe('/project')
+  await renderPanel(null)
+  expect(api.setWorkspaceFolder).not.toHaveBeenCalled()
+  await type('Run a general task without a workspace')
+  await act(async () => button('Send message').click())
+  expect(api.setWorkspaceFolder).not.toHaveBeenCalled()
+  expect(api.send).toHaveBeenCalledWith(
+    'session',
+    'Run a general task without a workspace',
+    expect.any(String),
+    { opened: null, files: [], directories: [] },
+  )
+  expect(record.cwd).toBe('/tasks')
+  expect(api.send).toHaveBeenCalledOnce()
+})
+
+it('keeps the draft and prevents execution when the opened folder cannot be applied', async () => {
+  await renderPanel('/unavailable')
+  vi.mocked(api.send).mockRejectedValueOnce(new Error('Workspace is unavailable'))
+  await type('Create a summary in this workspace')
+  await act(async () => button('Send message').click())
+  expect(api.send).toHaveBeenCalledOnce()
+  expect(record.running).toBe(false)
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Workspace is unavailable')
+  expect(host.querySelector('textarea')?.value).toBe('Create a summary in this workspace')
+  await act(async () => button('Files').click())
+  await act(async () => button('General agent').click())
+  expect(host.querySelector('textarea')?.value).toBe('Create a summary in this workspace')
+})
+
+it('selects chat mode inside the composer and keeps the model in the row above it', async () => {
+  const mode = host.querySelector<HTMLSelectElement>('select[aria-label="Chat mode"]')!
+  const model = host.querySelector<HTMLSelectElement>('select[aria-label="Chat model"]')!
+  const composer = host.querySelector('.ai-input-box')!
+  expect(composer.contains(mode)).toBe(true)
+  expect(composer.contains(model)).toBe(false)
+  expect(model.closest('.nawa-composer-model')).not.toBeNull()
+  expect(host.querySelector('.chat-composer-sources')!.compareDocumentPosition(composer)).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  )
+  await select('Chat mode', 'workspace')
+  expect(modeChanged).toHaveBeenCalledWith('workspace')
+  expect(api.create).not.toHaveBeenCalled()
+  expect(api.send).not.toHaveBeenCalled()
+})
+
+it('opens searchable history and returns keyboard focus to its trigger on Escape', async () => {
+  await act(async () => button('Choose working folder').click())
+  const trigger = button('Conversation history')
+  await act(async () => trigger.click())
+  const history = document.querySelector<HTMLElement>('.nawa-agent-history-panel')!
+  expect(history).not.toBeNull()
+  expect(history.contains(document.activeElement)).toBe(true)
+  expect(history.querySelector('[data-conversation-id="session"]')?.textContent).toContain(
+    '/project',
+  )
+  await act(async () =>
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+  )
+  expect(document.querySelector('.nawa-agent-history-panel')).toBeNull()
+  expect(document.activeElement).toBe(trigger)
+})
+
+it('binds a submitted task to the original conversation while authorization is pending', async () => {
+  await renderPanel('/workspace')
+  let finish!: () => void
+  vi.mocked(api.send).mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve
+      }),
+  )
+  await type('Only send this task in its selected conversation')
+  await act(async () => button('Send message').click())
+  expect(api.setWorkspaceFolder).not.toHaveBeenCalled()
+  expect(api.send).toHaveBeenCalledWith(
+    'session',
+    'Only send this task in its selected conversation',
+    expect.any(String),
+    { opened: '/workspace', files: [], directories: [] },
+  )
+  await renderPanel('/workspace', { key: 1, id: null })
+  await act(async () => finish())
+  expect(api.send).toHaveBeenCalledOnce()
+  expect(host.querySelector('textarea')!.value).toBe('')
+  expect(host.querySelector('.ws-chat-empty h2')?.textContent).toBe('Ask Nawa')
+})
+
+it('restores an unsent General Agent draft after its renderer remounts', async () => {
+  await type('Durable general draft')
+  await act(async () => root.unmount())
+  root = createRoot(host)
+  await renderPanel()
+  await act(async () => button('General agent').click())
+  expect(host.querySelector('textarea')!.value).toBe('Durable general draft')
+  expect(api.create).not.toHaveBeenCalled()
+})
+
+it('blocks another send after final persistence fails and retries saving without rerunning the task', async () => {
+  await type('Persist this task')
+  await act(async () => button('Send message').click())
+  record.running = false
+  record.approvals = []
+  record.saveError = 'Disk temporarily unavailable'
+  await act(async () => notify(record.id))
+  await type('A later task')
+  expect(button('Send message').disabled).toBe(true)
+  expect(host.textContent).toContain('Disk temporarily unavailable')
+  await act(async () => button('Retry saving').click())
+  expect(api.retrySave).toHaveBeenCalledWith(record.id)
+  expect(api.send).toHaveBeenCalledOnce()
+  expect(host.textContent).not.toContain('Disk temporarily unavailable')
+  expect(button('Send message').disabled).toBe(false)
+})
+
+it('does not cache a retired draft load over the latest stored version', async () => {
+  const originalGetDraft = window.nawaHistory.getDraft
+  await window.nawaHistory.saveDraft({ id: 'A', revision: 0, text: 'Current draft A' })
+  let resolveOld!: (value: Awaited<ReturnType<typeof originalGetDraft>>) => void
+  const getDraft = vi.fn(async (id: string) => originalGetDraft(id))
+  getDraft.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveOld = resolve
+      }),
+  )
+  window.nawaHistory.getDraft = getDraft
+  vi.mocked(api.get).mockImplementation(async (id) => ({ ...record, id }))
+  await renderPanel(undefined, { key: 10, id: 'A' })
+  await renderPanel(undefined, { key: 11, id: 'B' })
+  await act(async () =>
+    resolveOld({
+      id: 'A',
+      text: 'Old retired draft',
+      revision: 0,
+      updatedAt: 0,
+      consumedRevision: null,
+    }),
+  )
+  await renderPanel(undefined, { key: 12, id: 'A' })
+  expect(host.querySelector('textarea')!.value).toBe('Current draft A')
+  expect(getDraft.mock.calls.filter(([id]) => id === 'A')).toHaveLength(2)
+})
+
+it('returns to a new chat when the selected conversation is permanently removed', async () => {
+  await type('Old conversation content')
+  await act(async () => button('Send message').click())
+  vi.mocked(api.get).mockRejectedValue(new Error('General agent chat not found.'))
+  await act(async () => notify(record.id))
+  expect(host.textContent).not.toContain('Old conversation content')
+  expect(host.textContent).not.toContain('General agent chat not found.')
+  expect(host.querySelector('textarea')!.value).toBe('')
 })

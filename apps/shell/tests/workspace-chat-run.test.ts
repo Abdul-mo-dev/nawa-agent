@@ -7,11 +7,11 @@ import type {
   HistorySave,
 } from '../src/shared/conversation-api'
 import type { DirectoryActionsApi } from '../src/shared/directory-actions-api'
-import { selectionKey, selectionSnapshot } from '../src/renderer/src/ai/directory-selection'
-import { ApprovalController } from '../src/renderer/src/directory-actions/controller'
-import { WorkflowController } from '../src/renderer/src/directory-actions/workflow-controller'
-import { ConversationBuffer } from '../src/renderer/src/history/conversation-buffer'
-import { WorkspaceChatRunCoordinator } from '../src/renderer/src/workspace-chat-run'
+import { selectionKey, selectionSnapshot } from '../src/application/ai/directory-selection'
+import { ApprovalController } from '../src/application/directory-actions/controller'
+import { WorkflowController } from '../src/application/directory-actions/workflow-controller'
+import { ConversationBuffer } from '../src/application/history/conversation-buffer'
+import { WorkspaceChatRunCoordinator } from '../src/application/workspace/workspace-run'
 
 const selection = selectionSnapshot(null, [], [])
 

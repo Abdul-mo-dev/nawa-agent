@@ -1,3 +1,13 @@
+import { pathKey, isWithin, basename } from '../../../shared/resource-paths'
+export {
+  isWindowsPath,
+  pathKey,
+  samePath,
+  isWithin,
+  parentPath,
+  basename,
+} from '../../../shared/resource-paths'
+
 /** Pure Explorer state helpers. File-system authorization always stays in main. */
 export type Location = { kind: 'home' | 'recent' | 'starred' } | { kind: 'folder'; path: string }
 export type ViewMode = 'details' | 'tiles'
@@ -66,47 +76,6 @@ export function parsePreferences(raw: string | null): Preferences {
   } catch {
     return { ...DEFAULT_PREFERENCES }
   }
-}
-export function isWindowsPath(path: string): boolean {
-  return /^[a-z]:[\\/]/i.test(path) || /^\\\\/.test(path) || /^\/\/[^/]/.test(path)
-}
-export function pathKey(path: string): string {
-  const windows = isWindowsPath(path)
-  let value = path.replace(/\\/g, '/').replace(/\/+$/, '')
-  if (!value && path.startsWith('/')) value = '/'
-  return windows ? value.toLowerCase() : value
-}
-export function samePath(a: string, b: string): boolean {
-  return pathKey(a) === pathKey(b)
-}
-export function isWithin(path: string, root: string): boolean {
-  const p = pathKey(path),
-    r = pathKey(root)
-  // Reject dot segments in editable addresses; never pretend UI checks authorize access.
-  if (
-    path
-      .replace(/\\/g, '/')
-      .split('/')
-      .some((s) => s === '.' || s === '..')
-  )
-    return false
-  return p === r || p.startsWith(r === '/' ? '/' : r + '/')
-}
-export function parentPath(path: string): string {
-  const clean = path.replace(/[\\/]+$/, '')
-  const cut = Math.max(clean.lastIndexOf('/'), clean.lastIndexOf('\\'))
-  if (cut < 0) return path
-  if (cut === 0) return clean[0]
-  if (cut === 2 && /^[a-z]:/i.test(clean)) return clean.slice(0, 3)
-  return clean.slice(0, cut)
-}
-export function basename(path: string): string {
-  return (
-    path
-      .replace(/[\\/]+$/, '')
-      .split(/[\\/]/)
-      .pop() || path
-  )
 }
 export function rootFor(path: string, roots: readonly { path: string }[]): string | undefined {
   return roots

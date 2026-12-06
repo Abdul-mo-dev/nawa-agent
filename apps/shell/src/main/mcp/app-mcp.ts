@@ -1,6 +1,8 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { McpServerService, DEFAULT_MCP_PORT, type McpToolDefinition } from './mcp-server'
 import { McpLogger } from './mcp-logger'
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { nativeAgentTools } from '../tools/native-agent-tools'
 import type { CliRunner } from './cli-runner'
 import { createDocumentTools, documentDriver, type DocsControl } from './tools/document-tools'
 import { createPdfTools } from './tools/pdf-tools'
@@ -83,6 +85,9 @@ let currentSettings: McpSettings = {
   background: false,
   logging: false,
 }
+// Native handlers are also used by MCP. Bind only the local-agent invocation's
+// lifetime here instead of changing the shared document-tool implementations.
+const nativeInvocation = new AsyncLocalStorage<AbortSignal>()
 
 export function configureMcpRuntime(runtimeDeps: McpRuntimeDeps): void {
   deps = runtimeDeps
@@ -114,7 +119,7 @@ export function revealMcpLogFile(): void {
   logger?.ensureFile()
 }
 
-function buildTools(): McpToolDefinition[] {
+function buildTools(agent?: { cwd: string; signal: AbortSignal }): McpToolDefinition[] {
   if (!deps) throw new Error('MCP runtime not configured')
   // get_app_info advertises what the registered tool families can generate
   const extraFormats = [
@@ -131,17 +136,29 @@ function buildTools(): McpToolDefinition[] {
     ...(deps.slidesControl ? [slidesDriver(deps.slidesControl)] : []),
     ...(deps.sheetsControl ? [sheetsDriver(deps.sheetsControl)] : []),
   ]
-  const cli = deps.cliRunner
+  const originalCli = deps.cliRunner
+  const cli =
+    originalCli && agent
+      ? {
+          run: (args: string[], options?: Parameters<CliRunner['run']>[1]) =>
+            originalCli.run(args, {
+              ...options,
+              signal: nativeInvocation.getStore() ?? agent.signal,
+            }),
+        }
+      : originalCli
+  const defaultSaveDir = agent ? () => agent.cwd : deps.defaultSaveDir
+  const background = agent ? !!cli : currentSettings.background
   return [
     // the session entry point first: an agent picking a tool sees create_session
     ...createSessionTools(drivers, host),
     ...createDocumentTools(
       {
         version: deps.version,
-        defaultSaveDir: deps.defaultSaveDir,
+        defaultSaveDir,
         // headless create_docx is opt-in: off by default so the default surface is
         // the visible document session
-        background: currentSettings.background,
+        background,
         // open_in_nawa reports ok only when the file routed to a tab
         openInTab: (filePath) => {
           if (!deps) return
@@ -157,8 +174,8 @@ function buildTools(): McpToolDefinition[] {
     ),
     ...createSlidesTools(
       {
-        defaultSaveDir: deps.defaultSaveDir,
-        background: currentSettings.background,
+        defaultSaveDir,
+        background,
         slides: deps.slidesControl,
         ...(cli ? { cli } : {}),
         ...(deps.resolveTarget ? { resolveTarget: deps.resolveTarget } : {}),
@@ -167,8 +184,8 @@ function buildTools(): McpToolDefinition[] {
     ),
     ...createSheetsTools(
       {
-        defaultSaveDir: deps.defaultSaveDir,
-        background: currentSettings.background,
+        defaultSaveDir,
+        background,
         sheets: deps.sheetsControl,
         ...(cli ? { cli } : {}),
         ...(deps.resolveTarget ? { resolveTarget: deps.resolveTarget } : {}),
@@ -180,10 +197,28 @@ function buildTools(): McpToolDefinition[] {
     ...createPdfTools(),
     // documents the user has open, independent of the session above
     ...createOpenDocumentTools({
-      defaultSaveDir: deps.defaultSaveDir,
+      defaultSaveDir,
       ...(deps.openDocumentsControl ? { control: deps.openDocumentsControl } : {}),
     }),
   ]
+}
+
+/** Local agent uses the same native tool implementations without a loopback server. */
+export function createAgentNativeTools(cwd: string, signal: AbortSignal) {
+  if (!deps) return undefined
+  const tools = buildTools({ cwd, signal }).filter(
+    (tool) =>
+      deps?.cliRunner ||
+      !['create_docx', 'create_xlsx', 'create_pptx', 'read_docx'].includes(tool.name),
+  )
+  const native = nativeAgentTools(tools)
+  return {
+    definitions: native.definitions,
+    execute(request: Parameters<typeof native.execute>[0], callSignal: AbortSignal) {
+      const lifetime = AbortSignal.any([signal, callSignal])
+      return nativeInvocation.run(lifetime, () => native.execute(request, lifetime))
+    },
+  }
 }
 
 function ensureService(): McpServerService {

@@ -9,14 +9,14 @@ The Nawa desktop app hosts six editors in one window: Docs, Sheets, Slides, PDF,
 The window has three parts:
 
 - **Tab strip (top)**: every open file is a tab. The leftmost Home tab is always present and cannot be closed; the other tabs are your documents. Double-click a tab to rename its file inline.
-- **Content area** shows the active document or the shell destination you selected: Home, Files, Search or General agent.
+- **Content area** shows the active document or the selected Home, Workspace folders or Search screen. Workspace folders shares one directory panel and chat panel between Workspace Chat and General Agent; choose the mode in the composer.
 - **Menu bar**: in the system menu bar on macOS, at the window top on Windows/Linux. File/Edit/View menus switch to match the active editor.
 
 ## Creating a document
 
 Any of:
 
-- Choose **New document** on [Home](help://home-screen) for a word-processing document. To choose another format, open **Files → New**.
+- Choose **New document** on [Home](help://home-screen) for a word-processing document. To choose another format, open **Workspace folders → New**.
 - Menu **File ▸ New**: Docs (⌘N/ctrl+N), Sheets, Slides, Markdown, HTML or PDF.
 - Drag a file onto the window, or double-click it in your file manager (if Nawa is the default app).
 

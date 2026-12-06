@@ -7,6 +7,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import type { ZodRawShape } from 'zod'
+import { ToolRegistry } from '../tools/registry'
 
 /**
  * Local MCP server for Nawa.
@@ -103,7 +104,7 @@ export class McpServerService {
     // state lives in their closures); otherwise the fixed set is shared
     const canonical = this.toolsFactory ? this.toolsFactory() : this.tools
     // Discovery exposes Nawa names. Both transports use the same tool handlers.
-    for (const tool of canonical) {
+    for (const tool of new ToolRegistry(canonical).list()) {
       server.registerTool(
         tool.name,
         {

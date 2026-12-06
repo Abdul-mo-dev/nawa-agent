@@ -82,11 +82,7 @@ export function registerSourceManagement(options: {
   const retry = setInterval(reconcile, 30000)
   retry.unref()
   app.once('before-quit', () => clearInterval(retry))
-  ipcMain.handle(
-    SOURCE_CHANNEL,
-    async (event, action: unknown, input: unknown, verify: unknown = false) => {
-      if (event.senderFrame !== event.sender.mainFrame || !options.isHomeSender(event.sender))
-        throw new Error('Source metadata is available only in the workspace.')
+  const execute = async (sender: WebContents | null, action: unknown, input: unknown, verify: unknown = false) => {
       if (
         !Array.isArray(input) ||
         input.length > 256 ||
@@ -114,7 +110,7 @@ export function registerSourceManagement(options: {
           throw new Error(
             'Save or close the original source tab before reconnecting it. Its saved conversation remains available in workspace history.',
           )
-        const owner = BrowserWindow.fromWebContents(event.sender)
+        const owner = sender && BrowserWindow.fromWebContents(sender)
         if (!owner) throw new Error('The source picker window is unavailable.')
         const picked = await dialog.showOpenDialog(owner, {
           title: 'Locate conversation source',
@@ -334,9 +330,14 @@ export function registerSourceManagement(options: {
         }
       }
       return values
-    },
-  )
+  }
+  ipcMain.handle(SOURCE_CHANNEL, (event, action: unknown, input: unknown, verify: unknown = false) => {
+    if (event.senderFrame !== event.sender.mainFrame || !options.isHomeSender(event.sender))
+      throw new Error('Source metadata is available only in the workspace.')
+    return execute(event.sender, action, input, verify)
+  })
   return {
+    statuses: (paths: string[], verify = false) => execute(null, 'statuses', paths, verify) as Promise<SourceView[]>,
     moved(oldPath: string, newPath: string, directory: boolean) {
       catalog.move(oldPath, newPath, directory)
       reconcile()

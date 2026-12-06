@@ -456,6 +456,16 @@ class HistoryStore {
         message_id TEXT NOT NULL, data_json TEXT NOT NULL,
         PRIMARY KEY(conversation_id,message_id)
       ) STRICT`)
+      // Drafts have their own revision: a backend transcript lease must not block
+      // or overwrite text typed for the next turn. IDs may also belong to Pi chats.
+      this.db.exec(`CREATE TABLE IF NOT EXISTS conversation_drafts (
+        conversation_id TEXT PRIMARY KEY, text TEXT NOT NULL, revision INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL, consumed_revision INTEGER
+      ) STRICT;
+      INSERT OR IGNORE INTO conversation_drafts(conversation_id,text,revision,updated_at)
+        SELECT id,draft,0,updated_at FROM conversations WHERE deleted_at IS NULL;
+      CREATE INDEX IF NOT EXISTS conversations_folder_choices
+        ON conversations(workspace_key,updated_at DESC,id DESC) WHERE deleted_at IS NULL`)
     })
   }
   transaction(callback) {
@@ -483,6 +493,78 @@ class HistoryStore {
       .get(id)
     if (!row) throw new Error('Conversation no longer exists. Choose another chat from History.')
     return row
+  }
+  hasTable(name) {
+    return !!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name)
+  }
+  draftOwner(id) {
+    string(id, 'conversation ID', 100)
+    if (id === 'general:new') return null
+    const workspace = this.db.prepare('SELECT * FROM conversations WHERE id=?').get(id)
+    if (workspace) {
+      if (workspace.deleted_at != null || workspace.trashed_at != null)
+        throw new Error('Conversation no longer exists. Choose another chat from History.')
+      if (workspace.archived_at != null)
+        throw new Error('Restore this conversation before editing its draft.')
+      return workspace
+    }
+    if (this.hasTable('chats')) {
+      const general = this.db.prepare('SELECT * FROM chats WHERE id=?').get(id)
+      if (general && general.deletedAt == null && general.trashedAt == null) {
+        if (general.archivedAt != null)
+          throw new Error('Restore this conversation before editing its draft.')
+        return null
+      }
+    }
+    throw new Error('Conversation no longer exists. Choose another chat from History.')
+  }
+  getDraft(id) {
+    const owner = this.draftOwner(id)
+    const row = this.db.prepare('SELECT * FROM conversation_drafts WHERE conversation_id=?').get(id)
+    return {
+      id,
+      text: row?.text ?? owner?.draft ?? '',
+      revision: row?.revision ?? 0,
+      updatedAt: row?.updated_at ?? owner?.updated_at ?? 0,
+      consumedRevision: row?.consumed_revision ?? null,
+    }
+  }
+  writeDraft(id, text, revision, consumedRevision = null) {
+    if (!Number.isSafeInteger(revision) || revision < 0) throw new Error('Invalid draft revision.')
+    text = string(text, 'draft', 1024 * 1024, true)
+    const current = this.getDraft(id)
+    if (current.revision !== revision)
+      throw new Error(
+        'This draft changed in another window. Your unsaved text is still here; reload the draft before replacing it.',
+      )
+    const next = { id, text, revision: revision + 1, updatedAt: Date.now(), consumedRevision }
+    this.db
+      .prepare(
+        `INSERT INTO conversation_drafts(conversation_id,text,revision,updated_at,consumed_revision)
+      VALUES(?,?,?,?,?) ON CONFLICT(conversation_id) DO UPDATE SET text=excluded.text,
+      revision=excluded.revision,updated_at=excluded.updated_at,consumed_revision=excluded.consumed_revision`,
+      )
+      .run(id, text, next.revision, next.updatedAt, consumedRevision)
+    return next
+  }
+  saveDraft(input) {
+    if (!input || typeof input !== 'object' || Array.isArray(input))
+      throw new Error('Invalid draft request.')
+    return this.transaction(() => this.writeDraft(input.id, input.text, input.revision))
+  }
+  consumeDraft(input) {
+    if (!input || typeof input !== 'object' || Array.isArray(input))
+      throw new Error('Invalid draft request.')
+    if (!Number.isSafeInteger(input.revision) || input.revision < 0)
+      throw new Error('Invalid draft revision.')
+    return this.transaction(() => {
+      const current = this.getDraft(input.id)
+      if (current.revision !== input.revision) return { consumed: false, draft: current }
+      return {
+        consumed: true,
+        draft: this.writeDraft(input.id, '', input.revision, input.revision),
+      }
+    })
   }
   summary(row) {
     return {
@@ -546,6 +628,9 @@ class HistoryStore {
 
   get(id) {
     const row = this.row(id)
+    const draft = this.db
+      .prepare('SELECT text,revision FROM conversation_drafts WHERE conversation_id=?')
+      .get(id)
     const messages = this.db
       .prepare('SELECT * FROM messages WHERE conversation_id=? ORDER BY ordinal')
       .all(id)
@@ -584,7 +669,8 @@ class HistoryStore {
     return {
       ...this.summary(row),
       revision: row.revision,
-      draft: row.draft,
+      draft: draft?.text ?? row.draft,
+      draftRevision: draft?.revision ?? 0,
       messages,
       actions,
       baselineId: row.baseline_id,
@@ -606,7 +692,9 @@ class HistoryStore {
     }
   }
   list(input = {}) {
-    if (input.view && !['active', 'archived', 'trash'].includes(input.view))
+    if (!input || typeof input !== 'object' || Array.isArray(input))
+      throw new Error('Invalid history query.')
+    if (input.view !== undefined && !['active', 'archived', 'trash'].includes(input.view))
       throw new Error('Invalid history view.')
     const filters = [
         'c.deleted_at IS NULL',
@@ -641,6 +729,65 @@ class HistoryStore {
       )
       .all(...args, offset)
     return { conversations: rows.map((row) => this.summary(row)), total }
+  }
+  listFolders(input = {}) {
+    if (!input || typeof input !== 'object' || Array.isArray(input))
+      throw new Error('Invalid history query.')
+    if (input.view !== undefined && !['active', 'archived', 'trash'].includes(input.view))
+      throw new Error('Invalid history view.')
+    const visibility =
+      input.view === 'trash'
+        ? 'trashed_at IS NOT NULL'
+        : `trashed_at IS NULL AND archived_at IS ${input.view === 'archived' ? 'NOT ' : ''}NULL`
+    // Return one small metadata row per folder, never hydrate/count message history.
+    const folders = this.db
+      .prepare(
+        `SELECT folder,folder_name AS folderName FROM (
+      SELECT folder,folder_name,ROW_NUMBER() OVER (
+        PARTITION BY workspace_key ORDER BY updated_at DESC,id DESC
+      ) AS position FROM conversations WHERE deleted_at IS NULL AND ${visibility}
+    ) WHERE position=1 ORDER BY folder IS NOT NULL,folder_name COLLATE NOCASE,folder`,
+      )
+      .all()
+    if (this.hasTable('chats')) {
+      const columns = new Set(
+        this.db
+          .prepare('PRAGMA table_info(chats)')
+          .all()
+          .map((column) => column.name),
+      )
+      const generalVisibility =
+        input.view === 'trash'
+          ? 'trashedAt IS NOT NULL'
+          : `trashedAt IS NULL AND archivedAt IS ${input.view === 'archived' ? 'NOT ' : ''}NULL`
+      const filters = columns.has('deletedAt')
+        ? `deletedAt IS NULL AND ${generalVisibility}`
+        : '1=1'
+      const privatePrefix = path.join(
+        path.dirname(this.databasePath),
+        '..',
+        'general-agent',
+        'work',
+      )
+      const column = columns.has('cwdKey') ? 'cwdKey' : 'cwd'
+      const prefix = columns.has('cwdKey') ? key(privatePrefix) + '/' : privatePrefix + path.sep
+      for (const row of this.db
+        .prepare(
+          `SELECT MAX(cwd) AS cwd FROM chats WHERE ${filters} AND ${column}<>? || id GROUP BY ${column}`,
+        )
+        .all(prefix)) {
+        if (row.cwd)
+          folders.push({ folder: row.cwd, folderName: path.basename(row.cwd) || row.cwd })
+      }
+    }
+    return [
+      ...new Map(folders.map((folder) => [workspaceKey(folder.folder), folder])).values(),
+    ].sort(
+      (a, b) =>
+        (a.folder !== null) - (b.folder !== null) ||
+        a.folderName.localeCompare(b.folderName) ||
+        String(a.folder).localeCompare(String(b.folder)),
+    )
   }
   exportConversation(id) {
     const conversation = this.get(id)
@@ -727,6 +874,23 @@ class HistoryStore {
         throw new Error(
           'This chat was changed in another window. Your unsaved text is still here; reopen History before editing further.',
         )
+      if (input.consumeDraftRevision !== undefined) {
+        if (!messages.some((message) => message.role === 'user'))
+          throw new Error('A submitted draft must be saved with its user message.')
+        this.consumeDraft({ id: row.id, revision: input.consumeDraftRevision })
+      }
+      // Combined legacy edits remain supported, while new clients and backend
+      // checkpoints explicitly preserve the independently saved composer state.
+      if (input.preserveDraft !== undefined && typeof input.preserveDraft !== 'boolean')
+        throw new Error('Invalid draft persistence option.')
+      let composer = this.getDraft(row.id)
+      if (
+        input.preserveDraft !== true &&
+        input.consumeDraftRevision === undefined &&
+        draft !== composer.text
+      ) {
+        composer = this.writeDraft(row.id, draft, input.draftRevision ?? composer.revision)
+      }
       const oldRows = this.db
         .prepare('SELECT * FROM messages WHERE conversation_id=? ORDER BY ordinal')
         .all(row.id)
@@ -799,7 +963,7 @@ class HistoryStore {
           `UPDATE conversations SET draft=?,model_id=?,title=?,updated_at=?,revision=revision+1,
         baseline_id=?,last_chat_at=? WHERE id=?`,
         )
-        .run(draft, model, title, now, baselineId, lastChatAt, row.id)
+        .run(composer.text, model, title, now, baselineId, lastChatAt, row.id)
       const ordinals = new Map(messages.map((message, i) => [message.id, i])),
         previous = new Map(oldRows.map((old) => [old.id, old]))
       for (const old of oldRows) {
@@ -901,6 +1065,24 @@ class HistoryStore {
         )
         .get(id)
       if (!row) throw new Error('Move this conversation to Trash before deleting permanently.')
+      if (this.hasTable('agent_runs')) {
+        if (
+          this.db
+            .prepare('SELECT 1 FROM agent_runs WHERE conversation_id=? AND finished_at IS NULL')
+            .get(id)
+        )
+          throw new Error(
+            'Wait for the active conversation task to finish before deleting its history.',
+          )
+        if (this.hasTable('agent_run_events'))
+          this.db
+            .prepare(
+              'DELETE FROM agent_run_events WHERE run_id IN (SELECT id FROM agent_runs WHERE conversation_id=?)',
+            )
+            .run(id)
+        this.db.prepare('DELETE FROM agent_runs WHERE conversation_id=?').run(id)
+      }
+      this.db.prepare('DELETE FROM conversation_drafts WHERE conversation_id=?').run(id)
       this.db.prepare('DELETE FROM messages WHERE conversation_id=?').run(id)
       this.db.prepare('DELETE FROM snapshots WHERE conversation_id=?').run(id)
       this.db.prepare('DELETE FROM conversation_versions WHERE conversation_id=?').run(id)
@@ -1529,6 +1711,9 @@ async function startWorker() {
         case 'list':
           result = store.list(payload)
           break
+        case 'listFolders':
+          result = store.listFolders(payload)
+          break
         case 'create':
           result = store.create(payload)
           break
@@ -1543,6 +1728,15 @@ async function startWorker() {
           break
         case 'save':
           result = store.save(payload)
+          break
+        case 'getDraft':
+          result = store.getDraft(payload.id)
+          break
+        case 'saveDraft':
+          result = store.saveDraft(payload)
+          break
+        case 'consumeDraft':
+          result = store.consumeDraft(payload)
           break
         case 'rename':
           result = store.rename(payload.id, payload.title)

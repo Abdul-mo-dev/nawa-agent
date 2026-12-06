@@ -14,10 +14,16 @@ import { Icon } from './Icons'
 import { ChatHeaderTarget } from './chat-header'
 import { IndexSelectedButton, type SelectedFileActions } from './IndexSelectedButton'
 import { generalAgentLabels } from '../general-agent/labels'
+import { ChatModeContext, type ChatMode } from './chat-mode'
 import './workspace-control-panel.css'
 
 interface Props {
-  onOpenGeneralAgent?(): void
+  mode?: ChatMode
+  onModeChange?(mode: ChatMode): void
+  agent?: ReactNode
+  historyTarget?: HTMLElement | null
+  onShowChat?(): void
+  onHistoryOpenChange?(open: boolean): void
   visible?: boolean
   drawer?: boolean
   settingsOpen?: boolean
@@ -38,10 +44,18 @@ export function WorkspaceControlPanel(props: Props) {
   const { lang } = useI18n()
   const visible = props.visible !== false
   const labels = generalAgentLabels(lang)
+  const mode = props.mode ?? 'workspace'
   const [expanded, setExpanded] = useState(false)
   const [newChatTarget, setNewChatTarget] = useState<HTMLDivElement | null>(null)
   const [optionsTarget, setOptionsTarget] = useState<HTMLDivElement | null>(null)
   const [historyTarget, setHistoryTarget] = useState<HTMLDivElement | null>(null)
+  const historyHost = props.historyTarget ?? historyTarget
+  const [historyRequest, setHistoryRequest] = useState(0)
+  const openSharedHistory = useCallback(() => setHistoryRequest((value) => value + 1), [])
+  const prepareHistory = useCallback(() => {
+    setExpanded(false)
+    if (props.drawer) close.current()
+  }, [props.drawer])
   const onOpenSettings = props.onOpenSettings
   const panelActions = useCallback(
     (onDone: () => void) => (
@@ -73,10 +87,32 @@ export function WorkspaceControlPanel(props: Props) {
   )
   const headerTarget = useMemo(
     () =>
-      newChatTarget && historyTarget && optionsTarget
-        ? { newChat: newChatTarget, history: historyTarget, options: optionsTarget, panelActions }
+      newChatTarget && historyHost && optionsTarget
+        ? {
+            newChat: newChatTarget,
+            history: historyHost,
+            options: optionsTarget,
+            panelActions,
+            historyPlacement: props.historyTarget ? ('sidebar' as const) : ('below' as const),
+            onShowChat: props.onShowChat,
+            onHistoryOpenChange: props.onHistoryOpenChange,
+            onPrepareHistory: prepareHistory,
+            onOpenSharedHistory: openSharedHistory,
+            historyRequest,
+          }
         : null,
-    [newChatTarget, historyTarget, optionsTarget, panelActions],
+    [
+      newChatTarget,
+      historyHost,
+      optionsTarget,
+      panelActions,
+      props.historyTarget,
+      props.onShowChat,
+      props.onHistoryOpenChange,
+      prepareHistory,
+      openSharedHistory,
+      historyRequest,
+    ],
   )
   const drawer = !!props.drawer || expanded
   const [activities, setActivities] = useState<Record<string, PanelActivity>>({})
@@ -128,6 +164,9 @@ export function WorkspaceControlPanel(props: Props) {
       if (document.querySelector('dialog[open], .set-overlay')) return
       if (event.defaultPrevented) return
       if (event.key === 'Escape') {
+        // A nested popup handles its own Escape before the drawer is dismissed.
+        if (event.target instanceof Element && event.target.closest('[role="menu"], [popover]'))
+          return
         event.preventDefault()
         close.current()
         return
@@ -189,29 +228,20 @@ export function WorkspaceControlPanel(props: Props) {
           className="nawa-workspace-chat-header"
           leadingControl={
             <>
-              {props.onOpenGeneralAgent && window.nawaGeneralAgent && (
-                <select
-                  className="nawa-chat-mode"
-                  value="workspace"
-                  aria-label={labels.mode}
-                  onChange={(event) => {
-                    if (event.currentTarget.value === 'agent') {
-                      setExpanded(false)
-                      props.onOpenGeneralAgent?.()
-                    }
-                  }}
-                >
-                  <option value="workspace">{labels.workspace}</option>
-                  <option value="agent">{labels.agent}</option>
-                </select>
-              )}
+              <span className="nawa-workspace-chat-title">
+                {mode === 'agent' ? labels.agent : labels.workspace}
+              </span>
               <div ref={setNewChatTarget} className="nawa-workspace-chat-actions" />
             </>
           }
           onCollapse={props.onClose}
           collapseLabel={props.closeLabel}
         >
-          <div ref={setHistoryTarget} className="nawa-workspace-history" />
+          <div
+            ref={setHistoryTarget}
+            className="nawa-workspace-history"
+            hidden={!!props.historyTarget}
+          />
           {props.indexTarget === undefined
             ? index
             : props.indexTarget && createPortal(index, props.indexTarget)}
@@ -228,11 +258,51 @@ export function WorkspaceControlPanel(props: Props) {
           <div ref={setOptionsTarget} className="nawa-workspace-chat-options" />
         </ChatPanelHeader>
         <div className="nawa-workspace-body">
-          <section className="nawa-workspace-panel is-ai" aria-label={s('Chat')}>
-            <ChatHeaderTarget.Provider value={headerTarget}>
-              <PanelVisibility.Provider value={visible}>{props.assistant}</PanelVisibility.Provider>
-            </ChatHeaderTarget.Provider>
-          </section>
+          <ChatModeContext.Provider
+            value={props.onModeChange ? { mode, onChange: props.onModeChange } : null}
+          >
+            <section
+              className="nawa-workspace-panel is-ai"
+              aria-label={labels.workspace}
+              hidden={mode !== 'workspace'}
+            >
+              <ChatHeaderTarget.Provider
+                value={
+                  headerTarget && {
+                    ...headerTarget,
+                    active: mode === 'workspace',
+                    sharedHistory: props.historyTarget ? 'owner' : undefined,
+                  }
+                }
+              >
+                <PanelVisibility.Provider value={visible && mode === 'workspace'}>
+                  {props.assistant}
+                </PanelVisibility.Provider>
+              </ChatHeaderTarget.Provider>
+            </section>
+            {props.agent && (
+              <section
+                className="nawa-workspace-panel is-ai"
+                data-testid="shell-agent"
+                aria-label={labels.agent}
+                hidden={mode !== 'agent'}
+              >
+                <ChatHeaderTarget.Provider
+                  value={
+                    headerTarget && {
+                      ...headerTarget,
+                      active: mode === 'agent',
+                      sharedHistory: props.historyTarget ? 'consumer' : undefined,
+                    }
+                  }
+                >
+                  <PanelVisibility.Provider value={visible && mode === 'agent'}>
+                    {props.agent}
+                  </PanelVisibility.Provider>
+                </ChatHeaderTarget.Provider>
+              </section>
+            )}
+          </ChatModeContext.Provider>
         </div>
       </aside>
     </PanelActivityContext.Provider>

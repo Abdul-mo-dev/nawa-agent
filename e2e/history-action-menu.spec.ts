@@ -82,7 +82,7 @@ for (const lang of ['en', 'ar'] as const) {
     const { page } = launched
     try {
       await page.getByRole('treeitem', { name: 'History menu fixture', exact: true }).click()
-      await expect(page.locator('.nawa-workspace-chat-header .nawa-chat-history')).toBeVisible()
+      await expect(page.locator('.ex-quick-nav .nawa-chat-history')).toBeVisible()
       await page.evaluate(async (folder) => {
         for (let index = 0; index < 18; index++) {
           const record = await window.nawaHistory.create({
@@ -92,7 +92,7 @@ for (const lang of ['en', 'ar'] as const) {
           await window.nawaHistory.rename(record.id, `Conversation ${index + 1}`)
         }
       }, folder)
-      await page.locator('.nawa-workspace-chat-header .nawa-chat-history').click()
+      await page.locator('.ex-quick-nav .nawa-chat-history').click()
       const workspaceHistory = page.locator('.nawa-history-panel')
       await expect
         .poll(() => workspaceHistory.locator('.nawa-history-row').count())

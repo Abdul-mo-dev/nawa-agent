@@ -199,7 +199,7 @@ test('chat positions mirror with language changes and synchronize between direct
     await expect(row).toHaveAttribute('aria-selected', 'true')
     const panel = page.locator('.nawa-workspace-control-panel')
     const draft = panel.locator('.ai-input-box textarea')
-    const history = panel.locator('.nawa-chat-history')
+    const history = page.locator('.ex-quick-nav .nawa-chat-history')
     const model = panel.locator('.nawa-chat-model-control select')
     await draft.fill('مسودة محفوظة عند تغيير اللغة وموقع المحادثة')
     await sourceMenu(page, panel, false)

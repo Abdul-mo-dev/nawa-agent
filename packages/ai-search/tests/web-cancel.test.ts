@@ -6,7 +6,8 @@ afterEach(() => vi.unstubAllGlobals())
 it('cancels the current provider without sending the query to fallbacks', async () => {
   const controller = new AbortController()
   const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
-    const signal = init?.signal!
+    const signal = init?.signal
+    if (!signal) throw new Error('Provider did not receive a cancellation signal')
     controller.abort()
     signal.throwIfAborted()
     throw new Error('Provider did not receive the cancellation signal')

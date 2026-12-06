@@ -1,0 +1,28 @@
+[
+  {
+    "baseline": "Review fixes",
+    "apply_check": true,
+    "applied": true,
+    "reverse_check": true,
+    "exact_target_tree": "1e912224356457b70e69f76cac8503b64791d35d"
+  },
+  {
+    "baseline": "Updated source reviewed earlier",
+    "apply_check": true,
+    "applied": true,
+    "reverse_check": true,
+    "exact_target_tree": "1e912224356457b70e69f76cac8503b64791d35d"
+  },
+  {
+    "baseline": "Original GitHub source",
+    "apply_check": true,
+    "applied": true,
+    "reverse_check": true,
+    "exact_target_tree": "1e912224356457b70e69f76cac8503b64791d35d"
+  },
+  {
+    "source_archive": "Nawa-Patterns-Source.zip",
+    "verified_files": 4889,
+    "byte_identical_to_applied_patch": true
+  }
+]

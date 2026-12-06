@@ -8,7 +8,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const packagesRoot = join(root, 'packages')
 const appsRoot = join(root, 'apps')
 const sourceFiles = []
-const clientLayers = ['renderer', 'preload', 'shared', 'client']
+const appLayers = ['renderer', 'preload', 'shared', 'client', 'main', 'application']
 // The CLI applies the same editor operations headlessly for Docs and Markdown.
 const cliEditorSources = new Map([
   [
@@ -45,16 +45,26 @@ const appPackages = new Set(
     .map((entry) => entry.name),
 )
 for (const app of appPackages) {
-  for (const layer of clientLayers) {
+  for (const layer of appLayers) {
     const directory = join(appsRoot, app, 'src', layer)
     if (existsSync(directory)) collect(directory)
   }
 }
 const violations = []
+const browserGlobals = new Set([
+  'window',
+  'document',
+  'localStorage',
+  'sessionStorage',
+  'navigator',
+  'requestAnimationFrame',
+  'cancelAnimationFrame',
+])
 
 for (const file of sourceFiles) {
   const fromPath = relative(root, file).split(sep).join('/')
   const sharedPackage = fromPath.startsWith('packages/')
+  const layer = /^apps\/[^/]+\/src\/([^/]+)\//.exec(fromPath)?.[1]
   const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true)
 
   function check(specifier, node) {
@@ -70,6 +80,13 @@ for (const file of sourceFiles) {
     const mainTarget =
       (parts[0] === 'apps' && parts[2] === 'src' && parts[3] === 'main') ||
       (appPackages.has(workspaceName) && /^(?:src\/)?main(?:\/|$)/.test(workspacePath ?? ''))
+    const targetLayer =
+      parts[0] === 'apps' && parts[2] === 'src'
+        ? parts[3]
+        : appPackages.has(workspaceName)
+          ? /^(?:src\/)?([^/]+)/.exec(workspacePath ?? '')?.[1]
+          : undefined
+    const uiTarget = ['renderer', 'preload', 'client'].includes(targetLayer)
     const desktopAiIpc =
       specifier === '@nawa/electron-utils/desktop-ai-ipc' ||
       specifier === '@nawa/ai-search/desktop-ipc' ||
@@ -77,12 +94,39 @@ for (const file of sourceFiles) {
         target,
       )
     const headlessReuse = cliEditorSources.get(fromPath)?.test(target)
-    if (!(sharedPackage ? appTarget && !headlessReuse : mainTarget || desktopAiIpc)) return
+    const violation = sharedPackage
+      ? appTarget && !headlessReuse
+      : layer === 'main'
+        ? uiTarget
+        : ['shared', 'application'].includes(layer)
+          ? mainTarget ||
+            uiTarget ||
+            desktopAiIpc ||
+            specifier === 'electron' ||
+            /^react(?:-dom)?(?:\/|$)/.test(specifier)
+          : mainTarget || desktopAiIpc
+    if (!violation) return
     const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1
     violations.push(`${fromPath}:${line}: ${specifier}`)
   }
 
   function visit(node) {
+    if (layer === 'application' && ts.isIdentifier(node) && browserGlobals.has(node.text)) {
+      const parent = node.parent
+      const property =
+        (ts.isPropertyAssignment(parent) ||
+          ts.isPropertySignature(parent) ||
+          ts.isMethodDeclaration(parent)) &&
+        parent.name === node
+      const scopedProperty =
+        ts.isPropertyAccessExpression(parent) &&
+        parent.name === node &&
+        !(ts.isIdentifier(parent.expression) && parent.expression.text === 'globalThis')
+      if (!property && !scopedProperty) {
+        const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1
+        violations.push(`${fromPath}:${line}: browser global ${node.text}`)
+      }
+    }
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       if (node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) {
         check(node.moduleSpecifier.text, node)
@@ -108,6 +152,6 @@ if (violations.length) {
   process.exitCode = 1
 } else {
   console.log(
-    `Workspace boundaries passed (${sourceFiles.length} package and client source files).`,
+    `Workspace boundaries passed (${sourceFiles.length} package, host, application, and client source files).`,
   )
 }

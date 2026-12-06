@@ -1,0 +1,305 @@
+.nawa-appearance-settings {
+  min-width: 0;
+  padding-block: 20px;
+  border-block-end: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.nawa-appearance-description,
+.nawa-appearance-hint {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.nawa-appearance-controls,
+.nawa-appearance-details,
+.nawa-pattern-options,
+.nawa-appearance-placements {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.nawa-pattern-options > legend,
+.nawa-appearance-placements > legend {
+  margin-block-end: 8px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.nawa-pattern-options-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.nawa-pattern-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.nawa-pattern-option:hover {
+  border-color: var(--ex-accent, var(--color-brand-secondary));
+}
+
+.nawa-pattern-option:has(input:checked) {
+  border-color: var(--ex-accent, var(--color-brand-secondary));
+  background: var(--ex-accent-soft, var(--surface-subtle));
+}
+
+.nawa-pattern-option:has(input:focus-visible) {
+  outline: 2px solid var(--ex-accent, var(--color-brand-secondary));
+  outline-offset: 2px;
+}
+
+.nawa-pattern-option input {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 8px;
+  inset-inline-end: 8px;
+  margin: 0;
+  accent-color: var(--ex-accent, var(--color-brand-secondary));
+}
+
+.nawa-pattern-thumbnail {
+  display: grid;
+  place-items: center;
+  height: 72px;
+  overflow: hidden;
+  color: var(--ex-accent, var(--color-brand-secondary));
+  pointer-events: none;
+}
+
+.nawa-pattern-thumbnail svg {
+  width: 122px;
+  height: 122px;
+  opacity: 0.5;
+}
+
+.nawa-pattern-none-mark {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--text-tertiary);
+  border-radius: 50%;
+  position: relative;
+}
+
+.nawa-pattern-none-mark::after {
+  content: '';
+  position: absolute;
+  width: 1px;
+  height: 28px;
+  inset-block-start: -1px;
+  inset-inline-start: 13px;
+  background: var(--text-tertiary);
+  transform: rotate(45deg);
+}
+
+.nawa-pattern-option-label {
+  padding: 6px 8px 10px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.nawa-appearance-selects {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-block: 16px;
+}
+
+.nawa-appearance-select {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.nawa-appearance-select select {
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-primary);
+  background: var(--surface);
+  font: inherit;
+}
+
+.nawa-appearance-select select:focus-visible,
+.nawa-appearance-placements input:focus-visible {
+  outline: 2px solid var(--ex-accent, var(--color-brand-secondary));
+  outline-offset: 2px;
+}
+
+.nawa-appearance-details:disabled {
+  opacity: 0.55;
+}
+
+.nawa-appearance-placements label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  font-size: 13px;
+}
+
+.nawa-appearance-placements input {
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: var(--ex-accent, var(--color-brand-secondary));
+}
+
+.nawa-appearance-placements + .nawa-appearance-hint {
+  margin-block-start: 5px;
+}
+
+.nawa-appearance-preview {
+  margin: 16px 0;
+}
+
+.nawa-appearance-preview figcaption {
+  margin-block-end: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.nawa-appearance-preview-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.1fr) minmax(0, 1.1fr);
+  min-height: 140px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.nawa-appearance-preview-panels > div {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: 12px;
+  overflow: hidden;
+  font-size: 11px;
+  text-align: center;
+}
+
+.nawa-appearance-preview-panels > div + div {
+  border-inline-start: 1px solid var(--border);
+}
+
+.nawa-appearance-preview-panels > div > span {
+  position: relative;
+  z-index: 1;
+}
+
+.nawa-appearance-preview-sidebar {
+  background: var(--sidebar-background);
+}
+
+.nawa-appearance-preview-art {
+  position: absolute;
+  z-index: -1;
+  width: 140px;
+  height: 140px;
+  color: var(--nawa-pattern-color);
+  opacity: var(--nawa-pattern-opacity);
+  pointer-events: none;
+}
+
+.nawa-appearance-preview-chat .nawa-appearance-preview-art {
+  inset-block-start: -55px;
+  inset-inline-end: -45px;
+  mask-image: radial-gradient(circle at top right, currentColor 20%, transparent 70%);
+}
+
+.nawa-appearance-preview-directory .nawa-appearance-preview-art {
+  inset-block-end: -50px;
+  inset-inline-end: -40px;
+  mask-image: radial-gradient(circle at bottom right, currentColor 20%, transparent 70%);
+}
+
+.nawa-appearance-preview-sidebar .nawa-appearance-preview-art {
+  width: 80px;
+  height: 80px;
+  inset-block-end: -25px;
+  inset-inline-start: -20px;
+}
+
+[dir='rtl'] .nawa-appearance-preview-chat .nawa-appearance-preview-art {
+  mask-image: radial-gradient(circle at top left, currentColor 20%, transparent 70%);
+}
+
+[dir='rtl'] .nawa-appearance-preview-directory .nawa-appearance-preview-art {
+  mask-image: radial-gradient(circle at bottom left, currentColor 20%, transparent 70%);
+}
+
+.nawa-appearance-preview > .nawa-appearance-hint {
+  margin-block-start: 7px;
+}
+
+.nawa-appearance-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.nawa-appearance-status {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.nawa-appearance-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-block-start: 12px;
+  padding: 10px;
+  border: 1px solid var(--danger-border);
+  border-radius: 6px;
+  color: var(--danger);
+  background: var(--danger-bg);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.nawa-appearance-error > span {
+  flex: 1;
+}
+
+.nawa-appearance-error button[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@media (max-width: 620px) {
+  .nawa-pattern-options-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (forced-colors: active) {
+  .nawa-appearance-preview-art {
+    display: none;
+  }
+
+  .nawa-pattern-option:has(input:checked) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

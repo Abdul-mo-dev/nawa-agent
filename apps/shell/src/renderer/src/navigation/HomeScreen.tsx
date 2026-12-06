@@ -5,6 +5,7 @@ import { useI18n } from '../locale'
 import { generalAgentLabels } from '../general-agent/labels'
 import { Icon, DocumentIcon } from '../explorer/Icons'
 import { explorerText } from '../explorer/strings'
+import { PatternBlankSpace } from '../appearance/EmptySpacePattern'
 
 export function HomeScreen({
   sessions,
@@ -87,64 +88,67 @@ export function HomeScreen({
   }
   return (
     <div className="ex-home-screen" data-testid="shell-home">
-      <h1>{t('home')}</h1>
-      <div className="ex-home-actions">
-        <button className="ex-primary" disabled={busy} onClick={onFolder}>
-          <Icon name="folder" size={17} />
-          {t('openFolder')}
-        </button>
-        <button className="ex-secondary" onClick={onNewDocument}>
-          <Icon name="plus" size={16} />
-          {t('newDocument')}
-        </button>
-        <button className="ex-secondary" onClick={onBrowse}>
-          {t('openFile')}
-        </button>
-        {!!window.nawaGeneralAgent && (
-          <button
-            className="ex-secondary"
-            data-testid="home-new-agent"
-            onClick={() => onAgent(null)}
-          >
-            <Icon name="code" size={16} />
-            {a.newChat}
+      <div className="ex-home-content">
+        <h1>{t('home')}</h1>
+        <div className="ex-home-actions">
+          <button className="ex-primary" disabled={busy} onClick={onFolder}>
+            <Icon name="folder" size={17} />
+            {t('openFolder')}
           </button>
+          <button className="ex-secondary" onClick={onNewDocument}>
+            <Icon name="plus" size={16} />
+            {t('newDocument')}
+          </button>
+          <button className="ex-secondary" onClick={onBrowse}>
+            {t('openFile')}
+          </button>
+          {!!window.nawaGeneralAgent && (
+            <button
+              className="ex-secondary"
+              data-testid="home-new-agent"
+              onClick={() => onAgent(null)}
+            >
+              <Icon name="code" size={16} />
+              {a.newChat}
+            </button>
+          )}
+        </div>
+        {error && (
+          <p role="alert">
+            {error} <button onClick={() => setAttempt((n) => n + 1)}>{t('retry')}</button>
+          </p>
         )}
+        {files('recent')}
+        {!!sessions.length && (
+          <section className="ex-home-section">
+            <header>
+              <h2>{a.history}</h2>
+            </header>
+            <ul>
+              {sessions.slice(0, 5).map((session) => (
+                <li key={session.id}>
+                  <button type="button" title={session.cwd} onClick={() => onAgent(session.id)}>
+                    <Icon name="code" />
+                    <span className="ex-home-detail">
+                      <bdi>{session.title}</bdi>
+                      <small>
+                        <bdi>{session.cwd}</bdi>
+                      </small>
+                    </span>
+                    {session.runState && (
+                      <small>
+                        {t(session.runState === 'waiting' ? 'awaitingReview' : 'taskRunning')}
+                      </small>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {files('starred')}
       </div>
-      {error && (
-        <p role="alert">
-          {error} <button onClick={() => setAttempt((n) => n + 1)}>{t('retry')}</button>
-        </p>
-      )}
-      {files('recent')}
-      {!!sessions.length && (
-        <section className="ex-home-section">
-          <header>
-            <h2>{a.history}</h2>
-          </header>
-          <ul>
-            {sessions.slice(0, 5).map((session) => (
-              <li key={session.id}>
-                <button type="button" title={session.cwd} onClick={() => onAgent(session.id)}>
-                  <Icon name="code" />
-                  <span className="ex-home-detail">
-                    <bdi>{session.title}</bdi>
-                    <small>
-                      <bdi>{session.cwd}</bdi>
-                    </small>
-                  </span>
-                  {session.runState && (
-                    <small>
-                      {t(session.runState === 'waiting' ? 'awaitingReview' : 'taskRunning')}
-                    </small>
-                  )}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {files('starred')}
+      <PatternBlankSpace placement="directory" className="ex-home-pattern-space" />
     </div>
   )
 }

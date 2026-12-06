@@ -12,6 +12,7 @@ import '@nawa/ui/ui-direction.css'
 import './shell.css'
 import './tabbar.css'
 import { applyAiPanelPrefs, DEFAULT_AI_PANEL_PREFS, installScreenTips } from '@nawa/ui'
+import { initializeAppearancePreferences } from './appearance/appearance-store'
 
 installScreenTips()
 
@@ -30,6 +31,7 @@ void Promise.all([
   window.aiOffice.onboardingSeen().catch(() => true),
   window.aiOffice.getTheme().catch(() => 'system' as const),
   window.aiOffice.getAiPanelPrefs().catch(() => DEFAULT_AI_PANEL_PREFS),
+  initializeAppearancePreferences(),
 ]).then(([lang, onboardingSeen, theme, aiPanelPrefs]) => {
   document.documentElement.lang = htmlLang(lang)
   document.documentElement.dir = htmlDir(lang)

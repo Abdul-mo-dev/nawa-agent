@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { analyticalHistoryContext } from '../src/renderer/src/analytics/history-context'
+import { analyticalHistoryContext } from '../src/application/analytics/history-context'
 import type { AnalyticsResult, SourceRef } from '../src/shared/analytics-api'
 
 const source: SourceRef = {

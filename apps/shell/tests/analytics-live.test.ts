@@ -17,9 +17,9 @@ import {
   type AnalyticsResult,
   type SourceRef,
 } from '../src/shared/analytics-api'
-import { analyticsSkill } from '../src/renderer/src/analytics/skill'
-import { selectedTableTaskContext } from '../src/renderer/src/analytics/task-context'
-import { directoryRoute, routedDirectorySkill } from '../src/renderer/src/directory-actions/routing'
+import { analyticsSkill } from '../src/application/analytics/skill'
+import { selectedTableTaskContext } from '../src/application/analytics/task-context'
+import { directoryRoute, routedDirectorySkill } from '../src/application/directory-actions/routing'
 
 // Opt-in: ordinary tests do not contact a model or depend on its answers.
 const baseUrl = process.env.NAWA_LLAMA_TEST_URL

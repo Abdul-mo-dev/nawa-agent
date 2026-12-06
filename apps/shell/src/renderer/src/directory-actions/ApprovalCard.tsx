@@ -1,6 +1,9 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { useState, useSyncExternalStore } from 'react'
-import type { ApprovalController, ApprovalView } from './controller'
+import type {
+  ApprovalController,
+  ApprovalView,
+} from '../../../application/directory-actions/controller'
 import {
   actionName,
   isFilesystemOperation,
@@ -10,7 +13,8 @@ import './approvals.css'
 import { legacyOfficeMessage } from '@nawa/i18n'
 import { useI18n } from '../locale'
 
-export function ApprovalCard({ controller }: { controller: ApprovalController }) {
+type ApprovalControls = Pick<ApprovalController, 'subscribe' | 'getSnapshot' | 'decide'>
+export function ApprovalCard({ controller }: { controller: ApprovalControls }) {
   const request = useSyncExternalStore(
     controller.subscribe,
     controller.getSnapshot,
@@ -23,7 +27,7 @@ function ApprovalContent({
   controller,
   request,
 }: {
-  controller: ApprovalController
+  controller: ApprovalControls
   request: ApprovalView
 }) {
   const { lang } = useI18n()

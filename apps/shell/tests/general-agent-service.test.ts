@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { GeneralAgentStore } from '../src/main/general-agent/store'
 import { GeneralAgentService } from '../src/main/general-agent/service'
+import { RunCoordinator } from '../src/main/agents/run-coordinator'
 import type { runPiTurn } from '../src/main/general-agent/pi'
 
 let directory: string, store: GeneralAgentStore
@@ -140,15 +141,19 @@ it('keeps session storage stable across folder and model changes; conceals provi
   agent.setFolder(id, directory)
   agent.send(id, 'second', 'model2')
   await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
-  expect(received.map((r) => r.cwd)).toEqual([cwd, directory])
+  agent.setFolder(id, null)
+  agent.send(id, 'third', 'model3')
+  await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
+  expect(received.map((r) => r.cwd)).toEqual([cwd, directory, cwd])
   expect(
     agent
       .get(id)
       .entries.filter((e) => e.role === 'user')
       .map((e) => e.activity?.cwd),
-  ).toEqual([cwd, directory])
-  expect(received.map((r) => r.model)).toEqual(['model1', 'model2'])
+  ).toEqual([cwd, directory, cwd])
+  expect(received.map((r) => r.model)).toEqual(['model1', 'model2', 'model3'])
   expect(received[0].sessionDir).toBe(received[1].sessionDir)
+  expect(received[0].sessionDir).toBe(received[2].sessionDir)
   expect(JSON.stringify(agent.get(id))).not.toContain(model.apiKey)
   expect(agent.get(id).entries.at(-1)?.text).toContain('[redacted]')
 })
@@ -314,4 +319,152 @@ it('upgrades existing compact and inline receipts, without inventing historic wo
   })
   expect(store.getToolDetails(id, tool)).toEqual({ input: '{}', output: 'Error: blocked' })
   expect(store.getToolDetails(id, legacy)).toEqual({ input: '{"path":"old"}' })
+})
+
+it('passes selected workspace resources to Pi without changing the visible user message', async () => {
+  const tasks: string[] = []
+  const agent = service(async (turn) => {
+    tasks.push(turn.prompt)
+  })
+  const id = agent.create().id
+  const file = join(directory, 'report.txt')
+  const folder = join(directory, 'Reports')
+  agent.send(id, 'Summarize selected resources', '', { files: [file], directories: [folder] })
+  await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
+  expect(tasks[0]).toContain(JSON.stringify({ files: [file], directories: [folder] }))
+  expect(agent.get(id).entries[0].text).toBe('Summarize selected resources')
+  expect(agent.get(id).entries[0].activity?.targets).toEqual([file, folder])
+  expect(() =>
+    agent.send(id, 'Bad resource', '', { files: ['relative.txt'], directories: [] }),
+  ).toThrow('Invalid selected resource')
+})
+
+it('retains and retries a failed terminal ledger write without duplicating saved status entries', async () => {
+  const ledger = new RunCoordinator(join(directory, 'ledger.sqlite3'))
+  const begin = ledger.begin.bind(ledger)
+  let fail = true
+  vi.spyOn(ledger, 'begin').mockImplementation((...args) => {
+    const lease = begin(...args)
+    return {
+      ...lease,
+      finish: (status) => {
+        if (fail) {
+          fail = false
+          throw new Error('Transient ledger failure')
+        }
+        lease.finish(status)
+      },
+    }
+  })
+  const agent = new GeneralAgentService(
+    store,
+    async () => {
+      throw new Error('Provider failed')
+    },
+    () => model,
+    vi.fn(),
+    ledger,
+  )
+  try {
+    const id = agent.create().id
+    agent.send(id, 'Test', 'fixture')
+    await vi.waitFor(() => expect(agent.get(id).saveError).toContain('Transient ledger failure'))
+    expect(agent.get(id).running).toBe(false)
+    expect(ledger.busy(id)).toBe(true)
+    expect(agent.list().find((chat) => chat.id === id)?.runState).toBe('save-failed')
+    expect(() => agent.send(id, 'Next', 'fixture')).toThrow('Save the previous turn')
+    await agent.retrySave(id)
+    expect(agent.get(id).saveError).toBeUndefined()
+    expect(ledger.busy(id)).toBe(false)
+    expect(store.history(id).entries.filter((entry) => entry.role === 'status')).toHaveLength(1)
+    await expect(agent.retrySave(id)).rejects.toThrow('no failed turn save')
+    agent.send(id, 'Next', 'fixture')
+    await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
+  } finally {
+    await agent.stopAll()
+    ledger.close()
+  }
+})
+
+it('retries a failed transcript finalization and retains the completed assistant answer', async () => {
+  const agent = service(async (turn) => {
+    turn.onText('Completed answer')
+  })
+  const finish = store.finish.bind(store)
+  const save = vi
+    .spyOn(store, 'finish')
+    .mockImplementationOnce(() => {
+      throw new Error('Disk temporarily unavailable')
+    })
+    .mockImplementation((...args) => finish(...args))
+  const id = agent.create().id
+  agent.send(id, 'Test', 'fixture')
+  await vi.waitFor(() => expect(agent.get(id).saveError).toContain('Disk temporarily unavailable'))
+  await agent.retrySave(id)
+  expect(
+    agent
+      .get(id)
+      .entries.filter((entry) => entry.role === 'assistant')
+      .map((entry) => entry.text),
+  ).toEqual(['Completed answer'])
+  expect(agent.get(id).entries[0].activity?.status).toBe('completed')
+  expect(save).toHaveBeenCalledTimes(2)
+})
+
+it('retains a completed native receipt when its first storage write fails', async () => {
+  const update = store.updateTool.bind(store)
+  let fail = true
+  vi.spyOn(store, 'updateTool').mockImplementation((id, change, details) => {
+    if (change.status === 'completed' && fail) {
+      fail = false
+      throw new Error('Temporary receipt failure')
+    }
+    return update(id, change, details)
+  })
+  const agent = service(async (turn) => {
+    await turn.approve({
+      id: 'native',
+      name: 'create_docx',
+      input: { path: join(directory, 'report.docx') },
+    })
+    turn.onTool({ id: 'native', name: 'create_docx', phase: 'end', text: 'Created report.docx' })
+  })
+  const id = agent.create().id
+  agent.send(id, 'Create document', 'fixture')
+  agent.decide(id, agent.get(id).approvals[0].id, true)
+  await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
+  const receipt = agent.get(id).entries.find((entry) => entry.role === 'tool')!
+  expect(receipt.activity?.status).toBe('completed')
+  expect(store.getToolDetails(id, receipt.id).output).toBe('Created report.docx')
+})
+
+it('keeps older active approvals in the bounded navigation list and protects their history', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(100)
+  const agent = service(async (turn) => {
+    await turn.approve({ id: 'call', name: 'read', input: { path: 'report.txt' } })
+  })
+  try {
+    const id = agent.create().id
+    agent.send(id, 'Inspect', 'fixture')
+    now.mockReturnValue(200)
+    for (let index = 0; index < 60; index++) store.create()
+    expect(store.list()).toHaveLength(50)
+    expect(store.list().some((chat) => chat.id === id)).toBe(false)
+    expect(agent.list().find((chat) => chat.id === id)?.runState).toBe('waiting')
+    expect(() => agent.rename(id, 'Changed')).toThrow('turn')
+    expect(() => agent.archive(id, true)).toThrow('turn')
+    expect(() => agent.delete(id)).toThrow('turn')
+    expect(() => agent.purge(id)).toThrow('turn')
+    await agent.stopAll()
+    agent.archive(id, true)
+    expect(() => agent.send(id, 'Next', 'fixture')).toThrow('Restore')
+    agent.archive(id, false)
+    agent.delete(id)
+    expect(() => agent.send(id, 'Next', 'fixture')).toThrow('Restore')
+    agent.restore(id)
+    expect(agent.query({ query: 'Inspect' }).conversations.map((chat) => chat.id)).toContain(id)
+  } finally {
+    await agent.stopAll()
+    now.mockRestore()
+  }
 })

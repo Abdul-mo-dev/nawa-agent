@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { selectedTableTaskContext } from '../src/renderer/src/analytics/task-context'
+import { selectedTableTaskContext } from '../src/application/analytics/task-context'
 
 const path = 'C:\\sample files\\employee-data.xlsx'
 const dataset = {

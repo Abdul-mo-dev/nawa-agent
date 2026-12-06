@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { analyticalResultContext } from '../src/renderer/src/analytics/result-context'
-import { analyticsSkill } from '../src/renderer/src/analytics/skill'
+import { analyticalResultContext } from '../src/application/analytics/result-context'
+import { analyticsSkill } from '../src/application/analytics/skill'
 
 const source = {
   path: 'C:\\tables\\sales.xlsx',

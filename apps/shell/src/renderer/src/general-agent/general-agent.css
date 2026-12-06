@@ -1,10 +1,3 @@
-.pi-chat {
-  --pi-column: 940px;
-  height: 100%;
-  box-sizing: border-box;
-  color: var(--ex-text);
-  background: var(--ex-surface);
-}
 .pi-screen-header,
 .pi-folder-row {
   display: flex;
@@ -13,6 +6,18 @@
   flex: none;
   gap: 10px;
   padding-inline: clamp(12px, 2vw, 28px);
+}
+.nawa-composer-source-status.pi-folder-row {
+  padding: 0;
+  gap: 5px;
+  min-height: 30px;
+  flex: 1;
+}
+.pi-running-folder {
+  margin: 0 0 6px;
+  color: var(--ex-muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
 }
 .pi-screen-header {
   min-height: 54px;
@@ -82,34 +87,14 @@
 .pi-screen-header .ai-header-btn:hover:not(:disabled) {
   background: var(--ex-hover);
 }
-.pi-chat .ws-chat-scroll .ws-chat-log,
-.pi-chat .ws-chat-footer {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: var(--pi-column);
-  margin-inline: auto;
-}
-.pi-chat .ws-chat-scroll {
-  scrollbar-gutter: stable;
-}
 .pi-chat .pi-earlier {
   align-self: center;
-}
-.pi-chat .ws-chat-footer {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  max-height: 64%;
-  overflow: hidden;
-}
-.pi-chat .ws-chat-composer {
-  flex: none;
 }
 .pi-chat .pi-approvals {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow: hidden;
+  overflow: visible;
 }
 .pi-chat .pi-approval {
   display: flex;
@@ -170,9 +155,6 @@
 @media (max-height: 600px) {
   .pi-screen-header {
     min-height: 40px;
-  }
-  .pi-chat .ws-chat-footer {
-    max-height: 66%;
   }
   .pi-chat .pi-approval pre {
     max-height: 52px;

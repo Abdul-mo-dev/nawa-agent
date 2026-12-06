@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { analyticalResultSummary } from '../src/renderer/src/analytics/result-summary'
+import { analyticalResultSummary } from '../src/application/analytics/result-summary'
 const source = {
   path: 'C:\\tables\\records.xlsx',
   hash: 'a'.repeat(64),

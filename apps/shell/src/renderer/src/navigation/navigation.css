@@ -12,6 +12,63 @@
   font-size: 13px;
   min-width: 0;
 }
+.ex-nav-destination {
+  position: relative;
+  min-width: 0;
+}
+.ex-nav-destination:has(.ex-run-state) .ex-nav-item {
+  padding-inline-end: 32px;
+}
+.ex-nav-destination > .ex-run-state {
+  position: absolute;
+  inset-inline-end: 6px;
+  inset-block-start: 8px;
+  width: 18px;
+  height: 18px;
+  padding: 4px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 0;
+  cursor: pointer;
+}
+.ex-nav-destination > .ex-run-state::after {
+  content: '';
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.ex-chat-history-slot,
+.ex-chat-history-slot :is(fieldset, .nawa-directory-history-anchor) {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ex-chat-history-slot .nawa-chat-history {
+  color: var(--ex-text);
+  font: inherit;
+}
+.ex-chat-history-slot .nawa-chat-history[aria-expanded='true'] {
+  background: var(--ex-selected);
+}
+.ex-quick-nav.is-collapsed .ex-nav-destination > .ex-run-state {
+  width: 14px;
+  height: 14px;
+  padding: 3px;
+  inset-inline-end: 0;
+  inset-block-start: 0;
+  background: transparent;
+}
+.ex-quick-nav.is-collapsed .ex-nav-destination > .ex-run-state::after {
+  width: 8px;
+  height: 8px;
+}
+.ex-quick-nav.is-collapsed .ex-nav-destination .ex-nav-item {
+  padding-inline: 7px;
+}
 .ex-navigation .ex-nav-item.is-current::before {
   inset-inline: 0 auto;
   inset-block: 7px;
@@ -117,10 +174,19 @@
   font-size: 10px;
 }
 .ex-home-screen {
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-height: 0;
   overflow: auto;
   padding: clamp(20px, 5%, 56px);
+}
+.ex-home-content {
+  flex: none;
+  min-width: 0;
+}
+.ex-home-pattern-space {
+  min-height: 0;
 }
 .ex-home-screen h1 {
   margin: 0 0 18px;

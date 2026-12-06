@@ -29,6 +29,8 @@ const listing = (path: string, children: string[] = []): FolderListing => ({
 })
 let root: Root, host: HTMLDivElement, directories: ReturnType<typeof useDirectories>
 let list: ReturnType<typeof vi.fn<(path: string) => Promise<FolderListing>>>
+const navigate = vi.fn()
+const scrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView')
 function Harness({
   current = folder,
   selectedPath,
@@ -45,13 +47,17 @@ function Harness({
     revision,
     get: directories.get,
     load: directories.load,
-    navigate: vi.fn(),
-    openFile: vi.fn(),
+    navigate,
     onContext: vi.fn(),
   })
 }
 beforeEach(() => {
   localStorage.clear()
+  navigate.mockClear()
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+    value: vi.fn(),
+    configurable: true,
+  })
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -61,6 +67,8 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount())
   host.remove()
+  if (scrollIntoView) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', scrollIntoView)
+  else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
 })
 const render = async (props: Parameters<typeof Harness>[0] = {}) => {
   await act(async () => root.render(createElement(Harness, props)))
@@ -98,7 +106,7 @@ it('loads saved descendants only after their parent is expanded', async () => {
   await render()
   expect(list.mock.calls.map(([path]) => path)).toEqual([folder.path])
   await act(async () =>
-    host.querySelector<HTMLButtonElement>('[aria-label="Expand Reports"]')!.click(),
+    host.querySelector<HTMLButtonElement>('[aria-label="Expand folder · Reports"]')!.click(),
   )
   expect(list.mock.calls.map(([path]) => path)).toEqual([folder.path, child, grandchild])
 })
@@ -119,7 +127,9 @@ it('caches a failed read until an explicit retry or invalidation', async () => {
   })
   expect(list).toHaveBeenCalledTimes(1)
   await act(async () =>
-    [...host.querySelectorAll('button')].find((button) => button.textContent === 'Retry')!.click(),
+    [...host.querySelectorAll('button')]
+      .find((button) => button.textContent === 'Try again')!
+      .click(),
   )
   expect(list).toHaveBeenCalledTimes(2)
   list.mockResolvedValue(listing(folder.path))
@@ -180,4 +190,84 @@ it('opens readable roots even when they cannot be written', async () => {
   await render({ current: { ...folder, readable: true, usable: false, removable: true } })
   expect(list).toHaveBeenCalledWith(folder.path)
   expect(host.textContent).not.toContain('This folder is unavailable')
+})
+
+it('exposes folders alone in sidebar navigation while keeping files in the directory listing', async () => {
+  const report = {
+    path: `${folder.path}\\report.txt`,
+    name: 'report.txt',
+    ext: 'txt',
+    mtimeMs: 0,
+    sizeBytes: 32,
+  }
+  list.mockImplementation(async (path) => ({
+    ...listing(path, path === folder.path ? [child] : []),
+    files: [report],
+  }))
+  await render()
+  const rows = [...host.querySelectorAll<HTMLElement>('[role="treeitem"]')]
+  expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual(['Workspace', 'Reports'])
+  expect(host.textContent).not.toContain('report.txt')
+  expect(directories.get(folder.path)?.listing?.files).toEqual([report])
+
+  const reports = rows.find((row) => row.dataset.path === child)!
+  await act(async () => reports.click())
+  expect(navigate).toHaveBeenLastCalledWith(child)
+  await act(async () =>
+    reports.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+  )
+  expect(navigate).toHaveBeenCalledTimes(2)
+  expect(navigate).toHaveBeenLastCalledWith(child)
+})
+
+it('removes the chevron when the refreshed listing has no children and keeps keyboard navigation on the leaf', async () => {
+  const sibling = `${folder.path}\\Summary`
+  list.mockImplementation(async (path) =>
+    listing(path, path === folder.path ? [child, sibling] : []),
+  )
+  await render()
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[aria-label="Expand folder · Reports"]')!.click(),
+  )
+  expect(navigate).not.toHaveBeenCalled()
+  const reports = host.querySelector<HTMLElement>('[role="treeitem"][aria-label="Reports"]')!
+  expect(reports.hasAttribute('aria-expanded')).toBe(false)
+  expect(reports.querySelector('.ex-tree-toggle')).toBeNull()
+  expect(host.textContent).not.toContain('No subfolders')
+  const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+    callback(0)
+    return 0
+  })
+  try {
+    for (const [direction, key] of [
+      ['ltr', 'ArrowRight'],
+      ['rtl', 'ArrowLeft'],
+    ] as const) {
+      reports.style.direction = direction
+      await act(async () => reports.focus())
+      await act(async () =>
+        reports.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })),
+      )
+      expect(document.activeElement).toBe(reports)
+      expect(navigate).not.toHaveBeenCalled()
+    }
+  } finally {
+    frame.mockRestore()
+  }
+})
+
+
+it('does not render a chevron or placeholder for known leaf folders', async () => {
+  list.mockImplementation(async (path) => {
+    const result = listing(path, path === folder.path ? [child] : [])
+    result.folders.forEach((entry) => { entry.hasSubfolders = false })
+    return result
+  })
+  await render({ selectedPath: child })
+  const reports = host.querySelector<HTMLElement>('[role="treeitem"][aria-label="Reports"]')!
+  expect(reports.querySelector('button')).toBeNull()
+  expect(reports.hasAttribute('aria-expanded')).toBe(false)
+  expect(host.textContent).not.toContain('No subfolders')
+  await act(async () => reports.click())
+  expect(navigate).toHaveBeenCalledWith(child)
 })

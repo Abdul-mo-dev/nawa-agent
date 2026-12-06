@@ -13,7 +13,7 @@ import {
   extractLayoutSkeleton,
   formatSkeletonForPrompt,
   skeletonRole,
-} from '../src/renderer/ai/layout-skeleton'
+} from '../src/shared/layout-skeleton'
 
 const box = (x: number, y: number, w: number, h: number): PlacedBox => ({
   x,

@@ -14,7 +14,7 @@ import type { CustGeomPathCmd, SlideComment, SectionInfo } from '@nawa/pptx-engi
 import type { FontSizeStep } from '@nawa/pptx-ops/font-size'
 // the font catalog's shape is the store's to declare, not a copy kept in step by hand
 import type { CatalogEntry as FontCatalogEntry } from '@nawa/electron-utils/font-store'
-import type { LayoutSkeleton } from '../renderer/ai/layout-skeleton'
+import type { LayoutSkeleton } from './layout-skeleton'
 import type { AiSettings, AiStreamChunk, AiStreamRequest } from '@nawa/ai-provider'
 
 import type {

@@ -7,8 +7,10 @@ import { RagBadge, useRagStatuses } from '../rag/RagStatus'
 import { AnalyticsBadge, useAnalyticsStatuses } from '../analytics/AnalyticsStatus'
 import { DocumentIcon, FolderGlyph, Icon } from './Icons'
 import type { ExplorerString } from './strings'
+import { PatternBlankSpace } from '../appearance/EmptySpacePattern'
 interface Props {
   items: Item[]
+  decorate?: boolean
   roots: readonly FolderRoot[]
   selected: Set<string>
   cutPaths: Set<string>
@@ -29,6 +31,7 @@ interface Props {
 /** Window both details and icon views so a 10,000-entry folder does not create 10,000 DOM rows. */
 export function FileList({
   items,
+  decorate = false,
   roots,
   selected,
   cutPaths,
@@ -45,13 +48,25 @@ export function FileList({
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
-  const [viewport, setViewport] = useState({ height: 600, width: 800, top: 0 })
+  const [viewport, setViewport] = useState({
+    height: 600,
+    width: 800,
+    top: 0,
+    padding: 0,
+    measured: false,
+  })
   const [focused, setFocused] = useState<string | null>(null)
   const typeahead = useRef({ text: '', time: 0 })
   const tile = p.view === 'tiles',
     rowHeight = tile ? 190 : p.compact ? 32 : 42
   const columns = tile ? Math.max(1, Math.floor((viewport.width - 24) / 156)) : 1
   const rows = Math.ceil(items.length / columns)
+  // The virtual row height includes the tile gap, so this conservative remainder
+  // never overlaps a file or adds scrolling to a list that already fits.
+  const unusedHeight =
+    decorate && viewport.measured && viewport.top === 0
+      ? Math.max(0, viewport.height - viewport.padding - rows * rowHeight)
+      : 0
   const firstRow = Math.max(0, Math.floor(viewport.top / rowHeight) - 4)
   const lastRow = Math.min(rows, Math.ceil((viewport.top + viewport.height) / rowHeight) + 4)
   const first = firstRow * columns,
@@ -77,13 +92,17 @@ export function FileList({
   useEffect(() => {
     const el = scroll.current
     if (!el) return
-    const measure = () =>
+    const measure = () => {
+      const style = getComputedStyle(el)
       setViewport((v) => ({
         ...v,
         width: el.clientWidth,
         height: el.clientHeight,
         top: el.scrollTop,
+        padding: (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0),
+        measured: true,
       }))
+    }
     const observer = new ResizeObserver(measure)
     observer.observe(el)
     measure()
@@ -368,6 +387,13 @@ export function FileList({
           ))}
         </div>
         <div style={{ height: Math.max(0, rows - lastRow) * rowHeight }} aria-hidden="true" />
+        {unusedHeight > 0 && (
+          <PatternBlankSpace
+            placement="directory"
+            className="ex-file-pattern-space"
+            style={{ blockSize: unusedHeight }}
+          />
+        )}
       </div>
     </div>
   )

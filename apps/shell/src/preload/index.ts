@@ -1,6 +1,7 @@
 import { exposeChatSkills } from '@nawa/agent-core/chat-skills-api'
 // Modified for Nawa: product branding and upgrade compatibility.
 import './conversation-history'
+import './workspace-runs'
 import './general-agent'
 import './chat-artifacts'
 import './sources'
@@ -29,6 +30,10 @@ import type {
 import { installDropOpenBridge } from '@nawa/electron-utils/drop-open'
 import type { UpdateUiState } from '../shared/update-api'
 import { normalizeAiPanelPrefs } from '@nawa/ui/ai-panel-prefs'
+import {
+  APPEARANCE_PREFERENCES_CHANGED,
+  normalizeAppearancePreferences,
+} from '../shared/appearance-preferences'
 import type {
   DefaultAppStatus,
   FolderListing,
@@ -356,6 +361,23 @@ const homeApi: HomeApi = {
   async getDocumentTheme() {
     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.getDocumentTheme)
     return result === 'dark' || result === 'light' ? result : 'follow'
+  },
+  async getAppearancePreferences() {
+    return normalizeAppearancePreferences(
+      await ipcRenderer.invoke(HOME_CHANNELS.getAppearancePreferences),
+    )
+  },
+  async setAppearancePreferences(patch) {
+    return normalizeAppearancePreferences(
+      await ipcRenderer.invoke(HOME_CHANNELS.setAppearancePreferences, patch),
+    )
+  },
+  onAppearancePreferencesChanged(handler) {
+    const listener = (_event: IpcRendererEvent, prefs: unknown) => {
+      handler(normalizeAppearancePreferences(prefs))
+    }
+    ipcRenderer.on(APPEARANCE_PREFERENCES_CHANGED, listener)
+    return () => ipcRenderer.removeListener(APPEARANCE_PREFERENCES_CHANGED, listener)
   },
   async setDocumentTheme(theme) {
     if (theme !== 'light' && theme !== 'dark' && theme !== 'follow')

@@ -1,4 +1,5 @@
 import { Worker } from 'node:worker_threads'
+import type { ResourceSelection } from '../../shared/resource-selection'
 import { chatOutputGuidance } from '../../shared/chat-output-guidance'
 import workerPath from './pi-worker.mjs?asset'
 
@@ -45,6 +46,7 @@ export interface PiTurn {
   approve: (request: PiApproval) => Promise<boolean>
   onText: (delta: string) => void
   onTool: (event: PiToolEvent) => void
+  resources?: ResourceSelection
   hostTools?: {
     definitions: { name: string; description: string; parameters: object }[]
     execute: (request: PiApproval, signal: AbortSignal) => Promise<string | HostResult>
@@ -66,6 +68,7 @@ export async function runPiTurn({
   onText,
   onTool,
   hostTools,
+  resources: _resources,
   ...workerData
 }: PiTurn): Promise<void> {
   signal.throwIfAborted()
@@ -74,33 +77,54 @@ export async function runPiTurn({
     workerData: { ...workerData, chatOutputGuidance, hostTools: definitions },
   })
   const approved = new Map<string, PiApproval>()
+  const hostInvocations = new Map<string, { name: string; completed: boolean }>()
+  const pendingHostCalls = new Set<Promise<void>>()
   const lifetime = new AbortController()
   const hostSignal = AbortSignal.any([signal, lifetime.signal])
   let deadline: NodeJS.Timeout | undefined
   let callbackFailure: Error | undefined
+  let accepting = true
   const cancel = () => {
+    accepting = false
     if (deadline) return
     lifetime.abort()
-    worker.postMessage({ kind: 'abort' })
+    try {
+      worker.postMessage({ kind: 'abort' })
+    } catch {
+      /* An exited worker still has host calls to drain. */
+    }
     // Give Pi time to kill its shell process tree and persist its final session event.
     deadline = setTimeout(() => void worker.terminate(), 10_000)
     deadline.unref()
   }
+  const callbackFailed = (error: unknown) => {
+    callbackFailure ??= error instanceof Error ? error : new Error(String(error))
+    cancel()
+  }
   signal.addEventListener('abort', cancel, { once: true })
   try {
     await new Promise<void>((resolve, reject) => {
-      worker.once('error', reject)
-      worker.once('exit', (code) =>
-        reject(callbackFailure ?? new Error(`Pi worker exited before completion (code ${code}).`)),
-      )
+      worker.once('error', (error) => {
+        accepting = false
+        reject(error)
+      })
+      worker.once('exit', (code) => {
+        accepting = false
+        reject(callbackFailure ?? new Error(`Pi worker exited before completion (code ${code}).`))
+      })
       worker.on('message', (message: WorkerEvent) => {
         try {
           switch (message.kind) {
             case 'approve': {
               const answer = (allowed: boolean) => {
-                const accepted = allowed === true && !hostSignal.aborted && !callbackFailure
-                if (accepted && definitions.some((tool) => tool.name === message.request.name))
+                if (!accepting) return
+                const accepted =
+                  allowed === true && accepting && !hostSignal.aborted && !callbackFailure
+                if (accepted && definitions.some((tool) => tool.name === message.request.name)) {
+                  // Providers may reuse IDs in a later, sequential model response.
+                  hostInvocations.delete(message.request.id)
                   approved.set(message.request.id, message.request)
+                }
                 worker.postMessage({
                   kind: 'decision',
                   id: message.request.id,
@@ -112,6 +136,7 @@ export async function runPiTurn({
                 void Promise.resolve()
                   .then(() => approve(message.request))
                   .then(answer, () => answer(false))
+                  .catch(callbackFailed)
               break
             }
             case 'invoke': {
@@ -120,7 +145,7 @@ export async function runPiTurn({
               const request = approved.get(message.id)
               approved.delete(message.id)
               const reply = (ok: boolean, result: string | HostResult) => {
-                if (!hostSignal.aborted)
+                if (accepting && !hostSignal.aborted)
                   worker.postMessage({
                     kind: 'result',
                     id: message.id,
@@ -130,11 +155,39 @@ export async function runPiTurn({
               }
               if (!hostTools || !request || request.name !== message.name || callbackFailure)
                 reply(false, 'No matching approved tool call.')
-              else if (!hostSignal.aborted)
-                void hostTools.execute(request, hostSignal).then(
-                  (result) => reply(true, result),
-                  (error) => reply(false, error instanceof Error ? error.message : String(error)),
-                )
+              else if (accepting && !hostSignal.aborted) {
+                const invocation = { name: request.name, completed: false }
+                hostInvocations.set(message.id, invocation)
+                const work = (async () => {
+                  let ok = true
+                  let result: string | HostResult
+                  try {
+                    result = await hostTools.execute(request, hostSignal)
+                  } catch (error) {
+                    ok = false
+                    result = error instanceof Error ? error.message : String(error)
+                  }
+                  invocation.completed = true
+                  // The main process owns host-tool outcomes. Pi can stop or crash
+                  // before receiving the result, but a completed mutation still needs
+                  // its accurate receipt. Suppress Pi's duplicate terminal event below.
+                  try {
+                    onTool({
+                      id: request.id,
+                      name: request.name,
+                      phase: 'end',
+                      text: typeof result === 'string' ? result : result.text,
+                      isError: !ok,
+                      cancelled: !ok && hostSignal.aborted,
+                    })
+                    reply(ok, result)
+                  } catch (error) {
+                    callbackFailed(error)
+                  }
+                })()
+                pendingHostCalls.add(work)
+                void work.finally(() => pendingHostCalls.delete(work))
+              }
               break
             }
             case 'text':
@@ -142,29 +195,50 @@ export async function runPiTurn({
               break
             case 'tool':
               if (message.event.phase === 'end') approved.delete(message.event.id)
-              if (!callbackFailure) onTool(message.event)
+              {
+                const host = hostInvocations.get(message.event.id)
+                // An abort notification from the worker is not proof that an
+                // in-process native mutation stopped. Its actual promise owns this.
+                if (
+                  host?.name === message.event.name &&
+                  (host.completed || message.event.phase === 'end')
+                )
+                  break
+                if (!callbackFailure) onTool(message.event)
+              }
               break
             case 'error':
+              accepting = false
               reject(callbackFailure ?? new Error(message.message))
               break
             case 'done':
+              accepting = false
               if (callbackFailure) reject(callbackFailure)
               else resolve()
               break
           }
         } catch (error) {
           // A failed output sink (e.g. full disk) must also stop an already executing command.
-          callbackFailure ??= error instanceof Error ? error : new Error(String(error))
-          cancel()
+          callbackFailed(error)
         }
       })
     })
   } finally {
+    accepting = false
     lifetime.abort()
     approved.clear()
     signal.removeEventListener('abort', cancel)
     clearTimeout(deadline)
-    await worker.terminate()
+    try {
+      await worker.terminate()
+    } finally {
+      // Tool handlers can have native RPCs that cannot be interrupted after dispatch.
+      // Keep the service and exclusive conversation lease alive until they settle,
+      // including when shutting down the worker itself reports an error.
+      await Promise.allSettled([...pendingHostCalls])
+      clearTimeout(deadline)
+    }
     signal.throwIfAborted()
   }
+  if (callbackFailure) throw callbackFailure
 }

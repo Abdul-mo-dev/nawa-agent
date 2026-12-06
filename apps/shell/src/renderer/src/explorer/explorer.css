@@ -463,6 +463,21 @@ html[data-ai-panel-side='right'] .ex-body > .nawa-workspace-control-panel {
   margin: 0;
   flex: 1;
 }
+.ex-folder-section-label {
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.ex-folder-section-label:hover {
+  color: var(--ex-text);
+}
+.ex-navigation > .ex-chat-history-slot {
+  margin: 0 8px 6px;
+}
 .ex-nav-section .ex-tool {
   height: 26px;
   min-width: 26px;
@@ -745,6 +760,10 @@ html[data-ai-panel-side='right'] .ex-body > .nawa-workspace-control-panel {
   overflow: auto;
   scrollbar-width: thin;
   padding-top: 4px;
+}
+.ex-file-pattern-space {
+  flex: none;
+  min-height: 0;
 }
 .ex-file-row {
   border: 1px solid transparent;
@@ -1383,6 +1402,9 @@ html[data-ai-panel-side='right'] .ex-body > .nawa-workspace-control-panel {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+.ex-tree-toggle-spacer {
+  flex: 0 0 18px;
 }
 .ex-tree-toggle.is-open .ex-icon {
   transform: rotate(90deg);

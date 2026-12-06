@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, afterEach, it, expect, vi } from 'vitest'
@@ -23,6 +23,7 @@ vi.mock('../src/main/general-agent/model', () => ({
 }))
 vi.mock('../src/main/general-agent/pi', () => ({ runPiTurn: mocks.run }))
 import { registerGeneralAgentIpc } from '../src/main/general-agent/ipc'
+import { WorkspaceFolderStore } from '../src/main/workspace-folders'
 
 let directory: string
 beforeEach(() => {
@@ -37,14 +38,14 @@ afterEach(() => {
   rmSync(directory, { force: true, recursive: true })
 })
 
-function shell() {
+function shell(authorizeFolder?: (folder: string) => Promise<string>) {
   const home = Object.assign(new EventEmitter(), {
     mainFrame: { url: 'http://localhost:5199/' },
     isDestroyed: () => false,
     send: vi.fn(),
   })
   const window = { webContents: home, isDestroyed: () => false }
-  registerGeneralAgentIpc(() => window as never)
+  registerGeneralAgentIpc(() => window as never, authorizeFolder)
   const handler = mocks.handler.mock.calls[0][1]
   const call = (op: string, ...args: unknown[]) =>
     handler({ sender: home, senderFrame: home.mainFrame }, op, ...args)
@@ -66,7 +67,7 @@ it('refuses other windows, frames, and navigated shell documents before touching
   await expect(call('list')).resolves.toEqual([])
 })
 
-it('only changes cwd via the native picker, denies pending tools on main-frame reload and drains on quit', async () => {
+it('retains native folder selection and one pending approval across trusted reload, then drains on quit', async () => {
   const { home, call } = shell()
   const chat = await call('create')
   mocks.picker
@@ -83,9 +84,28 @@ it('only changes cwd via the native picker, denies pending tools on main-frame r
     })
   })
   await call('send', chat.id, 'Read document', '')
-  await vi.waitFor(async () => expect((await call('get', chat.id)).approvals).toHaveLength(1))
+  // The IPC lazily imports the real host-tool modules before starting the mocked turn.
+  // Allow cold transforms to finish without changing the approval/lifecycle assertions.
+  await vi.waitFor(
+    async () => {
+      const snapshot = await call('get', chat.id)
+      expect(snapshot.running, JSON.stringify(snapshot.entries)).toBe(true)
+      expect(snapshot.approvals).toHaveLength(1)
+    },
+    { timeout: 5000 },
+  )
+  const approval = (await call('get', chat.id)).approvals[0]
   home.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
-  await vi.waitFor(() => expect(decision).toHaveBeenCalledWith(false))
+  // A different document cannot act on a retained approval. Returning to the
+  // trusted shell reattaches to the exact same backend-owned request.
+  home.mainFrame.url = 'https://untrusted.example/'
+  await expect(call('decide', chat.id, approval.id, true)).rejects.toThrow('desktop workspace')
+  expect(decision).not.toHaveBeenCalled()
+  home.mainFrame = { url: 'http://localhost:5199/' }
+  expect((await call('get', chat.id)).approvals).toEqual([approval])
+  await call('decide', chat.id, approval.id, true)
+  await vi.waitFor(() => expect(decision).toHaveBeenCalledExactlyOnceWith(true))
+  await expect(call('decide', chat.id, approval.id, true)).rejects.toThrow('no longer pending')
   const quit = mocks.app.on.mock.calls.find(([name]) => name === 'before-quit')![1]
   const event = { preventDefault: vi.fn() }
   quit(event)
@@ -94,6 +114,72 @@ it('only changes cwd via the native picker, denies pending tools on main-frame r
   complete()
   await vi.waitFor(() => expect(mocks.app.quit).toHaveBeenCalledOnce())
   expect((await call('get', chat.id)).running).toBe(false)
+})
+
+it("uses registered folders and subfolders, rejects outside paths, and resets to this chat's own folder", async () => {
+  const mounted = join(directory, 'mounted')
+  const child = join(mounted, 'child')
+  const outside = join(directory, 'outside')
+  mkdirSync(child, { recursive: true })
+  mkdirSync(outside)
+  const folders = new WorkspaceFolderStore({ statePath: join(directory, 'workspaces.json') })
+  await folders.add(mounted)
+  const authorize = vi.fn((path: string) => folders.authorize(path))
+  const { call } = shell(authorize)
+  const chat = await call('create')
+  const other = await call('create')
+  expect((await call('setWorkspaceFolder', chat.id, child)).cwd).toBe(child)
+  await expect(call('setWorkspaceFolder', chat.id, outside)).rejects.toThrow('not in the workspace')
+  expect((await call('get', chat.id)).cwd).toBe(child)
+  await folders.remove(mounted)
+  await expect(call('setWorkspaceFolder', chat.id, child)).rejects.toThrow('not in the workspace')
+  expect((await call('setWorkspaceFolder', chat.id, null)).cwd).toBe(chat.cwd)
+  expect((await call('get', other.id)).cwd).toBe(other.cwd)
+  expect(chat.cwd).not.toBe(other.cwd)
+  authorize.mockClear()
+  await expect(call('setWorkspaceFolder', chat.id, {})).rejects.toThrow('Invalid workspace folder')
+  expect(authorize).not.toHaveBeenCalled()
+})
+
+it('does not change the folder if a turn starts while folder authorization is pending', async () => {
+  let authorized!: (path: string) => void
+  const { call } = shell(
+    () =>
+      new Promise((resolve) => {
+        authorized = resolve
+      }),
+  )
+  const chat = await call('create')
+  mocks.run.mockImplementation(async (turn) => {
+    if (!turn.signal.aborted)
+      await new Promise<void>((resolve) =>
+        turn.signal.addEventListener('abort', () => resolve(), { once: true }),
+      )
+  })
+  const changing = call('setWorkspaceFolder', chat.id, directory)
+  await call('send', chat.id, 'Keep working', '')
+  authorized(directory)
+  await expect(changing).rejects.toThrow('turn')
+  expect((await call('get', chat.id)).cwd).toBe(chat.cwd)
+  await call('stop', chat.id)
+  await vi.waitFor(async () => expect((await call('get', chat.id)).running).toBe(false))
+})
+
+it('does not change the folder after the shell navigates away during authorization', async () => {
+  let authorized!: (path: string) => void
+  const { home, call } = shell(
+    () =>
+      new Promise((resolve) => {
+        authorized = resolve
+      }),
+  )
+  const chat = await call('create')
+  const changing = call('setWorkspaceFolder', chat.id, directory)
+  home.mainFrame.url = 'http://localhost:5199/editor.html'
+  authorized(directory)
+  await expect(changing).rejects.toThrow('workspace closed')
+  home.mainFrame.url = 'http://localhost:5199/'
+  expect((await call('get', chat.id)).cwd).toBe(chat.cwd)
 })
 
 it('reveals only the fixed MCP config and returns only enabled server names to Settings', async () => {
@@ -115,4 +201,32 @@ it('reveals only the fixed MCP config and returns only enabled server names to S
   )
   expect(await call('checkMcpConfig')).toEqual(['docs'])
   expect(mocks.run).not.toHaveBeenCalled()
+})
+
+it('exposes bounded General Agent history management and full export through the trusted IPC', async () => {
+  const { call } = shell()
+  const chat = await call('create')
+  mocks.run.mockResolvedValueOnce(undefined)
+  await call('send', chat.id, 'Saved task', '')
+  await vi.waitFor(async () => expect((await call('get', chat.id)).running).toBe(false))
+  await call('rename', chat.id, 'Project review')
+  expect((await call('query', { query: 'Project', limit: 1 })).conversations[0].title).toBe(
+    'Project review',
+  )
+  await call('archive', chat.id, true)
+  expect((await call('query', { view: 'active' })).total).toBe(0)
+  expect((await call('query', { view: 'archived' })).conversations[0].id).toBe(chat.id)
+  await call('archive', chat.id, false)
+  await call('delete', chat.id)
+  expect((await call('query', { view: 'trash' })).conversations[0].id).toBe(chat.id)
+  await call('restore', chat.id)
+  const exported = await call('export', chat.id)
+  expect(exported.chat.title).toBe('Project review')
+  expect(exported.entries[0].text).toBe('Saved task')
+  await call('delete', chat.id)
+  await call('purge', chat.id)
+  await expect(call('get', chat.id)).rejects.toThrow('not found')
+  await expect(call('export', chat.id)).rejects.toThrow('not found')
+  // The durable tombstone permits retrying a failed session-directory cleanup.
+  await expect(call('purge', chat.id)).resolves.toBeUndefined()
 })

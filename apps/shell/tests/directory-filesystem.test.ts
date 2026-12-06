@@ -25,10 +25,10 @@ import {
   ApprovalController,
   DirectoryActionClient,
   directoryMutationSkill,
-} from '../src/renderer/src/directory-actions/controller'
-import { filesystemProposal } from '../src/renderer/src/directory-actions/filesystem-tools'
-import { actionClaimCorrection } from '../src/renderer/src/directory-actions/evidence'
-import { directoryRoute } from '../src/renderer/src/directory-actions/routing'
+} from '../src/application/directory-actions/controller'
+import { filesystemProposal } from '../src/application/directory-actions/filesystem-tools'
+import { actionClaimCorrection } from '../src/application/directory-actions/evidence'
+import { directoryRoute } from '../src/application/directory-actions/routing'
 import {
   directoryCommitText,
   type DirectoryProposal,

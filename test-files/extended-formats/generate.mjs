@@ -6,7 +6,8 @@ import sharp from 'sharp'
 const directory = import.meta.dirname
 await mkdir(directory, { recursive: true })
 const files = {
-  'sample.mjs': '\uFEFF// \u65e5\u672c\u8a9e / العربية\r\nexport const value = 1;\r\n',
+  'sample.mjs':
+    '\uFEFF// Multilingual UTF-8 source fixture\r\nexport const label = "\u65e5\u672c\u8a9e / العربية";\r\nexport const value = 1;\r\n',
   'sample.cjs': '// Nawa source fixture\nmodule.exports = { value: 1 };\n',
   'sample.json': '{\n  "title": "日本語 / العربية",\n  "value": 1\n}\n',
   'sample.rtf':

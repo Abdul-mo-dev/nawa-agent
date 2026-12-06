@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import type { AgentChatSummary } from '../../../shared/general-agent-api'
 import { useI18n } from '../locale'
-import { generalAgentLabels } from '../general-agent/labels'
 import { Icon, type IconName } from '../explorer/Icons'
 import { explorerText } from '../explorer/strings'
 import { LAST_LOCATION_KEY } from '../explorer/model'
+import { useSidebarText } from '../explorer/sidebar-i18n'
 
 export type ShellDestination = 'home' | 'files' | 'search' | 'agent'
 const DESTINATION_KEY = 'nawa.shell.destination.v1'
@@ -12,7 +12,7 @@ const DESTINATION_KEY = 'nawa.shell.destination.v1'
 export function initialDestination(): ShellDestination {
   try {
     const value = localStorage.getItem(DESTINATION_KEY)
-    if (value === 'agent') return window.nawaGeneralAgent ? 'agent' : 'home'
+    if (value === 'agent') return 'files'
     if (value === 'home' || value === 'search' || value === 'files') return value
     // Before the shell had destinations, Explorer restored the last folder.
     if (JSON.parse(localStorage.getItem(LAST_LOCATION_KEY) || 'null')?.kind === 'folder')
@@ -78,6 +78,8 @@ export function useAgentSessions(agentOpened: boolean) {
 export function activeSession(sessions: AgentChatSummary[]) {
   return (
     sessions.find((session) => session.runState === 'waiting') ??
+    sessions.find((session) => session.runState === 'save-failed') ??
+    sessions.find((session) => session.runState === 'saving') ??
     sessions.find((session) => session.runState === 'running')
   )
 }
@@ -90,24 +92,27 @@ export function ShellNavigation({
   onToggleNavigation,
   onSettings,
   onHelp,
+  historyControl,
+  onOpenActivity,
 }: {
   destination?: ShellDestination
   collapsed: boolean
-  activity?: AgentChatSummary
+  activity?: Pick<AgentChatSummary, 'runState'>
   onOpen(destination: ShellDestination): void
   onToggleNavigation(): void
   onSettings(): void
   onHelp(): void
+  historyControl?: ReactNode
+  onOpenActivity?(): void
 }) {
   const { lang, t: homeText } = useI18n()
   const t = explorerText(lang)
-  const a = generalAgentLabels(lang)
+  const { s } = useSidebarText()
   const destinations: { id: ShellDestination; icon: IconName; label: string }[] = [
     { id: 'home', icon: 'home', label: t('home') },
-    { id: 'files', icon: 'folder', label: t('files') },
+    ...(collapsed ? [{ id: 'files' as const, icon: 'folder' as const, label: t('files') }] : []),
     { id: 'search', icon: 'search', label: t('searchDestination') },
   ]
-  if (window.nawaGeneralAgent) destinations.push({ id: 'agent', icon: 'code', label: a.agent })
   return (
     <nav
       aria-label={t('navigation')}
@@ -115,30 +120,47 @@ export function ShellNavigation({
     >
       {destinations.map(({ id, icon, label }) => {
         const state =
-          id === 'agent' && activity
-            ? t(activity.runState === 'waiting' ? 'awaitingReview' : 'taskRunning')
+          id === 'files' && activity
+            ? activity.runState === 'save-failed'
+              ? s('Save needs attention')
+              : activity.runState === 'saving'
+                ? s('Saving conversation')
+                : t(activity.runState === 'waiting' ? 'awaitingReview' : 'taskRunning')
             : ''
         return (
-          <button
-            type="button"
-            key={id}
-            data-testid={'shell-destination-' + id}
-            className={'ex-nav-item' + (destination === id ? ' is-current' : '')}
-            aria-current={destination === id ? 'page' : undefined}
-            title={state ? label + ' · ' + state : label}
-            aria-label={state ? label + ' · ' + state : label}
-            onClick={() => onOpen(id)}
-          >
-            <Icon name={icon} />
-            <span className="ex-nav-label">{label}</span>
-            {state && (
-              <span
-                className={'ex-run-state' + (activity?.runState === 'waiting' ? ' is-waiting' : '')}
+          <Fragment key={id}>
+            <div className="ex-nav-destination">
+              <button
+                type="button"
+                data-testid={'shell-destination-' + id}
+                className={'ex-nav-item' + (destination === id ? ' is-current' : '')}
+                aria-current={destination === id ? 'page' : undefined}
+                title={state ? label + ' · ' + state : label}
+                aria-label={state ? label + ' · ' + state : label}
+                onClick={() => onOpen(id)}
               >
-                {state}
-              </span>
-            )}
-          </button>
+                <Icon name={icon} />
+                <span className="ex-nav-label">{label}</span>
+              </button>
+              {state && (
+                <button
+                  type="button"
+                  className={
+                    'ex-run-state' +
+                    (activity?.runState === 'waiting' || activity?.runState === 'save-failed'
+                      ? ' is-waiting'
+                      : '')
+                  }
+                  aria-label={state}
+                  title={state}
+                  onClick={onOpenActivity}
+                >
+                  {state}
+                </button>
+              )}
+            </div>
+            {id === 'files' && historyControl}
+          </Fragment>
         )
       })}
       {collapsed && (

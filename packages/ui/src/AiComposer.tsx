@@ -30,6 +30,7 @@ export function AiComposer({
   leadingControl,
   iconOnly = false,
   sendDisabled = false,
+  readOnly = false,
   sendIconEnabled,
   sendIconDisabled,
   stopIcon,
@@ -63,6 +64,8 @@ export function AiComposer({
   readonly iconOnly?: boolean | undefined
   /** Keep the draft editable when the host has a recoverable send prerequisite. */
   readonly sendDisabled?: boolean | undefined
+  /** Preserve other composer controls while its durable draft is loading. */
+  readonly readOnly?: boolean | undefined
   /** Custom art for the icon-only send button; defaults to the shared upward arrow. */
   readonly sendIconEnabled?: React.ReactNode
   readonly sendIconDisabled?: React.ReactNode
@@ -123,6 +126,7 @@ export function AiComposer({
       )}
       {leadingControl}
       <textarea
+        readOnly={readOnly}
         ref={ref}
         value={value}
         placeholder={busy && onQueue && queuePlaceholder ? queuePlaceholder : placeholder}

@@ -23,7 +23,11 @@ test.describe('home screen', () => {
       await expand.press('Enter')
       await expect(collapse).toBeFocused()
       await home.getByTestId('home-new-agent').press('Enter')
-      await expect(page.getByTestId('shell-agent').getByRole('heading', { level: 1 })).toBeFocused()
+      await expect(
+        page
+          .getByTestId('shell-agent')
+          .getByRole('heading', { level: 2, name: 'General agent', exact: true }),
+      ).toBeFocused()
       await page.getByTestId('shell-destination-files').click()
       await expect(page.getByRole('toolbar', { name: 'File commands' })).toHaveCount(0)
       await expect(page.locator('.ex-address-row .ex-layout-controls')).toBeVisible()

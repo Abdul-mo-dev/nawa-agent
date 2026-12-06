@@ -17,6 +17,17 @@ AI model configuration has its own article; **AI Media & Search** is where you t
 
 Light / Dark / System. System follows the OS appearance, and the editors re-skin in sync without flashing.
 
+## Appearance patterns
+
+Open **Settings → General → Appearance** to customize decoration in unused spaces. Choose a thumbnail for **Geometric arabesque**, **Floral arabesque**, or **Minimal lattice**; **None** turns all patterns off.
+
+- **Intensity**: Subtle, Balanced, or Strong.
+- **Pattern color**: Follow theme or Neutral. The live preview follows the current light or dark theme.
+- **Show patterns in**: choose unused chat space, unused workspace space, and unused sidebar space independently. Workspace space includes Home, empty folders, and the spare area below a short file list.
+- **Restore recommended appearance** restores geometric arabesque with subtle intensity and theme color, enabled in unused chat and workspace space. The sidebar accent is off by default.
+
+Changes apply immediately to General Agent, Workspace Chat, and file preview chat, and remain saved after restarting Nawa. Patterns can appear below a short conversation or file list; they stay clear of messages and rows and hide as the spare space fills. Search results remain plain. The sidebar accent only appears when enough space remains below the folder tree. If a change cannot be saved, the message offers **Retry**.
+
 ## General
 
 - **Send anonymous usage statistics** — on by default. It uses Google Analytics 4 and sends your public IP address and transport metadata; document contents and file names are never collected, and every event carries only a type like "opened a .docx". Turn it off here at any time.

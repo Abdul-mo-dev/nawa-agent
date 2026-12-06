@@ -60,6 +60,75 @@ export function readDesktopAiSettings(): AiSettings {
   return resolveAiSettings(stored, defaultAiSettings())
 }
 
+/** The provider stream implementation is shared by IPC and backend-owned agent runs. */
+export async function streamDesktopAi(request: AiStreamRequest, signal: AbortSignal, send: (chunk: AiStreamChunk) => void, trustedSettings?: AiSettings): Promise<void> {
+  const { requestId, system, messages } = request
+  // Only the trusted application runtime may supply a captured, resolved profile.
+  // Renderer IPC still resolves against the saved catalog, never accepts caller credentials.
+  const saved = trustedSettings ?? readDesktopAiSettings()
+  const settings = trustedSettings ?? applyChatModel({ ...saved, provider: activeProvider(saved) }, request.settings?.selectedChatModelId)
+  const tools = request.tools ?? []
+  const maxTokens = request.maxTokens ?? maxOutputTokensOf(settings)
+  const provider = settings.provider
+  const config = settings.providers?.[provider]
+  if (!config || (provider !== 'codex' && provider !== 'custom' && !config.apiKey?.trim())) {
+    send({
+      requestId,
+      type: 'error',
+      error: tm('errNoApiKey', { provider }),
+    })
+    return
+  }
+  if (provider !== 'codex' && !config.model) {
+    send({ requestId, type: 'error', error: tm('errNoModel') })
+    return
+  }
+  // wire-activity keepalive: lets the renderer's silence watchdog tell a slow turn from a dead one
+  let lastPing = 0
+  const ping = () => {
+    const now = Date.now()
+    if (now - lastPing < 5_000) return
+    lastPing = now
+    send({ requestId, type: 'ping' })
+  }
+  try {
+    let stopReason: string | undefined
+    await streamForProvider(provider, config, system, messages, tools, maxTokens, {
+      ...(request.sessionId ? { sessionId: request.sessionId } : {}),
+      signal: signal,
+      onDelta: (text) => send({ requestId, type: 'delta', text }),
+      onReasoningDelta: (text) => send({ requestId, type: 'reasoning', text }),
+      onProviderState: (providerState) =>
+        send({ requestId, type: 'provider-state', providerState }),
+      onToolCall: (toolCall) => send({ requestId, type: 'tool-call', toolCall }),
+      onActivity: ping,
+      onStopReason: (reason) => {
+        stopReason = reason
+      },
+    })
+    send({ requestId, type: 'done', stopReason })
+  } catch (err) {
+    if (signal.aborted) {
+      send({ requestId, type: 'done' })
+    } else {
+      send({
+        requestId,
+        type: 'error',
+        error: err instanceof Error ? err.message : String(err),
+        ...(err instanceof AiTimeoutError
+          ? { errorCode: 'timeout' as const }
+          : err instanceof AiCreditsError
+            ? { errorCode: 'credits' as const }
+            : isAiNetworkError(err)
+              ? { errorCode: 'network' as const }
+              : isAiOverloadedError(err)
+                ? { errorCode: 'overloaded' as const }
+                : {}),
+      })
+    }
+  }
+}
+
 /** The standalone Docs window and unified shell each register the app-wide channels once. */
 export function registerDesktopAiIpc(): void {
   // Chromium fetch supplies a fallback when Node's connection fails, for example under a VPN.
@@ -122,83 +191,24 @@ export function registerDesktopAiIpc(): void {
   })
 
   ipcMain.handle('ai:stream', async (event, request: AiStreamRequest) => {
-    const { requestId, system, messages } = request
-    const saved = readDesktopAiSettings()
-    saved.provider = activeProvider(saved)
-    const settings = applyChatModel(saved, request.settings?.selectedChatModelId)
-    const tools = request.tools ?? []
-    const maxTokens = request.maxTokens ?? maxOutputTokensOf(settings)
-    const provider = settings.provider
-    const config = settings.providers?.[provider]
-    const send = (chunk: AiStreamChunk) => {
-      if (!event.sender.isDestroyed()) event.sender.send('ai:stream-chunk', chunk)
-    }
-    if (!config || (provider !== 'codex' && provider !== 'custom' && !config.apiKey?.trim())) {
-      send({
-        requestId,
-        type: 'error',
-        error: tm('errNoApiKey', { provider }),
-      })
-      return
-    }
-    if (provider !== 'codex' && !config.model) {
-      send({ requestId, type: 'error', error: tm('errNoModel') })
-      return
-    }
+    const { requestId } = request
     const controller = new AbortController()
-    activeAiStreams.set(requestId, controller)
+    const key = `${event.sender.id}:${requestId}`
+    if (activeAiStreams.has(key)) throw new Error('This model request is already active.')
+    activeAiStreams.set(key, controller)
     const unwatchSender = abortOnDestroyed(event.sender, controller)
-    // wire-activity keepalive: lets the renderer's silence watchdog tell a slow turn from a dead one
-    let lastPing = 0
-    const ping = () => {
-      const now = Date.now()
-      if (now - lastPing < 5_000) return
-      lastPing = now
-      send({ requestId, type: 'ping' })
-    }
     try {
-      let stopReason: string | undefined
-      await streamForProvider(provider, config, system, messages, tools, maxTokens, {
-        ...(request.sessionId ? { sessionId: request.sessionId } : {}),
-        signal: controller.signal,
-        onDelta: (text) => send({ requestId, type: 'delta', text }),
-        onReasoningDelta: (text) => send({ requestId, type: 'reasoning', text }),
-        onProviderState: (providerState) =>
-          send({ requestId, type: 'provider-state', providerState }),
-        onToolCall: (toolCall) => send({ requestId, type: 'tool-call', toolCall }),
-        onActivity: ping,
-        onStopReason: (reason) => {
-          stopReason = reason
-        },
+      await streamDesktopAi(request, controller.signal, (chunk) => {
+        if (!event.sender.isDestroyed()) event.sender.send('ai:stream-chunk', chunk)
       })
-      send({ requestId, type: 'done', stopReason })
-    } catch (err) {
-      if (controller.signal.aborted) {
-        send({ requestId, type: 'done' })
-      } else {
-        send({
-          requestId,
-          type: 'error',
-          error: err instanceof Error ? err.message : String(err),
-          ...(err instanceof AiTimeoutError
-            ? { errorCode: 'timeout' as const }
-            : err instanceof AiCreditsError
-              ? { errorCode: 'credits' as const }
-              : isAiNetworkError(err)
-                ? { errorCode: 'network' as const }
-                : isAiOverloadedError(err)
-                  ? { errorCode: 'overloaded' as const }
-                  : {}),
-        })
-      }
     } finally {
       unwatchSender()
-      activeAiStreams.delete(requestId)
+      activeAiStreams.delete(key)
     }
   })
 
-  ipcMain.handle('ai:stream-cancel', (_event, requestId: string) => {
-    activeAiStreams.get(requestId)?.abort()
+  ipcMain.handle('ai:stream-cancel', (event, requestId: string) => {
+    activeAiStreams.get(`${event.sender.id}:${requestId}`)?.abort()
   })
 
   ipcMain.handle('ai:chat', async (_event, request: AiChatRequest) => {

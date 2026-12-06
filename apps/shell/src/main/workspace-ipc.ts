@@ -4,6 +4,7 @@ import { registerDirectoryActionsIpc } from './directory-actions/ipc'
 import { app, BrowserWindow, dialog, ipcMain, type WebContents } from 'electron'
 import { watch, type FSWatcher } from 'node:fs'
 import { join, extname } from 'node:path'
+import { authorizePath } from './directory-actions/file-safety'
 import { readFile, stat } from 'node:fs/promises'
 import { PREVIEW_IMAGE_EXTENSIONS } from '@nawa/file-formats'
 import { ocrImage } from './rag/ocr'
@@ -11,6 +12,13 @@ import type { WorkspaceFileText } from '../shared/home-api'
 import { HOME_CHANNELS } from '../shared/home-api'
 import { WorkspaceFolderStore } from './workspace-folders'
 import { registerSourceManagement } from './source-management'
+import { registerWorkspaceRunIpc } from './agents/workspace-ipc'
+import {
+  createSelectedResourceTools,
+  type ResourceToolDependencies,
+  type ScopedHostTools,
+} from './agents/selected-resource-tools'
+import type { ResourceSelection } from '../shared/resource-selection'
 
 interface WorkspaceIpcOptions {
   initialRoot: () => string
@@ -28,6 +36,9 @@ export function registerWorkspaceIpc(options: WorkspaceIpcOptions): {
   contains: (path: unknown) => path is string
   isRoot: (path: string) => boolean
   paths: () => readonly string[]
+  authorizeFolder: (folder: string) => Promise<string>
+  authorizeResource: (path: string, kind: 'file' | 'directory') => Promise<void>
+  selectedTools: (selection: ResourceSelection, signal: AbortSignal) => ScopedHostTools
   artifactSelection: ReturnType<typeof registerHistoryIpc>['artifactSelection']
   sourceMoved: (oldPath: string, newPath: string, directory: boolean) => void
   sourceDeleted: (path: string, directory: boolean) => void
@@ -165,6 +176,40 @@ export function registerWorkspaceIpc(options: WorkspaceIpcOptions): {
     changed: () => send(HOME_CHANNELS.folderChanged, []),
   })
   history.beforeReads(sources.ready)
+  const authorizeResource = async (path: string, kind: 'file' | 'directory') => {
+    await getStore().ready()
+    await authorizePath(getStore().registeredRoots(), path)
+    const info = await stat(path)
+    if (kind === 'file' ? !info.isFile() : !info.isDirectory())
+      throw new Error('The selected resource changed type.')
+  }
+  const resourceTools: ResourceToolDependencies = {
+    createOwner: preparation.createRunOwner,
+    sourceStatuses: sources.statuses,
+    fileApi: {
+      listWorkspaceFolder: (path) => getStore().listFolder(path, options.starredPaths()),
+      readFolderChatFile: async (folder, path, maxChars, offset) => {
+        const canonical = await getStore().authorizeFile(folder, path)
+        const result = await options.readFile(
+          canonical,
+          Math.max(1, Math.min(12000, maxChars)),
+          offset ?? 0,
+        )
+        await getStore().authorizeFile(folder, canonical)
+        return result
+      },
+    },
+  }
+  const workspaceRuns = registerWorkspaceRunIpc({
+    ...resourceTools,
+    isHomeSender: options.isHomeSender,
+    history: history.repository,
+    authorize: authorizeResource,
+  })
+  history.guardActiveRuns((id) => workspaceRuns.isBusy(id))
+  history.onPurged((id) => workspaceRuns.forget(id))
+  history.beforeClose(() => workspaceRuns.stopAll())
+
   handle('home:workspace-roots', async () => {
     const roots = await getStore().list()
     const nextKey = roots.map((root) => root.path).join('\0')
@@ -247,6 +292,10 @@ export function registerWorkspaceIpc(options: WorkspaceIpcOptions): {
     contains: (path: unknown): path is string => getStore().contains(path),
     isRoot: (path: string) => getStore().isRoot(path),
     paths: () => getStore().registeredRoots(),
+    authorizeFolder: (folder: string) => getStore().authorize(folder),
+    authorizeResource,
+    selectedTools: (selection, signal) =>
+      createSelectedResourceTools(resourceTools, selection, signal),
     artifactSelection: async (chatId, messageId) => {
       await getStore().ready()
       return history.artifactSelection(chatId, messageId)

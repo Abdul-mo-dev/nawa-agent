@@ -15,3 +15,6 @@
 *.otf binary
 *.woff binary
 *.woff2 binary
+
+# Authored source fixture verifies preservation of a UTF-8 BOM and CRLF.
+test-files/extended-formats/sample.mjs -text -diff whitespace=cr-at-eol

@@ -1,3 +1,4 @@
+import type { ResourceSelection } from './resource-selection'
 import type { DirectoryActivity } from './directory-activity'
 import type { DirectoryCitation, HistoryRequest } from './directory-evidence'
 /** Narrow, typed IPC surface. No renderer SQL, database paths, or filesystem handles. */
@@ -8,11 +9,7 @@ export function isHistoryScanCancelled(value: unknown): value is { cancelled: tr
   return !!value && typeof value === 'object' && 'cancelled' in value && value.cancelled === true
 }
 
-export interface HistoryScope {
-  opened: string | null
-  files: readonly string[]
-  directories: readonly string[]
-}
+export type HistoryScope = ResourceSelection
 
 export interface HistoryMessage {
   id: string
@@ -61,6 +58,8 @@ export interface ConversationSummary {
 export interface ConversationRecord extends ConversationSummary {
   revision: number
   draft: string
+  /** Composer version is independent of transcript/run checkpoints. */
+  draftRevision?: number
   messages: HistoryMessage[]
   baselineId: string | null
   lastChatAt: number | null
@@ -107,6 +106,12 @@ export interface HistorySave {
   id: string
   revision: number
   draft: string
+  /** Backend transcript checkpoints must never replace the next composer draft. */
+  preserveDraft?: boolean
+  /** Optional compare-and-swap version for legacy combined draft/transcript edits. */
+  draftRevision?: number
+  /** Trusted backend only: consume this version atomically with its user-message checkpoint. */
+  consumeDraftRevision?: number
   modelId: string
   messages: HistoryMessage[]
   /** Incremental checkpoint: supplied messages are upserts, not the whole transcript. */
@@ -124,7 +129,23 @@ export interface LegacyConversation {
   modelId: string
   messages: unknown[]
 }
-export interface ConversationHistoryApi {
+export interface ConversationDraft {
+  id: string
+  text: string
+  revision: number
+  updatedAt: number
+  /** The last write consumed this exact submitted version, rather than editing text. */
+  consumedRevision: number | null
+}
+export interface ConversationDraftApi {
+  getDraft(id: string): Promise<ConversationDraft>
+  saveDraft(input: { id: string; revision: number; text: string }): Promise<ConversationDraft>
+  consumeDraft(input: { id: string; revision: number }): Promise<{
+    consumed: boolean
+    draft: ConversationDraft
+  }>
+}
+export interface ConversationHistoryApi extends ConversationDraftApi {
   initialize(legacy?: LegacyConversation[]): Promise<{ databasePath: string; imported: number }>
   list(input: {
     folder?: string | null
@@ -135,6 +156,9 @@ export interface ConversationHistoryApi {
     conversations: ConversationSummary[]
     total: number
   }>
+  listFolders(input?: {
+    view?: 'active' | 'archived' | 'trash'
+  }): Promise<Array<{ folder: string | null; folderName: string }>>
   create(input: {
     folder: string | null
     folderName: string

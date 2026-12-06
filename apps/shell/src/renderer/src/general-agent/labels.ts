@@ -10,6 +10,8 @@ const en = {
   empty:
     'Ask Pi to research a topic, run a script, use a connected service, or help with another task.',
   folder: 'Working folder',
+  runningFolder: 'Current task folder',
+  nextFolder: 'The selected folder applies to the next task.',
   chooseFolder: 'Choose working folder',
   defaultFolder: 'New folder for this chat',
   permissions:
@@ -45,6 +47,8 @@ const translations: Record<Lang, Labels> = {
     newChat: '新しいエージェントチャット',
     empty: '調べもの、スクリプトの実行、接続済みサービスの操作などを Pi に依頼できます。',
     folder: '作業フォルダー',
+    runningFolder: '実行中のタスクのフォルダー',
+    nextFolder: '選択したフォルダーは次のタスクに適用されます。',
     chooseFolder: '作業フォルダーを選択',
     defaultFolder: 'このチャット専用のフォルダー',
     permissions:
@@ -78,6 +82,8 @@ const translations: Record<Lang, Labels> = {
     empty:
       'اطلب من Pi البحث في موضوع أو تشغيل برنامج نصي أو استخدام خدمة متصلة أو مساعدتك في مهمة أخرى.',
     folder: 'مجلد العمل',
+    runningFolder: 'مجلد المهمة الحالية',
+    nextFolder: 'يُستخدم المجلد المحدد في المهمة التالية.',
     chooseFolder: 'اختر مجلد العمل',
     defaultFolder: 'مجلد خاص بهذه المحادثة',
     permissions:

@@ -5,14 +5,23 @@ import { AnchoredMenu, CHAT_LABELS, exportConversation } from '@nawa/ui'
 import { Icon } from '../explorer/Icons'
 import { useI18n } from '../locale'
 import type { ConversationSummary } from '../../../shared/conversation-api'
+import type { AgentChatSummary } from '../../../shared/general-agent-api'
+import { generalAgentLabels } from '../general-agent/labels'
 import { useSidebarText } from '../explorer/sidebar-i18n'
+import { useHistoryPopup, type HistoryPlacement } from './history-popup'
+import { resourcePathKey } from '../../../shared/resource-selection'
+import { useWorkspaceRuns } from '../chat/useWorkspaceRuns'
+import { historyPrefix, mergeHistoryPrefix, type UnifiedHistoryRow } from './history-query'
 
 export function HistoryPanel({
   folder,
   anchorRef,
   currentId,
+  currentAgentId,
+  workspaceActive = true,
   version,
   onOpen,
+  onOpenAgent,
   onRename,
   onDelete,
   onArchive,
@@ -21,12 +30,16 @@ export function HistoryPanel({
   onClose,
   recentlyDeletedId,
   folderFilterEnabled = true,
+  placement = 'below',
 }: {
   folder: string | null
   anchorRef: RefObject<HTMLElement | null>
   currentId: string
+  currentAgentId?: string | null
+  workspaceActive?: boolean
   version: number
   onOpen: (id: string) => Promise<void>
+  onOpenAgent?: (id: string) => void
   onRename: (id: string, title: string) => Promise<void>
   onDelete: (id: string) => Promise<void>
   onArchive: (id: string, archived: boolean) => Promise<void>
@@ -35,72 +48,103 @@ export function HistoryPanel({
   onClose: () => void
   recentlyDeletedId?: string | null
   folderFilterEnabled?: boolean
+  placement?: HistoryPlacement
 }) {
   const { s } = useSidebarText()
   const { lang } = useI18n(),
     labels = CHAT_LABELS[lang]
   const [view, setView] = useState<'active' | 'archived' | 'trash'>('active')
   const [refresh, setRefresh] = useState(0)
-  const [deletedId, setDeletedId] = useState<string | null>(recentlyDeletedId ?? null)
-  const [folderFilter, setFolderFilter] = useState(folder ?? '__workspace__')
+  const [deletedId, setDeletedId] = useState<{ id: string; mode: 'workspace' | 'agent' } | null>(
+    recentlyDeletedId ? { id: recentlyDeletedId, mode: 'workspace' } : null,
+  )
+  const [query, setQuery] = useState('')
+  const [folderFilter, setFolderFilter] = useState(
+    onOpenAgent ? '__all__' : (folder ?? '__workspace__'),
+  )
+  const [agentRows, setAgentRows] = useState<AgentChatSummary[]>([])
+  const [agentError, setAgentError] = useState<string | null>(null)
+  const [agentLoading, setAgentLoading] = useState(false)
+  const [agentRetry, setAgentRetry] = useState(0)
+  const [agentTotal, setAgentTotal] = useState(0)
+  const workspaceRuns = useWorkspaceRuns()
+  const [modeFilter, setModeFilter] = useState<'all' | 'workspace' | 'agent'>('all')
+  const agentLabels = generalAgentLabels(lang)
+  const includeAgent = !!onOpenAgent && !!window.nawaGeneralAgent
+  useEffect(() => {
+    if (!includeAgent) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const unsubscribe = window.nawaGeneralAgent.onChanged(() => {
+      timer ??= setTimeout(() => {
+        timer = undefined
+        setAgentRetry((value) => value + 1)
+      }, 150)
+    })
+    return () => {
+      clearTimeout(timer)
+      unsubscribe()
+    }
+  }, [includeAgent])
   const [folders, setFolders] = useState<Array<{ id: string; path: string | null; name: string }>>(
     [],
   )
-  const [query, setQuery] = useState('')
+  const folderOptions = [
+    ...new Map(
+      folders.map((entry) => [entry.path ? resourcePathKey(entry.path) : '__workspace__', entry]),
+    ).values(),
+  ]
   const [offset, setOffset] = useState(0)
   const [rows, setRows] = useState<ConversationSummary[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
   const [renameId, setRenameId] = useState<string | null>(null)
   const [title, setTitle] = useState('')
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [actionsOpenId, setActionsOpenId] = useState<string | null>(null)
   const actionsTrigger = useRef<HTMLButtonElement | null>(null)
-  const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
-  // The anchor can be remounted with a different conversation. Measure after
-  // its parent ref has been attached, including when history remains open.
-  useEffect(() => {
-    const update = () => {
-      const anchor = anchorRef.current
-      if (!anchor) return
-      const rect = anchor.getBoundingClientRect()
-      const width = Math.min(560, window.innerWidth - 24)
-      const maxHeight = Math.min(window.innerHeight * 0.7, 560)
-      setPosition({
-        top: Math.max(12, Math.min(rect.bottom + 8, window.innerHeight - maxHeight - 12)),
-        left: Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12)),
-      })
-    }
-    update()
-    window.addEventListener('resize', update)
-    window.addEventListener('scroll', update, true)
-    return () => {
-      window.removeEventListener('resize', update)
-      window.removeEventListener('scroll', update, true)
-    }
-  }, [anchorRef])
+  const { panelRef, position } = useHistoryPopup({
+    anchorRef,
+    placement,
+    rtl: lang === 'ar',
+    onClose,
+  })
   useEffect(() => {
     if (!folderFilterEnabled) return
     let alive = true
     void (async () => {
       const unique = new Map<string, { id: string; path: string | null; name: string }>()
-      for (const folderView of ['active', 'archived', 'trash'] as const) {
-        let offset = 0
-        let total = Infinity
-        while (offset < total) {
-          const page = await window.nawaHistory.list({ offset, view: folderView })
-          if (!alive) return
-          for (const row of page.conversations) {
-            const id = row.folder ?? '__workspace__'
-            unique.set(id, { id, path: row.folder, name: row.folderName })
-          }
-          total = page.total
-          if (!page.conversations.length) break
-          offset += page.conversations.length
-        }
+      const [workspaceFolders, agentFolders] = await Promise.allSettled([
+        window.nawaHistory?.listFolders
+          ? window.nawaHistory.listFolders({ view })
+          : Promise.resolve([]),
+        includeAgent && window.nawaGeneralAgent.listFolders
+          ? window.nawaGeneralAgent.listFolders()
+          : Promise.resolve([]),
+      ])
+      if (!alive) return
+      const available = workspaceFolders.status === 'fulfilled' ? workspaceFolders.value : []
+      if (workspaceFolders.status === 'rejected') setError(String(workspaceFolders.reason))
+      for (const row of available) {
+        const id = row.folder ?? '__workspace__'
+        unique.set(id, { id, path: row.folder, name: row.folderName })
       }
+      if (agentFolders.status === 'fulfilled')
+        for (const path of agentFolders.value)
+          if (!unique.has(path))
+            unique.set(path, { id: path, path, name: path.split(/[\\/]/).at(-1) || path })
+      if (
+        folderFilter !== '__all__' &&
+        folderFilter !== '__workspace__' &&
+        !unique.has(folderFilter)
+      )
+        unique.set(folderFilter, {
+          id: folderFilter,
+          path: folderFilter,
+          name: folderFilter.split(/[\\/]/).at(-1) || folderFilter,
+        })
       if (folder && !unique.has(folder))
         unique.set(folder, {
           id: folder,
@@ -120,7 +164,7 @@ export function HistoryPanel({
     return () => {
       alive = false
     }
-  }, [folder, folderFilterEnabled, version, refresh])
+  }, [folder, folderFilter, folderFilterEnabled, version, refresh, view, agentRetry, includeAgent])
   useEffect(() => {
     if (!actionsOpenId) return
     const dismiss = (event: PointerEvent) => {
@@ -140,39 +184,73 @@ export function HistoryPanel({
   }, [actionsOpenId])
   useEffect(() => {
     let alive = true
+    const input = {
+      ...(folderFilter === '__all__'
+        ? {}
+        : { folder: folderFilter === '__workspace__' ? null : folderFilter }),
+      query,
+      view,
+    }
+    const count = offset + 50
+    setLoading(modeFilter !== 'agent')
+    setAgentLoading(includeAgent && modeFilter !== 'workspace')
     const timer = setTimeout(
       () => {
-        setLoading(true)
-        void window.nawaHistory
-          .list({
-            ...(folderFilter === '__all__'
-              ? {}
-              : { folder: folderFilter === '__workspace__' ? null : folderFilter }),
-            query,
-            offset,
-            view,
-          })
-          .then((result) => {
-            if (!alive) return
-            setRows((previous) =>
-              offset
-                ? [
-                    ...previous,
-                    ...result.conversations.filter(
-                      (row) => !previous.some((old) => old.id === row.id),
-                    ),
-                  ]
-                : result.conversations,
-            )
-            setTotal(result.total)
-            setError(null)
-          })
-          .catch((cause) => {
-            if (alive) setError(cause instanceof Error ? cause.message : String(cause))
-          })
-          .finally(() => {
-            if (alive) setLoading(false)
-          })
+        if (modeFilter !== 'agent')
+          void historyPrefix(
+            (pageOffset) => window.nawaHistory.list({ ...input, offset: pageOffset }),
+            count,
+            () => alive,
+          )
+            .then((result) => {
+              if (alive) {
+                setRows(result.conversations)
+                setTotal(result.total)
+                setError(null)
+              }
+            })
+            .catch((cause) => {
+              if (alive) setError(String(cause))
+            })
+            .finally(() => {
+              if (alive) setLoading(false)
+            })
+        if (includeAgent && modeFilter !== 'workspace')
+          void historyPrefix<AgentChatSummary>(
+            async (pageOffset) => {
+              if (window.nawaGeneralAgent.query)
+                return window.nawaGeneralAgent.query({ ...input, offset: pageOffset, limit: 50 })
+              // Compatibility with older embedded hosts; production uses the paginated query API.
+              const records = (await window.nawaGeneralAgent.list()).filter(
+                (row) =>
+                  view === 'active' &&
+                  (folderFilter === '__all__' ||
+                    resourcePathKey(row.cwd) === resourcePathKey(folderFilter)) &&
+                  `${row.title}\n${row.cwd}`
+                    .toLocaleLowerCase()
+                    .includes(query.trim().toLocaleLowerCase()),
+              )
+              return {
+                conversations: records.slice(pageOffset, pageOffset + 50),
+                total: records.length,
+              }
+            },
+            count,
+            () => alive,
+          )
+            .then((result) => {
+              if (alive) {
+                setAgentRows(result.conversations)
+                setAgentTotal(result.total)
+                setAgentError(null)
+              }
+            })
+            .catch((cause) => {
+              if (alive) setAgentError(String(cause))
+            })
+            .finally(() => {
+              if (alive) setAgentLoading(false)
+            })
       },
       query ? 150 : 0,
     )
@@ -180,11 +258,28 @@ export function HistoryPanel({
       alive = false
       clearTimeout(timer)
     }
-  }, [folderFilter, query, offset, version, view, refresh])
+  }, [folderFilter, query, offset, version, view, refresh, agentRetry, includeAgent, modeFilter])
+  const combined = mergeHistoryPrefix(
+    modeFilter === 'agent' ? [] : rows,
+    modeFilter === 'workspace' ? [] : agentRows,
+    offset + 50,
+  )
+  const combinedTotal =
+    (modeFilter === 'agent' ? 0 : total) + (modeFilter === 'workspace' ? 0 : agentTotal)
+  const actions = (row: Pick<UnifiedHistoryRow, 'mode'>) =>
+    row.mode === 'agent'
+      ? window.nawaGeneralAgent
+      : {
+          rename: onRename,
+          archive: onArchive,
+          delete: onDelete,
+          restore: onRestore,
+          purge: onPurge,
+        }
   const perform = async (work: () => Promise<void>) => {
     if (pending) return
     setPending(true)
-    setError(null)
+    setActionError(null)
     try {
       await work()
       setRenameId(null)
@@ -192,7 +287,7 @@ export function HistoryPanel({
       setOffset(0)
       setRefresh((value) => value + 1)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      setActionError(cause instanceof Error ? cause.message : String(cause))
     } finally {
       setPending(false)
     }
@@ -200,11 +295,12 @@ export function HistoryPanel({
   if (!position) return null
   return createPortal(
     <div
+      ref={panelRef}
       className="nawa-history-panel"
-      role="region"
+      role="dialog"
       aria-label={s('Conversation history')}
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
-      style={{ position: 'fixed', top: position.top, left: position.left, zIndex: 1000 }}
+      style={{ position: 'fixed', boxSizing: 'border-box', ...position, zIndex: 1000 }}
     >
       <div className="nawa-history-heading">
         <strong>{s('Conversation history')}</strong>
@@ -226,9 +322,27 @@ export function HistoryPanel({
           value={query}
           onChange={(event) => {
             setQuery(event.target.value)
+            setRows([])
+            setAgentRows([])
             setOffset(0)
           }}
         />
+        {includeAgent && (
+          <select
+            aria-label={agentLabels.mode}
+            value={modeFilter}
+            onChange={(event) => {
+              setModeFilter(event.currentTarget.value as typeof modeFilter)
+              setOffset(0)
+              setRows([])
+              setAgentRows([])
+            }}
+          >
+            <option value="all">{labels.history}</option>
+            <option value="workspace">{agentLabels.workspace}</option>
+            <option value="agent">{agentLabels.agent}</option>
+          </select>
+        )}
         <select
           aria-label={labels.history}
           value={view}
@@ -236,6 +350,7 @@ export function HistoryPanel({
             setView(event.target.value as typeof view)
             setOffset(0)
             setRows([])
+            setAgentRows([])
             setDeleteId(null)
             setRenameId(null)
           }}
@@ -252,13 +367,14 @@ export function HistoryPanel({
               setFolderFilter(event.target.value)
               setOffset(0)
               setRows([])
+              setAgentRows([])
               setDeleteId(null)
               setRenameId(null)
               setActionsOpenId(null)
             }}
           >
             <option value="__all__">{s('All folders')}</option>
-            {folders.map((option) => (
+            {folderOptions.map((option) => (
               <option key={option.id} value={option.id}>
                 {option.name}
               </option>
@@ -266,7 +382,31 @@ export function HistoryPanel({
           </select>
         )}
       </div>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert">
+          {agentLabels.workspace}: {error}{' '}
+          <button
+            type="button"
+            className="ws-chat-close"
+            onClick={() => setRefresh((value) => value + 1)}
+          >
+            {s('Retry')}
+          </button>
+        </p>
+      )}
+      {agentError && (
+        <p role="alert">
+          {agentLabels.agent}: {agentError}{' '}
+          <button
+            type="button"
+            className="ws-chat-close"
+            onClick={() => setAgentRetry((value) => value + 1)}
+          >
+            {s('Retry')}
+          </button>
+        </p>
+      )}
+      {actionError && <p role="alert">{actionError}</p>}
       {deletedId && (
         <div role="status">
           {labels.trash}{' '}
@@ -276,7 +416,7 @@ export function HistoryPanel({
             disabled={pending}
             onClick={() =>
               void perform(async () => {
-                await onRestore(deletedId)
+                await actions(deletedId).restore(deletedId.id)
                 setDeletedId(null)
               })
             }
@@ -285,12 +425,14 @@ export function HistoryPanel({
           </button>
         </div>
       )}
-      <div className="nawa-history-rows" aria-busy={loading}>
-        {!rows.length && !loading && <p>{s('No saved conversations here yet.')}</p>}
-        {rows.map((row) => (
+      <div className="nawa-history-rows" aria-busy={loading || agentLoading}>
+        {!combined.length && !loading && !agentLoading && (
+          <p>{s('No saved conversations here yet.')}</p>
+        )}
+        {combined.map((row) => (
           <div
-            className={`nawa-history-row${row.id === currentId ? ' is-active' : ''}`}
-            key={row.id}
+            className={`nawa-history-row${(row.mode === 'workspace' ? workspaceActive && row.id === currentId : !workspaceActive && row.id === currentAgentId) ? ' is-active' : ''}`}
+            key={row.key}
           >
             <div className="nawa-history-row-heading">
               <button
@@ -298,16 +440,53 @@ export function HistoryPanel({
                 className="nawa-history-open"
                 data-conversation-id={row.id}
                 disabled={pending || view === 'trash'}
-                aria-current={row.id === currentId ? 'true' : undefined}
-                onClick={() => void perform(() => onOpen(row.id))}
+                aria-current={
+                  (
+                    row.mode === 'workspace'
+                      ? workspaceActive && row.id === currentId
+                      : !workspaceActive && row.id === currentAgentId
+                  )
+                    ? 'true'
+                    : undefined
+                }
+                onClick={() =>
+                  void perform(async () => {
+                    if (row.mode === 'agent') onOpenAgent?.(row.id)
+                    else await onOpen(row.id)
+                  })
+                }
               >
                 <strong>{row.title}</strong>
                 <span>
-                  {new Date(row.updatedAt).toLocaleString()} · {row.messageCount} {s('messages')}
+                  {includeAgent &&
+                    `${row.mode === 'agent' ? agentLabels.agent : agentLabels.workspace} · `}
+                  {new Date(row.updatedAt).toLocaleString()}
+                  {row.messageCount !== undefined && ` · ${row.messageCount} ${s('messages')}`}
                 </span>
-                <span>
-                  {s('Sources unchecked — open the conversation to recheck its answer sources.')}
-                </span>
+                {row.mode === 'workspace' && (
+                  <span>
+                    {s('Sources unchecked — open the conversation to recheck its answer sources.')}
+                  </span>
+                )}
+                {(() => {
+                  const status =
+                    row.mode === 'agent'
+                      ? row.runState
+                      : workspaceRuns.find((run) => run.id === row.id)?.status
+                  return (
+                    status && (
+                      <span>
+                        {status === 'waiting'
+                          ? s('Approval needed')
+                          : status === 'save-failed'
+                            ? s('Save needs attention')
+                            : status === 'saving'
+                              ? s('Saving conversation')
+                              : s('Response in progress')}
+                      </span>
+                    )
+                  )
+                })()}
                 {folderFilter === '__all__' && (
                   <span title={row.folder || 'Workspace'}>
                     {row.folder || 'Workspace selection'}
@@ -321,16 +500,16 @@ export function HistoryPanel({
                   aria-label={s('Conversation actions')}
                   title={s('Conversation actions')}
                   aria-haspopup="menu"
-                  aria-expanded={actionsOpenId === row.id}
+                  aria-expanded={actionsOpenId === row.key}
                   disabled={pending}
                   onClick={(event) => {
                     actionsTrigger.current = event.currentTarget
-                    setActionsOpenId((id) => (id === row.id ? null : row.id))
+                    setActionsOpenId((id) => (id === row.key ? null : row.key))
                   }}
                 >
                   <Icon name="more" size={16} />
                 </button>
-                {actionsOpenId === row.id && (
+                {actionsOpenId === row.key && (
                   <AnchoredMenu
                     className="nawa-history-actions-menu"
                     anchor={actionsTrigger.current}
@@ -345,7 +524,7 @@ export function HistoryPanel({
                           disabled={pending}
                           onClick={() => {
                             setActionsOpenId(null)
-                            void perform(() => onRestore(row.id))
+                            void perform(() => actions(row).restore(row.id))
                           }}
                         >
                           <Icon name="restore" size={15} />
@@ -357,7 +536,7 @@ export function HistoryPanel({
                           className="is-danger"
                           disabled={pending}
                           onClick={() => {
-                            setDeleteId(row.id)
+                            setDeleteId(row.key)
                             setActionsOpenId(null)
                           }}
                         >
@@ -372,7 +551,7 @@ export function HistoryPanel({
                           role="menuitem"
                           disabled={pending}
                           onClick={() => {
-                            setRenameId(row.id)
+                            setRenameId(row.key)
                             setTitle(row.title)
                             setDeleteId(null)
                             setActionsOpenId(null)
@@ -387,7 +566,7 @@ export function HistoryPanel({
                           disabled={pending}
                           onClick={() => {
                             setActionsOpenId(null)
-                            void perform(() => onArchive(row.id, view !== 'archived'))
+                            void perform(() => actions(row).archive(row.id, view !== 'archived'))
                           }}
                         >
                           <Icon name={view === 'archived' ? 'restore' : 'archive'} size={15} />
@@ -401,8 +580,8 @@ export function HistoryPanel({
                           onClick={() => (
                             setActionsOpenId(null),
                             void perform(async () => {
-                              await onDelete(row.id)
-                              setDeletedId(row.id)
+                              await actions(row).delete(row.id)
+                              setDeletedId({ id: row.id, mode: row.mode })
                             })
                           )}
                         >
@@ -418,6 +597,25 @@ export function HistoryPanel({
                             onClick={() => (
                               setActionsOpenId(null),
                               void perform(async () => {
+                                if (row.mode === 'agent') {
+                                  const exported = await window.nawaGeneralAgent.export(row.id)
+                                  const messages = exported.entries
+                                    .filter(
+                                      (entry) =>
+                                        entry.role === 'user' || entry.role === 'assistant',
+                                    )
+                                    .map((entry) => ({
+                                      role: entry.role as 'user' | 'assistant',
+                                      text: entry.text,
+                                    }))
+                                  exportConversation(
+                                    exported.chat.title,
+                                    messages,
+                                    format,
+                                    format === 'json' ? exported : undefined,
+                                  )
+                                  return
+                                }
                                 const record = await window.nawaHistory.get(row.id)
                                 exportConversation(
                                   record.title,
@@ -440,12 +638,12 @@ export function HistoryPanel({
                 )}
               </div>
             </div>
-            {renameId === row.id && (
+            {renameId === row.key && (
               <form
                 className="nawa-history-inline"
                 onSubmit={(event) => {
                   event.preventDefault()
-                  void perform(() => onRename(row.id, title.trim()))
+                  void perform(() => actions(row).rename(row.id, title.trim()))
                 }}
               >
                 <input
@@ -463,7 +661,7 @@ export function HistoryPanel({
                 </button>
               </form>
             )}
-            {deleteId === row.id && (
+            {deleteId === row.key && (
               <div
                 className="nawa-history-inline"
                 role="group"
@@ -477,7 +675,7 @@ export function HistoryPanel({
                   type="button"
                   className="ws-chat-send"
                   disabled={pending}
-                  onClick={() => void perform(() => onPurge(row.id))}
+                  onClick={() => void perform(() => actions(row).purge(row.id))}
                 >
                   {labels.permanent}
                 </button>
@@ -486,19 +684,19 @@ export function HistoryPanel({
           </div>
         ))}
       </div>
-      {rows.length < total && (
+      {combined.length < combinedTotal && (
         <button
           type="button"
           className="ws-chat-close"
-          disabled={loading}
-          onClick={() => setOffset(rows.length)}
+          disabled={loading || agentLoading}
+          onClick={() => setOffset(offset + 50)}
         >
           {s('Load more conversations')}
         </button>
       )}
       <div className="nawa-history-storage">
         <span>
-          {s('Saved locally in SQLite ·')} {total} {s('conversations')}
+          {s('Saved locally in SQLite ·')} {combinedTotal} {s('conversations')}
         </span>
       </div>
     </div>,

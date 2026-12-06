@@ -1,10 +1,11 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { useState, useSyncExternalStore } from 'react'
 import type { DirectoryInteraction } from '@nawa/agent-core'
-import type { WorkflowController } from './workflow-controller'
+import type { WorkflowController } from '../../../application/directory-actions/workflow-controller'
 import './approvals.css'
 
-export function WorkflowCard({ controller }: { controller: WorkflowController }) {
+type WorkflowControls = Pick<WorkflowController, 'subscribe' | 'getSnapshot' | 'decide'>
+export function WorkflowCard({ controller }: { controller: WorkflowControls }) {
   const status = useSyncExternalStore(
     controller.subscribe,
     controller.getSnapshot,
@@ -41,7 +42,7 @@ function Question({
   busy,
 }: {
   item: DirectoryInteraction
-  controller: WorkflowController
+  controller: WorkflowControls
   busy: boolean
 }) {
   const [text, setText] = useState('')

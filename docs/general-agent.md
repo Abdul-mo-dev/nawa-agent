@@ -1,14 +1,16 @@
 # General agent chat
 
-General Agent is a desktop assistant for research, scripts, connected services, coding and other multi-step work. Pi chooses tools as the task progresses and sees their actual results. You can start on an empty Home screen, and each chat gets a working folder automatically. The desktop shell uses the official Pi coding-agent SDK.
+General Agent is a desktop assistant for research, scripts, connected services, coding and other multi-step work. Pi chooses tools as the task progresses and sees their actual results. It shares the folder browser and chat panel with Workspace Chat. The desktop shell uses the official Pi coding-agent SDK.
 
 ## Start a conversation
 
-1. Choose **General Agent** in the desktop navigation, or start a new agent chat from **Home**. The conversation opens in the center of the window. Its history lets you return to an existing session.
-2. Choose a tool-capable model in **Chat model**. Configure a local or remote API profile in **Settings → AI & Models** if needed. The Codex CLI sign-in is specific to that harness.
-3. Choose **Choose working folder** to use an existing repository or data directory. You can also send your first message using the automatically created folder.
+1. Open **Workspace folders** and choose **General agent** in the composer. You can also start a new agent chat from **Home**. Both chat modes use the same docked, expanded or narrow-window chat panel.
+2. Choose a tool-capable model using **Chat model**, above the composer on the right. Configure a local or remote API profile in **Settings → AI & Models** if needed. The Codex CLI sign-in is specific to that harness.
+3. Click a folder in the sidebar to open it in the main panel. General Agent uses that opened folder as the working directory for the next task. File rows stay in the main panel. A new chat can also start without an open folder and receives its own working folder automatically.
 4. Enter the task. When Pi asks to use a tool, inspect the tool, its complete arguments and the displayed working folder. Choose **Allow once** or **Deny**. Expand the activity above the answer, then open the step for its arguments and output. The approval stays available while the activity is collapsed. Pi receives that result and can propose another step.
-5. Switch to Files, Search or a document while a task runs. Use the running or waiting General Agent entry to return to that session. **Stop task** cancels an active run, including a pending approval. A declined tool is recorded in its turn.
+5. Switch chat mode, use Search or open a document while a task runs. The workspace navigation continues to indicate a running task or a pending decision. Use **Conversation history**, directly below Workspace folders, to return to an agent conversation; its menu opens beside the sidebar. **Stop task** cancels an active run, including a pending approval. A declined tool is recorded in its turn.
+
+The composer mode selector changes which chat is displayed. Each mode keeps its own conversation, draft and history. Workspace history retains its folder filter and conversation-management actions; General Agent history lists and searches Pi conversations. Selecting a folder does not send a message or approve a tool. A running task keeps the working folder recorded when it started, so browsing another folder affects a later task.
 
 For a Windows source checkout, use Node.js 22.19 or newer, npm 10 or newer, Rust MSVC and the C++ build prerequisites in the [desktop instructions](../README.md). Run from the repository root:
 
@@ -76,7 +78,7 @@ The embedded session loads an explicit tool list. Nawa does not auto-run a proje
 
 ## History and recovery
 
-Under the shell's user-data directory, `general-agent/chats.sqlite3` stores conversation metadata, user messages, assistant text, tool receipts and decisions. `general-agent/sessions/<chat-id>/history.jsonl` stores the model session. `general-agent/work/<chat-id>/` is the automatic working folder. Reopening a chat uses its stored working folder and saved model selection. The task history records the working folder at the time of each new turn. Tool arguments and output are loaded when their step is expanded. Older sessions remain readable when timing or folder metadata is unavailable.
+Under the shell's user-data directory, `general-agent/chats.sqlite3` stores conversation metadata, user messages, assistant text, tool receipts and decisions. `general-agent/sessions/<chat-id>/history.jsonl` stores the model session. `general-agent/work/<chat-id>/` is the automatic working folder. Reopening a chat restores its transcript and saved model selection; the opened workspace supplies the folder for a new task. Each previous turn keeps its recorded working folder, including for inline artifact resolution. Tool arguments and output are loaded when their step is expanded. Older sessions remain readable when timing or folder metadata is unavailable.
 
 Closing or reloading the owning shell requests cancellation. After an unexpected shutdown the transcript marks an interrupted run; inspect its files and receipts before retrying. A completed command's effects survive cancellation or a restart.
 

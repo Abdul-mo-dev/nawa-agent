@@ -30,11 +30,15 @@ import '../src/preload/conversation-history'
 
 const api = electron.exposed.get('nawaHistory') as ConversationHistoryApi
 let handler: (event: unknown, operation: string, payload?: unknown) => Promise<unknown>
+let runtime: ReturnType<typeof registerHistoryIpc>
 const sender = Object.assign(new EventEmitter(), { id: 1, mainFrame: {} }) as unknown as WebContents
 const event = { sender, senderFrame: sender.mainFrame }
 beforeAll(async () => {
   electron.directory = await mkdtemp(join(tmpdir(), 'nawa-history-cancel-'))
-  registerHistoryIpc({ isHomeSender: () => true, roots: async () => [electron.directory] })
+  runtime = registerHistoryIpc({
+    isHomeSender: () => true,
+    roots: async () => [electron.directory],
+  })
   handler = electron.handle.mock.calls[0][1]
   electron.invoke.mockImplementation((_channel, operation, payload) =>
     handler(event, operation, payload),
@@ -51,6 +55,40 @@ afterAll(async () => {
 })
 
 describe('history cancellation through the worker, IPC and preload', () => {
+  it('invalidates cached runtime snapshots only after a successful permanent purge', async () => {
+    const record = await api.create({ folder: null, folderName: 'Purge callback' })
+    const purged = vi.fn()
+    runtime.onPurged(purged)
+    await expect(api.purge(record.id)).rejects.toThrow('Trash')
+    expect(purged).not.toHaveBeenCalled()
+    await api.delete(record.id)
+    await api.purge(record.id)
+    expect(purged).toHaveBeenCalledExactlyOnceWith(record.id)
+    runtime.onPurged(() => {})
+  })
+  it('persists and consumes independent drafts through the bridge while transcript writes are leased', async () => {
+    const record = await api.create({ folder: null, folderName: 'Leased' })
+    runtime.guardActiveRuns((id) => id === record.id)
+    try {
+      const initial = await api.getDraft(record.id)
+      const saved = await api.saveDraft({
+        id: record.id,
+        revision: initial.revision,
+        text: 'next draft',
+      })
+      expect((await api.getDraft(record.id)).text).toBe('next draft')
+      await expect(api.save({ ...record, draft: 'cannot alter transcript' })).rejects.toThrow(
+        'active conversation',
+      )
+      expect((await api.consumeDraft({ id: record.id, revision: saved.revision })).consumed).toBe(
+        true,
+      )
+      expect((await api.getDraft(record.id)).text).toBe('')
+      expect(await api.listFolders()).toContainEqual({ folder: null, folderName: 'Leased' })
+    } finally {
+      runtime.guardActiveRuns(() => false)
+    }
+  })
   it('persists committed and partial action checkpoints even when the request failed', async () => {
     const conversation = await api.create({ folder: null, folderName: 'Actions' })
     const action = {
