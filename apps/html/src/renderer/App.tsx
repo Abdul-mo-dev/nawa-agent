@@ -1610,6 +1610,7 @@ export default function App() {
           )}
           {/* stays mounted while collapsed: an in-flight run, its snapshots and the loop context survive */}
           <AiPanel
+            open={aiOpen}
             deps={aiDeps}
             filePath={path}
             preset={aiPreset}

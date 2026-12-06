@@ -87,6 +87,39 @@ beforeAll(() => {
 })
 
 describe('AiPanel collapse (slides)', () => {
+  it('restores an older reading position after its transcript DOM is collapsed and recreated', () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(1000)
+    const viewportHeight = vi
+      .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+      .mockReturnValue(200)
+    const { container, root, cleanup } = mount(createElement(AiPanel, panelProps()))
+    try {
+      const log = container.querySelector<HTMLDivElement>('.nawa-editor-chat-scroll')!
+      expect(log).not.toBeNull()
+      expect(log.classList.contains('ai-chat')).toBe(true)
+      expect(log.querySelector('.nawa-chat-scroll-content')).not.toBeNull()
+      expect(log.scrollTop).toBe(800)
+      act(() => {
+        log.scrollTop = 120
+        log.dispatchEvent(new Event('scroll', { bubbles: true }))
+      })
+      expect(container.querySelector('.nawa-jump-to-latest')).not.toBeNull()
+      act(() => root.render(createElement(AiPanel, panelProps({ open: false }))))
+      expect(container.querySelector('.nawa-editor-chat-scroll')).toBeNull()
+      height.mockReturnValue(1500)
+      act(() => root.render(createElement(AiPanel, panelProps({ open: true }))))
+      const restored = container.querySelector<HTMLDivElement>('.nawa-editor-chat-scroll')!
+      expect(restored).not.toBe(log)
+      expect(restored.scrollTop).toBe(120)
+      act(() => container.querySelector<HTMLButtonElement>('.nawa-jump-to-latest')!.click())
+      expect(restored.scrollTop).toBe(1300)
+    } finally {
+      cleanup()
+      height.mockRestore()
+      viewportHeight.mockRestore()
+    }
+  })
+
   it('keeps the draft input across a collapse/expand cycle', () => {
     const { container, root, cleanup } = mount(createElement(AiPanel, panelProps()))
 

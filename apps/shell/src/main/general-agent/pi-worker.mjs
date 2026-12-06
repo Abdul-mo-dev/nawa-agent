@@ -321,14 +321,71 @@ async function run() {
 
   let providerError
   let lastToolUpdateAt = 0
+  let requestNumber = 0
+  let currentRequest
+  let previousRequest
+  let pendingRetry
   session.subscribe((event) => {
-    if (event.type === 'message_update' && event.assistantMessageEvent.type === 'text_delta') {
+    if (event.type === 'message_start' && event.message.role === 'assistant') {
+      if (currentRequest) return
+      currentRequest = `request-${++requestNumber}`
+      parentPort.postMessage({
+        kind: 'model',
+        event: {
+          id: currentRequest,
+          phase: 'start',
+          at: Date.now(),
+          ...(pendingRetry ? { retry: pendingRetry } : {}),
+        },
+      })
+      pendingRetry = undefined
+    } else if (
+      event.type === 'message_update' &&
+      event.assistantMessageEvent.type === 'text_delta'
+    ) {
       parentPort.postMessage({ kind: 'text', delta: event.assistantMessageEvent.delta })
     } else if (event.type === 'message_end' && event.message.role === 'assistant') {
       providerError =
         event.message.stopReason === 'error'
           ? event.message.errorMessage || 'Pi model request failed.'
           : undefined
+      if (currentRequest) {
+        const status =
+          event.message.stopReason === 'error'
+            ? 'failed'
+            : event.message.stopReason === 'aborted'
+              ? 'cancelled'
+              : event.message.stopReason === 'length'
+                ? 'incomplete'
+                : 'completed'
+        parentPort.postMessage({
+          kind: 'model',
+          event: {
+            id: currentRequest,
+            phase: 'end',
+            at: Date.now(),
+            status,
+            ...(providerError ? { error: providerError } : {}),
+          },
+        })
+        previousRequest = currentRequest
+        currentRequest = undefined
+      }
+    } else if (
+      previousRequest &&
+      (event.type === 'auto_retry_start' ||
+        (event.type === 'compaction_end' &&
+          event.reason === 'overflow' &&
+          event.willRetry &&
+          !event.aborted &&
+          event.result))
+    ) {
+      // These SDK events identify actual request recovery. Ordinary follow-up requests,
+      // model-written promises and similar tool calls never create retry relationships.
+      pendingRetry = {
+        of: previousRequest,
+        reason: event.type === 'auto_retry_start' ? 'provider-retry' : 'context-recovery',
+      }
     } else if (
       event.type === 'tool_execution_start' ||
       event.type === 'tool_execution_update' ||

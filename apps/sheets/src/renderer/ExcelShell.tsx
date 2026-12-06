@@ -250,6 +250,7 @@ interface ExcelShellProps {
     renderMessage?: (editor: ReactNode) => ReactNode,
   ) => ReactNode
   readonly conversationReset?: number
+  readonly conversationKey: string
   readonly chatSkillsDraft: ChatSkillsDraft
   readonly onDraftContextChange: () => void
   /// Chat attachments (chips + 📎 button + drag-and-drop), same structure as the
@@ -473,6 +474,7 @@ export function ExcelShell({
   chatSources,
   chatActions,
   conversationReset,
+  conversationKey,
   chatSkillsDraft,
   onDraftContextChange,
   attachments,
@@ -982,6 +984,7 @@ export function ExcelShell({
           chatSources={chatSources}
           chatActions={chatActions}
           conversationReset={conversationReset}
+          conversationKey={conversationKey}
           chatSkillsDraft={chatSkillsDraft}
           onDraftContextChange={onDraftContextChange}
           isOpen={isCopilotOpen}

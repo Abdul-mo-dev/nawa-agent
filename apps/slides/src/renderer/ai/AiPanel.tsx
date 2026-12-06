@@ -1,4 +1,4 @@
-import { ChatToolActivity } from '@nawa/ui'
+import { ChatToolActivity, ChatScrollArea, useChatScroll } from '@nawa/ui'
 import { useChatSkills, ChatSkillsMenu, ChatSkillChips } from '@nawa/ui'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { AiPanelResizer } from '@nawa/ui'
@@ -478,7 +478,7 @@ export function AiPanel({
   const logRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   /** Stop following once the user scrolls up; re-attach when near the bottom */
-  const stickToBottomRef = useRef(true)
+  const chatContentRef = useRef<HTMLDivElement>(null)
   /** Current chat's projectId/chatId, set after resolve succeeds */
   const chatRefIds = useRef<{ projectId: string; chatId: string } | null>(null)
 
@@ -1481,19 +1481,6 @@ export function AiPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preset?.nonce])
 
-  // `open` dep: re-expanding lands on messages streamed while collapsed
-  useEffect(() => {
-    if (stickToBottomRef.current) {
-      logRef.current?.scrollTo({ top: logRef.current.scrollHeight })
-    }
-  }, [chat, open])
-
-  const onLogScroll = () => {
-    const el = logRef.current
-    if (!el) return
-    stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
-  }
-
   const run = () => runWith(input.trim(), undefined, { skills: chatSkills.capture() })
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
@@ -1618,7 +1605,7 @@ export function AiPanel({
     runToolsRef.current = []
     streamedTextRef.current = ''
     runSnapshotIdRef.current = null
-    stickToBottomRef.current = true
+    chatScroll.followLatest()
     // Internal orchestration prompts (like generate_deck step notes) skip the chat bubble and go only to the model
     const shown = displayText ?? instruction
     // a composer send with elements selected is scoped to them; Send now hands its frozen targets over explicitly
@@ -1705,7 +1692,7 @@ export function AiPanel({
       runToolsRef.current = []
       streamedTextRef.current = ''
       runSnapshotIdRef.current = null
-      stickToBottomRef.current = true
+      chatScroll.followLatest()
       setChat((prev) => [
         ...prev.map((e) =>
           e.role === 'assistant' && e.streaming ? { ...e, streaming: false } : e,
@@ -1781,7 +1768,7 @@ export function AiPanel({
       ),
     ]
     const shown = lines.join('\n')
-    stickToBottomRef.current = true
+    chatScroll.followLatest()
     setChat((prev) => [
       ...prev.map((e) => (e.role === 'assistant' && e.streaming ? { ...e, streaming: false } : e)),
       { role: 'user', text: shown },
@@ -1820,7 +1807,7 @@ export function AiPanel({
     const lines: string[] = []
     const renderEntry = () => [header, ...lines].join('\n')
     setBusy(true)
-    stickToBottomRef.current = true
+    chatScroll.followLatest()
     // The QC entry demotes the run's reply to a mid-turn segment, whose action
     // toolbar never shows — carry its rollback point onto this entry instead
     // (settled in the finally below; runSnapshotIdRef keeps the id meanwhile)
@@ -2070,6 +2057,13 @@ export function AiPanel({
     },
   })
   chatManagementRef.current = chatManagement
+  const chatScroll = useChatScroll({
+    viewportRef: logRef,
+    contentRef: chatContentRef,
+    active: open,
+    resetKey: JSON.stringify([currentFilePath ?? null, chatManagement.conversationKey]),
+    updateKey: chat,
+  })
 
   // collapsed: rail only — after all hooks, so the instance and its state survive
   if (!open) {
@@ -2127,7 +2121,7 @@ export function AiPanel({
       </ChatPanelHeader>
 
       {chatManagement.toolbar}
-      <div ref={logRef} className="ai-chat" onScroll={onLogScroll}>
+      <ChatScrollArea scroll={chatScroll} lang={lang}>
         {/* Past conversation (read-only transcript, not fed to the model), displayed continuously with the current turn */}
         {historicChat.length > 0 && (
           <>
@@ -2271,7 +2265,7 @@ export function AiPanel({
             </span>
           </div>
         )}
-      </div>
+      </ChatScrollArea>
 
       {activeClarify ? (
         /* Docked in the composer slot with the composer's own outer spacing */

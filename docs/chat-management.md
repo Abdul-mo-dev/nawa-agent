@@ -23,6 +23,14 @@ The six editors share `ChatToolActivity` for compact tool progress and `AiCompos
 
 General Agent uses its own task lifecycle and history adapter. While a task runs, typing creates a saved draft; Enter does not queue it, and the composer explains when it can be sent. Preparation can be cancelled before submission, and failed or interrupted tasks offer **Edit and retry** for explicit review. General Agent's complete draft, captured working context and accepted task settings are described in the [General Agent guide](general-agent.md).
 
+## Scrolling and streaming
+
+Workspace Chat, General Agent, Docs, Sheets, Slides, PDF, Markdown and HTML use the same `useChatScroll` controller from `@nawa/ui`. A growing answer follows the bottom while the reader remains there. Scrolling into older content pauses following and shows **Jump to latest**. Images, previews and expanded activity can grow after the text arrives; observing both the viewport and transcript handles those delayed changes.
+
+Expanding a disclosure with the pointer or keyboard preserves the reading position. Loading older messages preserves the visible anchor. Hiding a panel, including an editor that removes its transcript DOM while collapsed, retains the reading position when it returns. Selecting another conversation or version resets the view to that conversation's latest content. Editor save revisions do not reset it.
+
+Workspace message actions use stable callbacks and a single pass over turn boundaries. The remote snapshot adapter compares complete message data and reuses only unchanged entries, so a cloned IPC response does not force every settled answer to render again. Changes to citations, activity, request outcomes or other metadata still invalidate the affected row. The active answer keeps rendering as its text changes, and normal DOM selection, inline editing and message controls remain available.
+
 ## Persistence and recovery
 
 Workspace history migrates existing databases to schema 4. Saved versions retain their parent version and source question. Conversation deletion moves records into Trash; permanent deletion removes messages, saved versions, and source fingerprints while retaining a tombstone against stale saves.
@@ -37,4 +45,6 @@ Storage is bounded: up to 100 chats or versions per managed library, 4 Mi charac
 
 ## Verification
 
-Regression coverage exercises earlier-message edits, model-context boundaries, answer-only regeneration including unsolicited tool calls, branch independence, recoverable deletion, Trash and archive, stale writers, native recovery, save-as migration, inline editing, and Stop during asynchronous request preparation.
+Regression coverage exercises earlier-message edits, model-context boundaries, answer-only regeneration including unsolicited tool calls, branch independence, recoverable deletion, Trash and archive, stale writers, native recovery, save-as migration, inline editing, and Stop during asynchronous request preparation. Shared scroll tests cover delayed resize, deliberate scrolling, keyboard expansion, history prepending, panel recreation and conversation changes. Render-count tests check cloned streaming snapshots, composer updates, live citations, disabled controls and current action handlers.
+
+React render profiling can quantify repeated component work, but a DOM simulation does not measure native Windows layout, painting, input latency or frame rate. Desktop acceptance and installer migration require the Windows validation instructions in [test-files/windows-installer](../test-files/windows-installer/README.md).

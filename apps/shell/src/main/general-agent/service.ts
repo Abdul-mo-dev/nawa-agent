@@ -11,9 +11,10 @@ import type {
   AgentHistoryList,
   AgentHistoryQuery,
 } from '../../shared/general-agent-api'
-import type { runPiTurn } from './pi'
+import type { PiModelEvent, runPiTurn } from './pi'
 import { GeneralAgentStore, MAX_VIEW } from './store'
 import { scopedReadApproval } from './approval-policy'
+import { describeAgentAction } from './action-description'
 
 type RunTurn = typeof runPiTurn
 type Turn = Parameters<RunTurn>[0]
@@ -279,7 +280,12 @@ export class GeneralAgentService {
       assistantText = '',
       timer: ReturnType<typeof setTimeout> | undefined
     const tools = new Map<string, ToolReceipt>()
+    const models = new Map<
+      string,
+      { id: string; ended: boolean; status: AgentEntryActivity['status'] }
+    >()
     const pendingToolEvents: Parameters<Turn['onTool']>[0][] = []
+    const pendingModelEvents: PiModelEvent[] = []
     const toolReceipt = (callId: string, name: string, startsCall: boolean) => {
       const existing = tools.get(callId)
       // Some providers reuse a call ID in a later model response. Pi runs these calls sequentially.
@@ -303,6 +309,43 @@ export class GeneralAgentService {
       assistantId = assistantText = ''
     }
     const storageFailed = (error: unknown) => this.storageFailed(id, run, error)
+    const recordModel = (event: PiModelEvent) => {
+      let receipt = models.get(event.id)
+      if (receipt && (receipt.ended || event.phase === 'start')) return
+      endSegment()
+      if (!receipt) {
+        const previous = event.retry && models.get(event.retry.of)
+        const retry =
+          previous?.ended &&
+          ['failed', 'incomplete'].includes(previous.status) &&
+          ['context-recovery', 'provider-retry'].includes(event.retry!.reason)
+            ? { of: previous.id, reason: event.retry!.reason }
+            : undefined
+        receipt = {
+          id: this.store.append(id, 'model', '', 'model_request', {
+            status: 'running',
+            ...(event.phase === 'start' ? { startedAt: event.at ?? Date.now() } : {}),
+            ...(retry ? { retry } : {}),
+          }),
+          ended: false,
+          status: 'running',
+        }
+        models.set(event.id, receipt)
+      }
+      if (event.phase !== 'end') return
+      const status = event.status ?? 'incomplete'
+      const error =
+        event.error &&
+        bounded(model.apiKey ? event.error.split(model.apiKey).join('[redacted]') : event.error)
+      this.store.updateModel(
+        receipt.id,
+        { status, finishedAt: event.at ?? Date.now() },
+        error ? { output: error } : {},
+      )
+      receipt.ended = true
+      receipt.status = status
+      this.notify(id)
+    }
     const recordTool = (event: Parameters<Turn['onTool']>[0]) => {
       endSegment()
       const receipt = toolReceipt(event.id, event.name, event.phase === 'start')
@@ -362,12 +405,27 @@ export class GeneralAgentService {
             storageFailed(error)
           }
         },
+        onModel: (event) => {
+          const captured = { ...event, at: event.at ?? Date.now() }
+          if (pendingModelEvents.length) {
+            pendingModelEvents.push(captured)
+            return
+          }
+          try {
+            recordModel(captured)
+          } catch (error) {
+            // Keep start/end ordering and links if a disk failure interrupts a receipt write.
+            pendingModelEvents.push(captured)
+            storageFailed(error)
+          }
+        },
         approve: async (request) => {
           if (signal.aborted) return Promise.resolve(false)
           try {
             endSegment()
             const receipt = toolReceipt(request.id, request.name, true)
             const details = reviewText(request.input)
+            const action = describeAgentAction(request.name, request.input)
             if (details.length > MAX_ENTRY) {
               this.store.updateTool(receipt.id, {
                 status: 'cancelled',
@@ -385,13 +443,7 @@ export class GeneralAgentService {
               return Promise.resolve(false)
             }
             const approvalId = randomUUID()
-            const target =
-              request.input.path ??
-              request.input.directory ??
-              request.input.url ??
-              request.input.server
-            const targets =
-              typeof target === 'string' && target ? [target.slice(0, 320)] : undefined
+            const targets = action?.target ? [action.target] : undefined
             const policy =
               context?.snapshot.approvalMode === 'scoped-read' && context.readScope
                 ? await scopedReadApproval(context.readScope, request)
@@ -406,6 +458,7 @@ export class GeneralAgentService {
                   decision: 'approved',
                   targets: policy.targets,
                   policyApproval: policy,
+                  ...(action ? { action } : {}),
                 },
                 { input: details },
               )
@@ -414,7 +467,11 @@ export class GeneralAgentService {
               this.notify(id)
               return true
             }
-            this.store.updateTool(receipt.id, { status: 'waiting', targets }, { input: details })
+            this.store.updateTool(
+              receipt.id,
+              { status: 'waiting', targets, ...(action ? { action } : {}) },
+              { input: details },
+            )
             run.lease?.event('approval-requested', 'waiting', receipt.id)
             return new Promise<boolean>((resolve) => {
               run.reviews.set(approvalId, {
@@ -444,6 +501,10 @@ export class GeneralAgentService {
       const terminalMessage = stopped ? 'Turn stopped.' : outcome
       const terminalStatus = stopped ? 'cancelled' : outcome ? 'failed' : 'completed'
       run.finalize = () => {
+        while (pendingModelEvents.length) {
+          recordModel(pendingModelEvents[0])
+          pendingModelEvents.shift()
+        }
         while (pendingToolEvents.length) {
           recordTool(pendingToolEvents[0])
           pendingToolEvents.shift()

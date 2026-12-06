@@ -1,0 +1,37 @@
+import type { en } from './en'
+
+export const ja = {
+  finished: '実行終了',
+  failed: '実行に失敗',
+  stopped: '停止',
+  incomplete: '未完了',
+  unavailable: '実行状況は不明',
+  unverified: '結果は未検証',
+  verificationNote:
+    'この履歴は実行内容を記録したものです。依頼した結果が得られたことを独立に検証した記録はありません。',
+  failedTools: '失敗した操作 {count} 件の確認が必要です',
+  blockedTools: '{count} 件の操作が拒否されました',
+  interruptedTools: '{count} 件の操作は中断、または結果が不明です',
+  failedRequests: '{count} 件のモデル応答に失敗しました',
+  interruptedRequests: '{count} 件のモデル応答が中断、または途中で切れました',
+  recoveredRequests: '{count} 件のモデル応答は、記録された実行環境の再試行で回復しました',
+  effectsRemain:
+    '停止や再試行では、完了した操作や途中まで加えられた変更は元に戻りません。操作を繰り返す前に、各履歴を確認してください。',
+  modelResponse: 'モデル応答',
+  recovered: '未成功 · 記録されたモデル再試行で回復',
+  retryContext: 'コンテキスト回復後のモデル再試行',
+  retryProvider: 'プロバイダーエラー後のモデル再試行',
+  retryOf: '前のモデル応答',
+  command: 'コマンドを実行',
+  readFile: 'ファイルを読み取り',
+  listFolder: 'フォルダーの内容を表示',
+  writeFile: 'ファイルを書き込み',
+  editFile: 'ファイルを編集',
+  createDocument: '文書を作成',
+  readDocument: '文書を読み取り',
+  editDocument: '文書を編集',
+  searchWeb: 'ウェブを検索',
+  readWeb: 'ウェブページを読む',
+  connectedTool: '接続済みツールを使用',
+  discoverTools: '接続済みツールを確認',
+} satisfies Record<keyof typeof en, string>

@@ -1309,6 +1309,7 @@ export default function App() {
           {/* mounted only after the file is loaded so chat history resolves against the real path */}
           {status === 'ready' && (
             <AiPanel
+              open={aiOpen}
               deps={aiDeps}
               filePath={filePath}
               preset={aiPreset}

@@ -11,7 +11,8 @@ import { closeAndSaveVideo, launchShell, waitForPageWithUrl, type LaunchedApp } 
 async function open(launched: LaunchedApp, path: string, host: string): Promise<Page> {
   await launched.page.evaluate((file) => window.aiOffice.openPath(file), path)
   const editor = await waitForPageWithUrl(launched.app, `://${host}/`)
-  await expect(editor.locator('.nawa-chat-brand')).toHaveText('Nawa')
+  await expect(editor.locator('.nawa-chat-header .nawa-chat-new')).toBeVisible()
+  await expect(editor.locator('.nawa-chat-header .nawa-chat-brand')).toHaveCount(0)
   return editor
 }
 

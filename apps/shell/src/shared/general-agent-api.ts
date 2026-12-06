@@ -2,6 +2,11 @@ import type { ResourceSelection } from './resource-selection'
 import type { ActivityStatus } from './directory-activity'
 import type { AgentTaskContext, AgentTaskOptions } from './general-agent-context'
 import type { AgentPolicyApproval } from './general-agent-policy'
+import type {
+  AgentActionDescriptor,
+  AgentModelRetry,
+  AgentTaskOutcome,
+} from './general-agent-outcome'
 
 export const GENERAL_AGENT_CHANNEL = 'nawa:general-agent:v1'
 export const GENERAL_AGENT_CHANGED = 'nawa:general-agent:changed'
@@ -39,10 +44,13 @@ export interface AgentEntryActivity {
   revision?: number
   context?: AgentTaskContext
   policyApproval?: AgentPolicyApproval
+  action?: AgentActionDescriptor
+  retry?: AgentModelRetry
+  outcome?: AgentTaskOutcome
 }
 export interface AgentEntry {
   id: string
-  role: 'user' | 'assistant' | 'tool' | 'status'
+  role: 'user' | 'assistant' | 'tool' | 'model' | 'status'
   text: string
   tool?: string
   activity?: AgentEntryActivity

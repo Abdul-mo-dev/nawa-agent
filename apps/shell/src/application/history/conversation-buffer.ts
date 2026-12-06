@@ -5,6 +5,7 @@ import type {
   HistorySave,
 } from '../../shared/conversation-api'
 import { DraftBuffer } from './draft-buffer'
+import { reuseUnchangedEntries } from '../../shared/reuse-snapshot'
 
 /** Serialize saves per conversation; an old async response must never replace a newer draft. */
 export class ConversationBuffer {
@@ -191,11 +192,12 @@ export class ConversationBuffer {
     this.retryRemote = terminal ? undefined : retry
     this.record = {
       ...record,
+      messages: reuseUnchangedEntries(this.record.messages, record.messages),
       draft,
       ...(this.draftWriter ? { draftRevision: this.draftWriter.getSnapshot().revision } : {}),
     }
     this.failure = error
-    this.savedMessages = new Map(record.messages.map((message) => [message.id, message]))
+    this.savedMessages = new Map(this.record.messages.map((message) => [message.id, message]))
     this.savedGeneration = this.generation
     if (terminal) {
       this.remoteDraft = undefined

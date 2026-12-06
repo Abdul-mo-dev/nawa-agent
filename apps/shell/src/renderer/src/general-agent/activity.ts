@@ -1,5 +1,6 @@
 import type { AgentChat, AgentEntry } from '../../../shared/general-agent-api'
 import type { ActivityStep, ChatActivity } from '../../../shared/chat-activity'
+import { knownModelRecoveries, summarizeAgentOutcome } from '../../../shared/general-agent-outcome'
 
 const summaries: Record<string, string> = {
   bash: 'Run command',
@@ -33,11 +34,12 @@ export function agentTurns(chat: AgentChat): AgentTurn[] {
     const user = entries[0].role === 'user' ? entries[0] : undefined
     const active = chat.running && index === groups.length - 1
     const meta = user?.activity
+    const recovered = knownModelRecoveries(entries)
     const steps: ActivityStep[] = []
     const messages: AgentEntry[] = []
     for (const entry of entries) {
       if (entry.role === 'user') continue
-      if (entry.role !== 'tool') {
+      if (entry.role !== 'tool' && entry.role !== 'model') {
         messages.push(entry)
         continue
       }
@@ -46,8 +48,8 @@ export function agentTurns(chat: AgentChat): AgentTurn[] {
       steps.push({
         id: entry.id,
         tool,
-        kind: 'tool',
-        summary: summaries[tool] ?? tool,
+        kind: entry.role === 'model' ? 'model' : 'tool',
+        summary: entry.role === 'model' ? 'Model response' : (summaries[tool] ?? tool),
         status:
           step?.decision === 'denied' || step?.decision === 'cancelled'
             ? 'cancelled'
@@ -55,6 +57,9 @@ export function agentTurns(chat: AgentChat): AgentTurn[] {
         decision: step?.decision,
         revision: step?.revision,
         policyApproval: step?.policyApproval,
+        action: step?.action,
+        retry: entry.role === 'model' ? step?.retry : undefined,
+        recoveredBy: recovered.get(entry.id),
         startedAt: step?.startedAt,
         finishedAt: step?.finishedAt,
         targets: step?.targets ?? [],
@@ -69,6 +74,10 @@ export function agentTurns(chat: AgentChat): AgentTurn[] {
         id,
         model: meta?.model ?? '',
         taskContext: meta?.context,
+        lifecycleKnown: active || meta?.status !== undefined,
+        taskOutcome: active
+          ? summarizeAgentOutcome(entries)
+          : (meta?.outcome ?? summarizeAgentOutcome(entries)),
         scope: { kind: 'workingFolder', cwd: meta?.cwd },
         startedAt: meta?.startedAt,
         finishedAt: meta?.finishedAt,

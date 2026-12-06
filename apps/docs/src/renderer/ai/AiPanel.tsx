@@ -1,4 +1,4 @@
-import { ChatToolActivity } from '@nawa/ui'
+import { ChatToolActivity, ChatScrollArea, useChatScroll } from '@nawa/ui'
 import { insertMindMapPicture } from './mind-map-insert'
 import { MindMapCard } from '@nawa/ui'
 import type { MindMapTreeNode } from '@nawa/agent-core'
@@ -483,7 +483,7 @@ export function AiPanel({
   const logRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   /** false once the user scrolls up to read; re-arms near the bottom */
-  const stickToBottomRef = useRef(true)
+  const chatContentRef = useRef<HTMLDivElement>(null)
   /** projectId/chatId of the current chat */
   const chatRefIds = useRef<{ projectId: string; chatId: string } | null>(null)
 
@@ -998,20 +998,6 @@ export function AiPanel({
     void window.desktop.openSourcePath(path)
   })
 
-  // follow the stream, but stop yanking once the user scrolls up to read;
-  // `open` dep: re-expanding lands on messages streamed while collapsed
-  useEffect(() => {
-    if (stickToBottomRef.current) {
-      logRef.current?.scrollTo({ top: logRef.current.scrollHeight })
-    }
-  }, [chat, open])
-
-  const onLogScroll = () => {
-    const el = logRef.current
-    if (!el) return
-    stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
-  }
-
   const run = () => runWith(input.trim(), undefined, undefined, undefined, chatSkills.capture())
 
   /** Image attachments are read as base64 and go multimodal with this user message (≤5MB per image, max 20) */
@@ -1076,7 +1062,7 @@ export function AiPanel({
 
     runToolsRef.current = []
     runSnapshotRef.current = null
-    stickToBottomRef.current = true
+    chatScroll.followLatest()
     setChat((prev) =>
       boundChatHistory([
         ...prev,
@@ -1323,6 +1309,13 @@ export function AiPanel({
     },
   })
   chatManagementRef.current = chatManagement
+  const chatScroll = useChatScroll({
+    viewportRef: logRef,
+    contentRef: chatContentRef,
+    active: open,
+    resetKey: JSON.stringify([filePath ?? null, chatManagement.conversationKey]),
+    updateKey: chat,
+  })
 
   // collapsed: rail only — after all hooks, so the instance and its state survive
   if (!open) {
@@ -1380,7 +1373,7 @@ export function AiPanel({
       </ChatPanelHeader>
 
       {chatManagement.toolbar}
-      <div ref={logRef} className="ai-chat" onScroll={onLogScroll}>
+      <ChatScrollArea scroll={chatScroll} lang={lang}>
         {/* past conversation (read-only transcript, not fed to the model), shown continuously with the current turn */}
         {historicChat.length > 0 && (
           <>
@@ -1543,7 +1536,7 @@ export function AiPanel({
             ? chatManagement.actions(historicChat.length + i, renderMessage)
             : renderMessage(null)
         })}
-      </div>
+      </ChatScrollArea>
 
       <div className="ai-composer">
         {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}

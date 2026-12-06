@@ -1,12 +1,10 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { initializeHistory } from './history/initialize-history'
 import { WorkflowController } from '../../application/directory-actions/workflow-controller'
-import { AnswerSourceStatus } from './SourceStatus'
 
 import { WorkflowCard } from './directory-actions/WorkflowCard'
 import { PrepareExportButton } from './analytics/PrepareExportButton'
 import {
-  memo,
   useCallback,
   useContext,
   useEffect,
@@ -31,11 +29,9 @@ import {
   ChatOptionsMenu,
   ChatBranchMenu,
   ChatNewButton,
-  ChatMessageActions,
   CHAT_LABELS,
   questionIndex,
   turnEnd,
-  isFinalAnswer,
   exportConversation,
   AiQueueStrip,
   AI_QUEUE_LABELS,
@@ -48,7 +44,6 @@ import '@nawa/ui/chat-model-picker.css'
 import type {
   ConversationRecord,
   HistoryComparison,
-  HistoryMessage,
   HistoryScope,
 } from '../../shared/conversation-api'
 import type { DirectoryCitation } from '../../shared/directory-evidence'
@@ -62,9 +57,9 @@ import {
   type PendingSend,
   type PrepareSelection,
 } from '../../application/workspace/workspace-run'
-import { ActivityTimeline } from './chat/activity/ActivityTimeline'
 import { RemoteWorkspaceRun } from './chat/remote-workspace-run'
-import { RichResponse } from './chat/rich/RichResponse'
+import { WorkspaceMessage, type WorkspaceRevision } from './chat/WorkspaceMessage'
+import { workspaceMessageStates } from './chat/workspace-message-state'
 import { JumpToLatest, useChatScroll } from './chat/useChatScroll'
 import { Icon } from './explorer/Icons'
 import {
@@ -106,71 +101,6 @@ interface SessionControls {
 }
 const emptyControls: SessionControls = { leave: async () => {}, model: () => '' }
 const messageText = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
-/** Unchanged transcript rows do not re-render Markdown for every streamed token. */
-const DirectoryMessage = memo(function DirectoryMessage({
-  message,
-  chatId,
-  filesReady,
-  onReview,
-  onCitation,
-  actions,
-}: {
-  message: HistoryMessage
-  chatId: string
-  filesReady: boolean
-  onReview?: () => void
-  onCitation: (citation: DirectoryCitation) => void
-  actions?: (renderMessage?: (editor: ReactNode) => ReactNode) => ReactNode
-}) {
-  const { s } = useSidebarText()
-  const { lang } = useI18n()
-  // Activity has its own quiet row, never an empty message attributed to Nawa.
-  // This also fixes the display of activity-only records already saved in history.
-  if (!message.text && !message.activity) return null
-  const renderMessage = (editor: ReactNode) => (
-    <div
-      className={`ws-chat-msg ws-chat-${message.role}${message.error ? ' ws-chat-error' : ''}`}
-      aria-label={message.role === 'user' ? s('You') : 'Nawa'}
-      title={[message.modelLabel, new Date(message.createdAt).toLocaleString()]
-        .filter(Boolean)
-        .join(' · ')}
-    >
-      <div dir="auto">
-        {message.role === 'assistant' ? (
-          <RichResponse
-            text={message.text}
-            lang={lang}
-            scope={{ mode: 'workspace', chatId, messageId: message.id }}
-            filesReady={filesReady}
-            nav={{
-              scheme: 'RAG:',
-              isAllowed: (href) => !!message.citations?.some((c) => c.id === href),
-              onNavigate: (href) => {
-                const citation = message.citations?.find((c) => c.id === href)
-                if (citation) onCitation(citation)
-              },
-            }}
-          />
-        ) : (
-          (editor ?? message.text)
-        )}
-      </div>
-      {message.role !== 'user' && actions?.()}
-      {message.role === 'assistant' &&
-        message.request?.outcome === 'completed' &&
-        !!message.request.evidence?.length && (
-          <AnswerSourceStatus evidence={message.request.evidence} at={message.createdAt} />
-        )}
-    </div>
-  )
-  return (
-    <>
-      {message.activity && <ActivityTimeline activity={message.activity} onReview={onReview} />}
-      {message.text &&
-        (message.role === 'user' && actions ? actions(renderMessage) : renderMessage(null))}
-    </>
-  )
-})
 
 export function WorkspaceChat(props: WorkspaceChatProps) {
   return <HistoryWorkspace {...props} />
@@ -827,59 +757,63 @@ function DirectoryChat({
     })
   }
 
-  const manage = async (work: () => Promise<void>) => {
-    if (managementLock.current || busy || transitioning) return
-    managementLock.current = true
-    queueControl.current?.setPaused(true)
-    setActionPending(true)
-    try {
-      await buffer.flush()
-      await work()
-    } finally {
-      managementLock.current = false
-      if (alive.current) setActionPending(false)
-    }
-  }
-  const reviseMessage = (
-    message: HistoryMessage,
-    kind: 'edit' | 'retry' | 'regenerate' | 'delete',
-    text?: string,
-  ) =>
-    manage(async () => {
-      const current = buffer.getSnapshot(),
-        index = questionIndex(
-          current.messages,
-          current.messages.findIndex((item) => item.id === message.id),
+  const manage = useCallback(
+    async (work: () => Promise<void>) => {
+      if (managementLock.current || busy || transitioning) return
+      managementLock.current = true
+      queueControl.current?.setPaused(true)
+      setActionPending(true)
+      try {
+        await buffer.flush()
+        await work()
+      } finally {
+        managementLock.current = false
+        if (alive.current) setActionPending(false)
+      }
+    },
+    [busy, transitioning, buffer],
+  )
+  const reviseMessage = useCallback(
+    (messageId: string, kind: WorkspaceRevision, text?: string) =>
+      manage(async () => {
+        const current = buffer.getSnapshot(),
+          index = questionIndex(
+            current.messages,
+            current.messages.findIndex((item) => item.id === messageId),
+          )
+        const user = current.messages[index]
+        if (!user) throw new Error('Question no longer exists.')
+        const exchange = current.messages.slice(index, turnEnd(current.messages, index))
+        const answerOnly =
+          kind === 'regenerate' ||
+          (kind === 'retry' && exchange.some((item) => item.request?.action))
+        const record = await window.nawaHistory.revise({
+          id: current.id,
+          revision: current.revision,
+          messageId,
+          kind,
+          text,
+        })
+        onActivate(
+          record,
+          kind === 'delete'
+            ? undefined
+            : {
+                question: text ?? user.instruction ?? user.text,
+                displayText: text ?? user.text,
+                scope: user.scope,
+                userId: kind === 'edit' ? undefined : user.id,
+                answerOnly,
+                previousAnswer: exchange
+                  .filter((item) => item.role === 'assistant' && item.request?.phase !== 'receipt')
+                  .map((item) => item.text)
+                  .join('\n\n'),
+              },
         )
-      const user = current.messages[index]
-      if (!user) throw new Error('Question no longer exists.')
-      const exchange = current.messages.slice(index, turnEnd(current.messages, index))
-      const answerOnly =
-        kind === 'regenerate' || (kind === 'retry' && exchange.some((item) => item.request?.action))
-      const record = await window.nawaHistory.revise({
-        id: current.id,
-        revision: current.revision,
-        messageId: message.id,
-        kind,
-        text,
-      })
-      onActivate(
-        record,
-        kind === 'delete'
-          ? undefined
-          : {
-              question: text ?? user.instruction ?? user.text,
-              displayText: text ?? user.text,
-              scope: user.scope,
-              userId: kind === 'edit' ? undefined : user.id,
-              answerOnly,
-              previousAnswer: exchange
-                .filter((item) => item.role === 'assistant' && item.request?.phase !== 'receipt')
-                .map((item) => item.text)
-                .join('\n\n'),
-            },
-      )
-    })
+      }),
+    [manage, buffer, onActivate],
+  )
+
   const switchVersion = (versionId: string) =>
     manage(async () => {
       const record = buffer.getSnapshot()
@@ -891,17 +825,20 @@ function DirectoryChat({
         }),
       )
     })
-  const branchMessage = (message: HistoryMessage) =>
-    manage(async () => {
-      const record = buffer.getSnapshot()
-      onActivate(
-        await window.nawaHistory.branch({
-          id: record.id,
-          revision: record.revision,
-          messageId: message.id,
-        }),
-      )
-    })
+  const branchMessage = useCallback(
+    (messageId: string) =>
+      manage(async () => {
+        const record = buffer.getSnapshot()
+        onActivate(
+          await window.nawaHistory.branch({
+            id: record.id,
+            revision: record.revision,
+            messageId,
+          }),
+        )
+      }),
+    [manage, buffer, onActivate],
+  )
   useEffect(() => {
     if (!pendingSend) return
     const timer = setTimeout(() => {
@@ -1137,6 +1074,7 @@ function DirectoryChat({
       )}
     </>
   )
+  const messageStates = useMemo(() => workspaceMessageStates(messages, busy), [messages, busy])
   const transcript = (
     <>
       {messages.length > visibleMessages && (
@@ -1154,60 +1092,17 @@ function DirectoryChat({
         </button>
       )}
       {!messages.length && <ChatEmpty />}
-      {messages.slice(-visibleMessages).map((message) => (
-        <DirectoryMessage
+      {messages.slice(-visibleMessages).map((message, offset) => (
+        <WorkspaceMessage
           key={message.id}
           chatId={session.id}
           message={message}
+          {...messageStates[Math.max(0, messages.length - visibleMessages) + offset]!}
           filesReady={!message.streaming && buffer.hasSavedRequest(message)}
+          disabled={busy || actionPending || transitioning}
           onCitation={openCitation}
-          actions={(renderMessage) => {
-            const index = messages.indexOf(message)
-            const hasReply = messages
-              .slice(index + 1, turnEnd(messages, index))
-              .some((item) => item.role === 'assistant' && !!item.text.trim())
-            const exchangeActions = message.role === 'assistant' || !hasReply
-            if (
-              message.role === 'assistant' &&
-              (!isFinalAnswer(messages, index) ||
-                (busy && turnEnd(messages, index) === messages.length))
-            )
-              return null
-            return (
-              <ChatMessageActions
-                renderMessage={renderMessage}
-                text={message.text}
-                lang={lang}
-                disabled={busy || actionPending || transitioning}
-                deleteCount={
-                  messages
-                    .slice(questionIndex(messages, messages.indexOf(message)))
-                    .filter((item) => item.role === 'user').length
-                }
-                onEdit={
-                  message.role === 'user'
-                    ? (text) => reviseMessage(message, 'edit', text)
-                    : undefined
-                }
-                onRetry={
-                  message.role === 'user' &&
-                  ['failed', 'cancelled'].includes(message.request?.outcome ?? '')
-                    ? () => reviseMessage(message, 'retry')
-                    : undefined
-                }
-                onRegenerate={
-                  message.role === 'assistant' &&
-                  !message.error &&
-                  message.text &&
-                  isFinalAnswer(messages, index)
-                    ? () => reviseMessage(message, 'regenerate')
-                    : undefined
-                }
-                onBranch={exchangeActions ? () => branchMessage(message) : undefined}
-                onDelete={exchangeActions ? () => reviseMessage(message, 'delete') : undefined}
-              />
-            )
-          }}
+          onRevise={reviseMessage}
+          onBranch={branchMessage}
           onReview={needsReview && activityMessageId === message.id ? openReview : undefined}
         />
       ))}

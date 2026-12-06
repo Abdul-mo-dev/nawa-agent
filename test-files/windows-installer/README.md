@@ -2,17 +2,156 @@
 
 # Windows installer validation
 
-1. Run `npm run build:all`.
-2. Run `node test-files/windows-installer/prepare.mjs`. It prints an owned directory under `.task` containing a manifest and electron-builder configuration.
-3. From `apps/shell`, run `npx electron-builder --win --x64 --publish never --config <printed-directory>/config.cjs`.
-4. Run `powershell -NoProfile -ExecutionPolicy Bypass -File test-files/windows-installer/validate.ps1 -RunDirectory <printed-directory>`.
+These existing drivers run on demand against locally built Windows packages. They
+require the normal Windows packaging prerequisites, Node dependencies, native
+sidecar and OCR helper. They do not download or publish a release. Use a dedicated
+test machine with no other installation using the generated validation identity.
 
-Pass `-Reliability` to also run the native save/conflict, Word-tab disposal, HTML network, preview-chat recovery and Arabic keyboard-resize tests against the installed executable. The Windows desktop CI runs this option after the same tests pass against the source build. E2E launchers accept `NAWA_TEST_EXECUTABLE` to select an installed or unpacked build while retaining isolated user data.
+## Installation and reinstallation
 
-The test package uses a unique application ID, installer GUID, executable name and ProgIDs. It installs into its own directory, exercises the packaged application, reinstalls it to cover the upgrade path, and uninstalls it. Existing Nawa/Nawa installations are preserved. The driver saves registry evidence before installation and restores affected per-user extension defaults and PATH in its cleanup block. Windows UserChoice values are only read and compared.
+From the current checkout in PowerShell:
+
+```powershell
+npm run build:all
+if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
+$run = (node test-files/windows-installer/prepare.mjs | Select-Object -Last 1).Trim()
+if ($LASTEXITCODE -ne 0) { throw 'Preparation failed.' }
+Push-Location apps/shell
+try {
+  npx electron-builder --win --x64 --publish never --config "$run/config.cjs"
+  if ($LASTEXITCODE -ne 0) { throw 'Packaging failed.' }
+} finally { Pop-Location }
+powershell -NoProfile -ExecutionPolicy Bypass -File test-files/windows-installer/validate.ps1 -RunDirectory $run
+```
+
+Preparation prints a fresh owned directory under `.task`, with a manifest and
+electron-builder configuration. This default run installs the candidate, seeds
+an isolated profile, installs **the same installer again**, checks preservation,
+and uninstalls it. The report records `reinstalled: true` only after those checks
+pass. It records `upgraded: false` and `upgrade.status: "not-run"` because no
+previous build was supplied. A passing default run is not upgrade evidence.
+
+Pass `-Reliability` to also run the existing native save/conflict, Word-tab disposal,
+HTML network, preview-chat recovery and Arabic keyboard-resize tests against the
+installed executable. The existing Windows desktop workflow invokes this option
+without a baseline, so its installer result covers reinstallation. E2E launchers
+accept `NAWA_TEST_EXECUTABLE` while retaining isolated user data. No additional
+acceptance driver or CI job is required by this workflow.
+
+## Upgrade from a previous build
+
+Use a separate local checkout of the actual previous revision. Build that checkout
+with its own dependencies and Windows native prerequisites first. Run the current
+preparation driver against its build output so both packages use the same fresh
+validation identity. Do not run the baseline's installer validation separately;
+the candidate validation installs and removes both builds in sequence.
+
+The following starts in the **current** checkout. Replace the previous checkout
+path with the locally prepared revision you intend to validate:
+
+```powershell
+$current = (Get-Location).Path
+$previousCheckout = 'C:\work\nawa-previous'
+Push-Location $previousCheckout
+try {
+  npm run build:all
+  if ($LASTEXITCODE -ne 0) { throw 'Previous build failed.' }
+} finally { Pop-Location }
+$baseline = (node test-files/windows-installer/prepare.mjs --build-workspace $previousCheckout | Select-Object -Last 1).Trim()
+if ($LASTEXITCODE -ne 0) { throw 'Baseline preparation failed.' }
+Push-Location "$previousCheckout/apps/shell"
+try {
+  npx electron-builder --win --x64 --publish never --config "$baseline/config.cjs"
+  if ($LASTEXITCODE -ne 0) { throw 'Baseline packaging failed.' }
+} finally { Pop-Location }
+
+Set-Location $current
+npm run build:all
+if ($LASTEXITCODE -ne 0) { throw 'Candidate build failed.' }
+$run = (node test-files/windows-installer/prepare.mjs --previous-run $baseline | Select-Object -Last 1).Trim()
+if ($LASTEXITCODE -ne 0) { throw 'Candidate preparation failed.' }
+Push-Location apps/shell
+try {
+  npx electron-builder --win --x64 --publish never --config "$run/config.cjs"
+  if ($LASTEXITCODE -ne 0) { throw 'Candidate packaging failed.' }
+} finally { Pop-Location }
+powershell -NoProfile -ExecutionPolicy Bypass -File test-files/windows-installer/validate.ps1 -RunDirectory $run -Reliability
+```
+
+`--previous-run` expects a manifest generated by this driver version and its local
+installer. If that installer was moved, also pass
+`--previous-installer 'C:\artifacts\Nawa-Validation-Setup-0.1.0.exe'`. This override
+still requires the baseline manifest. Preparation copies the installer into the
+new run and records its SHA-256. An ordinary production installer cannot be used:
+its application identity would touch a real installation. Both installers must
+match the generated validation product name and their recorded versions before
+either is executed. The manifest also requires matching app IDs, installer GUIDs,
+executable names and validation file associations.
+
+The driver verifies the installed shell main process, workers, preloads,
+renderers and six editor code trees against the recorded file hashes. It rejects
+identical application code, identical installer bytes, changed baseline installer
+bytes, and version downgrades. It reports both application versions, installer
+SHA-256 values, code fingerprints and available source commit IDs. Source commit
+IDs are labels; the hashes describe the actual built code, including local changes.
+Different code with the same version is explicitly reported as
+`upgrade.kind: "same-version-build-migration"`. A newer version is reported as
+`"version-increase"`. There is no need to change a project version to exercise a
+build migration.
+
+The old installed application creates the following data through its own preload
+APIs, closes, and reopens to prove it was saved before the replacement:
+
+| Data                     | Preservation check                                                           |
+| ------------------------ | ---------------------------------------------------------------------------- |
+| Completed conversation   | Stable identity, title, model, both messages and request outcomes            |
+| Workspace draft          | Unsent text and draft revision                                               |
+| General Agent text draft | Unsent multiline text and model/task choices                                 |
+| Skill-only draft         | Empty text with the selected skill reference intact                          |
+| Resource-only draft      | Empty text with file/directory selections and original resource bytes intact |
+| Settings-only draft      | Model, reasoning, automatic-instruction choice and approval choice intact    |
+
+After the candidate replaces the baseline, the driver opens the **same** isolated
+profile and compares those semantic records exactly. SQLite file bytes are not
+compared because migration and checkpointing may change them. Another reinstall
+of the candidate repeats the preservation checks. Model requests are never sent;
+this verifies storage and retrieval, not the provider or every rendered UI state.
+A baseline that lacks the required history/draft APIs fails visibly rather than
+silently dropping part of the preservation test.
+
+## Isolation, reports and recovery
+
+Every run uses its own installation directory, generated application ID and
+installer GUID, validation executable name and ProgIDs. Upgrade pairs share that newly allocated test
+identity. Both builds receive an explicit `NAWA_USER_DATA` and authentication
+directory under the run. Seeding refuses an existing profile; rerunning an already
+used run also refuses before installation. Real user profiles are never seeded
+or removed, and other Nawa installations are preserved.
+
+The driver saves registry evidence before installation and restores affected
+per-user extension defaults and PATH in its cleanup block. Windows UserChoice
+values are only read and compared. Keep the run directory for its
+`installer-report.json`, `runtime-report.json`, phase reports, logs and
+`preservation-seed.json`; the profile remains there for inspection. A failure in
+installation, preservation, reliability or cleanup causes a nonzero exit. An
+uninstaller that leaves its PATH entry or owned payload fails ordinary validation
+even when the harness restores PATH afterward. Recovery mode may repair PATH, but
+still verifies the final registry values and removal of the owned installation.
 
 The payload uses the production packaging configuration, editor modules, native sidecar and NSIS hooks. File classes and ShellNew registrations derive from the application ID, so the validation identity stays isolated automatically. It does not validate signing or replace the installed production app.
 
 If an interrupted run needs recovery, repeat the PowerShell command with `-CleanupOnly`. It uses the saved registry snapshot and the owned uninstaller. Keep the run directory until cleanup succeeds.
 
 The OpenDocument desktop drivers also accept `NAWA_TEST_EXECUTABLE` to test an unpacked or installed package. They set separate user-data and authentication directories.
+
+The pure input/evidence contracts can be checked without Windows:
+
+```sh
+node --test tools/validation/windows-installer-contract.test.mjs
+node --check test-files/windows-installer/prepare.mjs
+node --check test-files/windows-installer/runtime-smoke.mjs
+```
+
+These checks do not execute PowerShell, Electron, NSIS, registry operations or a
+Windows desktop. Native acceptance and a real upgrade remain unverified until
+the corresponding Windows command completes with the actual two builds.

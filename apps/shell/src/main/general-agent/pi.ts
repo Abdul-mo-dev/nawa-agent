@@ -2,6 +2,7 @@ import { Worker } from 'node:worker_threads'
 import type { ResourceSelection } from '../../shared/resource-selection'
 import { chatOutputGuidance } from '../../shared/chat-output-guidance'
 import type { AgentRuntimeContext } from '../../shared/general-agent-context'
+import type { AgentModelRetry } from '../../shared/general-agent-outcome'
 import type { AgentMcpServer } from './mcp-config'
 import workerPath from './pi-worker.mjs?asset'
 
@@ -35,6 +36,16 @@ export interface PiToolEvent {
   cancelled?: boolean
 }
 
+export interface PiModelEvent {
+  id: string
+  phase: 'start' | 'end'
+  at?: number
+  status?: 'completed' | 'failed' | 'cancelled' | 'incomplete'
+  error?: string
+  /** Worker request IDs, translated into durable receipt IDs by the service. */
+  retry?: AgentModelRetry
+}
+
 interface HostResult {
   text: string
   images?: { type: 'image'; mimeType: string; data: string }[]
@@ -49,6 +60,7 @@ export interface PiTurn {
   approve: (request: PiApproval) => Promise<boolean>
   onText: (delta: string) => void
   onTool: (event: PiToolEvent) => void
+  onModel?: (event: PiModelEvent) => void
   resources?: ResourceSelection
   context?: AgentRuntimeContext
   /** Captured in main; MCP credentials are not transferred to the model worker. */
@@ -64,6 +76,7 @@ type WorkerEvent =
   | { kind: 'invoke'; id: string; name: string }
   | { kind: 'text'; delta: string }
   | { kind: 'tool'; event: PiToolEvent }
+  | { kind: 'model'; event: PiModelEvent }
   | { kind: 'error'; message: string }
   | { kind: 'done' }
 
@@ -73,6 +86,7 @@ export async function runPiTurn({
   approve,
   onText,
   onTool,
+  onModel,
   hostTools,
   resources: _resources,
   mcpServers: _mcpServers,
@@ -213,6 +227,9 @@ export async function runPiTurn({
                   break
                 if (!callbackFailure) onTool(message.event)
               }
+              break
+            case 'model':
+              if (!callbackFailure) onModel?.(message.event)
               break
             case 'error':
               accepting = false

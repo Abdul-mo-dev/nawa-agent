@@ -1,7 +1,6 @@
 import type { en } from './en'
 
 export const ja = {
-  latest: '最新のメッセージへ',
   configuration: 'タスクの設定',
   sourceManagement: 'RAG・分析で管理',
   noSources: 'ファイルやフォルダーは添付されていません。',

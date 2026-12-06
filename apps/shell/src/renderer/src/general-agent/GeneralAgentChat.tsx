@@ -51,6 +51,8 @@ import {
 import type { AgentTaskOptions } from '../../../shared/general-agent-context'
 import { hasAgentDraftContent, type AgentDraftSettings } from '../../../shared/general-agent-draft'
 import { resourceSelectionKey } from '../../../shared/resource-selection'
+import { reuseUnchangedEntries } from '../../../shared/reuse-snapshot'
+import { agentOutcomeNeedsAttention } from '../../../shared/general-agent-outcome'
 import { JumpToLatest, useChatScroll } from '../chat/useChatScroll'
 import '../directory-chat.css'
 import '../history/history.css'
@@ -385,7 +387,12 @@ export function GeneralAgentChat({
 
   const apply = useCallback((record: AgentChat) => {
     if (selected.current !== record.id) return
-    setChat((previous) => (expandedHistory.current ? mergeSnapshot(previous, record) : record))
+    setChat((previous) => {
+      const next = expandedHistory.current ? mergeSnapshot(previous, record) : record
+      return previous?.id === next.id
+        ? { ...next, entries: reuseUnchangedEntries(previous.entries, next.entries) }
+        : next
+    })
     summaryVersion.current++
     if (restoreModel.current) {
       restoreModel.current = false
@@ -918,18 +925,21 @@ export function GeneralAgentChat({
                 showActions={settled && entry.id === lastAnswer?.id}
               />
             ))}
-            {user?.activity && ['failed', 'cancelled', 'incomplete'].includes(activity.status) && (
-              <div className="pi-retry-actions">
-                <button
-                  type="button"
-                  className="ws-chat-close"
-                  disabled={controlsDisabled}
-                  onClick={() => editAndRetry(user)}
-                >
-                  {t.editAndRetry}
-                </button>
-              </div>
-            )}
+            {user?.activity &&
+              settled &&
+              (['failed', 'cancelled', 'incomplete'].includes(activity.status) ||
+                agentOutcomeNeedsAttention(activity.taskOutcome)) && (
+                <div className="pi-retry-actions">
+                  <button
+                    type="button"
+                    className="ws-chat-close"
+                    disabled={controlsDisabled}
+                    onClick={() => editAndRetry(user)}
+                  >
+                    {t.editAndRetry}
+                  </button>
+                </div>
+              )}
           </Fragment>
         )
       })}

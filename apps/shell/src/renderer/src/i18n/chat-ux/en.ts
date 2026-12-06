@@ -1,5 +1,4 @@
 export const en = {
-  latest: 'Jump to latest',
   configuration: 'Task configuration',
   sourceManagement: 'Manage in RAG & Analytics',
   noSources: 'No files or folders attached.',

@@ -1,7 +1,6 @@
 import type { en } from './en'
 
 export const ar = {
-  latest: 'الانتقال إلى أحدث رسالة',
   configuration: 'إعدادات المهمة',
   sourceManagement: 'الإدارة في الاسترجاع والتحليلات',
   noSources: 'لا توجد ملفات أو مجلدات مرفقة.',

@@ -257,7 +257,7 @@ it('keeps a newly selected conversation when a previous refresh finishes late', 
   expect(host.querySelector('.pi-folder-row bdi')?.textContent).toBe('New folder for this chat')
 })
 
-it('shows one collapsed activity with the recorded folder and loads step details only when opened', async () => {
+it('shows unverified historical activity with the recorded folder and loads step details only when opened', async () => {
   await act(async () => button('Choose working folder').click())
   record.entries = [
     {
@@ -279,7 +279,9 @@ it('shows one collapsed activity with the recorded folder and loads step details
   ]
   await act(async () => notify(record.id))
   const groups = host.querySelectorAll('.directory-activity-toggle')
-  expect(groups.length).toBe(1)
+  expect(groups.length).toBe(2)
+  expect(groups[0].textContent).toContain('Finished · result not verified')
+  expect(groups[1].textContent).toContain('Execution status unavailable · result not verified')
   expect(groups[0].getAttribute('aria-expanded')).toBe('false')
   await act(async () => (groups[0] as HTMLButtonElement).click())
   expect(host.querySelector('.directory-activity-context')?.textContent).toContain(
@@ -340,7 +342,7 @@ it('shows captured task configuration for a plain answer without replacing it wi
   ]
   await act(async () => notify(record.id))
   const toggle = host.querySelector<HTMLButtonElement>('.directory-activity-toggle')!
-  expect(toggle.textContent).toContain('Task details')
+  expect(toggle.textContent).toContain('Finished · result not verified')
   expect(host.querySelector('.agent-task-context')).toBeNull()
   await act(async () => toggle.click())
   const context = host.querySelector('.agent-task-context')!
@@ -350,6 +352,97 @@ it('shows captured task configuration for a plain answer without replacing it wi
   expect(context.textContent).toContain('browser')
   expect(context.textContent).not.toContain('/legacy-folder')
   expect(api.getToolDetails).not.toHaveBeenCalled()
+})
+
+it('keeps unresolved tool attention beside known model retry recovery and restores an explicit retry draft', async () => {
+  await act(async () => button('Choose working folder').click())
+  record.entries = [
+    {
+      id: 'user',
+      role: 'user',
+      text: 'Update the report',
+      activity: { status: 'completed', cwd: '/project' },
+    },
+    {
+      id: 'model-failed',
+      role: 'model',
+      tool: 'model_request',
+      text: '',
+      activity: { status: 'failed' },
+    },
+    {
+      id: 'model-retry',
+      role: 'model',
+      tool: 'model_request',
+      text: '',
+      activity: { status: 'completed', retry: { of: 'model-failed', reason: 'context-recovery' } },
+    },
+    {
+      id: 'failed-write',
+      role: 'tool',
+      tool: 'write',
+      text: '',
+      activity: { status: 'failed', action: { kind: 'writeFile', target: '/project/report.txt' } },
+    },
+    {
+      id: 'next-write',
+      role: 'tool',
+      tool: 'write',
+      text: '',
+      activity: {
+        status: 'completed',
+        action: { kind: 'writeFile', target: '/project/other.txt' },
+      },
+    },
+    {
+      id: 'declined',
+      role: 'tool',
+      tool: 'edit',
+      text: '',
+      activity: { status: 'cancelled', decision: 'denied' },
+    },
+    { id: 'answer', role: 'assistant', text: 'I verified everything.' },
+  ]
+  await act(async () => notify(record.id))
+  expect(host.textContent).toContain('Finished · result not verified')
+  expect(host.textContent).toContain('Failed actions needing attention: 1')
+  expect(host.textContent).toContain('Declined actions: 1')
+  expect(host.textContent).toContain('Known model retry recoveries: 1')
+  expect(host.textContent).toContain('does not undo completed actions or partial effects')
+  expect(host.textContent).not.toContain('Failed model responses:')
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('.directory-activity-toggle')!.click(),
+  )
+  expect(host.querySelectorAll('[data-recovered-by="model-retry"]')).toHaveLength(1)
+  expect(host.querySelector('.directory-step-title')?.textContent).toContain('Model response')
+  expect(
+    [...host.querySelectorAll('.directory-step-title')].map((node) => node.textContent),
+  ).toContain('Write file · /project/report.txt')
+  expect(api.getToolDetails).not.toHaveBeenCalled()
+  const failedModel = host.querySelector<HTMLDetailsElement>(
+    '[data-recovered-by="model-retry"] details',
+  )!
+  await act(async () => {
+    failedModel.open = true
+    failedModel.dispatchEvent(new Event('toggle'))
+  })
+  expect(api.getToolDetails).toHaveBeenCalledExactlyOnceWith(record.id, 'model-failed')
+  await act(async () => button('Edit and retry').click())
+  expect(host.querySelector('textarea')?.value).toBe('Update the report')
+  expect(api.send).not.toHaveBeenCalled()
+})
+
+it('warns about possible partial effects after an interrupted action without claiming it completed', async () => {
+  await act(async () => button('Choose working folder').click())
+  record.entries = [
+    { id: 'user', role: 'user', text: 'Edit file', activity: { status: 'cancelled' } },
+    { id: 'tool', role: 'tool', tool: 'edit', text: '', activity: { status: 'cancelled' } },
+  ]
+  await act(async () => notify(record.id))
+  expect(host.textContent).toContain('Stopped · result not verified')
+  expect(host.textContent).toContain('Actions with interrupted or unknown results: 1')
+  expect(host.textContent).toContain('does not undo completed actions or partial effects')
+  expect(host.textContent).not.toContain('Some actions finished')
 })
 
 it('captures task options and retains attached skills until the backend accepts the task', async () => {

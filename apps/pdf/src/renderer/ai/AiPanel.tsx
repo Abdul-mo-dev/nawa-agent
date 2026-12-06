@@ -1,4 +1,4 @@
-import { ChatToolActivity } from '@nawa/ui'
+import { ChatToolActivity, ChatScrollArea, useChatScroll } from '@nawa/ui'
 import { useChatSkills, ChatSkillsMenu, ChatSkillChips } from '@nawa/ui'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { AiPanelResizer } from '@nawa/ui'
@@ -72,6 +72,7 @@ interface PendingConfirm {
 }
 
 export function AiPanel({
+  open = true,
   api,
   filePath,
   onCollapse,
@@ -79,6 +80,7 @@ export function AiPanel({
   onRunDone,
   onClearSelection,
 }: {
+  open?: boolean
   api: PdfAppDeps
   /** Absolute path of the open PDF (chat history is keyed to it) */
   filePath?: string
@@ -121,7 +123,7 @@ export function AiPanel({
   /** the scope chip's expandable preview of the selected text */
   const [scopePreviewOpen, setScopePreviewOpen] = useState(false)
   const chatRef = useRef<HTMLDivElement>(null)
-  const stickToBottomRef = useRef(true)
+  const chatContentRef = useRef<HTMLDivElement>(null)
 
   // ── Chat-history persistence (r142): same shared store Docs/Sheets use ──
   const chatIdsRef = useRef<{ projectId: string; chatId: string } | null>(null)
@@ -489,18 +491,6 @@ export function AiPanel({
     })
   }
 
-  useEffect(() => {
-    if (stickToBottomRef.current) {
-      chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight })
-    }
-  }, [chat, busy, fileOpConfirm])
-
-  const onChatScroll = (): void => {
-    const el = chatRef.current
-    if (!el) return
-    stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
-  }
-
   /** retryScope: null = a retry that had no scope; undefined = capture the live selection */
   const send = (
     text: string,
@@ -514,7 +504,7 @@ export function AiPanel({
     sendPreparingRef.current = true
     const epoch = ++sendEpochRef.current
     chatSkills.consume(skillIds)
-    stickToBottomRef.current = true
+    chatScroll.followLatest()
     const scope = retryScope !== undefined ? (retryScope ?? undefined) : selectionScopeQuote()
     persistMessage('user', instruction, undefined, scope)
     segTextRef.current = ''
@@ -668,6 +658,13 @@ export function AiPanel({
     },
   })
   chatManagementRef.current = chatManagement
+  const chatScroll = useChatScroll({
+    viewportRef: chatRef,
+    contentRef: chatContentRef,
+    active: open,
+    resetKey: JSON.stringify([filePath ?? null, chatManagement.conversationKey]),
+    updateKey: chat,
+  })
 
   return (
     <aside
@@ -716,7 +713,7 @@ export function AiPanel({
       </ChatPanelHeader>
 
       {chatManagement.toolbar}
-      <div className="ai-chat" ref={chatRef} onScroll={onChatScroll}>
+      <ChatScrollArea scroll={chatScroll} lang={lang}>
         {chat.length === 0 && (
           <div className="ai-chat-empty">
             <div className="ai-chat-empty-title">{t('aiEmptyTitle')}</div>
@@ -800,7 +797,7 @@ export function AiPanel({
         )}
         {/* In-progress state: a standalone three-dot row at the end of the stream, kept until done */}
         {busy && <AiTypingIndicator label={typingLabel} />}
-      </div>
+      </ChatScrollArea>
 
       <div className="ai-composer">
         {chatManagement.sources}

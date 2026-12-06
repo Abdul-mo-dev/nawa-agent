@@ -1,4 +1,4 @@
-import { ChatToolActivity } from '@nawa/ui'
+import { ChatToolActivity, ChatScrollArea, useChatScroll } from '@nawa/ui'
 import { ChatSkillsMenu, ChatSkillChips, type ChatSkillsDraft } from '@nawa/ui'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { ChatPanelHeader, ChatNewButton } from '@nawa/ui'
@@ -209,6 +209,7 @@ export function AiChatPanel({
   chatSources,
   chatActions,
   conversationReset,
+  conversationKey,
   chatSkillsDraft: chatSkills,
   onDraftContextChange,
   attachments,
@@ -250,6 +251,7 @@ export function AiChatPanel({
       ) => React.ReactNode)
     | undefined
   readonly conversationReset?: number | undefined
+  readonly conversationKey: string
   readonly chatSkillsDraft: ChatSkillsDraft
   readonly onDraftContextChange: () => void
   /// Chat attachments (chips + 📎 button + drag onto the panel), same structure
@@ -315,7 +317,14 @@ export function AiChatPanel({
   const isRtl = lang === 'ar'
   const chatRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
-  const stickToBottomRef = useRef(true)
+  const chatContentRef = useRef<HTMLDivElement>(null)
+  const chatScroll = useChatScroll({
+    viewportRef: chatRef,
+    contentRef: chatContentRef,
+    active: isOpen,
+    resetKey: conversationKey,
+    updateKey: chat,
+  })
   const [dragOver, setDragOver] = useState(false)
   const panelWidth = useAiPanelWidth(PANEL_WIDTH_KEY, isOpen, 'sheet-grid')
   const { asideRef, resizing } = panelWidth
@@ -379,19 +388,6 @@ export function AiChatPanel({
     if (aiBusy) busyStartRef.current = Date.now()
   }, [aiBusy])
 
-  // follow the stream, but stop yanking once the user scrolls up to read
-  useEffect(() => {
-    if (stickToBottomRef.current) {
-      chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight })
-    }
-  }, [chat, preview])
-
-  const onChatScroll = (): void => {
-    const el = chatRef.current
-    if (!el) return
-    stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
-  }
-
   if (!isOpen) {
     return (
       <aside className="copilot collapsed">
@@ -418,7 +414,7 @@ export function AiChatPanel({
 
   const send = (): void => {
     if (!canSend) return
-    stickToBottomRef.current = true
+    chatScroll.followLatest()
     const skills = chatSkills.capture()
     if (onSend(undefined, undefined, undefined, skills) !== false) chatSkills.consume(skills)
   }
@@ -512,7 +508,7 @@ export function AiChatPanel({
       </ChatPanelHeader>
 
       {chatToolbar}
-      <div className="ai-chat" ref={chatRef} onScroll={onChatScroll}>
+      <ChatScrollArea scroll={chatScroll} lang={lang}>
         {/* Past conversation (read-only transcript), shown continuously with the current turn */}
         {historicChat.length > 0 && (
           <>
@@ -659,7 +655,7 @@ export function AiChatPanel({
             ))}
           </section>
         )}
-      </div>
+      </ChatScrollArea>
 
       <div className="ai-composer">
         {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}

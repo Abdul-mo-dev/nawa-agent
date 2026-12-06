@@ -28,6 +28,164 @@ function service(run: typeof runPiTurn) {
   return new GeneralAgentService(store, run, () => model, vi.fn())
 }
 
+it('persists unverified outcomes and known model retry relationships with lazy, redacted attempt receipts', async () => {
+  const agent = service(async (turn) => {
+    turn.onModel?.({ id: 'first', phase: 'start' })
+    turn.onModel?.({ id: 'first', phase: 'start' })
+    turn.onModel?.({
+      id: 'first',
+      phase: 'end',
+      status: 'failed',
+      error: `Context error ${model.apiKey}`,
+    })
+    turn.onModel?.({ id: 'first', phase: 'end', status: 'failed', error: 'duplicate' })
+    turn.onModel?.({
+      id: 'retry',
+      phase: 'start',
+      retry: { of: 'first', reason: 'context-recovery' },
+    })
+    turn.onText('The result was verified.')
+    turn.onModel?.({ id: 'retry', phase: 'end', status: 'completed' })
+  })
+  const id = store.create()
+  agent.send(id, 'Task', '')
+  await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
+  store.close()
+  store = new GeneralAgentStore(directory)
+  const entries = store.history(id).entries
+  const requests = entries.filter((entry) => entry.role === 'model')
+  expect(requests).toHaveLength(2)
+  expect(requests.map((entry) => entry.activity?.status)).toEqual(['failed', 'completed'])
+  expect(requests[1].activity?.retry).toEqual({ of: requests[0].id, reason: 'context-recovery' })
+  expect(requests[0].text).toBe('')
+  expect(store.getToolDetails(id, requests[0].id).output).toBe('Context error [redacted]')
+  expect(entries[0].activity).toMatchObject({
+    status: 'completed',
+    outcome: {
+      version: 1,
+      verification: 'unverified',
+      requests: { failed: 0, interrupted: 0, recovered: 1 },
+    },
+  })
+})
+
+it('retains model attempt order, times and recovery links across a failed save without rerunning the task', async () => {
+  let writable = false
+  const update = store.updateModel.bind(store)
+  vi.spyOn(store, 'updateModel').mockImplementation((...args) => {
+    if (!writable) throw new Error('Disk full')
+    update(...args)
+  })
+  const run = vi.fn(async (turn: Parameters<typeof runPiTurn>[0]) => {
+    turn.onModel?.({ id: 'first', phase: 'start', at: 10 })
+    turn.onModel?.({ id: 'first', phase: 'end', status: 'failed', at: 20, error: 'Context error' })
+    turn.onModel?.({
+      id: 'retry',
+      phase: 'start',
+      at: 30,
+      retry: { of: 'first', reason: 'context-recovery' },
+    })
+    turn.onModel?.({ id: 'retry', phase: 'end', at: 40, status: 'completed' })
+  })
+  const agent = service(run)
+  const id = store.create()
+  agent.send(id, 'Task', '')
+  await vi.waitFor(() => expect(agent.get(id).saveError).toContain('Disk full'))
+  writable = true
+  await agent.retrySave(id)
+  expect(run).toHaveBeenCalledOnce()
+  const entries = agent.get(id).entries
+  const attempts = entries.filter((entry) => entry.role === 'model')
+  expect(attempts).toHaveLength(2)
+  expect(attempts[0].activity).toMatchObject({ status: 'failed', startedAt: 10, finishedAt: 20 })
+  expect(attempts[1].activity).toMatchObject({
+    status: 'completed',
+    startedAt: 30,
+    finishedAt: 40,
+    retry: { of: attempts[0].id },
+  })
+  expect(entries[0].activity?.outcome?.requests).toEqual({
+    failed: 0,
+    interrupted: 0,
+    recovered: 1,
+  })
+  expect(store.getToolDetails(id, attempts[0].id).output).toBe('Context error')
+})
+
+it('keeps failed actions unresolved after unrelated same-name success and a successful model return', async () => {
+  const agent = service(async (turn) => {
+    turn.onTool({ id: 'first', name: 'write', phase: 'end', text: 'Write failed', isError: true })
+    turn.onTool({ id: 'second', name: 'write', phase: 'end', text: 'Saved another file' })
+    turn.onModel?.({ id: 'first-request', phase: 'end', status: 'failed' })
+    turn.onModel?.({ id: 'next-request', phase: 'end', status: 'completed' })
+    turn.onText('All errors were fixed.')
+  })
+  const id = store.create()
+  agent.send(id, 'Write', '')
+  await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
+  expect(agent.get(id).entries[0].activity).toMatchObject({
+    status: 'completed',
+    outcome: {
+      verification: 'unverified',
+      tools: { completed: 1, failed: 1, blocked: 0, interrupted: 0 },
+      requests: { failed: 1, interrupted: 0, recovered: 0 },
+    },
+  })
+})
+
+it('keeps a completed mutation after cancellation and records unfinished actions as interrupted', async () => {
+  const agent = service(async (turn) => {
+    turn.onTool({ id: 'written', name: 'write', phase: 'end', text: 'File saved' })
+    turn.onTool({ id: 'pending', name: 'edit', phase: 'start', text: 'Dispatched' })
+    await new Promise<void>((resolve) =>
+      turn.signal.addEventListener('abort', () => resolve(), { once: true }),
+    )
+  })
+  const id = store.create()
+  agent.send(id, 'Write then edit', '')
+  agent.stop(id)
+  await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
+  const entries = agent.get(id).entries
+  expect(entries[0].activity).toMatchObject({
+    status: 'cancelled',
+    outcome: {
+      verification: 'unverified',
+      tools: { completed: 1, failed: 0, blocked: 0, interrupted: 1 },
+    },
+  })
+  const written = entries.find((entry) => entry.tool === 'write')!
+  expect(written.activity?.status).toBe('completed')
+  expect(store.getToolDetails(id, written.id).output).toBe('File saved')
+})
+
+it('reports denied actions as blocked even if the model subsequently finishes successfully', async () => {
+  const agent = service(async (turn) => {
+    await turn.approve({
+      id: 'write',
+      name: 'write',
+      input: { path: 'report.txt', content: 'private body' },
+    })
+    turn.onText('Finished.')
+  })
+  const id = store.create()
+  agent.send(id, 'Write report', '')
+  agent.decide(id, agent.get(id).approvals[0].id, false)
+  await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
+  const entries = agent.get(id).entries
+  expect(entries[0].activity).toMatchObject({
+    status: 'completed',
+    outcome: {
+      verification: 'unverified',
+      tools: { completed: 0, failed: 0, blocked: 1, interrupted: 0 },
+    },
+  })
+  expect(entries.find((entry) => entry.role === 'tool')?.activity?.action).toEqual({
+    kind: 'writeFile',
+    target: 'report.txt',
+  })
+  expect(JSON.stringify(entries)).not.toContain('private body')
+})
+
 it('binds one pending decision to its chat, preserves the exact reviewed input and orders text around tools', async () => {
   const performed: string[] = []
   const agent = service(async (turn) => {

@@ -1306,6 +1306,11 @@ export function useEditorConversations<T extends Message>(args: {
   }
   return {
     bindSourceGuard,
+    /** Stable across checkpoints; changes only with the stored conversation or version. */
+    conversationKey:
+      active && boundKey.current === latest.current.getKey()
+        ? JSON.stringify([boundKey.current, active.id, active.active])
+        : null,
     toolbar,
     headerActions,
     sources,

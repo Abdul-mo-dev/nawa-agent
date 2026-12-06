@@ -92,6 +92,10 @@ beforeAll(() => {
 describe('AiPanel new chat attachments', () => {
   it('starts with a fresh draft and restores staged files with the previous conversation', async () => {
     localStorage.clear()
+    const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(1000)
+    const viewportHeight = vi
+      .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+      .mockReturnValue(200)
     const restoreApis = mockApis()
     try {
       const editor = createEditor()
@@ -122,10 +126,22 @@ describe('AiPanel new chat attachments', () => {
           `button[aria-label="${t('aiNewChatTitle')}"]`,
         )
         expect(button).not.toBeNull()
+        const log = container.querySelector<HTMLDivElement>('.nawa-editor-chat-scroll')!
+        act(() => {
+          log.scrollTop = 120
+          log.dispatchEvent(new Event('scroll', { bubbles: true }))
+        })
+        expect(container.querySelector('.nawa-jump-to-latest')).not.toBeNull()
         act(() => button!.click())
         expect(container.querySelector('.ai-attachments')).toBeNull()
         expect(container.querySelectorAll('.ai-msg-historic').length).toBe(0)
         expect(input.value).toBe('')
+        expect(log.scrollTop).toBe(800)
+        expect(container.querySelector('.nawa-jump-to-latest')).toBeNull()
+        act(() => {
+          log.scrollTop = 160
+          log.dispatchEvent(new Event('scroll', { bubbles: true }))
+        })
         act(() =>
           container
             .querySelector<HTMLButtonElement>('.editor-chat-history-menu-anchor > button')!
@@ -136,6 +152,8 @@ describe('AiPanel new chat attachments', () => {
         ].find((row) => row.textContent === 'earlier question')!
         expect(previous).toBeDefined()
         act(() => previous.click())
+        expect(log.scrollTop).toBe(800)
+        expect(container.querySelector('.nawa-jump-to-latest')).toBeNull()
         expect(input.value).toBe('Summarize the attached plan')
         expect(container.querySelector('.ai-attachments')).not.toBeNull()
         expect(container.querySelector('.ai-attachments [data-tip="/tmp/plan.png"]')).not.toBeNull()
@@ -145,6 +163,8 @@ describe('AiPanel new chat attachments', () => {
       }
     } finally {
       restoreApis()
+      height.mockRestore()
+      viewportHeight.mockRestore()
     }
   })
 })

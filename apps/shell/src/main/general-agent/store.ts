@@ -18,6 +18,7 @@ import type {
   AgentHistoryExport,
   AgentToolDetails,
 } from '../../shared/general-agent-api'
+import { summarizeAgentOutcome } from '../../shared/general-agent-outcome'
 
 const summaryColumns = 'id, title, cwd, modelId, updatedAt, archivedAt, trashedAt'
 export const MAX_VIEW = 2_000_000
@@ -250,7 +251,7 @@ export class GeneralAgentStore {
     let more = false
     const rows = this.db
       .prepare(
-        `SELECT id,role,CASE WHEN role='tool' THEN '' ELSE text END AS text,tool,activity
+        `SELECT id,role,CASE WHEN role IN ('tool','model') THEN '' ELSE text END AS text,tool,activity
       FROM entries WHERE chatId=? AND seq<? ORDER BY seq DESC`,
       )
       .iterate(id, upperBound)
@@ -302,7 +303,7 @@ export class GeneralAgentStore {
     this.summary(id)
     const row = this.db
       .prepare(
-        "SELECT toolInput,text,activity FROM entries WHERE chatId=? AND id=? AND role='tool'",
+        "SELECT toolInput,text,activity FROM entries WHERE chatId=? AND id=? AND role IN ('tool','model')",
       )
       .get(id, entryId)
     if (!row) throw new Error('Tool receipt is unavailable.')
@@ -334,15 +335,28 @@ export class GeneralAgentStore {
   }
 
   updateTool(id: string, update: Partial<AgentEntryActivity>, details: AgentToolDetails = {}) {
+    this.updateReceipt(id, 'tool', update, details)
+  }
+
+  updateModel(id: string, update: Partial<AgentEntryActivity>, details: AgentToolDetails = {}) {
+    this.updateReceipt(id, 'model', update, details)
+  }
+
+  private updateReceipt(
+    id: string,
+    role: 'tool' | 'model',
+    update: Partial<AgentEntryActivity>,
+    details: AgentToolDetails,
+  ) {
     // Decision, approved input and any corresponding output change atomically.
     this.db
       .prepare(
         `UPDATE entries SET
       activity=json_set(json_patch(COALESCE(activity,'{}'), ?),'$.revision',COALESCE(json_extract(activity,'$.revision'),0)+1),
       toolInput=COALESCE(?,toolInput), text=COALESCE(?,text)
-      WHERE id=? AND role='tool'`,
+      WHERE id=? AND role=?`,
       )
-      .run(JSON.stringify(update), details.input ?? null, details.output ?? null, id)
+      .run(JSON.stringify(update), details.input ?? null, details.output ?? null, id, role)
   }
 
   setText(id: string, text: string) {
@@ -397,22 +411,40 @@ export class GeneralAgentStore {
         )
         .get(id)
       if (user) {
-        // Older records lacking a start time stay undated on recovery.
-        this.db
-          .prepare("UPDATE entries SET activity=json_patch(COALESCE(activity,'{}'),?) WHERE id=?")
-          .run(JSON.stringify({ status, finishedAt: now }), String(user.id))
         this.db
           .prepare(
-            `UPDATE entries SET activity=json_patch(activity,?) WHERE chatId=? AND seq>? AND role='tool'
+            `UPDATE entries SET activity=json_patch(activity,?) WHERE chatId=? AND seq>? AND role IN ('tool','model')
           AND json_extract(activity,'$.status') IN ('running','waiting')`,
           )
           .run(
             JSON.stringify({
-              status: status === 'completed' ? 'incomplete' : status,
+              // A missing terminal receipt cannot prove that an action failed or was undone.
+              status: status === 'cancelled' ? 'cancelled' : 'incomplete',
               finishedAt: now,
             }),
             id,
             Number(user.seq),
+          )
+        const receipts = this.db
+          .prepare(
+            "SELECT id,role,activity FROM entries WHERE chatId=? AND seq>? AND role IN ('tool','model') ORDER BY seq",
+          )
+          .all(id, Number(user.seq))
+          .map((row): AgentEntry => ({
+            id: String(row.id),
+            role: row.role as AgentEntry['role'],
+            text: '',
+            ...(row.activity
+              ? { activity: JSON.parse(String(row.activity)) as AgentEntryActivity }
+              : {}),
+          }))
+        // Commit terminal lifecycle and receipt-derived outcome together. This also covers crash recovery.
+        // Older records lacking a start time stay undated; no verification is inferred from their text.
+        this.db
+          .prepare("UPDATE entries SET activity=json_patch(COALESCE(activity,'{}'),?) WHERE id=?")
+          .run(
+            JSON.stringify({ status, finishedAt: now, outcome: summarizeAgentOutcome(receipts) }),
+            String(user.id),
           )
       }
       if (message) this.append(id, 'status', message)

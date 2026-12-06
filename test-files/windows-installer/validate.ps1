@@ -2,16 +2,31 @@ param([Parameter(Mandatory = $true)][string]$RunDirectory, [switch]$CleanupOnly,
 $ErrorActionPreference = 'Stop'
 $workspace = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $runRoot = [IO.Path]::GetFullPath($RunDirectory)
-$taskRoot = [IO.Path]::GetFullPath((Join-Path $workspace '.task')) + [IO.Path]::DirectorySeparatorChar
-if (-not $runRoot.StartsWith($taskRoot, [StringComparison]::OrdinalIgnoreCase)) { throw 'Run directory must be owned scratch data under .task.' }
-$manifest = Get-Content -LiteralPath (Join-Path $runRoot 'manifest.json') -Raw | ConvertFrom-Json
+$contractArguments = @((Join-Path $PSScriptRoot 'validation-contract.mjs'), $runRoot)
+if ($CleanupOnly) { $contractArguments += '--cleanup-only' }
+$validated = & node @contractArguments
+if ($LASTEXITCODE -ne 0) { throw 'Validation input checks failed; no installation or cleanup was attempted.' }
+$inputs = ($validated -join "`n") | ConvertFrom-Json
+$manifest = $inputs.manifest
 $installRoot = [IO.Path]::GetFullPath($manifest.installDirectory)
-if (-not $installRoot.StartsWith($runRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Install directory escapes the run directory.' }
-$installer = Join-Path $runRoot "package/Nawa-Validation-Setup-$($manifest.version).exe"
-if (-not (Test-Path -LiteralPath $installer)) { throw 'Build the validation installer first.' }
+$installer = $inputs.installer
 $registry = [Microsoft.Win32.Registry]::CurrentUser
 $defaults = @()
-$report = [ordered]@{ testedAt = [DateTime]::UtcNow.ToString('o'); installed = $false; associations = 0; upgraded = $false; uninstalled = $false; defaultsRestored = $false; pathRestored = $false; passed = $false }
+$report = [ordered]@{
+  schemaVersion = 2; testedAt = [DateTime]::UtcNow.ToString('o'); installed = $false; associations = 0
+  reinstalled = $false; upgraded = $false; uninstalled = $false; defaultsRestored = $false; pathRestored = $false; passed = $false
+  candidateVersion = $manifest.version; candidateBuildFingerprint = $manifest.build.fingerprint; candidateInstallerSha256 = $inputs.currentSha256
+  upgrade = [ordered]@{ status = 'not-run'; reason = 'No previous validation installer was supplied.' }
+}
+if ($manifest.previous) {
+  $report.upgrade = [ordered]@{
+    status = 'not-run'; kind = $inputs.upgradeKind
+    previousVersion = $manifest.previous.version; candidateVersion = $manifest.version
+    previousSourceRevision = $manifest.previous.sourceRevision; candidateSourceRevision = $manifest.sourceRevision
+    previousBuildFingerprint = $manifest.previous.build.fingerprint; candidateBuildFingerprint = $manifest.build.fingerprint
+    previousInstallerSha256 = $inputs.previousSha256; candidateInstallerSha256 = $inputs.currentSha256
+  }
+}
 
 function Read-Value($keyPath, $valueName) {
   $key = $registry.OpenSubKey($keyPath)
@@ -34,6 +49,9 @@ function Restore-Value($keyPath, $valueName, $snapshot) {
     else { $key.DeleteValue($valueName, $false) }
   } finally { $key.Dispose() }
 }
+function Test-SameValue($current, $saved) {
+  return $current.exists -eq $saved.exists -and $current.kind -eq $saved.kind -and (ConvertTo-Json -InputObject $current.value -Compress) -ceq (ConvertTo-Json -InputObject $saved.value -Compress)
+}
 function Read-Tree($keyPath) {
   $key = $registry.OpenSubKey($keyPath)
   if ($null -eq $key) { return }
@@ -55,10 +73,27 @@ function Run-Installer($file, $arguments) {
   if (-not $process.WaitForExit(180000)) { $process.Kill(); throw "Installer timed out: $file" }
   if ($process.ExitCode -ne 0) { throw "Installer returned $($process.ExitCode): $file" }
 }
-function Assert-Installed {
+function Assert-InstallerIdentity($file, $expected, $expectedHash) {
+  $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($file)
+  if ($info.ProductName -cne $expected.name -or $info.ProductVersion -cne $expected.version) { throw "Installer product identity does not match its validation manifest: $file" }
+  if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expectedHash) { throw "Installer changed after preflight: $file" }
+}
+function Install-Verified($file, $expected, $expectedHash) {
+  Assert-InstallerIdentity $file $expected $expectedHash
+  # NSIS requires /D= to be the final argument, without quotes around its value.
+  Run-Installer $file @('/S', '/currentuser', "/D=$installRoot")
+  Assert-Installed $expected.version
+}
+function Run-Runtime($mode) {
+  & node (Join-Path $PSScriptRoot 'runtime-smoke.mjs') $runRoot $mode *> (Join-Path $runRoot "$mode.log")
+  if ($LASTEXITCODE -ne 0) { throw "Packaged $mode checks failed; see $mode.log." }
+}
+function Assert-Installed($expectedVersion) {
   if (-not (Test-Path -LiteralPath (Join-Path $installRoot $manifest.executable))) { throw 'Installed executable is missing.' }
   $uninstall = Read-Value "Software\Microsoft\Windows\CurrentVersion\Uninstall\$($manifest.guid)" 'DisplayName'
   if (-not $uninstall.exists -or -not $uninstall.value.StartsWith($manifest.name)) { throw 'Installed app is missing from the per-user uninstall registry.' }
+  $version = Read-Value "Software\Microsoft\Windows\CurrentVersion\Uninstall\$($manifest.guid)" 'DisplayVersion'
+  if ($version.value -cne $expectedVersion) { throw 'Installed app has the wrong registered version.' }
   foreach ($entry in $manifest.associations) {
     $command = Read-Value "Software\Classes\$($entry.name)\shell\open\command" ''
     $expected = '"' + (Join-Path $installRoot $manifest.executable) + '" "%1"'
@@ -86,6 +121,11 @@ if ($CleanupOnly) {
   $pathBefore = $backup.path
   $classTrees = @($backup.classTrees)
 } else {
+# Check both supplied executable identities before either can alter the machine.
+Assert-InstallerIdentity $installer $manifest $inputs.currentSha256
+if ($manifest.previous) { Assert-InstallerIdentity $inputs.previousInstaller $manifest.previous $inputs.previousSha256 }
+$existingInstall = Read-Value "Software\Microsoft\Windows\CurrentVersion\Uninstall\$($manifest.guid)" 'DisplayName'
+if ($existingInstall.keyExists) { throw 'Validation identity is already installed. Clean up its earlier run first.' }
 $classTrees = @()
 foreach ($entry in $manifest.associations) {
   if (-not $entry.name.StartsWith($manifest.appId + '.') -or -not $manifest.appId.StartsWith('com.nawa.validation.')) { throw 'Refusing a non-validation ProgID.' }
@@ -104,18 +144,33 @@ foreach ($entry in $manifest.associations) {
 $previousExecutable = $env:NAWA_TEST_EXECUTABLE
 try {
   if (-not $CleanupOnly) {
-  Run-Installer $installer @('/S', '/currentuser', "/D=$installRoot")
-  Assert-Installed
+  if ($manifest.previous) {
+    $report.upgrade.status = 'running'
+    Install-Verified $inputs.previousInstaller $manifest.previous $inputs.previousSha256
+    $report.baselineInstalled = $true
+    Run-Runtime 'seed-baseline'
+    Run-Runtime 'verify-baseline'
+  }
+  Install-Verified $installer $manifest $inputs.currentSha256
   $report.installed = $true
   $report.associations = $manifest.associations.Count
   $report.extensionDefaultsChangedDuringInstall = @($defaults | Where-Object { (Read-Value "Software\Classes\.$($_.ext)" '').value -ne $_.before.value }).Count
   if ($report.extensionDefaultsChangedDuringInstall -ne 0) { throw 'Installation changed existing extension defaults.' }
-  & node (Join-Path $PSScriptRoot 'runtime-smoke.mjs') $runRoot *> (Join-Path $runRoot 'runtime.log')
-  if ($LASTEXITCODE -ne 0) { throw 'Packaged runtime checks failed; see runtime.log.' }
+  if ($manifest.previous) {
+    Run-Runtime 'verify-upgrade'
+    $report.upgrade.status = 'passed'
+    $report.upgrade.conversationsPreserved = 1
+    $report.upgrade.draftsPreserved = 4
+    $report.upgraded = $true
+  } else {
+    Run-Runtime 'seed-current'
+  }
+  Run-Runtime 'runtime'
   Write-Output 'Installed runtime passed.'
-  Run-Installer $installer @('/S', '/currentuser', "/D=$installRoot")
-  Assert-Installed
-  $report.upgraded = $true
+  Install-Verified $installer $manifest $inputs.currentSha256
+  Run-Runtime 'verify-reinstall'
+  $report.reinstalled = $true
+  $report.reinstallPreservationPassed = $true
   $env:NAWA_TEST_EXECUTABLE = Join-Path $installRoot $manifest.executable
   if ($Reliability) {
     Push-Location $workspace
@@ -133,6 +188,7 @@ try {
   }
 } catch {
   $report.error = $_.Exception.Message
+  if ($report.upgrade.status -eq 'running') { $report.upgrade.status = 'failed' }
 } finally {
   $env:NAWA_TEST_EXECUTABLE = $previousExecutable
   $uninstaller = Join-Path $installRoot "Uninstall $([IO.Path]::GetFileNameWithoutExtension($manifest.executable)).exe"
@@ -147,6 +203,7 @@ try {
     if (-not $report.uninstallRegistryRemoved) { $report.cleanupError = 'Uninstaller left its application registry entry.' }
     $report.extensionDefaultsDanglingAfterUninstall = @($defaults | Where-Object { (Read-Value "Software\Classes\.$($_.ext)" '').value -eq $_.progId }).Count
     if ($report.extensionDefaultsDanglingAfterUninstall -ne 0 -and -not $CleanupOnly) { $report.cleanupError = 'Uninstall left dangling extension defaults.' }
+    $defaultsMatch = $true
     foreach ($entry in $defaults) {
       $keyPath = "Software\Classes\.$($entry.ext)"
       $current = Read-Value $keyPath ''
@@ -161,15 +218,15 @@ try {
       if (-not $entry.openWithExisted) { Remove-EmptyKey "$keyPath\OpenWithProgids" }
       if (-not $entry.before.keyExists) { Remove-EmptyKey $keyPath }
       $after = Read-Value $keyPath ''
-      if ($after.exists -ne $entry.before.exists -or $after.value -cne $entry.before.value) { $report.cleanupError = "Extension default was not restored: .$($entry.ext)" }
+      if (-not (Test-SameValue $after $entry.before)) { $defaultsMatch = $false; $report.cleanupError = "Extension default was not restored: .$($entry.ext)" }
       $choice = Read-Value "Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.$($entry.ext)\UserChoice" 'ProgId'
-      if ($choice.value -cne $entry.choice.value) { $report.cleanupError = "Windows UserChoice changed: .$($entry.ext)" }
+      if (-not (Test-SameValue $choice $entry.choice)) { $defaultsMatch = $false; $report.cleanupError = "Windows UserChoice changed: .$($entry.ext)" }
     }
-    $report.defaultsRestored = $true
+    $report.defaultsRestored = $defaultsMatch
     $pathAfter = Read-Value 'Environment' 'Path'
-    $report.installerPathCleanupPassed = $pathAfter.value -ceq $pathBefore.value
-    if (-not $report.installerPathCleanupPassed -or $pathAfter.kind -ne $pathBefore.kind) { Restore-Value 'Environment' 'Path' $pathBefore }
-    $report.pathRestored = (Read-Value 'Environment' 'Path').value -ceq $pathBefore.value
+    $report.installerPathCleanupPassed = Test-SameValue $pathAfter $pathBefore
+    if (-not $report.installerPathCleanupPassed) { Restore-Value 'Environment' 'Path' $pathBefore }
+    $report.pathRestored = Test-SameValue (Read-Value 'Environment' 'Path') $pathBefore
   } catch { $report.cleanupError = $_.Exception.Message }
   $report.protectedRegistryValuesPreserved = $true
   foreach ($tree in $classTrees) {
@@ -188,14 +245,17 @@ try {
   # PATH restoration must run even when another cleanup check reports a failure.
   try {
     $pathAfter = Read-Value 'Environment' 'Path'
-    if ($pathAfter.value -cne $pathBefore.value -or $pathAfter.kind -ne $pathBefore.kind) { Restore-Value 'Environment' 'Path' $pathBefore }
-    $report.pathRestored = (Read-Value 'Environment' 'Path').value -ceq $pathBefore.value
+    if (-not (Test-SameValue $pathAfter $pathBefore)) { Restore-Value 'Environment' 'Path' $pathBefore }
+    $report.pathRestored = Test-SameValue (Read-Value 'Environment' 'Path') $pathBefore
   } catch { $report.pathCleanupError = $_.Exception.Message }
   # _?= keeps the uninstaller in place until it exits; remove that owned file now.
   if ($report.uninstalled -and (Test-Path -LiteralPath $uninstaller)) { Remove-Item -LiteralPath $uninstaller -Force }
   if ((Test-Path -LiteralPath $installRoot) -and @(Get-ChildItem -LiteralPath $installRoot -Force).Count -eq 0) { Remove-Item -LiteralPath $installRoot }
   $report.installDirectoryRemoved = -not (Test-Path -LiteralPath $installRoot)
-  $report.passed = ($CleanupOnly -or ($report.installed -and $report.upgraded)) -and $report.uninstalled -and $report.defaultsRestored -and $report.pathRestored -and -not $report.Contains('error') -and -not $report.Contains('cleanupError')
+  $executionPassed = $CleanupOnly -or ($report.installed -and $report.reinstalled -and (-not $manifest.previous -or $report.upgraded))
+  # A harness repair must not turn a failed native uninstall into passing acceptance.
+  $cleanupComplete = $report.uninstalled -and $report.uninstallRegistryRemoved -and $report.installDirectoryRemoved -and $report.defaultsRestored -and $report.pathRestored -and $report.protectedRegistryValuesPreserved -and ($CleanupOnly -or $report.installerPathCleanupPassed)
+  $report.passed = $executionPassed -and $cleanupComplete -and -not $report.Contains('error') -and -not $report.Contains('cleanupError') -and -not $report.Contains('pathCleanupError')
   $reportFile = if ($CleanupOnly) { 'cleanup-report.json' } else { 'installer-report.json' }
   $report | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $runRoot $reportFile) -Encoding UTF8
   $report | ConvertTo-Json -Depth 12 | Write-Output

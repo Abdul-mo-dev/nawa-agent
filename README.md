@@ -12,11 +12,11 @@ The desktop opens on Home. Use the existing **Workspace folders** section to bro
 
 - Open directories, select files and ask questions across the selected sources.
 - Workspace Chat and General Agent display Mermaid diagrams, styled HTML, tables, images and file artifacts directly in their replies. [Inline response guide](docs/general-agent.md#inline-responses-in-workspace-chat-and-general-agent).
-- General Agent and editor drafts restore their selected settings and attachments. Shared editor activity stays compact until expanded, delayed previews preserve reading position, and Skills has a separate management view with recoverable deletion. [Conversation behavior](docs/chat-management.md).
+- General Agent and editor drafts restore their selected settings and attachments. All eight chat surfaces share reading-position and Jump to latest behavior. Workspace streaming preserves settled message rows; shared editor activity stays compact until expanded. [Conversation behavior](docs/chat-management.md).
 - Read and edit an open document through its own assistant and editor tools.
 - Review proposed directory file changes before saving them.
 - Prepare selected files for knowledge search and table analysis.
-- Choose **General agent** in the shared composer to research, write code, run scripts and inspect results with the Pi harness. Attach imported skills and choose reasoning, project instructions and approvals in Task settings. The opened folder supplies the next task's working directory; a task can also start without one. Tools use explicit approval, with an optional scoped-read policy. The activity card records the accepted configuration and decisions. See the [General agent guide](docs/general-agent.md).
+- Choose **General agent** in the shared composer to research, write code, run scripts and inspect results with the Pi harness. Attach imported skills and choose reasoning, project instructions and approvals in Task settings. The opened folder supplies the next task's working directory; a task can also start without one. Tools use explicit approval, with an optional scoped-read policy. Receipts retain failed actions and explicitly linked model retries; a finished task remains unverified until its result is checked. See the [General agent guide](docs/general-agent.md).
 - Configure local llama.cpp models or remote API providers, with model selection per chat.
 - Use the bundled `nawa` CLI or optional MCP integrations for document automation.
 

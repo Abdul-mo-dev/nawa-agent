@@ -26,7 +26,7 @@ interface ModelRequest {
   tools: { function: { name: string } }[]
 }
 
-type Reply = string | { name: string; args: Record<string, unknown> }
+type Reply = string | { name: string; args: Record<string, unknown> } | { error: string }
 async function fixture(
   responder: (request: ModelRequest, headers: IncomingMessage['headers']) => Reply,
 ) {
@@ -42,6 +42,19 @@ async function fixture(
     const body: ModelRequest = JSON.parse(Buffer.concat(chunks).toString())
     requests.push(body)
     const reply = responder(body, req.headers)
+    if (typeof reply !== 'string' && 'error' in reply) {
+      res.writeHead(400, { 'Content-Type': 'application/json' })
+      res.end(
+        JSON.stringify({
+          error: {
+            message: reply.error,
+            type: 'invalid_request_error',
+            code: 'context_length_exceeded',
+          },
+        }),
+      )
+      return
+    }
     const isText = typeof reply === 'string'
     const delta = isText
       ? { role: 'assistant', content: reply }
@@ -98,6 +111,68 @@ async function fixture(
 
 const shell = process.platform === 'win32' ? 'powershell' : 'bash'
 describe('Pi general agent with a local streaming model fixture', () => {
+  it('reports explicit overflow retry relationships from the real SDK without grouping normal later requests', async () => {
+    const { SessionManager } = await import('@earendil-works/pi-coding-agent')
+    let calls = 0
+    const { settings, requests, cwd } = await fixture(() =>
+      ++calls === 1 ? { error: 'maximum context length exceeded' } : 'The response finished.',
+    )
+    const session = SessionManager.open(
+      join(settings.sessionDir, 'history.jsonl'),
+      settings.sessionDir,
+      cwd,
+    )
+    for (let index = 0; index < 6; index++) {
+      session.appendMessage({
+        role: 'user',
+        content: `Earlier task ${index}`,
+        timestamp: index * 2,
+      })
+      session.appendMessage({
+        role: 'assistant',
+        api: 'openai-completions',
+        provider: 'nawa',
+        model: 'fixture',
+        content: [{ type: 'text', text: `Task ${index}: ` + 'previous detail '.repeat(135) }],
+        stopReason: 'stop',
+        timestamp: index * 2 + 1,
+        usage: {
+          input: 0,
+          output: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+          totalTokens: 0,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        },
+      })
+    }
+    const onModel = vi.fn()
+    const turn = {
+      ...settings,
+      onModel,
+      model: { ...settings.model, contextWindow: 8192, maxTokens: 2048 },
+    }
+    await runPiTurn(turn)
+    const starts = onModel.mock.calls
+      .map(([event]) => event)
+      .filter((event) => event.phase === 'start')
+    const ends = onModel.mock.calls.map(([event]) => event).filter((event) => event.phase === 'end')
+    expect(starts).toHaveLength(2)
+    expect(ends.map((event) => event.status)).toEqual(['failed', 'completed'])
+    expect(starts[0].retry).toBeUndefined()
+    expect(starts[1].retry).toEqual({ of: starts[0].id, reason: 'context-recovery' })
+    expect(requests.length).toBeGreaterThanOrEqual(3)
+    onModel.mockClear()
+    await runPiTurn(turn)
+    expect(
+      onModel.mock.calls.map(([event]) => event).filter((event) => event.phase === 'start'),
+    ).toEqual([expect.not.objectContaining({ retry: expect.anything() })])
+    const history = (await readFile(join(settings.sessionDir, 'history.jsonl'), 'utf8'))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+    expect(history.some((entry) => entry.type === 'compaction')).toBe(true)
+  })
   it('compacts native history while retaining current skills, project instructions and reasoning controls', async () => {
     const { SessionManager } = await import('@earendil-works/pi-coding-agent')
     const { settings, requests, cwd } = await fixture(() => 'Verified compacted context.')

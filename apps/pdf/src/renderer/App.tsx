@@ -8086,6 +8086,7 @@ export default function App() {
             </button>
           )}
           <AiPanel
+            open={!aiCollapsed}
             api={aiApi}
             filePath={filePath}
             preset={aiPreset}

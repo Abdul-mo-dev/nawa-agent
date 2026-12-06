@@ -130,13 +130,23 @@ The working folder is the starting directory for relative paths. Commands execut
 
 The embedded session loads an explicit tool list. Nawa does not auto-run a project's Pi extensions or global Pi configuration. The browser server continues to enforce its existing mount policy. The General agent control is available in the Electron desktop shell.
 
+## Task outcomes and receipts
+
+The activity heading separates the run's lifecycle from the requested result. **Finished · result not verified** means the model loop ended; Nawa has not recorded an independent check that the user's goal was achieved. Successful command exits and statements in an answer do not change that verification state. Failed, stopped and interrupted runs retain their own lifecycle labels.
+
+The summary counts failed actions, declined actions, interrupted or unknown action results, and unresolved model requests. Individual receipts remain available for inspection. A later successful call to the same tool does not erase an earlier failure, because it might have been a different operation. Tool summaries use bounded targets from known fields, such as a file path, executable name or connected server/tool; exact arguments and output load when the receipt is expanded.
+
+Model request attempts have separate receipts. If Pi explicitly links a retry to an unsuccessful request, such as its context-recovery path, a successful linked attempt can mark that model request as recovered. This records a known model retry, not recovery of a failed tool or verification of the task. Unrelated later responses cannot create the link. Older history remains readable and unverified when this metadata is absent. If its lifecycle was never recorded, the heading says **Execution status unavailable** rather than assuming the task was interrupted.
+
+Stopping or retrying does not undo completed or partial actions. Review the receipts and current files before repeating work. **Edit and retry** also appears for a finished run with unresolved action or model-request evidence; it restores a draft for review and never replays tools automatically.
+
 ## History and recovery
 
 Under the shell's user-data directory, `history/conversations.sqlite3` stores conversation metadata, user messages, assistant text, task context, tool receipts, decisions and drafts. Draft text and bounded composer settings share one revision-checked write, so a stale save cannot mix a new message with older choices. Legacy drafts without settings remain readable. Legacy `general-agent/chats.sqlite3` data is migrated into the shared database. `general-agent/sessions/<chat-id>/history.jsonl` stores the model session. `general-agent/work/<chat-id>/` is the automatic working folder. Reopening a chat restores its transcript and unfinished draft. Each previous turn keeps its recorded working folder, including for inline artifact resolution. Tool arguments and output are loaded when their step is expanded. Older sessions remain readable when timing or task-context metadata is unavailable.
 
 Reloading the trusted shell preserves backend-owned runs and pending approvals. Quitting the application cancels and drains active work. After an unexpected shutdown the transcript marks an interrupted run; inspect its files and receipts before retrying. A completed command's effects survive cancellation or a restart. Retry saving only retries persistence, never the model or an already executed tool.
 
-**Edit and retry** on a failed, cancelled or incomplete task restores its question and recorded choices for review. If the composer already contains an unfinished message, that draft is first saved as a separate conversation. The action does not send the task or replay tools. Sending the reviewed draft starts a new task against current files and available skills; completed actions remain visible in the earlier history. A completed answer provides one Copy action after its final assistant segment.
+**Edit and retry** on a failed, cancelled, incomplete or attention-requiring task restores its question and recorded choices for review. If the composer already contains an unfinished message, that draft is first saved as a separate conversation. The action does not send the task or replay tools. Sending the reviewed draft starts a new task against current files and available skills; completed actions remain visible in the earlier history. A completed answer provides one Copy action after its final assistant segment.
 
 ## Source management
 
@@ -152,4 +162,4 @@ npm run build:all
 npm run test:e2e -- general-agent-pi.spec.ts chat-inline-response.spec.ts
 ```
 
-The focused tests cover model selection, IPC trust, recovery, approval and denial, mid-command cancellation, session continuation and renderer behavior. The Electron acceptance test starts a loopback model fixture, asks the real Pi SDK to execute a platform command, checks that its file does not exist before approval, then checks the file and the output returned to Pi.
+The focused tests cover model selection, IPC trust, recovery, approval and denial, mid-command cancellation, session continuation and renderer behavior. Outcome tests distinguish explicit model retry recovery from unrelated tool success and retain unresolved evidence. The Electron acceptance test starts a loopback model fixture, asks the real Pi SDK to execute a platform command, checks that its file does not exist before approval, then checks the file and the output returned to Pi.

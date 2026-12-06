@@ -1,4 +1,4 @@
-import { ChatToolActivity } from '@nawa/ui'
+import { ChatToolActivity, ChatScrollArea, useChatScroll } from '@nawa/ui'
 import { useChatSkills, ChatSkillsMenu, ChatSkillChips } from '@nawa/ui'
 import { imageGenerationAvailable } from '@nawa/ai-provider/browser'
 // Modified for Nawa: product branding and upgrade compatibility.
@@ -271,6 +271,7 @@ export interface HtmlAiDeps {
 const DRAFT_PREVIEW_MS = 400
 
 export function AiPanel({
+  open = true,
   deps,
   filePath,
   preset,
@@ -283,6 +284,7 @@ export function AiPanel({
   onQueueConsume,
   onCollapse,
 }: {
+  open?: boolean
   deps: HtmlAiDeps
   filePath: string | null
   preset?: AiPreset | null
@@ -330,7 +332,7 @@ export function AiPanel({
   >([])
   const chatRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const stickToBottomRef = useRef(true)
+  const chatContentRef = useRef<HTMLDivElement>(null)
   const [intent, setIntent] = useState<PageIntent>('design')
   const intentRef = useRef(intent)
   intentRef.current = intent
@@ -901,18 +903,6 @@ export function AiPanel({
       })
   }, [filePath])
 
-  useEffect(() => {
-    if (stickToBottomRef.current) {
-      chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight })
-    }
-  }, [chat, busy])
-
-  const onChatScroll = (): void => {
-    const el = chatRef.current
-    if (!el) return
-    stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
-  }
-
   /** false when nothing was started (empty text or a run already active) */
   const send = (
     text: string,
@@ -936,7 +926,7 @@ export function AiPanel({
       ]
       if (!attachmentsOverride) setAttachments([])
     }
-    stickToBottomRef.current = true
+    chatScroll.followLatest()
     queueRunRef.current = queueRun
 
     runInstructionRef.current = instruction
@@ -1154,6 +1144,13 @@ export function AiPanel({
     },
   })
   chatManagementRef.current = chatManagement
+  const chatScroll = useChatScroll({
+    viewportRef: chatRef,
+    contentRef: chatContentRef,
+    active: open,
+    resetKey: JSON.stringify([filePath ?? null, chatManagement.conversationKey]),
+    updateKey: chat,
+  })
 
   return (
     <aside
@@ -1215,7 +1212,7 @@ export function AiPanel({
       </ChatPanelHeader>
 
       {chatManagement.toolbar}
-      <div className="ai-chat" ref={chatRef} onScroll={onChatScroll}>
+      <ChatScrollArea scroll={chatScroll} lang={lang}>
         {chat.length === 0 && (
           <div className="ai-chat-empty">
             <div className="ai-chat-empty-title">
@@ -1316,7 +1313,7 @@ export function AiPanel({
             </div>
           )
         })}
-      </div>
+      </ChatScrollArea>
 
       {snapshots.length > 0 && (
         <div className="ai-versions">

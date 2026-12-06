@@ -5298,6 +5298,10 @@ export function App({
         chatSources={chatManagement.sources}
         chatActions={chatManagement.actions}
         conversationReset={conversationReset}
+        conversationKey={JSON.stringify([
+          workbookFile?.sessionId ?? null,
+          chatManagement.conversationKey,
+        ])}
         chatSkillsDraft={chatSkills}
         onDraftContextChange={chatManagement.draftContextChanged}
         attachments={attachments}
