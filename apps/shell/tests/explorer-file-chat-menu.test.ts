@@ -8,15 +8,25 @@ import { LAST_LOCATION_KEY, type Item } from '../src/renderer/src/explorer/model
 import { DEFAULT_RAG_SETTINGS, type RagFileStatus } from '../src/shared/rag-api'
 import type { AnalyticsFileStatus } from '../src/shared/analytics-api'
 import { fileCapabilities } from '../src/shared/file-capabilities'
+import type { SettingsTarget } from '../src/shared/settings-window-api'
+import type { TabSummary } from '../src/shared/tabs-api'
 
 vi.mock('../src/renderer/src/WorkspaceChat', () => ({
-  WorkspaceChat: (props: { scopePaths: string[]; folder: string | null }) =>
-    createElement('div', {
-      'data-chat-paths': JSON.stringify(props.scopePaths),
-      'data-chat-folder': props.folder ?? '',
-    }),
+  WorkspaceChat: (props: {
+    scopePaths: string[]
+    folder: string | null
+    onOpenModels?: () => void
+  }) =>
+    createElement(
+      'div',
+      {
+        'data-chat-paths': JSON.stringify(props.scopePaths),
+        'data-chat-folder': props.folder ?? '',
+      },
+      createElement('textarea', { 'aria-label': 'Fixture chat draft', defaultValue: '' }),
+      createElement('button', { onClick: props.onOpenModels }, 'Manage models'),
+    ),
 }))
-vi.mock('../src/renderer/src/explorer/Settings', () => ({ ExplorerSettings: () => null }))
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 const folder = 'C:\\Workspace'
@@ -39,6 +49,8 @@ let indexSelected: ReturnType<typeof vi.fn>,
 let ragStatuses: ReturnType<typeof vi.fn>, analyticsStatuses: ReturnType<typeof vi.fn>
 let sourceStatuses: ReturnType<typeof vi.fn>
 let changed: Set<() => void>
+let openSettings: ReturnType<typeof vi.fn>
+let requestedSettings: ((target: SettingsTarget) => void) | undefined
 
 beforeEach(() => {
   localStorage.clear()
@@ -70,6 +82,9 @@ beforeEach(() => {
   ragValues = {}
   dataValues = {}
   changed = new Set()
+  openSettings = vi.fn(async () => {})
+  requestedSettings = undefined
+  vi.stubGlobal('nawaSettingsWindow', { open: openSettings })
   const onChanged = (callback: () => void) => {
     changed.add(callback)
     return () => {
@@ -121,6 +136,12 @@ beforeEach(() => {
       workspaceRoots: async () => [{ path: folder, name: 'Workspace', usable: true }],
       onWorkspaceRootsChanged: () => () => {},
       onFolderChanged: () => () => {},
+      onOpenSettings: (callback: (target: SettingsTarget) => void) => {
+        requestedSettings = callback
+        return () => {
+          requestedSettings = undefined
+        }
+      },
       openPath: vi.fn(async () => {}),
       recents: async () => ({ entries: [], total: 0, totalAll: 0 }),
       starred: async () => ({ entries: [], total: 0, totalAll: 0 }),
@@ -163,9 +184,11 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-async function render() {
+async function render(editorTab?: TabSummary) {
   await act(async () =>
-    root.render(createElement(LocaleProvider, { initial: 'en' }, createElement(ExplorerHome, {}))),
+    root.render(
+      createElement(LocaleProvider, { initial: 'en' }, createElement(ExplorerHome, { editorTab })),
+    ),
   )
 }
 const row = (item: Item) =>
@@ -190,6 +213,79 @@ const select = (item: Item, additive = false) =>
     row(item).querySelector<HTMLInputElement>('.ex-tree-checkbox')!.click()
   })
 const click = (name: string) => act(async () => action(name).click())
+
+it.each(['chat', 'document'] as const)(
+  'opens Settings in its own window without replacing %s or Files selection',
+  async (surface) => {
+    localStorage.setItem('nawa.shell.panel.v1', 'files')
+    await render(
+      surface === 'document'
+        ? {
+            id: 'document-1',
+            kind: 'docs',
+            title: 'notes.docx',
+            filePath: notes.path,
+            closable: true,
+            active: true,
+          }
+        : undefined,
+    )
+    await select(notes)
+    const files = host.querySelector('#shell-section-panel')
+    const chat = host.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="Fixture chat draft"]',
+    )!
+    chat.value = 'Keep this unfinished message'
+    const paths = host.querySelector('[data-chat-paths]')!.getAttribute('data-chat-paths')
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[data-testid="shell-destination-settings"]')!.click(),
+    )
+    expect(openSettings).toHaveBeenCalledWith(undefined)
+    expect(host.querySelector('#shell-section-panel')).toBe(files)
+    expect(host.querySelector('[data-shell-panel]')!.getAttribute('data-shell-panel')).toBe('files')
+    expect(row(notes).querySelector<HTMLInputElement>('.ex-tree-checkbox')!.checked).toBe(true)
+    expect(host.querySelector('[data-chat-paths]')!.getAttribute('data-chat-paths')).toBe(paths)
+    expect(host.querySelector('textarea')).toBe(chat)
+    expect(chat.value).toBe('Keep this unfinished message')
+    expect(host.querySelector('.ex-editor-active') !== null).toBe(surface === 'document')
+    expect(window.aiOfficeTabs.activate).not.toHaveBeenCalled()
+    expect(host.querySelector('.set-panel-host, .set-overlay')).toBeNull()
+  },
+)
+
+it('routes model and editor deep links to Settings without switching the Files panel', async () => {
+  localStorage.setItem('nawa.shell.panel.v1', 'files')
+  await render()
+  await act(async () =>
+    [...host.querySelectorAll<HTMLButtonElement>('button')]
+      .find((button) => button.textContent === 'Manage models')!
+      .click(),
+  )
+  expect(openSettings).toHaveBeenLastCalledWith({ section: 'aiModel' })
+  await act(async () => requestedSettings!({ section: 'aiMedia', block: 'rerank' }))
+  expect(openSettings).toHaveBeenLastCalledWith({ section: 'aiMedia', block: 'rerank' })
+  expect(host.querySelector('[data-shell-panel]')!.getAttribute('data-shell-panel')).toBe('files')
+  expect(window.aiOfficeTabs.activate).not.toHaveBeenCalled()
+})
+
+it('shows a retryable Settings error without losing the current Files selection', async () => {
+  localStorage.setItem('nawa.shell.panel.v1', 'files')
+  openSettings.mockRejectedValueOnce(new Error('Window unavailable'))
+  await render()
+  await select(sales)
+  const trigger = host.querySelector<HTMLButtonElement>(
+    '[data-testid="shell-destination-settings"]',
+  )!
+  await act(async () => trigger.click())
+  expect(host.querySelector('[role="alert"]')!.textContent).toContain(
+    'Choose Settings again to retry',
+  )
+  expect(row(sales).querySelector<HTMLInputElement>('.ex-tree-checkbox')!.checked).toBe(true)
+  await act(async () => trigger.click())
+  expect(openSettings).toHaveBeenCalledTimes(2)
+  expect(host.querySelector('[role="alert"]')).toBeNull()
+  expect(host.querySelector('[data-shell-panel]')!.getAttribute('data-shell-panel')).toBe('files')
+})
 
 it('validates source-management handoffs and opens the selected sources from More actions', async () => {
   await render()

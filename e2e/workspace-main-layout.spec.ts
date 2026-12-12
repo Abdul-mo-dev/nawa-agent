@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { closeAndSaveVideo, launchShell } from './helpers'
+import { closeAndSaveVideo, launchShell, openSettingsPage } from './helpers'
 
 test('workspace keeps file groups, recent controls and editors in the main layout', async () => {
   const scratch = await mkdtemp(join(tmpdir(), 'nawa-main-layout-'))
@@ -126,13 +126,15 @@ test('workspace keeps file groups, recent controls and editors in the main layou
       page.getByRole('menuitem', { name: 'Knowledge settings', exact: true }),
     ).toHaveCount(0)
     await page.keyboard.press('Escape')
-    await page.getByTestId('shell-destination-settings').click()
-    const settings = page.getByRole('region', { name: 'Settings', exact: true })
-    await expect(settings).toBeVisible()
-    await settings.locator('.set-category-select').selectOption('knowledge')
-    await expect(settings.locator('.set-category-select')).toHaveValue('knowledge')
-    await page.keyboard.press('Escape')
-    await expect(page.getByTestId('shell-destination-settings')).toBeFocused()
+    const settings = await openSettingsPage(launched)
+    await settings.locator('[role="tab"][data-section="knowledge"]').click()
+    await expect(settings.locator('[role="tab"][data-section="knowledge"]')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await expect(composer).toHaveValue('Retain this design review draft')
+    await settings.locator('.set-close').click()
+    await expect.poll(() => settings.isClosed()).toBe(true)
     await history.click()
     const active = page.locator('.nawa-history-open[aria-current="true"]')
     await expect(active).toBeVisible()

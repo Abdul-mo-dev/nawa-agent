@@ -13,6 +13,7 @@ import { AppearancePreferencesService } from './appearance-preferences'
 export function registerAppearanceIpc(options: {
   settingsPath(): string
   isHomeSender(sender: WebContents): boolean
+  isSettingsSender?(sender: WebContents): boolean
   isEditorSender?(sender: WebContents): boolean
   assertSender(sender: WebContents): void
 }): void {
@@ -32,7 +33,7 @@ export function registerAppearanceIpc(options: {
   )
   const trusted = (sender: WebContents) =>
     !sender.isDestroyed() &&
-    options.isHomeSender(sender) &&
+    (options.isHomeSender(sender) || options.isSettingsSender?.(sender)) &&
     sender.mainFrame.url.split('#')[0] === shellUrl.href
   const trustedEditor = (sender: WebContents) => {
     if (sender.isDestroyed() || !options.isEditorSender?.(sender)) return false

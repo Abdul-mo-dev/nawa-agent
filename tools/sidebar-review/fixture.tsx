@@ -9,6 +9,8 @@ import { FileList } from '../../apps/shell/src/renderer/src/explorer/FileList'
 import { ExplorerHome } from '../../apps/shell/src/renderer/src/explorer/ExplorerHome'
 import { TabBar } from '../../apps/shell/src/renderer/src/TabBar'
 import { SettingsModal } from '../../apps/shell/src/renderer/src/SettingsModal'
+import { SettingsWindow } from '../../apps/shell/src/renderer/src/SettingsWindow'
+import { isSettingsWindowLocation } from '../../apps/shell/src/shared/settings-window-api'
 import { PanelDialog } from '../../apps/shell/src/renderer/src/explorer/PanelDialog'
 import { RagToolbar } from '../../apps/shell/src/renderer/src/rag/RagToolbar'
 import { AnalyticsToolbar } from '../../apps/shell/src/renderer/src/analytics/AnalyticsToolbar'
@@ -53,7 +55,8 @@ const unifiedShellMode = new URLSearchParams(location.search).has('unified-shell
 const requestedLanguage = new URLSearchParams(location.search).get('lang')
 const fixtureLanguage =
   requestedLanguage === 'ar' || requestedLanguage === 'ja' ? requestedLanguage : 'en'
-if (unifiedShellMode) document.body.classList.add('overlay-title-bar')
+const settingsWindowMode = isSettingsWindowLocation(location.hash)
+if (unifiedShellMode && !settingsWindowMode) document.body.classList.add('overlay-title-bar')
 let registeredRoots = [
   { path: folder, name: 'Quarterly reports', usable: true },
   ...(unifiedShellMode ? [{ path: referenceFolder, name: 'Reference library', usable: true }] : []),
@@ -1669,6 +1672,6 @@ function Fixture() {
 }
 createRoot(document.getElementById('root')!).render(
   <LocaleProvider initial={fixtureLanguage}>
-    <Fixture />
+    {settingsWindowMode ? <SettingsWindow /> : <Fixture />}
   </LocaleProvider>,
 )

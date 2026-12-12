@@ -1,7 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import { EventEmitter } from 'node:events'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { DEFAULT_RAG_SETTINGS } from '../src/shared/rag-api'
+import { DEFAULT_RAG_SETTINGS, RAG_CHANGED, RAG_CHANNEL } from '../src/shared/rag-api'
 
 const mocks = vi.hoisted(() => ({
   readFile: vi.fn(),
@@ -14,10 +15,12 @@ const mocks = vi.hoisted(() => ({
   search: vi.fn(),
   tools: vi.fn(),
   worker: vi.fn(),
+  handle: vi.fn(),
+  once: vi.fn(),
 }))
 vi.mock('electron', () => ({
-  app: { getPath: () => 'rag-service-fixture' },
-  ipcMain: {},
+  app: { getPath: () => 'rag-service-fixture', once: mocks.once },
+  ipcMain: { handle: mocks.handle },
   safeStorage: {
     isEncryptionAvailable: () => true,
     getSelectedStorageBackend: () => 'os_crypt',
@@ -60,7 +63,7 @@ vi.mock('../src/main/rag/myagent', () => ({
     tools = mocks.tools
   },
 }))
-import { RagService } from '../src/main/rag/service'
+import { RagService, registerRagIpc } from '../src/main/rag/service'
 import { profileId } from '../src/main/rag/config'
 const workspace = join(tmpdir(), 'nawa-rag-service-fixture', 'Documents')
 const selectedFile = join(workspace, 'file.txt')
@@ -71,6 +74,60 @@ const saved = (backend: 'local' | 'myagent' = 'myagent') => ({
   encryptedKey: Buffer.from('private-service-key').toString('base64'),
 })
 const service = () => new RagService({ roots: async () => [workspace], isHomeSender: () => true })
+
+it('allows registered Settings configuration and change notifications without granting workspace RAG operations', async () => {
+  const sender = (id: number) =>
+    Object.assign(new EventEmitter(), {
+      id,
+      mainFrame: {},
+      isDestroyed: () => false,
+      send: vi.fn(),
+    })
+  const home = sender(1),
+    settingsWindow = sender(2),
+    other = sender(3)
+  let registered = true
+  const s = registerRagIpc({
+    roots: async () => [workspace],
+    isHomeSender: (candidate) => candidate === home,
+    isSettingsSender: (candidate) => registered && candidate === settingsWindow,
+  })
+  const handler = mocks.handle.mock.calls.find(([channel]) => channel === RAG_CHANNEL)![1]
+  const event = { sender: settingsWindow, senderFrame: settingsWindow.mainFrame }
+  try {
+    await handler({ sender: home, senderFrame: home.mainFrame }, 'settings')
+    await expect(handler(event, 'settings')).resolves.toMatchObject({ settings })
+    await handler(event, 'save', { ...settings, enabled: false })
+    expect(home.send).toHaveBeenCalledWith(RAG_CHANGED)
+    expect(settingsWindow.send).toHaveBeenCalledWith(RAG_CHANGED)
+    const test = vi.spyOn(s, 'test').mockResolvedValue({ dimensions: 768, message: 'Connected' })
+    const models = vi.spyOn(s, 'models').mockResolvedValue(['embedding-model'])
+    await handler(event, 'test', settings)
+    await expect(handler(event, 'models', settings)).resolves.toEqual(['embedding-model'])
+    expect(test).toHaveBeenCalledWith(settings, undefined)
+    expect(models).toHaveBeenCalledWith(settings, undefined)
+    for (const action of ['index', 'indexSelected', 'progress', 'cancel', 'clear', 'statuses'])
+      await expect(handler(event, action, workspace)).rejects.toThrow(
+        'only from the Nawa workspace',
+      )
+    for (const invalid of [
+      { sender: settingsWindow, senderFrame: {} },
+      { sender: other, senderFrame: other.mainFrame },
+    ])
+      await expect(handler(invalid, 'settings')).rejects.toThrow('only from the Nawa workspace')
+    settingsWindow.send.mockClear()
+    registered = false
+    await handler({ sender: home, senderFrame: home.mainFrame }, 'save', settings)
+    expect(settingsWindow.send).not.toHaveBeenCalled()
+    await expect(handler(event, 'settings')).rejects.toThrow('only from the Nawa workspace')
+    expect(mocks.worker).not.toHaveBeenCalled()
+    expect(mocks.once).toHaveBeenCalledWith('will-quit', expect.any(Function))
+    expect(mocks.once).not.toHaveBeenCalledWith('before-quit', expect.any(Function))
+  } finally {
+    s.stop()
+  }
+})
+
 it('exposes setup failures for only the selected files and clears them after a successful retry', async () => {
   mocks.readFile.mockResolvedValue(
     JSON.stringify({ ...saved(), settings: { ...settings, enabled: false } }),

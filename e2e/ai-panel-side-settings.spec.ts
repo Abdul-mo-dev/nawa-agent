@@ -1,22 +1,30 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } from './helpers'
+import {
+  launchShell,
+  closeAndSaveVideo,
+  waitForPageWithUrl,
+  screenshotPath,
+  openSettingsPage,
+} from './helpers'
 
 test('AI panel side persists across restart and updates an open Docs tab without losing the draft', async () => {
   const fixture = join(__dirname, 'assets/justify-pagegap-fr.docx')
   const launched = await launchShell({ onboardingSeen: true, videoDir: 'ai-panel-side' })
   const { page } = launched
   try {
-    await page.getByRole('button', { name: 'Settings', exact: true }).click()
-    await page.locator('.set-category-select').selectOption('general')
-    await page.getByRole('button', { name: 'AI sidebar position', exact: true }).click()
-    await page.getByRole('option', { name: 'Right', exact: true }).click()
+    const settingsPage = await openSettingsPage(launched, { section: 'general' })
+    await settingsPage.getByRole('button', { name: 'AI sidebar position', exact: true }).click()
+    await settingsPage.getByRole('option', { name: 'Right', exact: true }).click()
     await expect(
-      page.getByRole('button', { name: 'AI sidebar position', exact: true }),
+      settingsPage.getByRole('button', { name: 'AI sidebar position', exact: true }),
     ).toContainText('Right')
-    await page.screenshot({ path: screenshotPath('ai-panel-side-settings') })
-    await page.locator('#shell-section-panel .nawa-section-close').click()
+    await settingsPage.screenshot({ path: screenshotPath('ai-panel-side-settings') })
+    await Promise.all([
+      settingsPage.waitForEvent('close'),
+      settingsPage.locator('.set-close').click(),
+    ])
     const modelName = 'Local file-chat model profile with a deliberately long descriptive name'
     await page.evaluate(async (name) => {
       const settings = await window.aiOffice.getAiSettings()

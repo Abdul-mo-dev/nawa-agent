@@ -6,7 +6,7 @@ Nawa speaks the Model Context Protocol, so a coding agent can read, write and re
 
 ## Registering it from the app
 
-**Settings ▸ Integrations** is the place to do this. The pane has two halves, and you can use either or both.
+Open the separate Settings window and choose the **Integrations** tab. It includes skill installation and MCP setup; you can use either or both.
 
 **The skill.** One row per coding agent found on this machine — Claude Code, Codex, Cursor, Gemini CLI, Copilot CLI, OpenCode, Windsurf — each with **Install**, **Update** and **Uninstall**, plus **Install into another folder…**, **Download skill (zip)** and **Copy path**. If your assistant is not listed, point Nawa at a folder it reads `SKILL.md` from, or save the zip and let the assistant install it. The skill and MCP can sit side by side: the assistant picks one, and they do exactly the same things.
 

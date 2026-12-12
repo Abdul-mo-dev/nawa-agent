@@ -11,7 +11,6 @@ vi.mock('../src/renderer/src/WorkspaceChat', () => ({ WorkspaceChat: () => null 
 vi.mock('../src/renderer/src/explorer/WorkspaceControlPanel', () => ({
   WorkspaceControlPanel: () => null,
 }))
-vi.mock('../src/renderer/src/explorer/Settings', () => ({ ExplorerSettings: () => null }))
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 const folder: FolderRoot = { path: 'C:\\Workspace', name: 'Workspace', usable: true }

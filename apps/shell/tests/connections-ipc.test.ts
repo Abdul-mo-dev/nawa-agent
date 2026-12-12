@@ -13,7 +13,7 @@ type ServiceOptions = {
 
 const state = vi.hoisted(() => ({
   handlers: new Map<string, Handler>(),
-  appListeners: new Map<string, () => void>(),
+  appListeners: new Map<string, (event?: { defaultPrevented: boolean }) => void>(),
   options: undefined as ServiceOptions | undefined,
   cipher: undefined as ConnectionCipher | undefined,
   appReady: true,
@@ -41,8 +41,10 @@ vi.mock('electron', () => ({
     },
     isReady: () => state.appReady,
     getPath: () => '/tmp/nawa-connections-ipc-test',
-    on: (event: string, callback: () => void) => state.appListeners.set(event, callback),
-    once: (event: string, callback: () => void) => state.appListeners.set(event, callback),
+    on: (event: string, callback: (event?: { defaultPrevented: boolean }) => void) =>
+      state.appListeners.set(event, callback),
+    once: (event: string, callback: (event?: { defaultPrevented: boolean }) => void) =>
+      state.appListeners.set(event, callback),
   },
   ipcMain: {
     handle: (channel: string, handler: Handler) => state.handlers.set(channel, handler),
@@ -105,8 +107,17 @@ function fixture() {
     send: vi.fn(),
   })
   const window = { webContents: sender, isDestroyed: vi.fn(() => false) }
+  const settingsSender = Object.assign(new EventEmitter(), {
+    mainFrame: { url: `${rendererUrl}#settings` },
+    send: vi.fn(),
+  })
+  const settingsWindow = { webContents: settingsSender, isDestroyed: vi.fn(() => false) }
   let current: typeof window | null = window
-  registerConnectionsIpc(() => current as unknown as BrowserWindow | null)
+  let currentSettings: typeof settingsWindow | null = settingsWindow
+  registerConnectionsIpc(
+    () => current as unknown as BrowserWindow | null,
+    () => currentSettings as unknown as BrowserWindow | null,
+  )
   const handler = state.handlers.get(CONNECTIONS_CHANNEL)!
   const event = { sender, senderFrame: sender.mainFrame }
   return {
@@ -114,6 +125,12 @@ function fixture() {
     window,
     event,
     handler,
+    settingsSender,
+    settingsWindow,
+    settingsEvent: { sender: settingsSender, senderFrame: settingsSender.mainFrame },
+    closeSettings: () => {
+      currentSettings = null
+    },
     close: () => {
       current = null
     },
@@ -122,6 +139,44 @@ function fixture() {
 }
 
 describe('connected-account IPC authority', () => {
+  it('allows the registered native Settings frame and publishes metadata to both windows', async () => {
+    const { handler, settingsEvent, settingsSender, sender, close, closeSettings } = fixture()
+    await expect(handler(settingsEvent, 'get')).resolves.toMatchObject({
+      secureStorageAvailable: true,
+    })
+    const setup = { provider: 'microsoft', clientId: 'desktop-client' }
+    await handler(settingsEvent, 'configure', setup)
+    expect(state.service.configure).toHaveBeenCalledExactlyOnceWith(setup)
+    state.options!.changed()
+    expect(sender.send).toHaveBeenCalledExactlyOnceWith(CONNECTIONS_CHANGED)
+    expect(settingsSender.send).toHaveBeenCalledExactlyOnceWith(CONNECTIONS_CHANGED)
+    close()
+    await expect(handler(settingsEvent, 'get')).resolves.toMatchObject({ accounts: [] })
+    state.options!.changed()
+    expect(sender.send).toHaveBeenCalledOnce()
+    expect(settingsSender.send).toHaveBeenCalledTimes(2)
+    closeSettings()
+    await expect(handler(settingsEvent, 'get')).rejects.toThrow('only in Nawa settings')
+    state.options!.changed()
+    expect(settingsSender.send).toHaveBeenCalledTimes(2)
+  })
+
+  it('rejects Settings child frames, navigation and destroyed windows without invoking the broker', async () => {
+    const { handler, settingsEvent, settingsSender, settingsWindow } = fixture()
+    await expect(
+      handler({ ...settingsEvent, senderFrame: { ...settingsSender.mainFrame } }, 'configure', {}),
+    ).rejects.toThrow('only in Nawa settings')
+    settingsSender.mainFrame.url = `${rendererUrl}other.html#settings`
+    await expect(handler(settingsEvent, 'configure', {})).rejects.toThrow('only in Nawa settings')
+    state.options!.changed()
+    settingsSender.mainFrame.url = `${rendererUrl}#settings`
+    settingsWindow.isDestroyed.mockReturnValue(true)
+    await expect(handler(settingsEvent, 'configure', {})).rejects.toThrow('only in Nawa settings')
+    state.options!.changed()
+    expect(state.service.configure).not.toHaveBeenCalled()
+    expect(settingsSender.send).not.toHaveBeenCalled()
+  })
+
   it('allows the current main shell frame, including hash navigation', async () => {
     const { invoke, sender } = fixture()
     await expect(invoke('get')).resolves.toMatchObject({ secureStorageAvailable: true })
@@ -261,7 +316,10 @@ describe('connected-account IPC lifecycle', () => {
 
   it('cancels sign-in before quit and disposes account requests on quit', () => {
     fixture()
-    state.appListeners.get('before-quit')!()
+    state.appListeners.get('before-quit')!({ defaultPrevented: true })
+    expect(state.service.cancel).not.toHaveBeenCalled()
+    expect(state.service.dispose).not.toHaveBeenCalled()
+    state.appListeners.get('before-quit')!({ defaultPrevented: false })
     expect(state.service.cancel).toHaveBeenCalledOnce()
     state.appListeners.get('will-quit')!()
     expect(state.service.dispose).toHaveBeenCalledOnce()

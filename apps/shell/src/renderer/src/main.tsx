@@ -13,22 +13,24 @@ import './shell.css'
 import './tabbar.css'
 import { applyAiPanelPrefs, DEFAULT_AI_PANEL_PREFS, installScreenTips } from '@nawa/ui'
 import { initializeAppearancePreferences } from './appearance/appearance-store'
+import { isSettingsWindowLocation } from '../../shared/settings-window-api'
 
 installScreenTips()
 
 // macOS shell window is created with vibrancy; a transparent body lets the
 // editor views' translucent regions (e.g. slides thumbnail pane) show it
 const IS_MAC = navigator.platform.toLowerCase().includes('mac')
-if (IS_MAC) document.body.classList.add('vib')
+const isSettings = isSettingsWindowLocation(location.hash)
+if (IS_MAC && !isSettings) document.body.classList.add('vib')
 // non-mac: the tab strip doubles as the title bar (caption buttons overlay it)
-document.body.classList.add(IS_MAC ? 'mac' : 'overlay-title-bar')
+if (!isSettings) document.body.classList.add(IS_MAC ? 'mac' : 'overlay-title-bar')
 
 // resolve the persisted language, first-run flag, and theme before first paint
 // so the UI never flashes (home showing briefly before the onboarding overlay)
 void Promise.all([
   window.aiOffice.getLanguage(),
   // if the flag is unreadable, skip onboarding rather than block the home screen
-  window.aiOffice.onboardingSeen().catch(() => true),
+  isSettings ? Promise.resolve(true) : window.aiOffice.onboardingSeen().catch(() => true),
   window.aiOffice.getTheme().catch(() => 'system' as const),
   window.aiOffice.getAiPanelPrefs().catch(() => DEFAULT_AI_PANEL_PREFS),
   initializeAppearancePreferences(),
@@ -56,10 +58,17 @@ void Promise.all([
   const HelpScreen = React.lazy(() =>
     import('./i18n/help/HelpScreen').then((m) => ({ default: m.HelpScreen })),
   )
+  const SettingsWindow = React.lazy(() =>
+    import('./SettingsWindow').then((m) => ({ default: m.SettingsWindow })),
+  )
   createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <LocaleProvider initial={lang}>
-        {isHelp ? (
+        {isSettings ? (
+          <React.Suspense fallback={<div className="boot" />}>
+            <SettingsWindow />
+          </React.Suspense>
+        ) : isHelp ? (
           <React.Suspense fallback={<div className="boot" />}>
             <HelpScreen />
           </React.Suspense>

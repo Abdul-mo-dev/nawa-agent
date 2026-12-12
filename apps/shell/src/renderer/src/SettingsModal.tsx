@@ -38,6 +38,12 @@ import {
 import type { AiFontSize, AiPanelPrefs, AiPanelSide } from '@nawa/ui'
 import type { DecisionEndpoint, DefaultAppStatus, FileSearchSettings } from '../../shared/home-api'
 import type { UpdateUiState } from '../../shared/update-api'
+import type {
+  SettingsSection,
+  SettingsTarget,
+  SettingsWindowState,
+} from '../../shared/settings-window-api'
+export type { SettingsSection, SettingsTarget } from '../../shared/settings-window-api'
 import {
   maxOutputTokensOf,
   MAX_MAX_OUTPUT_TOKENS,
@@ -168,8 +174,6 @@ function CustomFontSizeInput({
   )
 }
 
-export type SettingsSection =
-  'aiModel' | 'aiMedia' | 'knowledge' | 'general' | 'connections' | 'integrations' | 'about'
 export type SectionId = SettingsSection
 
 const SECTIONS: readonly { id: SettingsSection; labelKey?: StringKey }[] = [
@@ -1003,11 +1007,6 @@ export function AiModelPane({ t, embedded = false }: { t: TFunc; embedded?: bool
 type Capability = 'image' | 'analysis' | 'video' | 'search'
 /** a tested block: the four capabilities plus the decision-model reranker of the local file search */
 type TestedBlock = Capability | 'rerank'
-/** where an outside entry point (e.g. the home list's rerank button) lands when it opens the modal */
-export interface SettingsTarget {
-  section: SectionId
-  block?: TestedBlock
-}
 type TestResult = { ok: boolean; error?: string }
 
 /** Jev routes first (OpenRouter is the default), then the other decision-model servers */
@@ -1033,10 +1032,13 @@ function AiMediaPane({
   t,
   onFileSearchChange,
   focusBlock,
+  focusRequest,
 }: {
   t: TFunc
   onFileSearchChange?: () => void
   focusBlock?: TestedBlock
+  /** Each incoming target is a new request, even when its section and block match. */
+  focusRequest?: SettingsTarget | null
 }) {
   const { s } = useSidebarText()
   const [mediaCatalog] = useState<AiMediaProviderMeta[]>(
@@ -1068,13 +1070,17 @@ function AiMediaPane({
           : null,
   )
   const blockNodes = useRef(new Map<TestedBlock, HTMLDivElement>())
-  const ready = settings !== null
+  const handledFocusRequest = useRef<SettingsTarget | null>(null)
+  const ready = settings !== null && (focusBlock !== 'rerank' || fileSearch !== null)
   useEffect(() => {
-    if (!focusBlock || !ready) return
+    if (!focusBlock || !focusRequest || !ready || handledFocusRequest.current === focusRequest)
+      return
     const element = blockNodes.current.get(focusBlock)
-    element?.scrollIntoView?.({ block: 'start' })
-    element?.focus({ preventScroll: true })
-  }, [focusBlock, ready])
+    if (!element) return
+    element.scrollIntoView?.({ block: 'start' })
+    element.focus({ preventScroll: true })
+    handledFocusRequest.current = focusRequest
+  }, [focusBlock, focusRequest, ready])
 
   const dirtyRef = useRef(dirty)
   dirtyRef.current = dirty
@@ -1729,10 +1735,14 @@ function AiStatusPill({ status }: { status: AiStatus | null }) {
 export interface SettingsModalProps {
   /** Lets a shared shell close button use the same unsaved-change guard. */
   closeRequestRef?: Ref<() => void>
-  presentation?: 'modal' | 'panel'
+  presentation?: 'modal' | 'panel' | 'window'
   visible?: boolean
   initialSection?: SettingsSection
   onClose: () => void
+  /** Keeps the native settings window's close guard in sync with every visited tab. */
+  onStateChange?: (state: SettingsWindowState) => void
+  /** Clears a native close/quit request when the user keeps editing or an operation blocks close. */
+  onCloseCancelled?: () => void
   /** the decision-model search settings were saved; the home search re-judges or drops its current order */
   onFileSearchChange?: () => void
   /** an installed skill is older than the bundled one: dot on the Integrations entry */
@@ -1748,6 +1758,8 @@ export function SettingsModal({
   visible = true,
   initialSection = 'general',
   onClose,
+  onStateChange,
+  onCloseCancelled,
   onFileSearchChange,
   skillUpdateDue: updateDue = false,
   onSkillUpdateDue,
@@ -1765,6 +1777,10 @@ export function SettingsModal({
   const [embeddingRequest, setEmbeddingRequest] = useState(0)
   const [activities, setActivities] = useState<Record<string, PanelActivity>>({})
   const [closePrompt, setClosePrompt] = useState(false)
+  const closePromptRef = useRef(closePrompt)
+  closePromptRef.current = closePrompt
+  const closeCancelledRef = useRef(onCloseCancelled)
+  closeCancelledRef.current = onCloseCancelled
   const modal = useRef<HTMLDivElement>(null)
   const pane = useRef<HTMLDivElement>(null)
   const scrollPositions = useRef<Partial<Record<SettingsSection, number>>>({})
@@ -1774,11 +1790,15 @@ export function SettingsModal({
     if (pane.current) scrollPositions.current[activeSection.current] = pane.current.scrollTop
     setSection(next)
     setVisited((previous) => new Set([...previous, next]))
+    if (closePromptRef.current) closeCancelledRef.current?.()
     setClosePrompt(false)
   }, [])
   useLayoutEffect(() => {
     const element = pane.current
     if (element) element.scrollTop = scrollPositions.current[section] ?? 0
+    modal.current
+      ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   }, [section])
   const publish = useCallback((_tab: unknown, source: string, activity: PanelActivity | null) => {
     setActivities((previous) => {
@@ -1801,11 +1821,17 @@ export function SettingsModal({
   const dirty = Object.values(activities).some(
     (activity) => activity.dirty || activity.kind === 'unsaved',
   )
+  useEffect(() => {
+    onStateChange?.({ busy, dirty, section })
+  }, [busy, dirty, section, onStateChange])
   const requestClose = useCallback(() => {
-    if (busy) return
+    if (busy) {
+      onCloseCancelled?.()
+      return
+    }
     if (dirty) setClosePrompt(true)
     else onClose()
-  }, [busy, dirty, onClose])
+  }, [busy, dirty, onClose, onCloseCancelled])
   const closeRef = useRef(requestClose)
   closeRef.current = requestClose
   useImperativeHandle(closeRequestRef, () => requestClose, [requestClose])
@@ -1937,12 +1963,7 @@ export function SettingsModal({
     inert.forEach(([node]) => {
       node.inert = true
     })
-    const picker = element.querySelector<HTMLElement>('.set-category-picker')
-    if (picker && getComputedStyle(picker).display !== 'none') {
-      picker.querySelector<HTMLSelectElement>('select')?.focus()
-    } else {
-      element.querySelector<HTMLElement>('.set-nav-item.active')?.focus()
-    }
+    element.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
     const handler = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return
       if (document.querySelector('dialog[open]')) return
@@ -1955,7 +1976,7 @@ export function SettingsModal({
         e.preventDefault()
         closeRef.current()
       }
-      if (e.key !== 'Tab' || presentation === 'panel') return
+      if (e.key !== 'Tab' || presentation !== 'modal') return
       const controls = [
         ...element.querySelectorAll<HTMLElement>(
           'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]',
@@ -2045,7 +2066,13 @@ export function SettingsModal({
   return (
     <PanelActivityContext.Provider value={publish}>
       <div
-        className={presentation === 'panel' ? 'set-panel-host' : 'set-overlay'}
+        className={
+          presentation === 'modal'
+            ? 'set-overlay'
+            : presentation === 'window'
+              ? 'set-window-host'
+              : 'set-panel-host'
+        }
         hidden={!visible}
         dir={dir}
         onMouseDown={(e) => {
@@ -2054,8 +2081,8 @@ export function SettingsModal({
       >
         <div
           ref={modal}
-          className={`set-dialog${presentation === 'panel' ? ' set-panel' : ''}`}
-          role={presentation === 'panel' ? 'region' : 'dialog'}
+          className={`set-dialog${presentation === 'modal' ? '' : ` set-${presentation}`}`}
+          role={presentation === 'modal' ? 'dialog' : 'region'}
           aria-modal={presentation === 'modal' ? true : undefined}
           aria-label={t('settings')}
         >
@@ -2079,38 +2106,20 @@ export function SettingsModal({
             </button>
           </div>
           <div className="set-body">
-            <label className="set-category-picker">
-              <span className="ex-sr-only">{copy.categories}</span>
-              <select
-                className="set-category-select"
-                value={section}
-                onChange={(event) => chooseSection(event.target.value as SettingsSection)}
-              >
-                {SECTIONS.map((item) => (
-                  <option value={item.id} key={item.id}>
-                    {sectionLabel(item.id)}
-                    {sectionActivity(item.id)
-                      ? ` — ${copy.states[sectionActivity(item.id)!.kind]}`
-                      : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <nav
+            <div
               className="set-nav"
+              role="tablist"
               aria-label={copy.categories}
+              aria-orientation="horizontal"
               onKeyDown={(event) => {
+                if (event.altKey || event.ctrlKey || event.metaKey) return
                 const controls = [
                   ...event.currentTarget.querySelectorAll<HTMLButtonElement>('.set-nav-item'),
                 ]
                 const index = controls.indexOf(event.target as HTMLButtonElement)
                 if (index < 0) return
-                const forward =
-                  event.key === 'ArrowDown' ||
-                  event.key === (dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight')
-                const backward =
-                  event.key === 'ArrowUp' ||
-                  event.key === (dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft')
+                const forward = event.key === (dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight')
+                const backward = event.key === (dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft')
                 const next =
                   event.key === 'Home'
                     ? 0
@@ -2123,7 +2132,8 @@ export function SettingsModal({
                           : -1
                 if (next < 0) return
                 event.preventDefault()
-                controls[next]?.focus()
+                chooseSection(SECTIONS[next].id)
+                controls[next]?.focus({ preventScroll: true })
               }}
             >
               {SECTIONS.map((item) => {
@@ -2134,8 +2144,12 @@ export function SettingsModal({
                     id={`${id}-${item.id}`}
                     key={item.id}
                     className={`set-nav-item${section === item.id ? ' active' : ''}`}
-                    aria-current={section === item.id ? 'page' : undefined}
-                    aria-controls={`${id}-pane`}
+                    role="tab"
+                    data-section={item.id}
+                    aria-selected={section === item.id}
+                    aria-controls={`${id}-panel-${item.id}`}
+                    aria-describedby={activity ? `${id}-${item.id}-activity` : undefined}
+                    tabIndex={section === item.id ? 0 : -1}
                     title={copy.sections[item.id]}
                     onClick={() => chooseSection(item.id)}
                   >
@@ -2143,9 +2157,10 @@ export function SettingsModal({
                     <span className="set-nav-label">{sectionLabel(item.id)}</span>
                     {activity ? (
                       <span
+                        id={`${id}-${item.id}-activity`}
                         className={`set-nav-activity is-${activity.kind}`}
                         role="img"
-                        aria-label={activity.text}
+                        aria-label={`${copy.states[activity.kind]}: ${activity.text}`}
                         title={activity.text}
                       />
                     ) : item.id === 'integrations' && updateDue ? (
@@ -2154,15 +2169,15 @@ export function SettingsModal({
                   </button>
                 )
               })}
-            </nav>
-            <div
-              className="set-pane"
-              id={`${id}-pane`}
-              ref={pane}
-              role="region"
-              aria-labelledby={`${id}-${section}`}
-            >
-              <div hidden={section !== 'connections'}>
+            </div>
+            <div className="set-pane" ref={pane}>
+              <div
+                role="tabpanel"
+                id={`${id}-panel-connections`}
+                aria-labelledby={`${id}-connections`}
+                tabIndex={0}
+                hidden={section !== 'connections'}
+              >
                 {visited.has('connections') && (
                   <Suspense
                     fallback={
@@ -2175,7 +2190,13 @@ export function SettingsModal({
                   </Suspense>
                 )}
               </div>
-              <div hidden={section !== 'aiModel'}>
+              <div
+                role="tabpanel"
+                id={`${id}-panel-aiModel`}
+                aria-labelledby={`${id}-aiModel`}
+                tabIndex={0}
+                hidden={section !== 'aiModel'}
+              >
                 {visited.has('aiModel') && (
                   <LocalModelsSettings
                     chat={<AiModelPane t={t} embedded />}
@@ -2189,16 +2210,29 @@ export function SettingsModal({
                   />
                 )}
               </div>
-              <div hidden={section !== 'aiMedia'}>
+              <div
+                role="tabpanel"
+                id={`${id}-panel-aiMedia`}
+                aria-labelledby={`${id}-aiMedia`}
+                tabIndex={0}
+                hidden={section !== 'aiMedia'}
+              >
                 {visited.has('aiMedia') && (
                   <AiMediaPane
                     t={t}
                     onFileSearchChange={onFileSearchChange}
                     focusBlock={section === 'aiMedia' ? target?.block : undefined}
+                    focusRequest={target}
                   />
                 )}
               </div>
-              <div hidden={section !== 'knowledge'}>
+              <div
+                role="tabpanel"
+                id={`${id}-panel-knowledge`}
+                aria-labelledby={`${id}-knowledge`}
+                tabIndex={0}
+                hidden={section !== 'knowledge'}
+              >
                 {visited.has('knowledge') && (
                   <KnowledgeSettings
                     onOpenModels={() => {
@@ -2208,7 +2242,13 @@ export function SettingsModal({
                   />
                 )}
               </div>
-              <div hidden={section !== 'general'}>
+              <div
+                role="tabpanel"
+                id={`${id}-panel-general`}
+                aria-labelledby={`${id}-general`}
+                tabIndex={0}
+                hidden={section !== 'general'}
+              >
                 {visited.has('general') && (
                   <>
                     <h3 className="set-pane-title">{t('setSecGeneral')}</h3>
@@ -2425,7 +2465,13 @@ export function SettingsModal({
                   </>
                 )}
               </div>
-              <div hidden={section !== 'integrations'}>
+              <div
+                role="tabpanel"
+                id={`${id}-panel-integrations`}
+                aria-labelledby={`${id}-integrations`}
+                tabIndex={0}
+                hidden={section !== 'integrations'}
+              >
                 <PanelVisibility.Provider value={visible && section === 'integrations'}>
                   {visited.has('integrations') && (
                     <IntegrationsPane t={t} onStatus={onIntegrationStatus} />
@@ -2451,51 +2497,59 @@ export function SettingsModal({
                   )}
                 </PanelVisibility.Provider>
               </div>
-              {section === 'about' && (
-                <>
-                  <h3 className="set-pane-title">{t('setSecAbout')}</h3>
-                  <Field label={t('versionLabel')} value={appVersion || '—'} />
-                  {updateState && (
+              <div
+                role="tabpanel"
+                id={`${id}-panel-about`}
+                aria-labelledby={`${id}-about`}
+                tabIndex={0}
+                hidden={section !== 'about'}
+              >
+                {visited.has('about') && (
+                  <>
+                    <h3 className="set-pane-title">{t('setSecAbout')}</h3>
+                    <Field label={t('versionLabel')} value={appVersion || '—'} />
+                    {updateState && (
+                      <div className="set-field">
+                        <div className="set-field-text">
+                          <label className="set-field-label">{t('setUpdateAvailableLabel')}</label>
+                        </div>
+                        <button
+                          type="button"
+                          className="set-update-btn"
+                          onClick={() => void window.aiOffice.openUpdateDialog?.()}
+                        >
+                          {updateState.phase === 'downloading'
+                            ? t('setUpdateDownloading', {
+                                percent: Math.round(updateState.percent),
+                              })
+                            : updateState.phase === 'downloaded'
+                              ? t('setUpdateRestart')
+                              : t('setUpdateTo', { version: updateState.version })}
+                        </button>
+                      </div>
+                    )}
                     <div className="set-field">
                       <div className="set-field-text">
-                        <label className="set-field-label">{t('setUpdateAvailableLabel')}</label>
+                        <label className="set-field-label">{t('updateChannel')}</label>
                       </div>
-                      <button
-                        type="button"
-                        className="set-update-btn"
-                        onClick={() => void window.aiOffice.openUpdateDialog?.()}
-                      >
-                        {updateState.phase === 'downloading'
-                          ? t('setUpdateDownloading', {
-                              percent: Math.round(updateState.percent),
-                            })
-                          : updateState.phase === 'downloaded'
-                            ? t('setUpdateRestart')
-                            : t('setUpdateTo', { version: updateState.version })}
-                      </button>
+                      <Dropdown
+                        className="set-dd"
+                        value={channel}
+                        ariaLabel={t('updateChannel')}
+                        options={CHANNEL_OPTIONS.map((opt) => ({
+                          value: opt.value,
+                          label: t(opt.labelKey),
+                        }))}
+                        onPick={(v) => {
+                          const next = v === 'beta' ? 'beta' : 'stable'
+                          setChannel(next)
+                          void window.aiOffice.setUpdateChannel(next)
+                        }}
+                      />
                     </div>
-                  )}
-                  <div className="set-field">
-                    <div className="set-field-text">
-                      <label className="set-field-label">{t('updateChannel')}</label>
-                    </div>
-                    <Dropdown
-                      className="set-dd"
-                      value={channel}
-                      ariaLabel={t('updateChannel')}
-                      options={CHANNEL_OPTIONS.map((opt) => ({
-                        value: opt.value,
-                        label: t(opt.labelKey),
-                      }))}
-                      onPick={(v) => {
-                        const next = v === 'beta' ? 'beta' : 'stable'
-                        setChannel(next)
-                        void window.aiOffice.setUpdateChannel(next)
-                      }}
-                    />
-                  </div>
-                </>
-              )}
+                  </>
+                )}
+              </div>
             </div>
           </div>
           {!closePrompt && Object.keys(activities).length > 0 && (
@@ -2506,7 +2560,14 @@ export function SettingsModal({
           {closePrompt && (
             <div className="set-close-prompt" role="alert">
               <span>{s('Discard unsaved settings?')}</span>
-              <button type="button" className="set-btn" onClick={() => setClosePrompt(false)}>
+              <button
+                type="button"
+                className="set-btn"
+                onClick={() => {
+                  setClosePrompt(false)
+                  onCloseCancelled?.()
+                }}
+              >
                 {s('Keep editing')}
               </button>
               <button type="button" className="set-btn danger" disabled={busy} onClick={onClose}>

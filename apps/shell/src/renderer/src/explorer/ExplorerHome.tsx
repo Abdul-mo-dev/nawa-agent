@@ -28,7 +28,12 @@ import type { FolderRoot, HomeApi, RecentPage } from '../../../shared/home-api'
 import type { TabSummary } from '../../../shared/tabs-api'
 import type { ExplorerLayout } from '../../../shared/explorer-layout'
 import { useI18n } from '../locale'
-import type { SettingsSection, SettingsTarget } from '../SettingsModal'
+import {
+  parseSettingsTarget,
+  type SettingsSection,
+  type SettingsTarget,
+} from '../../../shared/settings-window-api'
+import { openSettingsWindow, settingsWindowError } from '../settings-opener'
 import { WorkspaceChat } from '../WorkspaceChat'
 import { generalAgentLabels } from '../general-agent/labels'
 import { SourceManagementPanel } from '../SourceStatus'
@@ -40,7 +45,6 @@ import { FileList } from './FileList'
 import { FolderGlyph, Icon } from './Icons'
 import { Dialog, Menu, Splitter, ToolButton, useEditorSlot } from './Controls'
 import type { MenuAction } from './Controls'
-import { ExplorerSettings } from './Settings'
 import { useDirectories } from './useDirectories'
 import { explorerText } from './strings'
 import {
@@ -90,7 +94,6 @@ export function ExplorerHome({ editorTab }: Props) {
   const { lang, dateLocale, t: homeText } = useI18n()
   const { s, dir } = useSidebarText()
   const [panel, setPanel] = useState<ShellPanel>(initialShellPanel)
-  const settingsOpen = panel === 'settings'
   const [panelWidth, setPanelWidth] = useState(() => {
     try {
       const stored = Number(localStorage.getItem('nawa.shell.panel-width.v1'))
@@ -99,7 +102,6 @@ export function ExplorerHome({ editorTab }: Props) {
       return 360
     }
   })
-  const settingsCloseRequest = useRef<(() => void) | null>(null)
   const [chatMode, setChatMode] = useState<ChatMode>(initialChatMode)
   const [agentOpened, setAgentOpened] = useState(chatMode === 'agent')
   const [agentRequest, setAgentRequest] = useState<{ key: number; id: string | null }>()
@@ -182,22 +184,21 @@ export function ExplorerHome({ editorTab }: Props) {
   const [dialogError, setDialogError] = useState<string | null>(null)
   const [fileTools, setFileTools] = useState<'search' | 'tables' | 'sources' | null>(null)
   const [managedSources, setManagedSources] = useState<string[]>([])
-  const [settingsTarget, setSettingsTarget] = useState<SettingsTarget | null>(() =>
-    panel === 'settings' ? { section: 'general' } : null,
+  const openSettings = useCallback(
+    (section?: SettingsSection | SettingsTarget) => {
+      const target = typeof section === 'string' ? { section } : section
+      setNotice(null)
+      void openSettingsWindow(target).catch((error: unknown) =>
+        setNotice({ text: settingsWindowError(error, lang), error: true }),
+      )
+    },
+    [lang],
   )
-  const settingsReturnFocus = useRef<HTMLElement | null>(null)
-  const openSettings = useCallback((section: SettingsSection | SettingsTarget = 'general') => {
-    const focused = document.activeElement
-    if (focused instanceof HTMLElement && !focused.closest('.set-panel-host'))
-      settingsReturnFocus.current = focused
-    setSettingsTarget(typeof section === 'string' ? { section } : section)
-    setHistoryOpen(false)
-    setPanel('settings')
-  }, [])
   useEffect(
     () =>
       window.aiOffice.onOpenSettings?.((target) => {
-        openSettings(target.section as SettingsSection)
+        const validated = parseSettingsTarget(target)
+        if (validated) openSettings(validated)
       }),
     [openSettings],
   )
@@ -272,10 +273,6 @@ export function ExplorerHome({ editorTab }: Props) {
   }
   const closeAssistant = () => setPanel(null)
   const closeSection = () => {
-    if (settingsOpen && settingsCloseRequest.current) {
-      settingsCloseRequest.current()
-      return
-    }
     const previous = panel
     setPanel(null)
     requestAnimationFrame(() =>
@@ -291,11 +288,6 @@ export function ExplorerHome({ editorTab }: Props) {
     }
     setMenu(null)
     setHistoryOpen(false)
-    if (next === 'settings') {
-      settingsReturnFocus.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null
-      setSettingsTarget((current) => current ?? { section: 'general' })
-    }
     setPanel(next)
   }
   const handleHistoryOpenChange = useCallback((open: boolean) => {
@@ -504,10 +496,6 @@ export function ExplorerHome({ editorTab }: Props) {
     )
   }
   const moveHistory = (delta: number) => {
-    if (settingsOpen && delta < 0) {
-      closeSection()
-      return
-    }
     const next = history.index + delta
     if (next < 0 || next >= history.entries.length) return
     const target = history.entries[next]
@@ -1250,7 +1238,7 @@ export function ExplorerHome({ editorTab }: Props) {
       0,
     )
   }
-  const sectionTitle = panel === 'settings' ? t('settings') : t('files')
+  const sectionTitle = t('files')
 
   return (
     <div
@@ -1290,6 +1278,7 @@ export function ExplorerHome({ editorTab }: Props) {
             void window.aiOfficeTabs.activate('home').catch(failure)
           }}
           onToggleHistory={() => setHistoryOpen((open) => !open)}
+          onOpenSettings={() => openSettings()}
           onOpenActivity={openActivity}
           onHelp={() => void act(() => window.aiOffice.openHelp())}
         />
@@ -1724,30 +1713,6 @@ export function ExplorerHome({ editorTab }: Props) {
               )}
             </footer>
           </div>
-          {settingsTarget && (
-            <ExplorerSettings
-              target={settingsTarget}
-              visible={settingsOpen}
-              closeRequestRef={settingsCloseRequest}
-              onClose={() => {
-                setPanel((current) => (current === 'settings' ? null : current))
-                setSettingsTarget(null)
-                requestAnimationFrame(() => {
-                  const target = settingsReturnFocus.current
-                  if (
-                    target?.isConnected &&
-                    !target.closest('[hidden], [inert]') &&
-                    target.getClientRects().length
-                  )
-                    target.focus()
-                  else
-                    explorer.current
-                      ?.querySelector<HTMLElement>('[data-testid="shell-destination-settings"]')
-                      ?.focus()
-                })
-              }}
-            />
-          )}
         </aside>
         {panel && !compactShell && (
           <Splitter
@@ -1815,7 +1780,6 @@ export function ExplorerHome({ editorTab }: Props) {
             visible={inspectorVisible}
             filesVisible={showFiles}
             onFileOverlayChange={setFileOverlayOpen}
-            settingsOpen={settingsOpen}
             closeLabel={t('close')}
             folder={selectedFileScope}
             fileActionsRef={fileActionsRef}

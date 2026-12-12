@@ -266,6 +266,7 @@ export function registerHistoryIpc(options: Options) {
   })
   // Let already-submitted writes finish before closing the connection. A failed worker cannot trap Quit.
   app.on('before-quit', (event) => {
+    if (event.defaultPrevented) return
     if (closing || !worker) return
     event.preventDefault()
     if (quitRequested) return

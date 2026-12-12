@@ -84,8 +84,7 @@ export function WorkspaceControlPanel(props: Props) {
             className="set-btn nawa-workspace-settings"
             onClick={() => {
               onDone()
-              // Let the options menu close before Settings captures its return target.
-              setTimeout(onOpenSettings, 0)
+              onOpenSettings()
             }}
           >
             <Icon name="settings" size={16} />

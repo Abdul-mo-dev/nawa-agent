@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { closeAndSaveVideo, launchShell } from './helpers'
+import { closeAndSaveVideo, launchShell, openSettingsPage } from './helpers'
 
 test('settings use configured providers and expose no hosted account or project APIs', async () => {
   const launched = await launchShell({ onboardingSeen: true, videoDir: 'provider-settings' })
@@ -31,11 +31,11 @@ test('settings use configured providers and expose no hosted account or project 
     for (const catalog of [state.chat, state.media, state.search])
       expect(catalog.some((provider) => String(provider.id) === 'genspark')).toBe(false)
 
-    await launched.page.getByRole('button', { name: 'Settings', exact: true }).first().click()
-    const dialog = launched.page.getByRole('dialog', { name: 'Settings', exact: true })
-    await expect(dialog).toBeVisible()
-    await expect(dialog.getByRole('button', { name: 'Account', exact: true })).toHaveCount(0)
-    await expect(dialog).not.toContainText(/Genspark|sign in to Genspark|GenTeam/i)
+    const settingsPage = await openSettingsPage(launched)
+    const settings = settingsPage.getByRole('region', { name: 'Settings', exact: true })
+    await expect(settings).toBeVisible()
+    await expect(settings.getByRole('tab', { name: 'Account', exact: true })).toHaveCount(0)
+    await expect(settings).not.toContainText(/Genspark|sign in to Genspark|GenTeam/i)
   } finally {
     await closeAndSaveVideo(launched, 'provider-settings')
   }

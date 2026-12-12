@@ -23,6 +23,7 @@ import type { ResourceSelection } from '../shared/resource-selection'
 interface WorkspaceIpcOptions {
   initialRoot: () => string
   isHomeSender: (sender: WebContents) => boolean
+  isSettingsSender?: (sender: WebContents) => boolean
   getWindow: () => BrowserWindow | null
   readFile: (path: string, maxChars: number, offset?: number) => Promise<WorkspaceFileText>
   starredPaths: () => ReadonlySet<string>
@@ -119,6 +120,7 @@ export function registerWorkspaceIpc(options: WorkspaceIpcOptions): {
   const preparation = registerDirectoryActionsIpc({
     roots: async () => (await getStore().list()).map((root) => root.path),
     isHomeSender: options.isHomeSender,
+    isSettingsSender: options.isSettingsSender,
     readText: async (path, maxChars, offset) => {
       if (!PREVIEW_IMAGE_EXTENSIONS.includes(extname(path).slice(1).toLowerCase()))
         return options.readFile(path, maxChars, offset)

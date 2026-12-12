@@ -30,6 +30,7 @@ import { confirmedMissing } from '../prepared-files/source'
 interface Options {
   roots(): Promise<string[]>
   isHomeSender(sender: WebContents): boolean
+  isSettingsSender?(sender: WebContents): boolean
   onIndexed?(
     folder: string,
     sources: { path: string; hash: string }[],
@@ -115,7 +116,8 @@ export class RagService {
   private changed(): void {
     for (const [id, client] of this.clients) {
       if (client.isDestroyed()) this.clients.delete(id)
-      else if (this.options.isHomeSender(client)) client.send(RAG_CHANGED)
+      else if (this.options.isHomeSender(client) || this.options.isSettingsSender?.(client))
+        client.send(RAG_CHANGED)
     }
   }
   track(sender: WebContents): void {
@@ -811,7 +813,13 @@ export class RagService {
 export function registerRagIpc(options: Options): RagService {
   const service = new RagService(options)
   ipcMain.handle(RAG_CHANNEL, async (event, action: unknown, ...args: unknown[]) => {
-    if (event.senderFrame !== event.sender.mainFrame || !options.isHomeSender(event.sender))
+    const settingsAction =
+      typeof action === 'string' && ['settings', 'save', 'test', 'models'].includes(action)
+    if (
+      event.senderFrame !== event.sender.mainFrame ||
+      (!options.isHomeSender(event.sender) &&
+        !(settingsAction && options.isSettingsSender?.(event.sender)))
+    )
       throw new Error('RAG is available only from the Nawa workspace.')
     service.track(event.sender)
     const folder = () => {
@@ -855,6 +863,6 @@ export function registerRagIpc(options: Options): RagService {
         throw new Error('Unknown RAG action.')
     }
   })
-  app.once('before-quit', () => service.stop())
+  app.once('will-quit', () => service.stop())
   return service
 }

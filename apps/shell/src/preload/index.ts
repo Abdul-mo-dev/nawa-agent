@@ -4,6 +4,7 @@ import './conversation-history'
 import './workspace-runs'
 import './general-agent'
 import './connections'
+import './settings-window'
 import './chat-artifacts'
 import './sources'
 import './file-preview'
@@ -181,6 +182,11 @@ const homeApi: HomeApi = {
       ? { ok: true }
       : { ok: false, error: typeof raw.error === 'string' ? raw.error : 'Connection failed' }
   },
+  onFileSearchSettingsChanged(handler) {
+    const listener = () => handler()
+    ipcRenderer.on(HOME_CHANNELS.fileSearchSettingsChanged, listener)
+    return () => ipcRenderer.removeListener(HOME_CHANNELS.fileSearchSettingsChanged, listener)
+  },
   async starred(query) {
     return asRecentPage(await ipcRenderer.invoke(HOME_CHANNELS.starred, query))
   },
@@ -309,6 +315,13 @@ const homeApi: HomeApi = {
   async setLanguage(lang) {
     if (!isUiLanguage(lang)) throw new Error('Invalid language.')
     await ipcRenderer.invoke(HOME_CHANNELS.setLanguage, lang)
+  },
+  onLanguageChanged(handler) {
+    const listener = (_event: IpcRendererEvent, lang: unknown) => {
+      if (isUiLanguage(lang)) handler(lang)
+    }
+    ipcRenderer.on('app:language-changed', listener)
+    return () => ipcRenderer.removeListener('app:language-changed', listener)
   },
   async getUpdateChannel() {
     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.getUpdateChannel)

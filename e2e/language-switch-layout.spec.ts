@@ -9,6 +9,8 @@ import {
   closeAndSaveVideo,
   waitForPageWithUrl,
   screenshotPath,
+  openSettingsPage,
+  type LaunchedApp,
 } from './helpers'
 
 type Language = 'en' | 'ar' | 'ja'
@@ -18,13 +20,15 @@ const labels = {
   ja: { settings: '設定', general: '一般', language: '言語', option: '日本語' },
 }
 
-async function switchLanguage(shell: Page, from: Language, to: Language) {
-  await shell.getByRole('button', { name: labels[from].settings, exact: true }).click()
-  await shell.locator('.set-category-select').selectOption('general')
-  await shell.getByRole('button', { name: labels[from].language, exact: true }).click()
-  await shell.getByRole('option', { name: labels[to].option, exact: true }).click()
-  await shell.locator('#shell-section-panel .nawa-section-close').click()
-  await expect(shell.locator('html')).toHaveAttribute('dir', to === 'ar' ? 'rtl' : 'ltr')
+async function switchLanguage(launched: LaunchedApp, from: Language, to: Language) {
+  const settingsPage = await openSettingsPage(launched, { section: 'general' })
+  await settingsPage.getByRole('button', { name: labels[from].language, exact: true }).click()
+  await settingsPage.getByRole('option', { name: labels[to].option, exact: true }).click()
+  await expect(launched.page.locator('html')).toHaveAttribute('dir', to === 'ar' ? 'rtl' : 'ltr')
+  await Promise.all([
+    settingsPage.waitForEvent('close'),
+    settingsPage.locator('.set-close').click(),
+  ])
 }
 
 async function panelPosition(panel: Locator, content: Locator, side: 'left' | 'right') {
@@ -95,7 +99,7 @@ for (const [kind, app] of [
       const selectedModel = await model.inputValue(),
         width = await handle.getAttribute('aria-valuenow')
 
-      await switchLanguage(shell, 'en', 'ar')
+      await switchLanguage(launched, 'en', 'ar')
       await expect(editor.locator('html')).toHaveAttribute('dir', 'rtl')
       await panelPosition(panel, content, 'left')
       await sourcesAboveComposer(editor, panel, 'ar')
@@ -140,7 +144,7 @@ for (const [kind, app] of [
       const rail = editor.locator('.ai-rail, .expand-copilot')
       await expect(rail).toBeVisible()
       await panelPosition(rail, content, 'left')
-      await switchLanguage(shell, 'ar', 'ja')
+      await switchLanguage(launched, 'ar', 'ja')
       await expect(editor.locator('html')).toHaveAttribute('dir', 'ltr')
       await panelPosition(rail, content, 'right')
       await rail.click()
@@ -148,7 +152,7 @@ for (const [kind, app] of [
       await expect(draft).toHaveValue(`Review draft for ${app}\nالعربية 日本語`)
       await expect(model).toHaveValue(selectedModel)
       await expect(handle).toHaveAttribute('aria-valuenow', width!)
-      await switchLanguage(shell, 'ja', 'en')
+      await switchLanguage(launched, 'ja', 'en')
       await expect(editor.locator('html')).toHaveAttribute('lang', 'en-US')
       await panelPosition(panel, content, 'right')
       await expect(draft).toHaveValue(`Review draft for ${app}\nالعربية 日本語`)

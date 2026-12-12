@@ -26,6 +26,7 @@ let currentState: UpdateUiState | null = null
 let actions: UpdateActions | null = null
 let ipcRegistered = false
 let parentGetter: () => BrowserWindow | null = () => null
+let settingsGetter: () => BrowserWindow | null = () => null
 /** fallback when no getter was registered (tests, direct callers) */
 let lastParent: BrowserWindow | null = null
 // distinguishes programmatic close (install/quit) from the user closing the
@@ -37,13 +38,21 @@ export function setUpdateParentWindow(getter: () => BrowserWindow | null): void 
   parentGetter = getter
 }
 
+/** Settings is independent of the shell; keep its About tab up to date as well. */
+export function setUpdateSettingsWindow(getter: () => BrowserWindow | null): void {
+  settingsGetter = getter
+}
+
 function parentWindow(): BrowserWindow | null {
   const win = parentGetter() ?? lastParent
   return win && !win.isDestroyed() ? win : null
 }
 
 function broadcastState(): void {
-  parentWindow()?.webContents.send(UPDATE_CHANNELS.stateChanged, currentState)
+  for (const window of new Set([parentWindow(), settingsGetter()])) {
+    if (window && !window.isDestroyed())
+      window.webContents.send(UPDATE_CHANNELS.stateChanged, currentState)
+  }
 }
 
 /**
@@ -63,13 +72,17 @@ function registerSettingsIpc(): void {
   // been minimized) and, when nothing has started yet, start the download.
   // Returns false while no update is known — the settings button stays
   // hidden in that state, so callers treat it as a no-op.
-  ipcMain.handle(UPDATE_CHANNELS.openForUpdate, (): boolean => {
+  ipcMain.handle(UPDATE_CHANNELS.openForUpdate, (event): boolean => {
     if (!currentState) return false
     if (updateWin && !updateWin.isDestroyed()) {
       updateWin.show()
       updateWin.focus()
     } else {
-      const parent = parentWindow()
+      const settings = settingsGetter()
+      const parent =
+        settings && !settings.isDestroyed() && event?.sender === settings.webContents
+          ? settings
+          : parentWindow()
       if (parent) showUpdateWindow(parent, currentState, actions ?? dummyActions)
     }
     if (currentState.phase === 'available' || currentState.phase === 'error') actions?.onDownload()

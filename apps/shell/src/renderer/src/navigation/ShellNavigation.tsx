@@ -69,6 +69,7 @@ export function ShellNavigation({
   onTogglePanel,
   onShowChat,
   onToggleHistory,
+  onOpenSettings,
   onHelp,
   onOpenActivity,
 }: {
@@ -80,6 +81,7 @@ export function ShellNavigation({
   onTogglePanel(panel: ShellPanelName): void
   onShowChat(): void
   onToggleHistory(): void
+  onOpenSettings(): void
   onHelp(): void
   onOpenActivity?(): void
 }) {
@@ -188,7 +190,17 @@ export function ShellNavigation({
         )}
       </div>
       <div className="ex-rail-footer">
-        {sectionButton({ id: 'settings', icon: 'settings', label: t('settings') })}
+        <button
+          type="button"
+          data-rail-control
+          data-testid="shell-destination-settings"
+          className="ex-rail-button"
+          aria-label={t('settings')}
+          title={t('settings')}
+          onClick={onOpenSettings}
+        >
+          <Icon name="settings" size={20} />
+        </button>
         <button
           type="button"
           data-rail-control

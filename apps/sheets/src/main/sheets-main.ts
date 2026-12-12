@@ -1519,7 +1519,9 @@ export function resetSheetsShuttingDown(): void {
   shutdownLatch.reset()
 }
 
-app.on('before-quit', markSheetsShuttingDown)
+app.on('before-quit', (event) => {
+  if (!event.defaultPrevented) markSheetsShuttingDown()
+})
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.on(signal, () => {
     shutdownLatch.mark()
@@ -2755,7 +2757,7 @@ let aiIpcRegistered = false
 export function registerSheetsAiIpc(): void {
   if (aiIpcRegistered) return
   aiIpcRegistered = true
-  app.once('before-quit', shutdownCodexAppServers)
+  app.once('will-quit', shutdownCodexAppServers)
 
   // Node fetch (undici) direct connections get reset under VPN/tun setups; retry over Chromium's stack
   setRescueFetch((url, init) => net.fetch(url, init))
@@ -4000,8 +4002,8 @@ export function startSheetsStandalone(): void {
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit()
   })
-  app.on('before-quit', () => {
-    stopSheetsSidecar()
+  app.on('before-quit', (event) => {
+    if (!event.defaultPrevented) stopSheetsSidecar()
   })
   app.on('activate', () => {
     if (!mainWindow) void createSheetsWindow()

@@ -47,11 +47,33 @@ function shell(authorizeFolder?: (folder: string) => Promise<string>) {
     send: vi.fn(),
   })
   const window = { webContents: home, isDestroyed: () => false }
-  registerGeneralAgentIpc(() => window as never, authorizeFolder)
+  const settings = Object.assign(new EventEmitter(), {
+    mainFrame: { url: 'http://localhost:5199/#settings' },
+    isDestroyed: () => false,
+    send: vi.fn(),
+  })
+  let current: typeof window | null = window
+  registerGeneralAgentIpc(
+    () => current as never,
+    authorizeFolder,
+    undefined,
+    undefined,
+    {},
+    undefined,
+    (sender) => sender === settings,
+  )
   const handler = mocks.handler.mock.calls[0][1]
   const call = (op: string, ...args: unknown[]) =>
     handler({ sender: home, senderFrame: home.mainFrame }, op, ...args)
-  return { home, handler, call }
+  return {
+    home,
+    settings,
+    handler,
+    call,
+    closeHome: () => {
+      current = null
+    },
+  }
 }
 
 function deferred<T>() {
@@ -61,6 +83,62 @@ function deferred<T>() {
   })
   return { promise, resolve }
 }
+
+it('limits native Settings to MCP configuration without taking chat ownership', async () => {
+  const { home, settings, handler, call, closeHome } = shell()
+  const chat = await call('create')
+  const event = { sender: settings, senderFrame: settings.mainFrame }
+  await expect(handler(event, 'checkMcpConfig')).resolves.toEqual([])
+  await handler(event, 'showMcpConfig')
+  expect(mocks.showItemInFolder).toHaveBeenCalledWith(join(directory, 'general-agent', 'mcp.json'))
+  expect(settings.listenerCount('destroyed')).toBe(0)
+  expect(settings.listenerCount('did-start-navigation')).toBe(0)
+  for (const action of ['list', 'create', 'send', 'decide', 'pickFolder', 'getHistory'])
+    await expect(handler(event, action, chat.id)).rejects.toThrow('desktop workspace')
+  home.send.mockClear()
+  await call('rename', chat.id, 'Still belongs to the workspace')
+  expect(home.send).toHaveBeenCalled()
+  expect(settings.send).not.toHaveBeenCalled()
+  closeHome()
+  await expect(handler(event, 'checkMcpConfig')).resolves.toEqual([])
+})
+
+it('rejects child frames and navigated native Settings pages for MCP configuration', async () => {
+  const { settings, handler } = shell()
+  const event = { sender: settings, senderFrame: settings.mainFrame }
+  await expect(
+    handler({ ...event, senderFrame: { ...settings.mainFrame } }, 'showMcpConfig'),
+  ).rejects.toThrow('desktop workspace')
+  settings.mainFrame.url = 'http://localhost:5199/other.html#settings'
+  await expect(handler(event, 'checkMcpConfig')).rejects.toThrow('desktop workspace')
+  expect(mocks.app.getPath).not.toHaveBeenCalled()
+  expect(mocks.showItemInFolder).not.toHaveBeenCalled()
+})
+
+it('keeps a preparing task usable when Settings prevents quitting', async () => {
+  const authorization = deferred<string>()
+  const { call } = shell(() => authorization.promise)
+  const chat = await call('create')
+  mocks.run.mockResolvedValueOnce(undefined)
+  const sending = call('send', chat.id, 'Continue after keeping settings open', '', {
+    opened: directory,
+    files: [],
+    directories: [],
+  })
+  const quit = mocks.app.on.mock.calls.find(([name]) => name === 'before-quit')![1]
+  const event = { defaultPrevented: true, preventDefault: vi.fn() }
+  quit(event)
+  expect(event.preventDefault).not.toHaveBeenCalled()
+  expect(mocks.app.quit).not.toHaveBeenCalled()
+  authorization.resolve(directory)
+  await sending
+  await vi.waitFor(async () => expect((await call('get', chat.id)).running).toBe(false), {
+    timeout: 5000,
+  })
+  expect(mocks.run).toHaveBeenCalledOnce()
+  await call('rename', chat.id, 'Still editable')
+  await expect(call('get', chat.id)).resolves.toMatchObject({ title: 'Still editable' })
+})
 
 it('refuses other windows, frames, and navigated shell documents before touching local resources', async () => {
   const { home, handler, call } = shell()

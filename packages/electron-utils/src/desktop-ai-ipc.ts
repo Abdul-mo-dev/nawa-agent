@@ -61,12 +61,22 @@ export function readDesktopAiSettings(): AiSettings {
 }
 
 /** The provider stream implementation is shared by IPC and backend-owned agent runs. */
-export async function streamDesktopAi(request: AiStreamRequest, signal: AbortSignal, send: (chunk: AiStreamChunk) => void, trustedSettings?: AiSettings): Promise<void> {
+export async function streamDesktopAi(
+  request: AiStreamRequest,
+  signal: AbortSignal,
+  send: (chunk: AiStreamChunk) => void,
+  trustedSettings?: AiSettings,
+): Promise<void> {
   const { requestId, system, messages } = request
   // Only the trusted application runtime may supply a captured, resolved profile.
   // Renderer IPC still resolves against the saved catalog, never accepts caller credentials.
   const saved = trustedSettings ?? readDesktopAiSettings()
-  const settings = trustedSettings ?? applyChatModel({ ...saved, provider: activeProvider(saved) }, request.settings?.selectedChatModelId)
+  const settings =
+    trustedSettings ??
+    applyChatModel(
+      { ...saved, provider: activeProvider(saved) },
+      request.settings?.selectedChatModelId,
+    )
   const tools = request.tools ?? []
   const maxTokens = request.maxTokens ?? maxOutputTokensOf(settings)
   const provider = settings.provider
@@ -136,7 +146,7 @@ export function registerDesktopAiIpc(): void {
   setAiUserAgent(`Nawa/${app.getVersion()}`)
   const activeAiStreams = new Map<string, AbortController>()
 
-  app.once('before-quit', shutdownCodexAppServers)
+  app.once('will-quit', shutdownCodexAppServers)
   ipcMain.handle('ai:get-settings', async (): Promise<AiSettings> => {
     const settings = readDesktopAiSettings()
     // Preserve the configured provider; request validation reports incomplete connections.

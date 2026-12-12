@@ -55,6 +55,15 @@ afterAll(async () => {
 })
 
 describe('history cancellation through the worker, IPC and preload', () => {
+  it('keeps history usable when Settings cancels application Quit', async () => {
+    const beforeQuit = electron.on.mock.calls.find(([name]) => name === 'before-quit')![1]
+    const preventDefault = vi.fn()
+    beforeQuit({ defaultPrevented: true, preventDefault })
+    expect(preventDefault).not.toHaveBeenCalled()
+    expect(electron.quit).not.toHaveBeenCalled()
+    const record = await api.create({ folder: null, folderName: 'Continue working' })
+    expect((await api.get(record.id)).folderName).toBe('Continue working')
+  })
   it('invalidates cached runtime snapshots only after a successful permanent purge', async () => {
     const record = await api.create({ folder: null, folderName: 'Purge callback' })
     const purged = vi.fn()

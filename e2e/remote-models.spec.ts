@@ -3,18 +3,30 @@ import { createServer } from 'node:http'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { launchShell, closeAndSaveVideo, screenshotPath } from './helpers'
+import {
+  launchShell,
+  closeAndSaveVideo,
+  screenshotPath,
+  openSettingsPage,
+  type LaunchedApp,
+} from './helpers'
 
-async function openModels(page: Page, settings = 'Settings', models = 'AI & Models') {
-  const welcome = page.getByRole('dialog').filter({ has: page.locator('.runtime-setup') })
-  if (await page.evaluate(async () => (await window.nawaRuntimeSetup!.inspect()).offer)) {
+async function openModels(launched: LaunchedApp, models = 'AI & Models'): Promise<Page> {
+  const shell = launched.page
+  const welcome = shell.getByRole('dialog').filter({ has: shell.locator('.runtime-setup') })
+  if (await shell.evaluate(async () => (await window.nawaRuntimeSetup!.inspect()).offer)) {
     await expect(welcome).toBeVisible()
     await welcome.locator('header button').click()
   }
-  await page.getByRole('button', { name: settings, exact: true }).click()
-  await page.locator('.set-category-select').selectOption('aiModel')
-  await expect(page.locator('.set-category-select option:checked')).toContainText(models)
+  const page = await openSettingsPage(launched, { section: 'aiModel' })
+  await expect(page.locator('[role="tab"][data-section="aiModel"]')).toContainText(models)
+  await expect(page.locator('[role="tab"][data-section="aiModel"]')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  return page
 }
+
 test('remote chat and embedding profiles persist, use their own protected credentials, and apply to real consumers', async () => {
   test.setTimeout(180000)
   const calls: { model: string; authorization: string; input?: unknown }[] = []
@@ -98,8 +110,7 @@ test('remote chat and embedding profiles persist, use their own protected creden
     videoDir: 'remote-models',
   })
   try {
-    let page = launched.page
-    await openModels(page)
+    let page = await openModels(launched)
     let panel = page.getByRole('region', { name: 'Remote models', exact: true })
     const addChat = async (name: string, model: string, key: string) => {
       await panel.getByRole('button', { name: 'Add remote model', exact: true }).click()
@@ -204,8 +215,7 @@ test('remote chat and embedding profiles persist, use their own protected creden
       onboardingSeen: true,
       videoDir: 'remote-models-restart',
     })
-    page = launched.page
-    await openModels(page)
+    page = await openModels(launched)
     panel = page.getByRole('region', { name: 'Remote models', exact: true })
     await expect(panel.getByRole('article')).toHaveCount(3)
     chatA = panel.getByRole('article').filter({ hasText: 'Remote chat renamed' })
@@ -256,8 +266,8 @@ test('a failed remote capability test is retained when the profile is saved', as
     videoDir: 'remote-models-capability',
   })
   try {
-    await openModels(launched.page)
-    const panel = launched.page.getByRole('region', { name: 'Remote models', exact: true })
+    const page = await openModels(launched)
+    const panel = page.getByRole('region', { name: 'Remote models', exact: true })
     await panel.getByRole('button', { name: 'Add remote model', exact: true }).click()
     const editor = panel.getByRole('form', { name: 'Edit remote model', exact: true })
     await editor.getByLabel('Display name', { exact: true }).fill('Plain chat')
@@ -306,23 +316,23 @@ for (const locale of [
       videoDir: `remote-models-${locale.lang}`,
     })
     try {
-      await openModels(launched.page, locale.settings, locale.models)
-      const panel = launched.page.getByRole('region', { name: locale.remote, exact: true })
+      const page = await openModels(launched, locale.models)
+      const panel = page.getByRole('region', { name: locale.remote, exact: true })
       await panel.getByRole('button', { name: locale.add, exact: true }).click()
       await expect(panel.locator('form select').first()).toHaveValue('chat')
       await panel.locator('form select').first().selectOption('embedding')
       await expect(panel.locator('form input[type=checkbox]')).toBeVisible()
-      await expect(launched.page.getByRole('tablist')).toHaveCount(0)
+      await expect(panel.getByRole('tablist')).toHaveCount(0)
       for (const theme of ['light', 'dark']) {
-        await launched.page.evaluate((value) => {
+        await page.evaluate((value) => {
           document.documentElement.dataset.theme = value
         }, theme)
         expect(
-          await launched.page
+          await page
             .locator('.set-pane')
             .evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
           JSON.stringify(
-            await launched.page.locator('.set-pane').evaluate((pane) => {
+            await page.locator('.set-pane').evaluate((pane) => {
               const bounds = pane.getBoundingClientRect()
               return {
                 width: pane.clientWidth,
@@ -341,7 +351,7 @@ for (const locale of [
             }),
           ),
         ).toBe(true)
-        await launched.page.screenshot({
+        await page.screenshot({
           path: screenshotPath(`remote-models-${locale.lang}-${theme}`),
         })
       }

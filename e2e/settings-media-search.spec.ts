@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { launchShell, closeAndSaveVideo, screenshotPath } from './helpers'
+import { launchShell, closeAndSaveVideo, screenshotPath, openSettingsPage } from './helpers'
 
 test('Jev reranking lives in the AI Media & Search pane, saves with it, and reports its own test verdict', async () => {
   // the star prompt card sits over the pane footer on a small window
@@ -11,13 +11,12 @@ test('Jev reranking lives in the AI Media & Search pane, saves with it, and repo
     settings: { starPrompt: { resolved: true } },
     videoDir: 'settings-media-search',
   })
-  const { page, userDataDir } = launched
+  const { userDataDir } = launched
   try {
-    await page.getByRole('button', { name: 'Settings', exact: true }).click()
-    await page.locator('.set-category-select').selectOption('general')
+    const page = await openSettingsPage(launched, { section: 'general' })
     await expect(page.getByRole('switch', { name: 'Jev search reranking' })).toHaveCount(0)
 
-    await page.locator('.set-category-select').selectOption('aiMedia')
+    await page.locator('[role="tab"][data-section="aiMedia"]').click()
     await page.getByRole('button', { name: 'Web search', exact: true }).click()
     await page.getByRole('option', { name: 'Serper', exact: true }).click()
     const block = page.locator('section', {

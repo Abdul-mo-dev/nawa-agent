@@ -8,8 +8,13 @@ const mocks = vi.hoisted(() => ({
   readFileSync: vi.fn(),
   authorizePath: vi.fn(),
   autoReady: true,
+  handle: vi.fn(),
+  once: vi.fn(),
 }))
-vi.mock('electron', () => ({ app: { getPath: () => 'analytics-test' }, ipcMain: {} }))
+vi.mock('electron', () => ({
+  app: { getPath: () => 'analytics-test', once: mocks.once },
+  ipcMain: { handle: mocks.handle },
+}))
 vi.mock('@nawa/project-store', () => ({
   getSourceCatalog: () => ({
     observe: async (path: string) => ({ sourceId: `test-source:${path}` }),
@@ -64,8 +69,12 @@ vi.mock('node:worker_threads', () => ({
 }))
 
 import { Worker } from 'node:worker_threads'
-import { AnalyticsService } from '../src/main/analytics/service'
-import { DEFAULT_ANALYTICS_SETTINGS } from '../src/shared/analytics-api'
+import { AnalyticsService, registerAnalyticsIpc } from '../src/main/analytics/service'
+import {
+  ANALYTICS_CHANGED,
+  ANALYTICS_CHANNEL,
+  DEFAULT_ANALYTICS_SETTINGS,
+} from '../src/shared/analytics-api'
 
 const workers = () =>
   (
@@ -86,6 +95,8 @@ const settle = async () => {
 }
 let service: AnalyticsService
 beforeEach(() => {
+  mocks.handle.mockClear()
+  mocks.once.mockClear()
   vi.useFakeTimers()
   workers().length = 0
   mocks.autoReady = true
@@ -97,6 +108,68 @@ beforeEach(() => {
 afterEach(() => {
   service.stop()
   vi.useRealTimers()
+})
+
+it('shares Analytics configuration with registered Settings without granting data reads or preparation', async () => {
+  const sender = (id: number) =>
+    Object.assign(new EventEmitter(), {
+      id,
+      mainFrame: {},
+      isDestroyed: () => false,
+      send: vi.fn(),
+    })
+  const home = sender(1),
+    settingsWindow = sender(2),
+    other = sender(3)
+  let registered = true
+  const configured = registerAnalyticsIpc({
+    roots: async () => [],
+    isHomeSender: (candidate) => candidate === home,
+    isSettingsSender: (candidate) => registered && candidate === settingsWindow,
+  })
+  const handler = mocks.handle.mock.calls.find(([channel]) => channel === ANALYTICS_CHANNEL)![1]
+  const event = { sender: settingsWindow, senderFrame: settingsWindow.mainFrame }
+  try {
+    await handler({ sender: home, senderFrame: home.mainFrame }, 'settings')
+    await expect(handler(event, 'settings')).resolves.toMatchObject({
+      settings: DEFAULT_ANALYTICS_SETTINGS,
+    })
+    await handler(event, 'saveSettings', DEFAULT_ANALYTICS_SETTINGS)
+    expect(home.send).toHaveBeenCalledWith(ANALYTICS_CHANGED)
+    expect(settingsWindow.send).toHaveBeenCalledWith(ANALYTICS_CHANGED)
+    for (const action of [
+      'progress',
+      'cancel',
+      'import',
+      'prepareSelected',
+      'catalog',
+      'clear',
+      'statuses',
+      'review',
+    ])
+      await expect(handler(event, action, '/workspace')).rejects.toThrow(
+        'only from the Nawa workspace',
+      )
+    for (const invalid of [
+      { sender: settingsWindow, senderFrame: {} },
+      { sender: other, senderFrame: other.mainFrame },
+    ])
+      await expect(handler(invalid, 'settings')).rejects.toThrow('only from the Nawa workspace')
+    settingsWindow.send.mockClear()
+    registered = false
+    await handler(
+      { sender: home, senderFrame: home.mainFrame },
+      'saveSettings',
+      DEFAULT_ANALYTICS_SETTINGS,
+    )
+    expect(settingsWindow.send).not.toHaveBeenCalled()
+    await expect(handler(event, 'settings')).rejects.toThrow('only from the Nawa workspace')
+    expect(workers()).toHaveLength(0)
+    expect(mocks.once).toHaveBeenCalledWith('will-quit', expect.any(Function))
+    expect(mocks.once).not.toHaveBeenCalledWith('before-quit', expect.any(Function))
+  } finally {
+    configured.stop()
+  }
 })
 
 describe('analytics worker admission', () => {

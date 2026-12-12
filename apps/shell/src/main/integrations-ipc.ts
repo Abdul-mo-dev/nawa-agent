@@ -1,7 +1,16 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, clipboard, dialog, ipcMain, type BrowserWindow } from 'electron'
+import { pathToFileURL } from 'node:url'
+import {
+  app,
+  clipboard,
+  dialog,
+  ipcMain,
+  type BrowserWindow,
+  type IpcMainInvokeEvent,
+  type WebContents,
+} from 'electron'
 import {
   agentTarget,
   bundledSkillFrom,
@@ -28,8 +37,9 @@ import {
 
 export interface IntegrationsDeps {
   settingsPath: () => string
-  /** the shell window dialogs attach to */
+  /** The registered shell and Settings windows. Dialogs attach to their initiating window. */
   window: () => BrowserWindow | null
+  settingsWindow?: () => BrowserWindow | null | undefined
   /** directory holding nawa / nawa.cmd and, packaged, skills/nawa/SKILL.md */
   cliDir: string
   /** skills/nawa/SKILL.md (repo file in dev, Resources/cli/skills/... packaged) */
@@ -40,6 +50,25 @@ export interface IntegrationsDeps {
 
 /** Settings → Integrations: probe, install, uninstall, zip. No write happens without a click in that pane. */
 export function registerIntegrationsIpc(deps: IntegrationsDeps): void {
+  const source = new URL(
+    (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) ||
+      pathToFileURL(join(__dirname, '../renderer/index.html')).href,
+  )
+  source.hash = ''
+  const assertAccess = (event: IpcMainInvokeEvent): BrowserWindow => {
+    const window = [deps.window(), deps.settingsWindow?.()].find(
+      (candidate) =>
+        candidate && !candidate.isDestroyed() && candidate.webContents === event.sender,
+    )
+    if (
+      !window ||
+      !event.senderFrame ||
+      event.senderFrame !== window.webContents.mainFrame ||
+      event.senderFrame.url.split('#')[0] !== source.href
+    )
+      throw new Error('Integrations are available only in the registered Nawa application frame.')
+    return window
+  }
   const readBundled = (): Buffer => {
     // The rebrand renamed the skill directory in one call site before; try the
     // configured path first, then the sibling nawa/Nawa locations, so a
@@ -64,15 +93,16 @@ export function registerIntegrationsIpc(deps: IntegrationsDeps): void {
   const ledger = (): SkillLedger => ledgerFromSettings(readAppSettings(deps.settingsPath()))
   const saveLedger = (l: SkillLedger) => writeAppSetting(deps.settingsPath(), LEDGER_KEY, l)
   // the only non-agent directory installSkill may write to is the one the user just picked
-  let pickedSkillDir: string | null = null
-  const vouchedSkillDirs = (): string[] => [
+  const pickedSkillDirs = new WeakMap<WebContents, string>()
+  const vouchedSkillDirs = (sender: WebContents): string[] => [
     ...detectAgents().map((a) => a.skillsDir),
-    ...(pickedSkillDir ? [pickedSkillDir] : []),
+    ...(pickedSkillDirs.has(sender) ? [pickedSkillDirs.get(sender)!] : []),
   ]
   const stateOf = (skillsDir: string): SkillInstallState =>
     readInstallState(skillsDir, bundled(), ledger())
 
-  ipcMain.handle(INTEGRATIONS_CHANNELS.status, (): IntegrationsStatus => {
+  ipcMain.handle(INTEGRATIONS_CHANNELS.status, (event): IntegrationsStatus => {
+    assertAccess(event)
     const launcher = join(deps.cliDir, process.platform === 'win32' ? 'nawa.cmd' : 'nawa')
     const cliBase = {
       ...inspectCliLink({ launcher }),
@@ -113,10 +143,11 @@ export function registerIntegrationsIpc(deps: IntegrationsDeps): void {
 
   ipcMain.handle(
     INTEGRATIONS_CHANNELS.installSkill,
-    (_e, target: { agentId?: AgentId; dir?: string }): SkillInstallState => {
+    (event, target: { agentId?: AgentId; dir?: string }): SkillInstallState => {
+      assertAccess(event)
       const skillsDir = target.dir ?? agentTarget(target.agentId!)?.skillsDir
       if (!skillsDir) throw new Error('unknown skill target')
-      if (target.dir && !isInstallableSkillDir(skillsDir, vouchedSkillDirs())) {
+      if (target.dir && !isInstallableSkillDir(skillsDir, vouchedSkillDirs(event.sender))) {
         throw new Error('unknown skill target')
       }
       const l = ledger()
@@ -128,7 +159,8 @@ export function registerIntegrationsIpc(deps: IntegrationsDeps): void {
 
   ipcMain.handle(
     INTEGRATIONS_CHANNELS.uninstallSkill,
-    (_e, agentId: AgentId): SkillInstallState => {
+    (event, agentId: AgentId): SkillInstallState => {
+      assertAccess(event)
       const target = agentTarget(agentId)
       if (!target) throw new Error('unknown skill target')
       const l = ledger()
@@ -140,37 +172,43 @@ export function registerIntegrationsIpc(deps: IntegrationsDeps): void {
   // dialog titles come from the renderer, which owns the UI language
   ipcMain.handle(
     INTEGRATIONS_CHANNELS.pickSkillDir,
-    async (_e, title: string): Promise<string | null> => {
+    async (event, title: string): Promise<string | null> => {
+      const win = assertAccess(event)
       const opts: Electron.OpenDialogOptions = {
         title: String(title ?? ''),
         properties: ['openDirectory', 'createDirectory'],
       }
-      const win = deps.window()
-      const r = await (win ? dialog.showOpenDialog(win, opts) : dialog.showOpenDialog(opts))
+      const r = await dialog.showOpenDialog(win, opts)
+      assertAccess(event)
       const picked = r.canceled ? null : (r.filePaths[0] ?? null)
-      pickedSkillDir = picked
+      if (picked) pickedSkillDirs.set(event.sender, picked)
+      else pickedSkillDirs.delete(event.sender)
       return picked
     },
   )
 
   ipcMain.handle(
     INTEGRATIONS_CHANNELS.saveSkillZip,
-    async (_e, title: string): Promise<string | null> => {
+    async (event, title: string): Promise<string | null> => {
+      const win = assertAccess(event)
       const skill = bundled()
       const opts: Electron.SaveDialogOptions = {
         title: String(title ?? ''),
         defaultPath: join(app.getPath('downloads'), `nawa-skill-${skill.version}.zip`),
         filters: [{ name: 'ZIP', extensions: ['zip'] }],
       }
-      const win = deps.window()
-      const r = await (win ? dialog.showSaveDialog(win, opts) : dialog.showSaveDialog(opts))
+      const r = await dialog.showSaveDialog(win, opts)
+      assertAccess(event)
       if (r.canceled || !r.filePath) return null
-      writeFileSync(r.filePath, await buildSkillZip(skill))
+      const zip = await buildSkillZip(skill)
+      assertAccess(event)
+      writeFileSync(r.filePath, zip)
       return r.filePath
     },
   )
 
-  ipcMain.handle(INTEGRATIONS_CHANNELS.copyText, (_e, text: string): void => {
+  ipcMain.handle(INTEGRATIONS_CHANNELS.copyText, (event, text: string): void => {
+    assertAccess(event)
     if (typeof text === 'string') clipboard.writeText(text)
   })
 }

@@ -26,8 +26,8 @@ The primary problem was overlapping ownership. The rail, Home panel, document ta
 | Main-chat More repeated rail History and included Hide chat for the central conversation.                                              | Users encountered duplicate navigation and an unclear disappearance action.                                | Removed those items in the main presentation; retained dismissal/history where they serve a separate document or drawer context.                                                                                                               |
 | Editor chat headers began with an unlabelled New action; preview had an attachment button that only listed the already-connected file. | Users had to infer the panel's scope and could mistake a read-only list for attachment support.            | Named File chat headers, grouped actions, and removal of the preview's nonfunctional attachment entry.                                                                                                                                         |
 | Saved conversation titles were not visible in the main header.                                                                         | The current conversation was hard to identify after restoring history.                                     | The active saved title is rendered in the main header; empty chats keep a mode label.                                                                                                                                                          |
-| Settings categories, model setup, integrations, and general preferences had uneven hierarchy.                                          | Frequent preferences were buried among installation/setup material.                                        | General first, six stable categories, grouped General sections, current connections before setup, and collapsed external-assistant instructions.                                                                                               |
-| Switching settings categories could lose integration state; asynchronous failures did not always remain actionable.                    | Users could lose progress or miss a failure after moving away.                                             | Retained visited integration state, per-category scroll positions, busy/unsaved/attention indicators, close protection, and retryable failures.                                                                                                |
+| Settings categories, model setup, integrations, and general preferences had uneven hierarchy.                                          | Frequent preferences were buried among installation/setup material.                                        | A separate resizable Settings window with General first, seven horizontal tabs, grouped General sections, current connections before setup, and collapsed external-assistant instructions.                                                     |
+| Switching settings categories could lose integration state; asynchronous failures did not always remain actionable.                    | Users could lose progress or miss a failure after moving away.                                             | Retained visited settings state, per-tab scroll positions, busy/unsaved/attention indicators, native close protection, and retryable failures.                                                                                                 |
 | Menu focus restoration could override an action's new focus destination; some menus remained open after Tab.                           | Keyboard navigation jumped unexpectedly or left stale popups.                                              | Shared focus-safe dismissal, Tab-out behavior, controlled trigger state, and popup toggle regressions.                                                                                                                                         |
 | Read-only composer Enter and empty queued drafts bypassed visual send restrictions.                                                    | Keyboard behavior did not match the disabled controls.                                                     | Send/queue eligibility now checks read-only, empty, busy, and disabled conditions consistently.                                                                                                                                                |
 | Docking geometry cached the initial reading direction.                                                                                 | Switching to Arabic could choose the wrong insertion edge with few/no visible documents.                   | Docking uses the current direction and a zero-width internal Home slot; geometry regressions cover these cases.                                                                                                                                |
@@ -40,7 +40,8 @@ These changes prioritize predictable actions over decorative restyling. Existing
 | ------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------ |
 | Window header      | Open documents and application commands    | Visible document names, fixed New document, Open documents, application menu         |
 | Main rail          | Global destinations                        | Chat, Files, Conversation history; Settings and Help below                           |
-| Adjacent panel     | One auxiliary section at a time            | Files or Settings; resizable on wider windows, overlay in compact windows            |
+| Adjacent panel     | Browse files and choose sources            | Files; resizable on wider windows, overlay in compact windows                        |
+| Settings window    | App and service configuration              | One separate resizable window, seven horizontal tabs, guarded close                  |
 | History popover    | Find and restore conversations             | Search and the existing categorized Mode/Status/Folder filter                        |
 | Main chat header   | Current conversation                       | Saved title or empty-mode label, New chat, applicable conversation actions           |
 | Composer           | The next request                           | Mode, sources/resources, Tools when applicable, fixed model, message and attachments |
@@ -49,7 +50,7 @@ These changes prioritize predictable actions over decorative restyling. Existing
 | Selection strip    | Actions on explicit checked items          | Count, hidden-selection notice, Chat, selection menu, Clear                          |
 | Document assistant | The open document and its editing context  | File chat title, new/history/options/collapse, same model placement                  |
 
-The native application menu and keyboard shortcuts remain useful alternate access paths. Contextual links that open the relevant Settings category also remain. The removed duplication is the competing on-screen navigation and configuration surfaces that obscured which control owned the task.
+The native application menu and keyboard shortcuts remain useful alternate access paths. Contextual links open the relevant Settings tab and requested subsection. Opening Settings again focuses the existing window and keeps its selected tab; it does not replace Files or chat in the main window. The removed duplication is the competing on-screen navigation and configuration surfaces that obscured which control owned the task.
 
 The activity indicator is conditional: it points to a run or approval requiring attention. It is not another permanent chat-mode destination.
 
@@ -73,24 +74,27 @@ Open Conversation history from the rail. Search and filter in the existing popov
 
 ### Change configuration
 
-Open Settings. In the narrow adjacent panel, choose a category from the labeled selector; the full-width settings presentation retains category navigation. General groups Display, Chat, Files, and Privacy. AI & Models prioritizes configured connections, with setup next to its related model controls. Returning to a category restores its scroll position. Unsaved edits, in-progress operations, and errors remain visible through category/footer indicators.
+Open Settings in its own resizable window. Choose one of the seven horizontal tabs; the strip scrolls when the window is narrow. Choosing Settings again focuses the same window, while contextual links select the appropriate tab and subsection. Files, chat and open documents remain in the main window. General groups Display, Chat, Files, and Privacy. AI & Models prioritizes configured connections, with setup next to its related model controls. Returning to a tab restores its scroll position. Unsaved edits, in-progress operations, and errors remain visible through tab/footer indicators.
 
 ## 4. Settings hierarchy
 
-| Category          | Contents                                                                                  |
+| Tab               | Contents                                                                                  |
 | ----------------- | ----------------------------------------------------------------------------------------- |
 | General           | Language, display and theme, background pattern, chat preferences, file defaults, privacy |
+| Connections       | Google and Microsoft accounts, service permissions, reconnect and provider setup          |
 | AI & Models       | Chat and embedding models, remote API connections, local models and runtimes              |
 | AI Media & Search | Web search, image, video, and file-search providers                                       |
 | Knowledge         | Indexing and table-analysis preferences                                                   |
 | Integrations      | Agent MCP tools, optional MyAgent server, external-assistant skill/MCP setup              |
 | About             | Version and updates                                                                       |
 
-General settings that previously saved automatically retain that behavior. Explicit-save forms retain their save/discard lifecycle. Category changes do not claim a draft was saved. Busy integration operations block unsafe dismissal and failures offer a retry. Existing category IDs are preserved so model-settings shortcuts and saved preferences keep working.
+General settings that previously saved automatically retain that behavior. Explicit-save forms retain their save/discard lifecycle. Tab changes do not claim a draft was saved. Busy settings operations block unsafe dismissal and failures offer a retry. The window close action and OS close control use the same busy/unsaved guard. Keeping edits cancels the pending close request. Existing section IDs are preserved so model-settings shortcuts keep opening the correct tab.
 
 ## 5. Responsive, language, and keyboard behavior
 
-The implementation uses the same actual React components for desktop and narrow-layout checks. Files/Settings occupy one side region rather than creating another main navigation hierarchy. The fixed model slot is shared by both primary chat modes, the six editor assistants, and preview. Long contextual labels can use the remaining toolbar space without pushing the model away.
+The implementation uses the same actual React components for desktop and narrow-layout checks. Files occupies the main window’s side region. Settings has its own resizable window, with one horizontal tab strip and no category dropdown or side navigation. The fixed model slot is shared by both primary chat modes, the six editor assistants, and preview. Long contextual labels can use the remaining toolbar space without pushing the model away.
+
+Settings exposes seven distinct tab/tabpanel pairs. Left/Right Arrow activates neighboring tabs according to the interface direction; Home/End selects the first/last tab. The selected tab remains visible as the strip scrolls. Visited content stays mounted, so keyboard navigation preserves drafts and pending operations.
 
 Document tabs expose filenames, complete accessible names, distinct close labels, and keyboard activation. Hidden internal Home state does not become a keyboard stop in the visible tab strip. RTL tab docking uses the current language after a live switch. Files buttons use action-specific glyphs and accessible labels. Menus report expanded state, dismiss predictably, and avoid stealing focus from a destination opened by a menu command.
 
@@ -105,6 +109,7 @@ Core Japanese composer/status labels and Japanese/Arabic model-picker defaults w
 | Files, selection, working folder   | `apps/shell/src/renderer/src/explorer/ExplorerHome.tsx`, `Tree.tsx`, `FileList.tsx`, `Controls.tsx`, `explorer.css`                                    |
 | File actions and status meaning    | `explorer/Icons.tsx`, `IndexSelectedButton.tsx`, `FileStatusIcon.tsx`, `rag/RagStatus.tsx`, `analytics/AnalyticsStatus.tsx`                            |
 | Settings lifecycle and hierarchy   | `SettingsModal.tsx`, `settings-copy.ts`, `settings.css`, `IntegrationsPane.tsx`, `McpServerSection.tsx`, model settings components                     |
+| Settings window and native close   | `apps/shell/src/main/settings-window.ts`, `src/preload/settings-window.ts`, `src/shared/settings-window-api.ts`, `settings-opener.ts`                  |
 | Main conversation and Tools        | `chat/UniversalChatPanel.tsx`, `WorkspaceChat.tsx`, `general-agent/GeneralAgentChat.tsx`, `AgentTaskOptions.tsx`, `explorer/WorkspaceControlPanel.tsx` |
 | Shared composer and popup behavior | `packages/ui/src/AiComposer.tsx`, `chat-panel.css`, `AnchoredMenu.tsx`, `ChatComposerMenu.tsx`, `ChatOptionsMenu.tsx`, `chat-skills.tsx`               |
 | Document/preview assistants        | `apps/{docs,sheets,slides,pdf,markdown,html}/src/renderer/ai/`, `apps/shell/src/renderer/src/PreviewAssistant.tsx`                                     |
@@ -116,7 +121,7 @@ The browser service in `apps/browser` has its own workspace shell. This desktop 
 
 ## 7. Verification and practical limits
 
-Validation results are recorded below after the final integrated checks. Browser fixtures use the production React components and editor styles with synthetic desktop API responses. They verify renderer interactions and measured layout; they do not substitute for Windows Electron, live provider, filesystem permission, or installer tests.
+The table below records the original UX review’s integrated validation snapshot. Follow-up Settings window checks are identified separately below; the original suite counts are not a new native-window certification. Browser fixtures use the production React components and editor styles with synthetic desktop API responses. They verify renderer interactions and measured layout; they do not substitute for Windows Electron, live provider, filesystem permission, or installer tests.
 
 | Check                                                              | Result                                                                                                                                                                                                                                           |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -136,6 +141,14 @@ Validation results are recorded below after the final integrated checks. Browser
 
 Focused tests additionally cover retained settings operations/errors, source selection across collections, cross-window folder removal, context-menu Open without changing Sources, explicit Chat scope changes, keyboard submission eligibility, and live RTL tab docking. These are included in the complete suites above rather than counted a second time.
 
+### Settings window follow-up — 12 December 2026
+
+The final Settings window implementation passed the shell production build and all 30 workspace TypeScript checks, with the shell checked again after the final deep-link and popup changes. The complete final shell run recorded **2,228 passed, 19 skipped, and one failed** across 223 test files (218 passed, 4 skipped, 1 failed). The remaining failure is the same control-server Unix-socket `listen EPERM` described above; the full command exits nonzero. The 26 native-window controller tests and all renderer/IPC Settings regressions are included in the passing count. An additional 21 focused Electron utilities, Sheets, and Slides tests passed for the affected shutdown and IPC behavior.
+
+The permanent unified Chromium review passed all 26 checks against the final implementation, including real Settings popups, seven tabs, retained drafts, guarded close, main-window reload without replacing the Settings popup, and Files/chat/editor continuity. Three additional popup checks verified model deep links, delayed Local file search focus, and opener-message validation. English/Japanese/Arabic compact layouts passed at 800 and 390 px; the dedicated tab-layout pass also covered 1100, 740, and 420 px. No uncaught page errors were observed. The screenshots use synthetic account/provider data.
+
+Repository ESLint completed with zero errors and 20 existing warnings; changed-file formatting, CSS color tokens, workspace boundaries, help-language structure, and dependency-license checks passed. The affected Electron E2E cases were migrated and discovered successfully. Native-controller tests use Electron mocks and browser checks use Chromium fixtures, so actual Windows window management, native authentication, and installer behavior remain part of the acceptance pass below.
+
 The initial combined file-chat browser run suffered a renderer crash while other heavy builds were running. The complete follow-up, run one editor at a time, passed every variant. The final bundle build also passed after the concurrent build was stopped by the environment. No reproduced product failure was hidden by those retries.
 
 The native Electron specs affected by the navigation change were updated and their Playwright discovery was checked, but the tests were not executed in Electron. The older E2E corpus also contains pre-existing drift: retired Search/Chat-context flows and old `.ex-navigation`/Agent-dialog selectors in `home-search`, `workspace-main-layout`, `preview-tabs`, `language-switch-layout`, `reliability`, and `chat-inline-response`. Those older specs are not evidence of a successful native release gate.
@@ -149,10 +162,10 @@ The full native build requires Rust/Cargo and the platform toolchain. The curren
 After applying the patch and building with the project's documented toolchain, exercise these native boundaries once before producing an installer:
 
 1. Open several Docs/Sheets/PDF/Markdown files. Confirm filenames, closing, keyboard tab activation, drag reordering, tearing a tab into another window, and docking back. Repeat a live English-to-Arabic language switch with one and then no document tabs.
-2. Resize the window and the File chat panel on both sides while editing. Confirm the native editor never covers Files, Settings, or History and that returning from a zero-width panel restores useful bounds.
+2. Resize the main window and the File chat panel on both sides while editing. Confirm the native editor never covers Files or History and that returning from a zero-width panel restores useful bounds. Resize the separate Settings window independently.
 3. Check files across folders, open some of them, filter the tree, visit Recent/Starred, and return. Confirm source selection stays explicit, indexing stays in place, and restoring Workspace history uses its recorded folder. Check sources before sending again; history restoration does not reconstruct the previous checked-file set.
 4. Send one Workspace request and one General Agent task with configured real providers. Check working-folder display, Tools choices, approval/stop behavior, output artifacts, and full-history export.
-5. Edit model settings, switch categories, return, save or discard, and simulate a failed provider/integration operation. Confirm the pending/error state remains visible and retry works.
+5. Open Settings repeatedly and confirm the same window receives focus without changing its selected tab. Follow a model/media settings link and confirm its target tab and subsection open while Files/chat remain in the main window. Edit settings, switch tabs, return, save or discard, and simulate a failed operation. Check the OS close control and application quit while edits or operations are pending, including Keep editing and retry.
 6. Run the normal Windows installer build and installed-app smoke check. This review does not assert that packaging, native focus transfer, or real provider credentials were exercised in the Linux renderer environment.
 
 These checks target the remaining native integration boundary. The implementation and automated renderer verification are complete as recorded above.

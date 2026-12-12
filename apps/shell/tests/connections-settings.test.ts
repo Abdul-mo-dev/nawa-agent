@@ -189,7 +189,7 @@ const setup = (name: string) =>
   host.querySelector<HTMLFormElement>(`[data-setup-provider="${name}"]`)!
 const saved = (id: string) => host.querySelector<HTMLElement>(`[data-account-id="${id}"]`)!
 async function changeCategory(value: string) {
-  await select(host.querySelector<HTMLSelectElement>('.set-category-select')!, value)
+  await click(host.querySelector<HTMLButtonElement>(`[role="tab"][data-section="${value}"]`)!)
 }
 
 describe('Connected accounts settings', () => {
@@ -494,7 +494,11 @@ describe('Connected accounts settings', () => {
     const client = form.querySelector<HTMLInputElement>('input:not([type])')!
     await fill(client, 'draft-client-id')
     await changeCategory('about')
-    expect(host.querySelector('option[value="connections"]')?.textContent).toContain('Unsaved')
+    expect(
+      host
+        .querySelector('[data-section="connections"] .set-nav-activity')
+        ?.getAttribute('aria-label'),
+    ).toContain('Unsaved')
     await click(host.querySelector<HTMLButtonElement>('.set-close')!)
     expect(onClose).not.toHaveBeenCalled()
     expect(host.textContent).toContain('Discard unsaved settings?')
@@ -514,7 +518,7 @@ describe('Connected accounts settings', () => {
     expect(host.querySelector<HTMLButtonElement>('.set-close')!.disabled).toBe(true)
     await act(async () => finish())
     expect(host.querySelector<HTMLButtonElement>('.set-close')!.disabled).toBe(false)
-    expect(host.querySelector('option[value="connections"]')?.textContent).not.toContain('Unsaved')
+    expect(host.querySelector('[data-section="connections"] .set-nav-activity')).toBeNull()
     await click(host.querySelector<HTMLButtonElement>('.set-close')!)
     expect(onClose).toHaveBeenCalledOnce()
   })

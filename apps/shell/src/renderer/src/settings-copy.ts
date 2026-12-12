@@ -1,7 +1,7 @@
-/** Labels for the settings hierarchy in full and compact presentations. */
+/** Labels for the settings tabs and contextual form groups. */
 export const settingsCopy = {
   en: {
-    categories: 'Settings categories',
+    categories: 'Settings sections',
     close: 'Close settings',
     display: 'Display',
     chat: 'Chat',
@@ -16,9 +16,9 @@ export const settingsCopy = {
       error: 'Needs attention',
       unsaved: 'Unsaved',
     },
-    pending: 'Some settings have unsaved changes. Return to the marked category to save them.',
+    pending: 'Some settings have unsaved changes. Return to the marked tab to save them.',
     working: 'A settings operation is in progress.',
-    attention: 'A settings operation needs attention. Return to the marked category for details.',
+    attention: 'A settings operation needs attention. Return to the marked tab for details.',
     integrationsUnavailable: 'Integrations are unavailable in this window.',
     integrationFailed: 'The integration could not be updated. Try again.',
     retry: 'Retry',
@@ -36,7 +36,7 @@ export const settingsCopy = {
     },
   },
   ja: {
-    categories: '設定カテゴリ',
+    categories: '設定タブ',
     close: '設定を閉じる',
     display: '表示',
     chat: 'チャット',
@@ -46,9 +46,9 @@ export const settingsCopy = {
     generalHint:
       'Nawa の表示と、新しいチャットや文書の初期設定を変更できます。変更は自動的に適用されます。',
     states: { busy: '処理中', attention: '要確認', error: '要確認', unsaved: '未保存' },
-    pending: '未保存の設定があります。印の付いたカテゴリに戻って保存してください。',
+    pending: '未保存の設定があります。印の付いたタブに戻って保存してください。',
     working: '設定の処理を実行中です。',
-    attention: '設定の処理を確認してください。印の付いたカテゴリに詳細があります。',
+    attention: '設定の処理を確認してください。印の付いたタブに詳細があります。',
     integrationsUnavailable: 'このウィンドウでは連携機能を利用できません。',
     integrationFailed: '連携を更新できませんでした。もう一度お試しください。',
     retry: '再試行',
@@ -66,7 +66,7 @@ export const settingsCopy = {
     },
   },
   ar: {
-    categories: 'فئات الإعدادات',
+    categories: 'أقسام الإعدادات',
     close: 'إغلاق الإعدادات',
     display: 'العرض',
     chat: 'المحادثة',
@@ -81,10 +81,10 @@ export const settingsCopy = {
       error: 'تحتاج إلى مراجعة',
       unsaved: 'غير محفوظة',
     },
-    pending: 'توجد إعدادات غير محفوظة. ارجع إلى الفئة المحددة لحفظها.',
+    pending: 'توجد إعدادات غير محفوظة. ارجع إلى علامة التبويب المحددة لحفظها.',
     working: 'جارٍ تنفيذ عملية في الإعدادات.',
     attention:
-      'تحتاج عملية في الإعدادات إلى المراجعة. ارجع إلى الفئة المحددة للاطلاع على التفاصيل.',
+      'تحتاج عملية في الإعدادات إلى المراجعة. ارجع إلى علامة التبويب المحددة للاطلاع على التفاصيل.',
     integrationsUnavailable: 'التكاملات غير متاحة في هذه النافذة.',
     integrationFailed: 'تعذّر تحديث التكامل. حاول مرة أخرى.',
     retry: 'إعادة المحاولة',

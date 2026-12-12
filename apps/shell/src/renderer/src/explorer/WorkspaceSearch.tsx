@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FileSearchPage, FileSearchRerank } from '../../../shared/home-api'
 import { markText } from '../../../shared/text-marks'
 import { useI18n, type StringKey } from '../locale'
-import type { SettingsTarget } from '../SettingsModal'
+import type { SettingsTarget } from '../../../shared/settings-window-api'
 import { Icon } from './Icons'
 import { explorerText } from './strings'
 
@@ -50,6 +50,16 @@ export function WorkspaceSearch({
   const input = useRef<HTMLInputElement>(null)
   const q = query.trim()
   const currentQuery = useRef('')
+
+  useEffect(
+    () =>
+      window.aiOffice.onFileSearchSettingsChanged?.(() => {
+        // Discard rankings from the old configuration, including any result still in flight.
+        setRerank(null)
+        setRefresh((value) => value + 1)
+      }),
+    [],
+  )
 
   useEffect(() => {
     if (!active) return

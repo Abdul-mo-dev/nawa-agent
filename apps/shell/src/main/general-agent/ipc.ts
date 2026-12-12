@@ -30,6 +30,7 @@ export function registerGeneralAgentIpc(
   selectedTools?: (selection: ResourceSelection, signal: AbortSignal) => ScopedHostTools,
   artifactChecks: ArtifactCheckOptions = {},
   connections?: AgentConnections,
+  isSettingsSender?: (sender: WebContents) => boolean,
 ) {
   const shellUrl = new URL(
     (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) ||
@@ -57,6 +58,7 @@ export function registerGeneralAgentIpc(
   let draining = false
   let shutdownRequested = false
   app.on('before-quit', (event) => {
+    if (event.defaultPrevented) return
     shutdownRequested = true
     cancelPreparations('Nawa is stopping the general agent.')
     if (draining) {
@@ -140,14 +142,30 @@ export function registerGeneralAgentIpc(
     ))
   ipcMain.handle(GENERAL_AGENT_CHANNEL, async (event, action: unknown, ...args: unknown[]) => {
     const window = getWindow()
+    const configurationAction = action === 'showMcpConfig' || action === 'checkMcpConfig'
     if (
-      !window ||
-      window.isDestroyed() ||
-      window.webContents !== event.sender ||
       !event.senderFrame ||
       event.senderFrame !== event.sender.mainFrame ||
       event.senderFrame.url.split('#')[0] !== shellUrl.href
     )
+      throw new Error('General agent controls are available only in the Nawa desktop workspace.')
+    if (configurationAction) {
+      if (
+        (!window || window.isDestroyed() || window.webContents !== event.sender) &&
+        !isSettingsSender?.(event.sender)
+      )
+        throw new Error('General agent controls are available only in the Nawa desktop workspace.')
+      if (draining || (shutdownRequested && action !== 'checkMcpConfig'))
+        throw new Error('Nawa is stopping the general agent.')
+      const directory = join(app.getPath('userData'), 'general-agent')
+      if (action === 'showMcpConfig') {
+        const file = await prepareAgentMcpConfig(directory)
+        shell.showItemInFolder(file)
+        return
+      }
+      return (await readAgentMcpServers(directory)).map(({ name }) => name)
+    }
+    if (!window || window.isDestroyed() || window.webContents !== event.sender)
       throw new Error('General agent controls are available only in the Nawa desktop workspace.')
     if (owner !== event.sender) {
       cancelPreparations('The Nawa workspace closed while preparing the task.')
@@ -189,19 +207,9 @@ export function registerGeneralAgentIpc(
       'getHistory',
       'getToolDetails',
       'export',
-      'checkMcpConfig',
     ]
     if (draining || (shutdownRequested && !readOnly.includes(String(action))))
       throw new Error('Nawa is stopping the general agent.')
-    if (action === 'showMcpConfig' || action === 'checkMcpConfig') {
-      const directory = join(app.getPath('userData'), 'general-agent')
-      if (action === 'showMcpConfig') {
-        const file = await prepareAgentMcpConfig(directory)
-        shell.showItemInFolder(file)
-        return
-      }
-      return (await readAgentMcpServers(directory)).map(({ name }) => name)
-    }
     const active = getService()
     if (action === 'list') return active.list()
     if (action === 'query') return active.query(args[0] as AgentHistoryQuery | undefined)

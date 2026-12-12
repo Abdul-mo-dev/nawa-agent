@@ -3,7 +3,7 @@ import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:net'
-import { launchShell } from './helpers'
+import { closeAndSaveVideo, launchShell, openSettingsPage, type LaunchedApp } from './helpers'
 
 test('model overview shows both defaults, keeps advanced controls collapsed, and has one embedding editor', async () => {
   const scratch = await mkdtemp(join(tmpdir(), 'nawa-model-overview-')),
@@ -80,45 +80,41 @@ test('model overview shows both defaults, keeps advanced controls collapsed, and
       },
       { model, engine, chatPort, embeddingPort },
     )
-    await openModels(launched.page)
-    await expect(launched.page.locator('.lm-connection-card')).toHaveCount(2)
-    await expect(launched.page.locator('.lm-connection-card').first()).toContainText('Gemma 4 E4B')
-    await expect(launched.page.locator('.lm-connection-card').nth(1)).toContainText(
+    const settingsPage = await openModels(launched)
+    await expect(settingsPage.locator('.lm-connection-card')).toHaveCount(2)
+    await expect(settingsPage.locator('.lm-connection-card').first()).toContainText('Gemma 4 E4B')
+    await expect(settingsPage.locator('.lm-connection-card').nth(1)).toContainText(
       'embeddinggemma-2',
     )
-    await expect(launched.page.locator('.lm-default-badge')).toHaveCount(2)
-    await expect(launched.page.getByRole('tablist')).toHaveCount(0)
-    await expect(launched.page.locator('.lm-editor')).toHaveCount(0)
-    await expect(launched.page.getByLabel('llama-server executable', { exact: true })).toBeHidden()
-    await expect(launched.page.getByLabel('Hugging Face repository', { exact: true })).toBeHidden()
-    await launched.page.screenshot({ path: 'e2e/artifacts/model-overview-light.png' })
-    await launched.page.evaluate(() => (document.documentElement.dataset.theme = 'dark'))
-    await launched.page.screenshot({ path: 'e2e/artifacts/model-overview-dark.png' })
-    await launched.page
-      .getByRole('button', { name: 'Edit model: Gemma 4 E4B', exact: true })
-      .click()
-    await expect(launched.page.getByLabel('Served model alias', { exact: true })).toBeHidden()
-    await launched.page.locator('.lm-advanced > summary').click()
-    await expect(launched.page.getByLabel('Served model alias', { exact: true })).toHaveValue(
+    await expect(settingsPage.locator('.lm-default-badge')).toHaveCount(2)
+    await expect(settingsPage.locator('.set-pane [role="tablist"]')).toHaveCount(0)
+    await expect(settingsPage.locator('.lm-editor')).toHaveCount(0)
+    await expect(settingsPage.getByLabel('llama-server executable', { exact: true })).toBeHidden()
+    await expect(settingsPage.getByLabel('Hugging Face repository', { exact: true })).toBeHidden()
+    await settingsPage.screenshot({ path: 'e2e/artifacts/model-overview-light.png' })
+    await settingsPage.evaluate(() => (document.documentElement.dataset.theme = 'dark'))
+    await settingsPage.screenshot({ path: 'e2e/artifacts/model-overview-dark.png' })
+    await settingsPage.getByRole('button', { name: 'Edit model: Gemma 4 E4B', exact: true }).click()
+    await expect(settingsPage.getByLabel('Served model alias', { exact: true })).toBeHidden()
+    await settingsPage.locator('.lm-advanced > summary').click()
+    await expect(settingsPage.getByLabel('Served model alias', { exact: true })).toHaveValue(
       'gemma-4-e4b',
     )
-    await launched.page.getByRole('button', { name: 'Close editor', exact: true }).click()
-    await launched.page.locator('.set-category-select').selectOption('knowledge')
-    await expect(launched.page.locator('.nawa-knowledge-settings .nawa-rag-settings')).toHaveCount(
-      0,
-    )
-    await launched.page
+    await settingsPage.getByRole('button', { name: 'Close editor', exact: true }).click()
+    await settingsPage.locator('[role="tab"][data-section="knowledge"]').click()
+    await expect(settingsPage.locator('.nawa-knowledge-settings .nawa-rag-settings')).toHaveCount(0)
+    await settingsPage
       .getByRole('button', { name: 'Configure models in AI & Models', exact: true })
       .click()
     await expect(
-      launched.page.getByRole('button', { name: 'Configure embeddings', exact: true }),
+      settingsPage.getByRole('button', { name: 'Configure embeddings', exact: true }),
     ).toHaveAttribute('aria-expanded', 'true')
-    await expect(launched.page.locator('.nawa-rag-settings')).toHaveCount(1)
+    await expect(settingsPage.locator('.nawa-rag-settings')).toHaveCount(1)
     await expect(
-      launched.page.locator('.nawa-rag-settings').getByLabel('Embedding model', { exact: true }),
+      settingsPage.locator('.nawa-rag-settings').getByLabel('Embedding model', { exact: true }),
     ).toBeVisible()
   } finally {
-    await launched.app.close()
+    await closeAndSaveVideo(launched, 'model-overview')
     await rm(scratch, { recursive: true, force: true })
   }
 })
@@ -152,49 +148,49 @@ for (const locale of [
       videoDir: `local-model-${locale.lang}`,
     })
     try {
-      await launched.page.getByRole('button', { name: locale.settings, exact: true }).click()
-      await launched.page.locator('.set-category-select').selectOption('aiModel')
-      await expect(launched.page.locator('.set-category-select option:checked')).toContainText(
-        locale.title,
-      )
-      await expect(launched.page.getByRole('tablist')).toHaveCount(0)
-      await launched.page.getByRole('button', { name: locale.add, exact: true }).click()
-      await launched.page.getByLabel(locale.role, { exact: true }).selectOption('embedding')
-      await expect(launched.page.getByLabel(locale.model, { exact: true })).toBeVisible()
-      await expect(launched.page.getByLabel(locale.name, { exact: true })).toBeVisible()
+      const settingsPage = await openModels(launched)
       await expect(
-        launched.page.locator('.lm-fields input[type="number"]').first(),
-      ).toHaveAttribute('dir', 'ltr')
-      const advanced = launched.page.locator('.lm-advanced > summary')
+        settingsPage.locator('[role="tab"][data-section="aiModel"][aria-selected="true"]'),
+      ).toContainText(locale.title)
+      await expect(settingsPage.locator('.set-pane [role="tablist"]')).toHaveCount(0)
+      await settingsPage.getByRole('button', { name: locale.add, exact: true }).click()
+      await settingsPage.getByLabel(locale.role, { exact: true }).selectOption('embedding')
+      await expect(settingsPage.getByLabel(locale.model, { exact: true })).toBeVisible()
+      await expect(settingsPage.getByLabel(locale.name, { exact: true })).toBeVisible()
+      await expect(settingsPage.locator('.lm-fields input[type="number"]').first()).toHaveAttribute(
+        'dir',
+        'ltr',
+      )
+      const advanced = settingsPage.locator('.lm-advanced > summary')
       await advanced.focus()
       await advanced.press('Enter')
-      await expect(launched.page.locator('.lm-advanced')).toHaveAttribute('open', '')
+      await expect(settingsPage.locator('.lm-advanced')).toHaveAttribute('open', '')
       await advanced.press('Enter')
       for (const theme of ['light', 'dark']) {
-        await launched.page.evaluate(
+        await settingsPage.evaluate(
           (theme) => (document.documentElement.dataset.theme = theme),
           theme,
         )
         await expect
           .poll(() =>
-            launched.page
+            settingsPage
               .locator('.lm-connection-card')
               .first()
               .evaluate((element) => getComputedStyle(element).backgroundColor),
           )
           .toBe(theme === 'light' ? 'rgb(250, 250, 250)' : 'rgb(26, 26, 26)')
-        await launched.page.locator('.set-pane').evaluate((element) => (element.scrollTop = 0))
-        await launched.page.screenshot({
+        await settingsPage.locator('.set-pane').evaluate((element) => (element.scrollTop = 0))
+        await settingsPage.screenshot({
           path: `e2e/artifacts/local-model-${locale.lang}-${theme}.png`,
         })
         expect(
-          await launched.page
+          await settingsPage
             .locator('.set-pane')
             .evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
         ).toBe(true)
       }
     } finally {
-      await launched.app.close()
+      await closeAndSaveVideo(launched, `local-model-${locale.lang}`)
     }
   })
 
@@ -221,25 +217,24 @@ test('official catalogs download verified llama.cpp and GGUF packages', async ()
     expect(result.models).toHaveLength(1)
     expect(result.download.state).toBe('completed')
     expect((await readFile(result.models[0].path)).subarray(0, 4).toString()).toBe('GGUF')
-    await openModels(launched.page)
-    await launched.page.locator('.lm-download-section > summary').click()
-    await expect(launched.page.getByLabel('Downloaded models', { exact: true })).toBeVisible()
-    await launched.page
+    const settingsPage = await openModels(launched)
+    await settingsPage.locator('.lm-download-section > summary').click()
+    await expect(settingsPage.getByLabel('Downloaded models', { exact: true })).toBeVisible()
+    await settingsPage
       .getByLabel('Downloaded models', { exact: true })
       .selectOption(result.models[0].path)
-    await launched.page.getByRole('button', { name: 'Use model file', exact: true }).click()
-    await expect(launched.page.getByLabel('GGUF model', { exact: true })).toHaveValue(
+    await settingsPage.getByRole('button', { name: 'Use model file', exact: true }).click()
+    await expect(settingsPage.getByLabel('GGUF model', { exact: true })).toHaveValue(
       result.models[0].path,
     )
-    await expect(launched.page.locator('.lm-download-section')).not.toHaveAttribute('open')
+    await expect(settingsPage.locator('.lm-download-section')).not.toHaveAttribute('open')
   } finally {
-    await launched.app.close()
+    await closeAndSaveVideo(launched, 'local-model-downloads')
   }
 })
 
-async function openModels(page: Awaited<ReturnType<typeof launchShell>>['page']) {
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await page.locator('.set-category-select').selectOption('aiModel')
+async function openModels(launched: LaunchedApp) {
+  return openSettingsPage(launched, { section: 'aiModel' })
 }
 const freePort = () =>
   new Promise<number>((resolve) => {
@@ -259,21 +254,21 @@ test('AI & Models saves profiles, retains collapsed drafts, and restores after r
   let second: Awaited<ReturnType<typeof launchShell>> | undefined
   let firstClosed = false
   try {
-    await openModels(launched.page)
-    await launched.page.getByRole('button', { name: 'Add local model', exact: true }).click()
-    await launched.page.getByLabel('Display name', { exact: true }).fill('My local chat')
-    await launched.page.getByLabel('GGUF model', { exact: true }).fill(model)
-    await launched.page.getByLabel('llama-server executable', { exact: true }).fill(engine)
-    await launched.page.getByRole('button', { name: 'Close editor', exact: true }).click()
-    await launched.page
+    const settingsPage = await openModels(launched)
+    await settingsPage.getByRole('button', { name: 'Add local model', exact: true }).click()
+    await settingsPage.getByLabel('Display name', { exact: true }).fill('My local chat')
+    await settingsPage.getByLabel('GGUF model', { exact: true }).fill(model)
+    await settingsPage.getByLabel('llama-server executable', { exact: true }).fill(engine)
+    await settingsPage.getByRole('button', { name: 'Close editor', exact: true }).click()
+    await settingsPage
       .getByRole('button', { name: 'Edit model: My local chat', exact: true })
       .click()
-    await expect(launched.page.getByLabel('Display name', { exact: true })).toHaveValue(
+    await expect(settingsPage.getByLabel('Display name', { exact: true })).toHaveValue(
       'My local chat',
     )
-    await launched.page.getByRole('button', { name: 'Save profiles', exact: true }).click()
-    await expect(launched.page.getByText('Profiles saved.', { exact: true })).toBeVisible()
-    await expect(launched.page.getByRole('button', { name: 'Start', exact: true })).toBeEnabled()
+    await settingsPage.getByRole('button', { name: 'Save profiles', exact: true }).click()
+    await expect(settingsPage.getByText('Profiles saved.', { exact: true })).toBeVisible()
+    await expect(settingsPage.getByRole('button', { name: 'Start', exact: true })).toBeEnabled()
     const config = JSON.parse(
       await readFile(join(launched.userDataDir, 'local-models', 'settings-v1.json'), 'utf8'),
     )
@@ -282,37 +277,37 @@ test('AI & Models saves profiles, retains collapsed drafts, and restores after r
       modelPath: model,
       port: 8080,
     })
-    await launched.page.locator('.lm-advanced > summary').click()
-    await launched.page.getByText('Command preview', { exact: true }).click()
-    await expect(launched.page.locator('.lm-code').first()).toContainText('--host" "127.0.0.1')
-    await launched.page.locator('.set-pane').evaluate((element) => (element.scrollTop = 0))
-    await launched.page.screenshot({ path: 'e2e/artifacts/local-model-profiles.png' })
-    await launched.app.close()
+    await settingsPage.locator('.lm-advanced > summary').click()
+    await settingsPage.getByText('Command preview', { exact: true }).click()
+    await expect(settingsPage.locator('.lm-code').first()).toContainText('--host" "127.0.0.1')
+    await settingsPage.locator('.set-pane').evaluate((element) => (element.scrollTop = 0))
+    await settingsPage.screenshot({ path: 'e2e/artifacts/local-model-profiles.png' })
+    await closeAndSaveVideo(launched, 'local-models')
     firstClosed = true
     second = await launchShell({
       userDataDir: launched.userDataDir,
       videoDir: 'local-models-reopened',
     })
-    await openModels(second.page)
-    await second.page
+    const reopenedSettingsPage = await openModels(second)
+    await reopenedSettingsPage
       .getByRole('button', { name: 'Edit model: My local chat', exact: true })
       .click()
-    await expect(second.page.getByLabel('Display name', { exact: true })).toHaveValue(
+    await expect(reopenedSettingsPage.getByLabel('Display name', { exact: true })).toHaveValue(
       'My local chat',
     )
-    await expect(second.page.getByLabel('GGUF model', { exact: true })).toHaveValue(model)
-    await second.page.getByRole('button', { name: 'Delete profile', exact: true }).click()
-    await second.page.getByRole('button', { name: 'Confirm delete', exact: true }).click()
+    await expect(reopenedSettingsPage.getByLabel('GGUF model', { exact: true })).toHaveValue(model)
+    await reopenedSettingsPage.getByRole('button', { name: 'Delete profile', exact: true }).click()
+    await reopenedSettingsPage.getByRole('button', { name: 'Confirm delete', exact: true }).click()
     await expect(
-      second.page.getByText(
+      reopenedSettingsPage.getByText(
         'Create a chat or embedding profile, select a GGUF model, then save and start it.',
         { exact: true },
       ),
     ).toBeVisible()
     expect(await readFile(model)).toHaveLength(8)
   } finally {
-    await second?.app.close()
-    if (!firstClosed) await launched.app.close()
+    if (second) await closeAndSaveVideo(second, 'local-models-reopened')
+    if (!firstClosed) await closeAndSaveVideo(launched, 'local-models')
     await rm(scratch, { recursive: true, force: true })
   }
 })
@@ -358,10 +353,10 @@ test('local llama-server starts, serves verified embeddings, restarts, and stops
         port,
       },
     )
-    await openModels(launched.page)
-    await launched.page.getByRole('button', { name: 'Start', exact: true }).click()
-    await expect(launched.page.locator('.lm-state')).toHaveText('Running', { timeout: 90000 })
-    pid = await launched.page.evaluate(
+    const settingsPage = await openModels(launched)
+    await settingsPage.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(settingsPage.locator('.lm-state')).toHaveText('Running', { timeout: 90000 })
+    pid = await settingsPage.evaluate(
       async () => (await window.nawaLocalModels.inspect()).runtimes[0].pid,
     )
     expect(pid).toBeGreaterThan(0)
@@ -379,37 +374,37 @@ test('local llama-server starts, serves verified embeddings, restarts, and stops
     expect(body.data[0].embedding.length).toBeGreaterThan(100)
     const norm = Math.sqrt(body.data[0].embedding.reduce((sum, n) => sum + n * n, 0))
     expect(norm).toBeCloseTo(1, 3)
-    await launched.page.getByRole('button', { name: 'Use for embeddings', exact: true }).click()
+    await settingsPage.getByRole('button', { name: 'Use for embeddings', exact: true }).click()
     await expect(
-      launched.page.getByText(
+      settingsPage.getByText(
         'Selected for local embeddings. Re-index affected files in Knowledge.',
         { exact: true },
       ),
     ).toBeVisible()
     expect(
-      await launched.page.evaluate(async () => (await window.nawaRag.settings()).settings),
+      await settingsPage.evaluate(async () => (await window.nawaRag.settings()).settings),
     ).toMatchObject({
       backend: 'local',
       baseUrl: `http://127.0.0.1:${port}/v1`,
       model: 'live-embedding',
       enabled: true,
     })
-    await launched.page.getByRole('button', { name: 'Stop', exact: true }).click()
-    await expect(launched.page.locator('.lm-state')).toHaveText('Stopped')
+    await settingsPage.getByRole('button', { name: 'Stop', exact: true }).click()
+    await expect(settingsPage.locator('.lm-state')).toHaveText('Stopped')
     expect(() => process.kill(pid!, 0)).toThrow()
-    await launched.page.getByRole('button', { name: 'Start', exact: true }).click()
-    await expect(launched.page.locator('.lm-state')).toHaveText('Running', { timeout: 90000 })
-    await launched.page
+    await settingsPage.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(settingsPage.locator('.lm-state')).toHaveText('Running', { timeout: 90000 })
+    await settingsPage
       .getByRole('button', { name: 'Edit model: Live embeddings', exact: true })
       .click()
-    const beforeRestart = await launched.page.evaluate(
+    const beforeRestart = await settingsPage.evaluate(
       async () => (await window.nawaLocalModels.inspect()).runtimes[0].pid,
     )
-    await launched.page.getByRole('button', { name: 'Restart', exact: true }).click()
+    await settingsPage.getByRole('button', { name: 'Restart', exact: true }).click()
     await expect
       .poll(
         async () => {
-          const runtime = await launched.page.evaluate(
+          const runtime = await settingsPage.evaluate(
             async () => (await window.nawaLocalModels.inspect()).runtimes[0],
           )
           return runtime.state === 'running' && runtime.pid !== beforeRestart
@@ -417,11 +412,11 @@ test('local llama-server starts, serves verified embeddings, restarts, and stops
         { timeout: 90000 },
       )
       .toBe(true)
-    pid = await launched.page.evaluate(
+    pid = await settingsPage.evaluate(
       async () => (await window.nawaLocalModels.inspect()).runtimes[0].pid,
     )
   } finally {
-    await launched.app.close()
+    await closeAndSaveVideo(launched, 'local-models-runtime')
   }
   expect(() => process.kill(pid!, 0)).toThrow()
 })

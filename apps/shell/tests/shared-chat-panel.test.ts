@@ -19,6 +19,7 @@ const createAgent = vi.fn()
 const closePanel = vi.fn()
 const openEditor = vi.fn()
 const showChat = vi.fn()
+const openSettings = vi.fn()
 const noSubscription = () => () => {}
 let remoteSnapshot: WorkspaceRunSnapshot | null = null
 
@@ -52,6 +53,7 @@ function App({
           setHistoryOpen(false)
         },
         onToggleHistory: () => setHistoryOpen((previous) => !previous),
+        onOpenSettings: openSettings,
         onHelp: vi.fn(),
       }),
       createElement('aside', { id: 'shell-section-panel', hidden: section === null }, section),
@@ -117,6 +119,7 @@ beforeEach(async () => {
   closePanel.mockReset()
   openEditor.mockReset()
   showChat.mockReset()
+  openSettings.mockReset()
   remoteSnapshot = null
   const drafts = createDraftApi()
   const settings = defaultAiSettings()
@@ -311,6 +314,12 @@ it('shares the main panel while preserving drafts and a rail-owned history popup
   await click('Files')
   expect(section.hidden).toBe(false)
   expect(section.textContent).toBe('files')
+  await click('Settings')
+  expect(openSettings).toHaveBeenCalledOnce()
+  expect(section.hidden).toBe(false)
+  expect(section.textContent).toBe('files')
+  expect(host.querySelector('.nawa-workspace-control-panel')).toBe(panel)
+  expect(active().querySelector('textarea')!.value).toBe('General agent draft remains here')
   await click('Conversation history')
   expect(document.querySelector('.nawa-history-panel[role="dialog"]')).not.toBeNull()
   expect(document.querySelector('.nawa-history-panel.is-embedded')).toBeNull()

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import JSZip from 'jszip'
-import { launchShell, closeAndSaveVideo, screenshotPath } from './helpers'
+import { launchShell, closeAndSaveVideo, screenshotPath, waitForSettingsPage } from './helpers'
 
 /**
  * Home file search: names, folders and extracted content over the default
@@ -118,11 +118,18 @@ test.describe('home file search', () => {
 
       // the sort button beside the search box lands on the Jev reranking block of Settings
       await page.locator('.file-search-group .file-search-settings').click()
-      await expect(page.locator('.set-category-select')).toHaveValue('aiMedia')
+      const settingsPage = await waitForSettingsPage(launched.app)
+      await expect(settingsPage.locator('[role="tab"][data-section="aiMedia"]')).toHaveAttribute(
+        'aria-selected',
+        'true',
+      )
       await expect(
-        page.locator('.set-pane-subhead', { hasText: 'Local file search' }),
+        settingsPage.locator('.set-pane-subhead', { hasText: 'Local file search' }),
       ).toBeInViewport()
-      await page.locator('#shell-section-panel .nawa-section-close').click()
+      await Promise.all([
+        settingsPage.waitForEvent('close'),
+        settingsPage.locator('.set-close').click(),
+      ])
 
       // opening a result switches to an editor tab
       await box.fill('meeting')

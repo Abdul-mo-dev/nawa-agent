@@ -180,6 +180,8 @@ export interface HomeApi extends WorkspaceApi {
   rerankSearch(query: { q: string; paths: string[] }): Promise<FileSearchRerank | null>
   getFileSearchSettings(): Promise<FileSearchSettings>
   setFileSearchSettings(patch: Partial<FileSearchSettings>): Promise<FileSearchSettings>
+  /** Another window saved search preferences; refresh the active search if needed. */
+  onFileSearchSettingsChanged?(handler: () => void): () => void
   /** one two-document judgement against the (possibly unsaved) settings */
   testFileSearchRerank(settings: FileSearchSettings): Promise<{ ok: boolean; error?: string }>
   /** starred files (independent of the recent list), newest first (paged) */
@@ -256,11 +258,13 @@ export interface HomeApi extends WorkspaceApi {
   getLanguage(): Promise<UiLanguage>
   /** switch + persist the UI language; main rebuilds its menus to match */
   setLanguage(lang: UiLanguage): Promise<void>
+  /** Applied to every window after a language preference is saved. */
+  onLanguageChanged?(handler: (lang: UiLanguage) => void): () => void
   /** current update channel (persisted in userData/app-settings.json; default 'stable') */
   getUpdateChannel(): Promise<UpdateChannel>
   /** switch + persist the update channel; triggers an immediate update check */
   setUpdateChannel(channel: UpdateChannel): Promise<void>
-  /** a tab asked for the settings modal (composer model chip → AI Model section) */
+  /** Legacy entry point for a requested Settings tab. */
   onOpenSettings(handler: (target: { section: string }) => void): () => void
   /** app version (from package.json / electron app.getVersion) */
   getAppVersion(): Promise<string>
@@ -461,6 +465,7 @@ export const HOME_CHANNELS = {
   rerankSearch: 'home:rerank-search',
   getFileSearchSettings: 'home:get-file-search-settings',
   setFileSearchSettings: 'home:set-file-search-settings',
+  fileSearchSettingsChanged: 'home:file-search-settings-changed',
   testFileSearchRerank: 'home:test-file-search-rerank',
   starred: 'home:starred',
   statPaths: 'home:stat-paths',

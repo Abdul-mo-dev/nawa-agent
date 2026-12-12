@@ -27,6 +27,7 @@ import {
 } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, extname, join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import {
   BrowserWindow,
   Menu,
@@ -106,6 +107,8 @@ import { registerIntegrationsIpc } from './integrations-ipc'
 import { registerChatArtifactsIpc } from './chat-artifacts-ipc'
 import { registerGeneralAgentIpc } from './general-agent/ipc'
 import { registerConnectionsIpc } from './connections/ipc'
+import { registerSettingsWindow } from './settings-window'
+import { setUpdateSettingsWindow } from './update-window'
 import {
   ANALYTICS_ENABLED_KEY,
   analyticsEnabledFrom,
@@ -668,6 +671,19 @@ const tm = (key: Parameters<typeof tMain>[1], params?: Parameters<typeof tMain>[
 
 let shellWindow: BrowserWindow | null = null
 let tabManager: TabManager | null = null
+const isShellSender = (sender: WebContents) =>
+  !!shellWindow && !shellWindow.isDestroyed() && shellWindow.webContents === sender
+const settingsWindow = registerSettingsWindow({
+  rendererUrl:
+    (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) ||
+    pathToFileURL(join(__dirname, '../renderer/index.html')).href,
+  preload: join(__dirname, '../preload/index.js'),
+  isOpener: isShellSender,
+  backgroundColor: () => (nativeTheme.shouldUseDarkColors ? '#171717' : '#ffffff'),
+})
+const isSettingsOrShellSender = (sender: WebContents) =>
+  isShellSender(sender) || settingsWindow.isSender(sender)
+setUpdateSettingsWindow(settingsWindow.getWindow)
 
 /**
  * New file from a folder view: the click remembers the folder per kind, the
@@ -1627,6 +1643,7 @@ function statEntries(paths: string[]): RecentEntry[] {
 function registerHomeIpc(): void {
   registerAppearanceIpc({
     settingsPath: APP_SETTINGS_PATH,
+    isSettingsSender: settingsWindow.isSender,
     isHomeSender: (sender) =>
       !shellWindow?.isDestroyed() && shellWindow?.webContents.id === sender.id,
     isEditorSender: (sender) => {
@@ -1635,20 +1652,13 @@ function registerHomeIpc(): void {
     },
     assertSender: assertDirectoryStagePicker,
   })
-  const localModels = registerLocalModelsIpc(
-    (sender) => !shellWindow?.isDestroyed() && shellWindow?.webContents.id === sender.id,
-  )
-  registerModelReadinessIpc(
-    (sender) => !shellWindow?.isDestroyed() && shellWindow?.webContents.id === sender.id,
-    localModels,
-  )
-  registerRuntimeSetupIpc(
-    (sender) => !shellWindow?.isDestroyed() && shellWindow?.webContents.id === sender.id,
-    localModels,
-  )
+  const localModels = registerLocalModelsIpc(isSettingsOrShellSender)
+  registerModelReadinessIpc(isSettingsOrShellSender, localModels)
+  registerRuntimeSetupIpc(isSettingsOrShellSender, localModels)
   const workspaces = (workspaceAccess = registerWorkspaceIpc({
     initialRoot: defaultSaveDir,
     getWindow: () => shellWindow,
+    isSettingsSender: settingsWindow.isSender,
     // Home is rendered in the shell window; its TabRecord intentionally has no view.
     isHomeSender: (sender) =>
       !shellWindow?.isDestroyed() && shellWindow?.webContents.id === sender.id,
@@ -1667,7 +1677,7 @@ function registerHomeIpc(): void {
     },
   }))
 
-  const connections = registerConnectionsIpc(() => shellWindow)
+  const connections = registerConnectionsIpc(() => shellWindow, settingsWindow.getWindow)
   const agentFolder = registerGeneralAgentIpc(
     () => shellWindow,
     workspaces.authorizeFolder,
@@ -1675,6 +1685,7 @@ function registerHomeIpc(): void {
     workspaces.selectedTools,
     { cli: bundledCliRunner },
     connections,
+    settingsWindow.isSender,
   )
 
   registerChatArtifactsIpc({
@@ -1839,6 +1850,9 @@ function registerHomeIpc(): void {
       const store = createAiSettingsStore(safeStorage)
       const settings = store.read<Record<string, unknown>>(APP_SETTINGS_PATH(), {})
       store.write(APP_SETTINGS_PATH(), { ...settings, fileSearch: next })
+      for (const win of [shellWindow, settingsWindow.getWindow()]) {
+        if (win && !win.isDestroyed()) win.webContents.send(HOME_CHANNELS.fileSearchSettingsChanged)
+      }
       return next
     },
   )
@@ -2411,8 +2425,11 @@ function registerHomeIpc(): void {
   ipcMain.handle(HOME_CHANNELS.getDefaultAppStatus, () => defaultApp.status())
   ipcMain.handle(HOME_CHANNELS.setDefaultApp, () => defaultApp.set())
 
-  ipcMain.handle(HOME_CHANNELS.pickDefaultSaveDir, async (): Promise<string | null> => {
-    const result = await showOpenDialogWithMemory(dialog, shellWindow, {
+  ipcMain.handle(HOME_CHANNELS.pickDefaultSaveDir, async (event): Promise<string | null> => {
+    if (event.senderFrame !== event.sender.mainFrame || !isSettingsOrShellSender(event.sender))
+      throw new Error('Choose a save folder from Nawa Settings.')
+    const parent = BrowserWindow.fromWebContents(event.sender) ?? shellWindow
+    const result = await showOpenDialogWithMemory(dialog, parent, {
       title: tm('dlgPickSaveDir'),
       defaultPath: defaultSaveDir(),
       properties: ['openDirectory', 'createDirectory'],
@@ -2420,7 +2437,7 @@ function registerHomeIpc(): void {
     const picked = result.filePaths[0]
     if (result.canceled || !picked) return null
     if (!isUsableSaveDir(picked)) {
-      showErrorDialog(shellWindow, tm('errSaveDirUnusable'), picked)
+      showErrorDialog(parent, tm('errSaveDirUnusable'), picked)
       return null
     }
     writeAppSetting(APP_SETTINGS_PATH(), DEFAULT_SAVE_DIR_KEY, picked)
@@ -3598,14 +3615,9 @@ registerDesktopAiSearchIpc()
 registerDocsAiIpc()
 ipcMain.handle('ai:open-model-settings', (event) => {
   assertDirectoryStagePicker(event.sender)
-  const win = shellWindow
-  if (!win || win.isDestroyed()) return
-  // the request may come from a detached window or while the shell is minimized
-  if (win.isMinimized()) win.restore()
-  win.show()
-  win.focus()
-  // Settings lives beside the current document in the shared shell.
-  win.webContents.send(HOME_CHANNELS.openSettings, { section: 'aiModel' })
+  if (event.senderFrame !== event.sender.mainFrame)
+    throw new Error('Open model settings from the Nawa application.')
+  return settingsWindow.open({ section: 'aiModel' })
 })
 registerProjectIpc()
 registerChatSkillsIpc()
@@ -3614,6 +3626,7 @@ registerHomeIpc()
 registerIntegrationsIpc({
   settingsPath: APP_SETTINGS_PATH,
   window: () => shellWindow,
+  settingsWindow: settingsWindow.getWindow,
   cliDir: app.isPackaged
     ? join(process.resourcesPath, 'cli')
     : join(APPS_ROOT, '..', 'packages', 'cli', 'bin'),
@@ -3935,7 +3948,8 @@ app.whenReady().then(async () => {
   )
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createShellWindow()
+    // Settings can remain open after the main window was closed.
+    if (!shellWindow || shellWindow.isDestroyed()) createShellWindow()
   })
 })
 
@@ -3946,7 +3960,8 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
 
-app.on('before-quit', () => {
+app.on('before-quit', (event) => {
+  if (event.defaultPrevented) return
   // No close prompt may fall through to "Save" during shutdown
   markSheetsShuttingDown()
   stopSheetsSidecar()

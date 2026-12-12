@@ -66,16 +66,18 @@ function fixture() {
   })
   const sender = makeSender(),
     otherShell = makeSender(),
+    settings = makeSender('http://localhost:5199/#settings'),
     editor = makeSender('nawa-app://docs/index.html?file=example.docx'),
     foreign = makeSender('https://example.org/')
   const assertSender = vi.fn()
   registerAppearanceIpc({
     settingsPath: () => settingsPath,
     isHomeSender: (candidate) => candidate === sender || candidate === otherShell,
+    isSettingsSender: (candidate) => candidate === settings,
     isEditorSender: (candidate) => candidate === editor,
     assertSender,
   })
-  mocks.contents.mockReturnValue([sender, otherShell, editor, foreign])
+  mocks.contents.mockReturnValue([sender, otherShell, settings, editor, foreign])
   const get = mocks.handlers.get(HOME_CHANNELS.getAppearancePreferences)!
   const set = mocks.handlers.get(HOME_CHANNELS.setAppearancePreferences)!
   const editorGet = mocks.handlers.get(GET_EDITOR_APPEARANCE_PREFERENCES)!
@@ -83,10 +85,32 @@ function fixture() {
   mocks.invoke.mockImplementation(async (channel, ...args) =>
     mocks.handlers.get(channel)!(event, ...args),
   )
-  return { sender, otherShell, editor, foreign, assertSender, event, get, set, editorGet }
+  return { sender, otherShell, settings, editor, foreign, assertSender, event, get, set, editorGet }
 }
 
 describe('appearance IPC and preload', () => {
+  it('shares persisted preferences with the registered native Settings frame while rejecting lookalike pages', () => {
+    const { settings, sender, editor, foreign, get, set } = fixture()
+    const event = { sender: settings, senderFrame: settings.mainFrame }
+    expect(get(event)).toEqual(DEFAULT_APPEARANCE_PREFERENCES)
+    const next = set(event, { pattern: 'none' })
+    expect(sender.send).toHaveBeenCalledWith(APPEARANCE_PREFERENCES_CHANGED, next)
+    expect(settings.send).toHaveBeenCalledWith(APPEARANCE_PREFERENCES_CHANGED, next)
+    expect(editor.send).toHaveBeenCalledWith(APPEARANCE_PREFERENCES_CHANGED, next)
+    expect(() => set({ ...event, senderFrame: { ...settings.mainFrame } }, {})).toThrow(
+      'main application frame',
+    )
+    foreign.mainFrame.url = settings.mainFrame.url
+    expect(() => get({ sender: foreign, senderFrame: foreign.mainFrame })).toThrow(
+      'main application frame',
+    )
+    settings.mainFrame.url = 'http://localhost:5199/other.html#settings'
+    expect(() => get(event)).toThrow('main application frame')
+    settings.send.mockClear()
+    set({ sender, senderFrame: sender.mainFrame }, { pattern: 'floral' })
+    expect(settings.send).not.toHaveBeenCalled()
+  })
+
   it('gives registered file editors a read-only bridge and live saved preferences', async () => {
     const { editor, set, event } = fixture()
     const bridge = mocks.exposed.get('nawaAppearance') as {

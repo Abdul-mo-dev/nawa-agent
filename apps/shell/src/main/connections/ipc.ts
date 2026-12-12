@@ -14,12 +14,18 @@ import { safeConnectionError } from './errors'
 
 export function registerConnectionsIpc(
   getWindow: () => BrowserWindow | null | undefined,
+  getSettingsWindow?: () => BrowserWindow | null | undefined,
 ): ConnectionsService {
   const source = new URL(
     (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) ||
       pathToFileURL(join(__dirname, '../renderer/index.html')).href,
   )
   source.hash = ''
+  const registeredWindows = () => new Set([getWindow(), getSettingsWindow?.()])
+  const trusted = (window: BrowserWindow | null | undefined): window is BrowserWindow =>
+    !!window &&
+    !window.isDestroyed() &&
+    window.webContents.mainFrame.url.split('#')[0] === source.href
   const defaults: Partial<Record<'google' | 'microsoft', OAuthClientConfig>> = {}
   if (process.env.NAWA_GOOGLE_CLIENT_ID)
     defaults.google = {
@@ -47,28 +53,22 @@ export function registerConnectionsIpc(
     openExternal: (url) => shell.openExternal(url),
     defaults,
     changed: () => {
-      const window = getWindow()
-      try {
-        if (
-          window &&
-          !window.isDestroyed() &&
-          window.webContents.mainFrame.url.split('#')[0] === source.href
-        )
-          window.webContents.send(CONNECTIONS_CHANGED)
-      } catch {
-        /* A closing renderer reloads metadata on its next visit. */
+      for (const window of registeredWindows()) {
+        try {
+          if (trusted(window)) window.webContents.send(CONNECTIONS_CHANGED)
+        } catch {
+          /* A closing renderer reloads metadata on its next visit. */
+        }
       }
     },
   })
   ipcMain.handle(CONNECTIONS_CHANNEL, async (event, action: unknown, ...args: unknown[]) => {
-    const window = getWindow()
     if (
-      !window ||
-      window.isDestroyed() ||
-      event.sender !== window.webContents ||
       !event.senderFrame ||
-      event.senderFrame !== window.webContents.mainFrame ||
-      event.senderFrame.url.split('#')[0] !== source.href
+      event.senderFrame !== event.sender.mainFrame ||
+      ![...registeredWindows()].some(
+        (window) => trusted(window) && event.sender === window.webContents,
+      )
     )
       throw new Error('Connected accounts can be managed only in Nawa settings.')
     if (args.length > 1) throw new Error('Invalid connection request.')
@@ -105,7 +105,9 @@ export function registerConnectionsIpc(
       throw safeConnectionError(error)
     }
   })
-  app.on('before-quit', () => service.cancel())
+  app.on('before-quit', (event) => {
+    if (!event.defaultPrevented) service.cancel()
+  })
   app.once('will-quit', () => service.dispose())
   return service
 }

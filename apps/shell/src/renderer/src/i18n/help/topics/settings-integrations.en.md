@@ -4,7 +4,9 @@
 
 ## Opening settings
 
-Open **Settings** from the navigation rail. Its seven categories are **General**, **Connections**, **AI & Models**, **AI Media & Search**, **Knowledge**, **Integrations** and **About**.
+Open **Settings** from the navigation rail. It opens in its own resizable window, with seven horizontal tabs: **General**, **Connections**, **AI & Models**, **AI Media & Search**, **Knowledge**, **Integrations** and **About**. Choosing Settings again brings the same window to the front and preserves the selected tab. Links to particular settings open the relevant tab and, where applicable, its requested section. Files, chat and documents stay in the main window.
+
+Scroll the tab strip in a narrow window. When a tab has focus, use Left/Right Arrow to select its neighbor, or Home/End for the first/last tab; arrow navigation follows the interface direction. Switching tabs retains unsaved fields, pending setup and scroll position. Use Save or Apply where provided. Closing with unsaved changes offers Keep editing or Discard and close; a running settings operation can temporarily prevent closing.
 
 AI model configuration has its own article; **AI Media & Search** is where you turn image generation, image analysis, video analysis, web search and local file search on per provider.
 

@@ -355,65 +355,6 @@
   gap: 5px;
 }
 
-/* Settings keeps its existing behavior inside the bounded section. */
-.nawa-shell-section .set-header {
-  display: none;
-}
-.nawa-shell-section .set-panel,
-.nawa-shell-section .set-pane {
-  background: transparent;
-}
-.nawa-shell-section .set-body {
-  flex-direction: column;
-}
-.nawa-shell-section .set-panel .set-nav {
-  display: none;
-}
-.nawa-shell-section .set-category-picker {
-  display: flex;
-}
-.nawa-shell-section .set-pane {
-  padding: 14px;
-  overscroll-behavior: contain;
-}
-.nawa-shell-section .set-field {
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 12px 0;
-}
-.nawa-shell-section .set-field-text {
-  flex-basis: 100%;
-}
-.nawa-shell-section .set-field:has(.set-switch) {
-  flex-wrap: nowrap;
-}
-.nawa-shell-section .set-field:has(.set-switch) .set-field-text {
-  flex: 1;
-}
-.nawa-shell-section :is(.set-input, .set-dd, .set-field-stack) {
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-}
-.nawa-shell-section
-  :is(.nawa-model-fields, .nawa-local-grid, .nawa-data-settings-grid, .nawa-rag-grid) {
-  grid-template-columns: minmax(0, 1fr);
-}
-.nawa-shell-section .set-btn {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  height: auto;
-  min-height: 32px;
-}
-.nawa-shell-section
-  :is(.set-pane-footer, .nawa-model-actions, .nawa-models-title, .set-close-prompt) {
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.nawa-shell-section .set-close-prompt {
-  padding: 12px;
-}
-
 /* Compact windows use the same section as an overlay, leaving the rail reachable. */
 .nawa-shell.is-compact-shell .nawa-shell-section {
   grid-area: 1 / 1 / -1 / -1;

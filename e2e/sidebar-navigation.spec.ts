@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { launchShell, closeAndSaveVideo } from './helpers'
+import { launchShell, closeAndSaveVideo, openSettingsPage } from './helpers'
 
 for (const [lang, removedLabel] of [
   ['en', 'Ask AI'],
@@ -103,9 +103,10 @@ for (const [lang, removedLabel] of [
       await page.keyboard.press('Escape')
       const filter = panel.locator('#shell-file-filter')
       await filter.fill('document')
-      await page.getByTestId('shell-destination-settings').click()
-      await expect(panel).toHaveAttribute('data-section', 'settings')
-      await page.getByTestId('shell-destination-files').click()
+      const settings = await openSettingsPage(launched)
+      await expect(panel).toHaveAttribute('data-section', 'files')
+      await settings.locator('.set-close').click()
+      await expect.poll(() => settings.isClosed()).toBe(true)
       await expect(filter).toHaveValue('document')
       await filter.press('Escape')
       await expect(filter).toHaveValue('')

@@ -115,6 +115,34 @@ describe('update window — settings-facing surface', () => {
     expect(pushes[1]!.state!.percent).toBe(42)
   })
 
+  it('keeps About in the registered Settings window in sync and skips a closed window', async () => {
+    const mod = await loadModule()
+    const settings = new FakeBrowserWindow({}) as unknown as Electron.BrowserWindow
+    const send = vi.spyOn(settings.webContents, 'send')
+    mod.setUpdateSettingsWindow(() => settings)
+    mod.showUpdateWindow(parent, state('downloading'), actions())
+    mod.pushUpdateState({ percent: 55 })
+    expect(send).toHaveBeenCalledWith(
+      'update:state-changed',
+      expect.objectContaining({ percent: 55 }),
+    )
+    const calls = send.mock.calls.length
+    vi.spyOn(settings, 'isDestroyed').mockReturnValue(true)
+    mod.pushUpdateState({ percent: 60 })
+    expect(send).toHaveBeenCalledTimes(calls)
+  })
+
+  it('parents an update opened from Settings to that window', async () => {
+    const mod = await loadModule()
+    const settings = new FakeBrowserWindow({}) as unknown as Electron.BrowserWindow
+    mod.setUpdateSettingsWindow(() => settings)
+    mod.showUpdateWindow(parent, state('available'), actions())
+    mod.closeUpdateWindow()
+    winOptions.length = 0
+    handlers.get('update:open-for-update')!({ sender: settings.webContents })
+    expect(winOptions[0]!.parent).toBe(settings)
+  })
+
   it('open-for-update surfaces the dialog and starts a download that never began', async () => {
     const mod = await loadModule()
     const act = actions()

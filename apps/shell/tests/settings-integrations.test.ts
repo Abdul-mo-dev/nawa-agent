@@ -206,10 +206,8 @@ describe('Settings → Integrations', () => {
       '/home/u/.claude/skills/nawa/SKILL.md',
     )
     expect(read).toHaveBeenCalledOnce()
-    const option = host.querySelector<HTMLOptionElement>(
-      '.set-category-select option[value="integrations"]',
-    )!
-    expect(option.textContent).toContain('Unsaved')
+    const activity = host.querySelector('[data-section="integrations"] .set-nav-activity')!
+    expect(activity.getAttribute('aria-label')).toContain('Unsaved')
   })
 
   it('keeps failed writes visible and retryable without losing their confirmation', async () => {
@@ -261,23 +259,16 @@ describe('Settings → Integrations', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
-  it('restores each category scroll position when using the compact category selector', async () => {
+  it('restores each section scroll position when switching settings tabs', async () => {
     await openIntegrations({ status: async () => baseStatus() })
     const pane = host.querySelector<HTMLElement>('.set-pane')!
-    const selector = host.querySelector<HTMLSelectElement>('.set-category-select')!
     pane.scrollTop = 280
-    await act(async () => {
-      selector.value = 'about'
-      selector.dispatchEvent(new Event('change', { bubbles: true }))
-    })
+    await click(buttonWithText('About'))
     expect(pane.scrollTop).toBe(0)
     pane.scrollTop = 40
-    await act(async () => {
-      selector.value = 'integrations'
-      selector.dispatchEvent(new Event('change', { bubbles: true }))
-    })
+    await click(buttonWithText('Integrations'))
     expect(pane.scrollTop).toBe(280)
-    expect(host.querySelector('.set-nav-item.active')?.getAttribute('aria-current')).toBe('page')
+    expect(host.querySelector('.set-nav-item.active')?.getAttribute('aria-selected')).toBe('true')
   })
 
   it('names the bare command once nawa is on the PATH and runs the app as Node on Windows', () => {

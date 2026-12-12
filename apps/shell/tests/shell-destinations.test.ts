@@ -26,6 +26,7 @@ const navigationDefaults = {
   chatActive: true,
   historyOpen: false,
   onToggleHistory: () => {},
+  onOpenSettings: () => {},
 }
 let box: HTMLDivElement, root: Root
 beforeEach(() => {
@@ -77,8 +78,9 @@ it('shows an actionable waiting state in the permanent navigation while an edito
   await act(async () => activity.click())
   expect(openActivity).toHaveBeenCalledOnce()
 })
-it('keeps section state independent of the rail history popup and current conversation', async () => {
+it('opens Settings independently of Files, rail history, and the current conversation', async () => {
   const showChat = vi.fn()
+  const openSettings = vi.fn()
   function Navigation() {
     const [panel, setPanel] = useState<ShellPanel>(null)
     const [historyOpen, setHistoryOpen] = useState(false)
@@ -88,6 +90,7 @@ it('keeps section state independent of the rail history popup and current conver
       chatActive: true,
       onTogglePanel: (next) => setPanel((current) => toggleShellPanel(current, next)),
       onToggleHistory: () => setHistoryOpen((open) => !open),
+      onOpenSettings: openSettings,
       onShowChat: () => {
         showChat()
       },
@@ -97,24 +100,27 @@ it('keeps section state independent of the rail history popup and current conver
   await act(async () => root.render(createElement(Navigation)))
   const button = (name: string) =>
     box.querySelector<HTMLButtonElement>(`[data-testid="shell-destination-${name}"]`)!
-  expect(box.querySelectorAll('[aria-controls="shell-section-panel"]')).toHaveLength(2)
-  for (const name of ['files', 'settings']) {
-    await act(async () => button(name).click())
-    expect(
-      box.querySelectorAll('[aria-controls="shell-section-panel"][aria-expanded="true"]'),
-    ).toHaveLength(1)
-    expect(button(name).getAttribute('aria-expanded')).toBe('true')
-    expect(button(name).getAttribute('aria-controls')).toBe(SHELL_SECTION_PANEL_ID)
-  }
+  expect(box.querySelectorAll('[aria-controls="shell-section-panel"]')).toHaveLength(1)
+  await act(async () => button('files').click())
+  expect(button('files').getAttribute('aria-expanded')).toBe('true')
+  expect(button('files').getAttribute('aria-controls')).toBe(SHELL_SECTION_PANEL_ID)
+  await act(async () => button('settings').click())
+  expect(openSettings).toHaveBeenCalledOnce()
+  expect(button('files').getAttribute('aria-expanded')).toBe('true')
+  expect(button('settings').hasAttribute('aria-expanded')).toBe(false)
+  expect(button('settings').hasAttribute('aria-controls')).toBe(false)
   await act(async () => button('history').click())
   expect(button('history').getAttribute('aria-expanded')).toBe('true')
   expect(button('history').getAttribute('aria-haspopup')).toBe('dialog')
   expect(button('history').hasAttribute('aria-controls')).toBe(false)
-  expect(button('settings').getAttribute('aria-expanded')).toBe('true')
+  await act(async () => button('settings').click())
+  expect(openSettings).toHaveBeenCalledTimes(2)
+  expect(button('history').getAttribute('aria-expanded')).toBe('true')
+  expect(button('files').getAttribute('aria-expanded')).toBe('true')
   await act(async () => button('history').click())
   expect(button('history').getAttribute('aria-expanded')).toBe('false')
-  expect(button('settings').getAttribute('aria-expanded')).toBe('true')
-  await act(async () => button('settings').click())
+  expect(button('files').getAttribute('aria-expanded')).toBe('true')
+  await act(async () => button('files').click())
   expect(box.querySelectorAll('[aria-expanded="true"]')).toHaveLength(0)
   expect(showChat).not.toHaveBeenCalled()
   await act(async () =>
@@ -192,8 +198,10 @@ it('restores the adjacent section and honors an explicitly closed panel over leg
   expect(initialShellPanel()).toBeNull()
   localStorage.setItem('nawa.shell.destination.v1', 'files')
   expect(initialShellPanel()).toBe('files')
-  rememberShellPanel('settings')
-  expect(initialShellPanel()).toBe('settings')
+  rememberShellPanel('files')
+  expect(initialShellPanel()).toBe('files')
+  localStorage.setItem(SHELL_PANEL_KEY, 'settings')
+  expect(initialShellPanel()).toBeNull()
   localStorage.setItem(SHELL_PANEL_KEY, 'history')
   expect(initialShellPanel()).toBeNull()
   localStorage.setItem(SHELL_PANEL_KEY, 'search')

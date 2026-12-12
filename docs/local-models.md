@@ -30,7 +30,7 @@ EmbeddingGemma 2 profiles use its documented retrieval prefixes (`task: search r
 
 ## Downloads and storage
 
-Engines and weights are stored under `userData/local-models`, separately from Nawa's installer. Open that directory from the settings panel. `settings-v1.json` holds saved profiles; `engines` and `models` hold downloaded packages. Existing external model files remain in their original locations.
+Engines and weights are stored under `userData/local-models`, separately from Nawa's installer. Open that directory from the **AI & Models** tab in the Settings window. `settings-v1.json` holds saved profiles; `engines` and `models` hold downloaded packages. Existing external model files remain in their original locations.
 
 - Engine assets come from the official `ggml-org/llama.cpp` GitHub release API and require published SHA-256 digests. ZIP paths, links and decompression limits are checked before publication.
 - GGUF downloads use a pinned Hugging Face commit and LFS SHA-256 metadata. Split models download and verify every shard before the package appears in the library. Only the first shard is listed for selection.

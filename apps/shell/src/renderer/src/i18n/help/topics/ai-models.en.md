@@ -4,9 +4,9 @@
 
 ## Providers and models
 
-Models and keys are configured in Settings (the Settings button at the bottom left of Home):
+Open Settings from the navigation rail, then choose the **AI & Models** tab in its separate window to configure chat models and keys:
 
-- **Custom endpoints (BYOK)**: Settings ▸ AI takes a base URL and API key per protocol — OpenAI-compatible, Anthropic, Gemini, DeepSeek, DashScope (qwen) and more. Keys are stored in the app's settings file on this machine and sent only in request headers.
+- **Custom endpoints (BYOK)**: Settings ▸ AI & Models takes a base URL and API key per protocol — OpenAI-compatible, Anthropic, Gemini, DeepSeek, DashScope (qwen) and more. Keys are stored in the app's settings file on this machine and sent only in request headers.
 - A different model can be picked per capability: chat/generation, image generation, image analysis.
 - **Connection test**: verify endpoint reachability and model visibility before saving.
 - Base URLs may carry a path and query string (gateway-style); endpoint paths are appended correctly.

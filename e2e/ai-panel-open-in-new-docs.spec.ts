@@ -1,7 +1,14 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { launchShell, createNewFile, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
+import {
+  launchShell,
+  createNewFile,
+  closeAndSaveVideo,
+  waitForPageWithUrl,
+  openSettingsPage,
+  type LaunchedApp,
+} from './helpers'
 
 /**
  * Settings → General → "Open the AI panel in new documents" (upstream issue #1589), the way the
@@ -17,14 +24,13 @@ async function aiPanelState(
   return (await editor.locator('.ai-dock.collapsed').count()) > 0 ? 'collapsed' : 'expanded'
 }
 
-async function turnOffOpenInNewDocs(page: import('@playwright/test').Page): Promise<void> {
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await page.locator('.set-category-select').selectOption('general')
+async function turnOffOpenInNewDocs(launched: LaunchedApp): Promise<void> {
+  const page = await openSettingsPage(launched, { section: 'general' })
   // role=switch, not an implicit button
   const toggle = page.getByRole('switch', { name: 'Open the AI panel in new documents' })
   if ((await toggle.getAttribute('aria-checked')) === 'true') await toggle.click()
   await expect(toggle).toHaveAttribute('aria-checked', 'false')
-  await page.locator('#shell-section-panel .nawa-section-close').click()
+  await Promise.all([page.waitForEvent('close'), page.locator('.set-close').click()])
 }
 
 test.describe('#1589 the "open the AI panel in new documents" setting', () => {
@@ -33,7 +39,7 @@ test.describe('#1589 the "open the AI panel in new documents" setting', () => {
     const first = await launchShell({ onboardingSeen: true, videoDir: 'ai-panel-1589-on' })
     let userDataDir: string
     try {
-      await turnOffOpenInNewDocs(first.page)
+      await turnOffOpenInNewDocs(first)
       // the write half: the flag has to be on disk, not only in the shell's cache
       const saved = JSON.parse(await readFile(join(first.userDataDir, 'app-settings.json'), 'utf8'))
       expect(saved.aiPanelOpenInNewDocs).toBe(false)

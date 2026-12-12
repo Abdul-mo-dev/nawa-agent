@@ -24,6 +24,7 @@ import { getSourceCatalog } from '@nawa/project-store'
 interface Options {
   roots(): Promise<string[]>
   isHomeSender(sender: WebContents): boolean
+  isSettingsSender?(sender: WebContents): boolean
   onPrepared?(folder: string, sources: { path: string; hash: string }[]): Promise<void>
   onCleared?(folder: string): Promise<void>
   onCancelled?(): void
@@ -79,7 +80,8 @@ export class AnalyticsService {
   private changed(): void {
     for (const [id, c] of this.clients) {
       if (c.isDestroyed()) this.clients.delete(id)
-      else if (this.options.isHomeSender(c)) c.send(ANALYTICS_CHANGED)
+      else if (this.options.isHomeSender(c) || this.options.isSettingsSender?.(c))
+        c.send(ANALYTICS_CHANGED)
     }
   }
   track(sender: WebContents): void {
@@ -555,7 +557,12 @@ export class AnalyticsService {
 export function registerAnalyticsIpc(options: Options): AnalyticsService {
   const service = new AnalyticsService(options)
   ipcMain.handle(ANALYTICS_CHANNEL, async (event, action: unknown, ...args: unknown[]) => {
-    if (event.senderFrame !== event.sender.mainFrame || !options.isHomeSender(event.sender))
+    const settingsAction = action === 'settings' || action === 'saveSettings'
+    if (
+      event.senderFrame !== event.sender.mainFrame ||
+      (!options.isHomeSender(event.sender) &&
+        !(settingsAction && options.isSettingsSender?.(event.sender)))
+    )
       throw new Error('Structured data access is available only from the Nawa workspace.')
     service.track(event.sender)
     const owner = event.sender.id
@@ -607,6 +614,6 @@ export function registerAnalyticsIpc(options: Options): AnalyticsService {
         )
     }
   })
-  app.once('before-quit', () => service.stop())
+  app.once('will-quit', () => service.stop())
   return service
 }

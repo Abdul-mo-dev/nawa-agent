@@ -32,6 +32,7 @@ import { copyWorkspacePaths, regularFile, hashFile } from './file-safety'
 export function registerDirectoryActionsIpc(options: {
   roots(): Promise<string[]>
   isHomeSender(sender: WebContents): boolean
+  isSettingsSender?(sender: WebContents): boolean
   extract(path: string): Promise<string>
   readText?: import('./manager').ActionDependencies['readText']
   changed(directories: string[]): void
@@ -54,9 +55,11 @@ export function registerDirectoryActionsIpc(options: {
     onCleared: (folder) => refresh.forget('search', folder),
     onCancelled: () => refresh.pause('search'),
   })
-  registerRemoteEmbeddingIpc(options.isHomeSender, rag)
+  const isSettingsClient = (sender: WebContents) =>
+    options.isHomeSender(sender) || options.isSettingsSender?.(sender) === true
+  registerRemoteEmbeddingIpc(isSettingsClient, rag)
   registerMyAgentSettingsIpc({
-    isHomeSender: options.isHomeSender,
+    isHomeSender: isSettingsClient,
     connection: () => rag.myAgentConnection(),
   })
   const analytics = registerAnalyticsIpc({
@@ -183,10 +186,15 @@ export function registerDirectoryActionsIpc(options: {
     }
   }
   ipcMain.handle(FILE_SEARCH_CHANNEL, async (event, action: unknown, ...args: unknown[]) => {
-    if (event.senderFrame !== event.sender.mainFrame || !options.isHomeSender(event.sender))
+    const settingsAction = action === 'settings' || action === 'saveSettings'
+    if (
+      event.senderFrame !== event.sender.mainFrame ||
+      (!options.isHomeSender(event.sender) &&
+        !(settingsAction && options.isSettingsSender?.(event.sender)))
+    )
       throw new Error('File search is available only from Nawa workspace.')
     const owner = event.sender.id
-    trackOwner(event.sender)
+    if (!settingsAction) trackOwner(event.sender)
     const folder = () => {
       if (typeof args[0] !== 'string') throw new Error('Choose a mounted directory.')
       return args[0]
@@ -342,22 +350,28 @@ export function registerDirectoryActionsIpc(options: {
       if (closed) return Promise.reject(new Error('The run has ended.'))
       const work = dispatch(owner, action, ...args)
       pending.add(work)
-      void work.then(() => pending.delete(work), () => pending.delete(work))
+      void work.then(
+        () => pending.delete(work),
+        () => pending.delete(work),
+      )
       return work
     })
-    return { api, async close() {
-      closed = true
-      await getManager().cancelOwner(owner)
-      await Promise.allSettled([...pending])
-      // A begin racing with cancellation may have allocated a new manager run.
-      await getManager().cancelOwner(owner)
-    } }
+    return {
+      api,
+      async close() {
+        closed = true
+        await getManager().cancelOwner(owner)
+        await Promise.allSettled([...pending])
+        // A begin racing with cancellation may have allocated a new manager run.
+        await getManager().cancelOwner(owner)
+      },
+    }
   }
   const expiry = setInterval(() => {
     void manager?.expire().catch(console.error)
   }, 60000)
   expiry.unref()
-  app.once('before-quit', () => {
+  app.once('will-quit', () => {
     refresh.stop()
     search.stop()
     clearInterval(expiry)

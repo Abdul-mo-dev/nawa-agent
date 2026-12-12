@@ -15,6 +15,7 @@ import { join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import JSZip from 'jszip'
 import { LAST_LOCATION_KEY } from '../apps/shell/src/renderer/src/explorer/model'
+import type { SettingsTarget } from '../apps/shell/src/shared/settings-window-api'
 
 export const SHELL_DIR = resolve(__dirname, '../apps/shell')
 export const ARTIFACTS_DIR = resolve(__dirname, 'artifacts')
@@ -42,6 +43,38 @@ export interface LaunchedApp {
   app: ElectronApplication
   page: Page
   userDataDir: string
+}
+
+/** Open or focus the separate Settings window; explicit targets preserve block deep links. */
+export async function openSettingsPage(
+  launched: LaunchedApp,
+  target?: SettingsTarget,
+): Promise<Page> {
+  if (target) await launched.page.evaluate((next) => window.nawaSettingsWindow!.open(next), target)
+  else await launched.page.getByTestId('shell-destination-settings').click()
+  return waitForSettingsPage(launched.app)
+}
+
+/** Also used after an editor's model-settings shortcut creates the native window. */
+export async function waitForSettingsPage(
+  app: ElectronApplication,
+  timeoutMs = 15_000,
+): Promise<Page> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    for (const candidate of app.context().pages()) {
+      if (candidate.isClosed() || !/#settings(?:\?|$)/.test(candidate.url())) continue
+      if (
+        await candidate
+          .locator('.set-window-host')
+          .isVisible()
+          .catch(() => false)
+      )
+        return candidate
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  throw new Error('The separate Settings window did not finish opening')
 }
 
 export async function launchShell(options: LaunchOptions): Promise<LaunchedApp> {
@@ -146,11 +179,16 @@ export async function closeAndSaveVideo(
 ): Promise<string | undefined> {
   const video = launched.page.video()
   await launched.app
-    .evaluate(({ dialog }) => {
+    .evaluate(({ dialog, BrowserWindow }) => {
       dialog.showMessageBox = (async () => ({
         response: 1,
         checkboxChecked: false,
       })) as typeof dialog.showMessageBox
+      // These are isolated scratch launches. Tests assert real close/quit guards
+      // before teardown; intentionally dirty forms must not hold test cleanup.
+      for (const window of BrowserWindow.getAllWindows()) {
+        if (/#settings(?:\?|$)/.test(window.webContents.getURL())) window.destroy()
+      }
     })
     .catch(() => {})
   const child = launched.app.process()

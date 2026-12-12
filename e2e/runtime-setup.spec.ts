@@ -3,7 +3,7 @@ import { copyFile, link, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
-import { launchShell, closeAndSaveVideo, screenshotPath } from './helpers'
+import { launchShell, closeAndSaveVideo, screenshotPath, openSettingsPage } from './helpers'
 
 test('a packaged first launch offers setup, includes working OCR, and remembers deferral', async () => {
   test.skip(!process.env.NAWA_TEST_EXECUTABLE, 'Run against the packaged Windows executable.')
@@ -100,11 +100,10 @@ test('Office setup installs to a private path containing spaces and restores it 
     env: { NAWA_LIBREOFFICE_PATH: join(scratch, 'not-installed.exe') },
   })
   try {
-    const page = launched.page
+    let page = launched.page
     expect((await page.evaluate(() => window.nawaRuntimeSetup!.inspect())).office).toBeNull()
     if (!(await page.evaluate(async () => (await window.nawaRuntimeSetup!.inspect()).offer))) {
-      await page.getByRole('button', { name: 'Settings', exact: true }).click()
-      await page.locator('.set-category-select').selectOption('aiModel')
+      page = await openSettingsPage(launched, { section: 'aiModel' })
       await page.getByText('Default models and dependencies', { exact: true }).click()
     }
     const panel = page.locator('.runtime-setup')
@@ -180,19 +179,18 @@ for (const locale of [
         await expect(welcome).toBeVisible()
         await welcome.locator('header button').click()
       }
-      await launched.page.getByRole('button', { name: locale.settings, exact: true }).click()
-      await launched.page.locator('.set-category-select').selectOption('aiModel')
-      await expect(launched.page.locator('.set-category-select option:checked')).toContainText(
-        locale.models,
-      )
-      await launched.page.getByText(locale.summary, { exact: true }).click()
+      const settingsPage = await openSettingsPage(launched, { section: 'aiModel' })
       await expect(
-        launched.page.getByRole('button', { name: locale.install, exact: true }),
+        settingsPage.locator('[role="tab"][data-section="aiModel"][aria-selected="true"]'),
+      ).toContainText(locale.models)
+      await settingsPage.getByText(locale.summary, { exact: true }).click()
+      await expect(
+        settingsPage.getByRole('button', { name: locale.install, exact: true }),
       ).toBeVisible()
-      await expect(launched.page.locator('.runtime-setup input[type=checkbox]')).toHaveCount(6)
-      await expect(launched.page.locator('.runtime-setup select')).toHaveValue('cuda')
-      await expect(launched.page.locator('.runtime-setup select option')).toHaveCount(3)
-      const choices = launched.page.locator('.runtime-setup input[type=checkbox]')
+      await expect(settingsPage.locator('.runtime-setup input[type=checkbox]')).toHaveCount(6)
+      await expect(settingsPage.locator('.runtime-setup select')).toHaveValue('cuda')
+      await expect(settingsPage.locator('.runtime-setup select option')).toHaveCount(3)
+      const choices = settingsPage.locator('.runtime-setup input[type=checkbox]')
       await choices.nth(0).uncheck()
       await expect(choices.nth(1)).toBeChecked()
       await expect(choices.nth(2)).toBeChecked()
@@ -201,22 +199,22 @@ for (const locale of [
       await expect(choices.nth(1)).toBeChecked()
       await expect(choices.nth(4)).toBeDisabled()
       await expect(choices.nth(5)).toBeDisabled()
-      await expect(launched.page.locator('.runtime-setup select')).toBeDisabled()
+      await expect(settingsPage.locator('.runtime-setup select')).toBeDisabled()
       await choices.nth(2).check()
       await choices.nth(0).check()
-      await expect(launched.page.getByRole('tablist')).toHaveCount(0)
-      await expect(launched.page.locator('.runtime-setup')).toContainText('Gemma 4 E4B')
-      await expect(launched.page.locator('.runtime-setup')).toContainText('EmbeddingGemma 2')
+      await expect(settingsPage.locator('.runtime-setup [role="tablist"]')).toHaveCount(0)
+      await expect(settingsPage.locator('.runtime-setup')).toContainText('Gemma 4 E4B')
+      await expect(settingsPage.locator('.runtime-setup')).toContainText('EmbeddingGemma 2')
       for (const theme of ['light', 'dark']) {
-        await launched.page.evaluate(
+        await settingsPage.evaluate(
           (value) => (document.documentElement.dataset.theme = value),
           theme,
         )
-        await launched.page.screenshot({
+        await settingsPage.screenshot({
           path: screenshotPath(`runtime-setup-${locale.lang}-${theme}`),
         })
         expect(
-          await launched.page
+          await settingsPage
             .locator('.set-pane')
             .evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
         ).toBe(true)
@@ -277,10 +275,9 @@ test('default models install from verified cached assets, activate both connecti
       await expect(welcome).toBeVisible()
       await welcome.locator('header button').click()
     }
-    await page.getByRole('button', { name: 'Settings', exact: true }).click()
-    await page.locator('.set-category-select').selectOption('aiModel')
-    await page.getByText('Default models and dependencies', { exact: true }).click()
-    const panel = page.locator('.runtime-setup')
+    const settingsPage = await openSettingsPage(launched, { section: 'aiModel' })
+    await settingsPage.getByText('Default models and dependencies', { exact: true }).click()
+    const panel = settingsPage.locator('.runtime-setup')
     await expect(panel.locator('select')).toHaveValue('cuda')
     await panel.getByLabel('Install Office conversion when missing', { exact: true }).uncheck()
     await panel
@@ -290,13 +287,13 @@ test('default models install from verified cached assets, activate both connecti
     await expect
       .poll(
         async () => {
-          const state = await page.evaluate(() => window.nawaRuntimeSetup!.inspect())
+          const state = await settingsPage.evaluate(() => window.nawaRuntimeSetup!.inspect())
           return state.state === 'ready' && state.needsActivation ? 'activating' : state.state
         },
         { timeout: 300000 },
       )
       .toMatch(/^(ready|failed|canceled)$/)
-    const result = await page.evaluate(async () => ({
+    const result = await settingsPage.evaluate(async () => ({
       setup: await window.nawaRuntimeSetup!.inspect(),
       models: await window.nawaLocalModels.inspect(),
       ai: await window.aiOffice.getAiSettings(),
@@ -325,12 +322,15 @@ test('default models install from verified cached assets, activate both connecti
       for (const kind of ['embedding', 'chat']) {
         const profile = result.setup.profiles.find((value) => value.kind === kind)!
         try {
-          await page.evaluate((id) => window.nawaLocalModels.control('start', id), profile.id)
+          await settingsPage.evaluate(
+            (id) => window.nawaLocalModels.control('start', id),
+            profile.id,
+          )
           await expect
             .poll(
               async () => {
                 const runtime = (
-                  await page.evaluate(() => window.nawaLocalModels.inspect())
+                  await settingsPage.evaluate(() => window.nawaLocalModels.inspect())
                 ).runtimes.find((value) => value.id === profile.id)!
                 if (runtime.state === 'failed')
                   throw new Error(`${runtime.error}\n${runtime.logs.slice(-1800)}`)
@@ -371,11 +371,14 @@ test('default models install from verified cached assets, activate both connecti
             )
           }
         } finally {
-          await page.evaluate((id) => window.nawaLocalModels.control('stop', id), profile.id)
+          await settingsPage.evaluate(
+            (id) => window.nawaLocalModels.control('stop', id),
+            profile.id,
+          )
         }
       }
     }
-    await page.screenshot({ path: screenshotPath('runtime-setup-defaults-complete') })
+    await settingsPage.screenshot({ path: screenshotPath('runtime-setup-defaults-complete') })
   } finally {
     await closeAndSaveVideo(launched, 'runtime-setup-defaults')
     await rm(scratch, { recursive: true, force: true })

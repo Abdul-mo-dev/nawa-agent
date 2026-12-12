@@ -4,17 +4,29 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AI_PANEL_SIDE_LABELS } from '../packages/ui/src/strings-ai-panel-side'
 import type { ProjectApi } from '../packages/project-store/src/ipc'
-import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } from './helpers'
+import {
+  launchShell,
+  closeAndSaveVideo,
+  waitForPageWithUrl,
+  screenshotPath,
+  openSettingsPage,
+  type LaunchedApp,
+} from './helpers'
 
-async function language(page: Page, from: 'en' | 'ar', to: 'en' | 'ar') {
-  await page.getByTestId('shell-destination-settings').click()
-  await page.locator('.set-category-select').selectOption('general')
-  await page
+async function language(launched: LaunchedApp, from: 'en' | 'ar', to: 'en' | 'ar') {
+  const settingsPage = await openSettingsPage(launched, { section: 'general' })
+  await settingsPage
     .getByRole('button', { name: from === 'en' ? 'Language' : 'اللغة', exact: true })
     .click()
-  await page.getByRole('option', { name: to === 'en' ? 'English' : 'العربية', exact: true }).click()
-  await expect(page.locator('html')).toHaveAttribute('dir', to === 'ar' ? 'rtl' : 'ltr')
-  await page.locator('#shell-section-panel .nawa-section-close').click()
+  await settingsPage
+    .getByRole('option', { name: to === 'en' ? 'English' : 'العربية', exact: true })
+    .click()
+  await expect(settingsPage.locator('html')).toHaveAttribute('dir', to === 'ar' ? 'rtl' : 'ltr')
+  await expect(launched.page.locator('html')).toHaveAttribute('dir', to === 'ar' ? 'rtl' : 'ltr')
+  await Promise.all([
+    settingsPage.waitForEvent('close'),
+    settingsPage.locator('.set-close').click(),
+  ])
 }
 
 async function workspacePosition(page: Page, panel: Locator) {
@@ -251,7 +263,7 @@ test('main chat and Files mirror with language while native file-chat placement 
     await workspacePosition(page, panel)
     await resizeFiles(page)
     await expect(row).toHaveAttribute('aria-selected', 'true')
-    await language(page, 'en', 'ar')
+    await language(launched, 'en', 'ar')
     await workspacePosition(page, panel)
     await expect(row).toHaveAttribute('aria-selected', 'true')
     await expect(page.locator('#shell-section-panel')).toHaveCSS('direction', 'rtl')
@@ -367,7 +379,7 @@ test('main chat and Files mirror with language while native file-chat placement 
     await workspacePosition(page, panel)
     await expect(draft).toHaveValue('مسودة محفوظة عند تغيير اللغة وموقع المحادثة')
     await expect(row).toHaveAttribute('aria-selected', 'true')
-    await language(page, 'ar', 'en')
+    await language(launched, 'ar', 'en')
     await workspacePosition(page, panel)
     await expect(editor.locator('html')).toHaveAttribute('dir', 'ltr')
     await page.getByRole('tab', { name: 'justify-pagegap-fr.docx', exact: true }).click()

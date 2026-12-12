@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { strings } from '../apps/shell/src/renderer/src/strings'
-import { launchShell, closeAndSaveVideo, screenshotPath } from './helpers'
+import { launchShell, closeAndSaveVideo, screenshotPath, openSettingsPage } from './helpers'
 
 test('offers shipped languages and mirrors Arabic interface layout when switching languages', async () => {
   const launched = await launchShell({
@@ -22,40 +22,40 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
     const originalFileLayout = await Promise.all(
       fileSelectors.map((selector) => page.locator(selector).boundingBox()),
     )
-    const openSettings = () => page.getByTestId('shell-destination-settings').click()
-    await openSettings()
-    await page.locator('.set-category-select').selectOption('general')
+    let settingsPage = await openSettingsPage(launched, { section: 'general' })
 
-    const layoutSelectors = [
-      '.tab-strip',
-      '.nawa-shell-rail',
-      '.nawa-shell-main',
-      '#shell-section-panel',
-      '.set-category-picker',
-      '.set-pane',
-      '.nawa-section-close',
+    const layoutLocators = () => [
+      ...['.tab-strip', '.nawa-shell-rail', '.nawa-shell-main', '#shell-section-panel'].map(
+        (selector) => ({ selector, locator: page.locator(selector) }),
+      ),
+      ...['.set-nav', '.set-pane', '.set-close'].map((selector) => ({
+        selector,
+        locator: settingsPage.locator(selector),
+      })),
     ]
     const originalLayout = await Promise.all(
-      layoutSelectors.map((selector) => page.locator(selector).boundingBox()),
+      layoutLocators().map(({ locator }) => locator.boundingBox()),
     )
 
     let current: 'en' | 'ja' | 'ar' = 'en'
     for (const next of ['ja', 'ar', 'en'] as const) {
-      await page.getByRole('button', { name: strings[current].language, exact: true }).click()
-      await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
+      await settingsPage
+        .getByRole('button', { name: strings[current].language, exact: true })
+        .click()
+      await expect(settingsPage.getByRole('listbox').getByRole('option')).toHaveText([
         'العربية',
         'English',
         '日本語',
       ])
       const label = { en: 'English', ja: '日本語', ar: 'العربية' }[next]
-      await page.getByRole('option', { name: label, exact: true }).click()
+      await settingsPage.getByRole('option', { name: label, exact: true }).click()
       await expect(page.locator('html')).toHaveAttribute(
         'lang',
         { en: 'en-US', ja: 'ja-JP', ar: 'ar-SA' }[next],
       )
       await expect(page.locator('html')).toHaveAttribute('dir', next === 'ar' ? 'rtl' : 'ltr')
-      for (const [index, selector] of layoutSelectors.entries()) {
-        const box = await page.locator(selector).boundingBox()
+      for (const [index, { selector, locator }] of layoutLocators().entries()) {
+        const box = await locator.boundingBox()
         expect(box, `${selector} is visible in ${next}`).not.toBeNull()
         if (next !== 'ar') {
           expect(box!.x, `${selector} restores its horizontal position in ${next}`).toBeCloseTo(
@@ -70,22 +70,26 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
       }
       const nav = (await page.locator('.nawa-shell-rail').boundingBox())!
       const content = (await page.locator('.nawa-shell-main').boundingBox())!
-      const settingsNav = (await page.locator('.set-category-picker').boundingBox())!
-      const settingsPane = (await page.locator('.set-pane').boundingBox())!
-      const close = (await page.locator('.nawa-section-close').boundingBox())!
-      const title = (await page.locator('#shell-section-title').boundingBox())!
+      const settingsNav = (await settingsPage.locator('.set-nav').boundingBox())!
+      const settingsPane = (await settingsPage.locator('.set-pane').boundingBox())!
+      const close = (await settingsPage.locator('.set-close').boundingBox())!
+      const title = (await settingsPage.locator('.set-title').boundingBox())!
       expect(next === 'ar' ? nav.x > content.x : nav.x < content.x).toBe(true)
       expect(settingsNav.y + settingsNav.height).toBeLessThanOrEqual(settingsPane.y + 1)
       expect(next === 'ar' ? close.x < title.x : close.x > title.x).toBe(true)
       const textDirection = next === 'ar' ? 'rtl' : 'ltr'
-      await expect(page.locator('#shell-section-title')).toHaveCSS('direction', textDirection)
-      await expect(page.locator('.set-field-label').first()).toHaveCSS('direction', textDirection)
-      await expect(page.locator('.set-dd .gs-dd-value').first()).toHaveCSS(
+      await expect(settingsPage.locator('.set-title')).toHaveCSS('direction', textDirection)
+      await expect(settingsPage.locator('.set-field-label').first()).toHaveCSS(
+        'direction',
+        textDirection,
+      )
+      await expect(settingsPage.locator('.set-dd .gs-dd-value').first()).toHaveCSS(
         'direction',
         textDirection,
       )
       if (next !== 'ja') {
         await page.screenshot({ path: screenshotPath(`ui-layout-${next}`) })
+        await settingsPage.screenshot({ path: screenshotPath(`ui-settings-tabs-${next}`) })
       }
       await expect
         .poll(
@@ -93,8 +97,14 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
             JSON.parse(await readFile(join(userDataDir, 'app-settings.json'), 'utf8')).language,
         )
         .toBe(next)
-      await page.locator('.nawa-section-close').click()
-      await page.getByTestId('shell-destination-files').click()
+      await Promise.all([
+        settingsPage.waitForEvent('close'),
+        settingsPage.locator('.set-close').click(),
+      ])
+      await expect(page.getByTestId('shell-destination-files')).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      )
       await expect(page.locator('.ex-files-screen')).toBeVisible()
       await expect(page.locator('.ex-new-button, .ex-file-list')).toHaveCount(0)
       const addButton = (await page.getByTestId('shell-files-add').boundingBox())!
@@ -118,7 +128,7 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
         'transform',
         next === 'ar' ? 'matrix(-1, 0, 0, 1, 0, 0)' : 'none',
       )
-      if (next !== 'en') await openSettings()
+      if (next !== 'en') settingsPage = await openSettingsPage(launched, { section: 'general' })
       current = next
     }
   } finally {

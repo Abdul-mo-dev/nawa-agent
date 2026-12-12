@@ -15,7 +15,7 @@ let browser
 let page
 const errors = []
 const measurements = []
-const sections = ['files', 'settings']
+const sections = ['files']
 const report = (message) => console.log('PASS ' + message)
 
 try {
@@ -64,10 +64,30 @@ try {
     await expect(history).toBeHidden()
     await expect(destination('history')).toHaveAttribute('aria-expanded', 'false')
   }
+  let settingsPage
+  const openSettings = async () => {
+    if (!settingsPage || settingsPage.isClosed()) {
+      const opened = page.waitForEvent('popup')
+      await destination('settings').click()
+      settingsPage = await opened
+      settingsPage.setDefaultTimeout(15000)
+      settingsPage.on('pageerror', (error) => errors.push(error.message))
+    } else await destination('settings').click()
+    await expect(settingsPage.locator('.set-window-host')).toBeVisible()
+    await expect(settingsPage.locator('.set-nav [role="tab"]')).toHaveCount(7)
+    await expect(page.locator('.set-panel-host, .set-overlay')).toHaveCount(0)
+    return settingsPage
+  }
+  const closeSettings = async () => {
+    await settingsPage.locator('.set-close').click()
+    await expect.poll(() => settingsPage.isClosed()).toBe(true)
+  }
+  const selectSettings = (section) =>
+    settingsPage.locator(`[role="tab"][data-section="${section}"]`).click()
   const openSavedModel = async (language = 'en') => {
-    await openSection('settings')
-    await panel.locator('.set-category-select').selectOption('aiModel')
-    const configure = panel.getByRole('button', {
+    await openSettings()
+    await selectSettings('aiModel')
+    const configure = settingsPage.getByRole('button', {
       name:
         language === 'ar'
           ? 'إعداد المحادثة'
@@ -77,7 +97,7 @@ try {
       exact: true,
     })
     if ((await configure.getAttribute('aria-expanded')) !== 'true') await configure.click()
-    const card = panel.locator('.nawa-model-card').first()
+    const card = settingsPage.locator('.nawa-model-card').first()
     if (!(await card.evaluate((node) => node.open))) await card.locator(':scope > summary').click()
     await expect(card.locator('.nawa-model-readiness')).toBeVisible()
     await expect(card.locator('.nawa-model-readiness [role="status"]')).toHaveText(
@@ -227,15 +247,29 @@ try {
   )
   await screenshot('desktop-chat')
 
-  await openSection('settings')
-  await expect(panel.locator('.set-panel')).toBeVisible()
+  await page.evaluate(() => localStorage.setItem('nawa.shell.panel.v1', 'settings'))
   await page.reload()
-  await expectSection('settings')
-  await expect(panel.locator('.set-panel')).toBeVisible()
-  await panel.locator('.nawa-section-close').click()
   await expect(panel).toBeHidden()
-  await expect(destination('settings')).toBeFocused()
-  report('Restoring a saved Settings section renders its contents after reload')
+  await openSettings()
+  await expect(destination('settings')).not.toHaveAttribute('aria-controls', 'shell-section-panel')
+  await expect(settingsPage.locator('[role="tab"][data-section="general"]')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await selectSettings('about')
+  const settingsBeforeReload = settingsPage
+  await page.reload()
+  await openSettings()
+  assert.equal(settingsPage, settingsBeforeReload)
+  await expect(settingsPage.locator('[role="tab"][data-section="about"]')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  assert.equal(page.context().pages().length, 2)
+  await closeSettings()
+  report(
+    'Settings opens a separate seven-tab window, reuses it after workspace reload, and retires the old sidebar preference',
+  )
 
   await openSection('files')
   await expect(panel.getByRole('tree')).toHaveCount(1)
@@ -393,7 +427,7 @@ try {
     await closeSection(name)
     await expectDraft()
   }
-  report('Every icon opens one adjacent section and toggles it closed without remounting chat')
+  report('Files toggles its adjacent panel without remounting chat')
 
   await openSection('files')
   await destination('files').focus()
@@ -405,9 +439,9 @@ try {
 
   await openSection('files')
   await expect(note).toHaveAttribute('aria-selected', 'true')
-  await openSection('settings')
-  await expect(panel.locator('.set-category-select')).toBeVisible()
-  await openSection('files')
+  await openSettings()
+  await expectSection('files')
+  await closeSettings()
   await expect(note).toHaveAttribute('aria-selected', 'true')
   await expectDraft()
   await destination('files').focus()
@@ -518,47 +552,48 @@ try {
   await expectDraft()
   report('Composer mode changes preserve both drafts; returning to Chat retains the current mode')
 
-  await openSection('settings')
-  const settings = panel.getByRole('region', { name: 'Settings', exact: true })
-  await expect(settings).toBeVisible()
-  await settings.locator('.set-category-select').selectOption('knowledge')
+  await openSection('files')
+  await openSettings()
+  let settings = settingsPage.getByRole('region', { name: 'Settings', exact: true })
+  await selectSettings('knowledge')
   await settings
     .getByRole('button', { name: 'Configure models in AI & Models', exact: true })
     .click()
   const address = settings.getByRole('textbox', { name: 'Server address', exact: true })
   await address.fill('http://127.0.0.1:8099/v1')
-  await openSection('files')
-  await expect(settings).toBeHidden()
-  await openSection('settings')
+  const originalSettingsPage = settingsPage
+  await openSettings()
+  assert.equal(settingsPage, originalSettingsPage, 'Repeated Settings opens reuse the same window')
   await expect(address).toHaveValue('http://127.0.0.1:8099/v1')
-  await destination('settings').focus()
-  await page.keyboard.press('Escape')
+  await expectSection('files')
+  await expectDraft()
+  await selectSettings('general')
+  await selectSettings('aiModel')
+  await expect(address).toHaveValue('http://127.0.0.1:8099/v1')
+  await settingsPage.locator('.set-close').click()
   await expect(settings.getByText('Discard unsaved settings?', { exact: true })).toBeVisible()
   await settings.getByRole('button', { name: 'Keep editing', exact: true }).click()
   await expect(address).toHaveValue('http://127.0.0.1:8099/v1')
-  await expectDraft()
-  await screenshot('desktop-settings-draft')
-  await panel.locator('.nawa-section-close').click()
+  await settingsPage.screenshot({ path: path.join(output, 'desktop-settings-draft.png') })
+  await settingsPage.locator('.set-close').click()
   await settings.getByRole('button', { name: 'Discard and close', exact: true }).click()
-  await expect(settings).toHaveCount(0)
+  await expect.poll(() => settingsPage.isClosed()).toBe(true)
   await expectDraft()
   report(
-    'Settings stays in its section, retains unsaved changes when hidden, and protects explicit close',
+    'Settings reuses one window, retains drafts across tabs and repeated opens, and guards explicit close',
   )
 
   const savedModel = await openSavedModel()
-  await expect(savedModel.locator('.nawa-model-readiness')).toContainText(
-    'General Agent: not tested.',
-  )
+  settings = settingsPage.getByRole('region', { name: 'Settings', exact: true })
   assert.deepEqual(
-    await page.evaluate(() => [
+    await settingsPage.evaluate(() => [
       window.sidebarFixture.state.workspaceModelTests,
       window.sidebarFixture.state.generalAgentModelTests,
     ]),
     [0, 0],
-    'Expanding a model card must inspect saved evidence without starting a provider test',
+    'Expanding a model card must not start a provider test',
   )
-  await page.evaluate(() => {
+  await settingsPage.evaluate(() => {
     window.sidebarFixture.state.holdWorkspaceModelTest = true
     window.sidebarFixture.state.holdGeneralAgentModelTest = true
   })
@@ -566,33 +601,28 @@ try {
   await expect(
     savedModel.getByRole('button', { name: 'Testing Workspace…', exact: true }),
   ).toBeDisabled()
-  await panel.locator('.nawa-section-close').click()
+  await expect(settingsPage.locator('.set-close')).toBeDisabled()
+  await settingsPage.keyboard.press('Escape')
   await expect(settings).toBeVisible()
-  await expect(settings.getByText('Discard unsaved settings?', { exact: true })).toHaveCount(0)
-  await destination('settings').click()
-  await expectSection('settings')
-  await page.evaluate(() => window.sidebarFixture.resolveWorkspaceModelTest())
+  await settingsPage.evaluate(() => window.sidebarFixture.resolveWorkspaceModelTest())
   await expect(
     savedModel.getByRole('button', { name: 'Testing General Agent…', exact: true }),
   ).toBeDisabled()
-  await destination('settings').focus()
-  await page.keyboard.press('Escape')
-  await expect(settings).toBeVisible()
+  await expect(settingsPage.locator('.set-close')).toBeDisabled()
+  await settingsPage.keyboard.press('Escape')
   await expect(settings.getByText('Discard unsaved settings?', { exact: true })).toHaveCount(0)
-  await openSection('files')
-  await expect(settings).toBeHidden()
-  await openSection('settings')
+  await selectSettings('general')
+  await selectSettings('aiModel')
+  await openSettings()
   await expect(savedModel.getByRole('button', { name: 'Stop test', exact: true })).toBeEnabled()
-  await panel.locator('.nawa-section-close').click()
-  await expect(settings).toBeVisible()
   await savedModel.getByRole('button', { name: 'Stop test', exact: true }).click()
   await expect(savedModel.getByRole('button', { name: 'Test model', exact: true })).toBeEnabled()
   await expect(savedModel.locator('.nawa-model-readiness')).toContainText('The test was stopped.')
   assert.equal(
-    await page.evaluate(() => window.sidebarFixture.state.cancelledGeneralAgentModelTests),
+    await settingsPage.evaluate(() => window.sidebarFixture.state.cancelledGeneralAgentModelTests),
     1,
   )
-  await page.evaluate(() => {
+  await settingsPage.evaluate(() => {
     window.sidebarFixture.state.holdWorkspaceModelTest = false
     window.sidebarFixture.state.holdGeneralAgentModelTest = false
   })
@@ -600,14 +630,13 @@ try {
   await expect(savedModel.locator('.nawa-model-readiness')).toContainText(
     'General Agent: tool round trip passed.',
   )
-  await screenshot('desktop-model-readiness')
-  await panel.locator('.nawa-section-close').click()
+  await settingsPage.screenshot({ path: path.join(output, 'desktop-model-readiness.png') })
+  await settingsPage.locator('.set-close').click()
   await settings.getByRole('button', { name: 'Discard and close', exact: true }).click()
-  await expect(panel).toBeHidden()
+  await expect.poll(() => settingsPage.isClosed()).toBe(true)
+  await closeSection('files')
   await expectDraft()
-  report(
-    'Saved-model tests guard Settings close through both phases, survive section changes, and cancel before closing',
-  )
+  report('Model tests guard window close, survive tab changes, and cancel before closing')
 
   await destination('files').focus()
   await page.keyboard.press('ArrowDown')
@@ -699,9 +728,11 @@ try {
   )
   await measure('desktop-editor')
   await page.setViewportSize({ width: 800, height: 760 })
-  await openSection('settings')
-  await expectNativeLayout(true)
-  await closeSection('settings')
+  const compactEditorBounds = await main.boundingBox()
+  await openSettings()
+  await expectNativeLayout(false)
+  assert.deepEqual(await main.boundingBox(), compactEditorBounds)
+  await closeSettings()
   await expectNativeLayout(false)
   await page.evaluate(() => window.sidebarFixture.activateHome())
   await expectDraft()
@@ -758,21 +789,6 @@ try {
           ) <= 1,
           'Compact section must touch its rail without counting the rail width twice',
         )
-        if (name === 'settings') {
-          await expect(panel.locator('.set-category-select')).toBeVisible()
-          await expectFits('.set-category-select')
-          const modelCard = await openSavedModel(language)
-          await expect
-            .poll(() => modelCard.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
-            .toBe(true)
-          assert.equal(
-            await page.evaluate(() => window.sidebarFixture.state.generalAgentModelTests),
-            0,
-            'Opening compact model settings must not send a model request',
-          )
-          await modelCard.locator('.nawa-model-readiness').scrollIntoViewIfNeeded()
-          await screenshot(`${language}-${width}-model-readiness`)
-        }
         assert.equal(
           await destination(name).evaluate((button) => {
             const rect = button.getBoundingClientRect()
@@ -783,12 +799,31 @@ try {
           'The active icon must remain reachable to close its panel',
         )
         await measure(`${language}-${width}-${name}`)
-        if (name === 'settings' || name === 'files')
-          await screenshot(`${language}-${width}-${name}`)
+        await screenshot(`${language}-${width}-${name}`)
         await closeSection(name)
         await expect(localComposer).toHaveValue(`Retain ${language} draft at ${width}px`)
         await expectFits('.nawa-shell-main .ai-input-box')
       }
+      const modelCard = await openSavedModel(language)
+      await settingsPage.setViewportSize({ width, height: 760 })
+      await expect
+        .poll(() => modelCard.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
+        .toBe(true)
+      await expect
+        .poll(() =>
+          settingsPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+        )
+        .toBe(true)
+      assert.equal(
+        await settingsPage.evaluate(() => window.sidebarFixture.state.generalAgentModelTests),
+        0,
+      )
+      await modelCard.locator('.nawa-model-readiness').scrollIntoViewIfNeeded()
+      await settingsPage.screenshot({
+        path: path.join(output, `${language}-${width}-model-readiness.png`),
+      })
+      await closeSettings()
+      await expect(localComposer).toHaveValue(`Retain ${language} draft at ${width}px`)
       const compactBeforeHistory = await main.boundingBox()
       await openHistory()
       await expectFits('.nawa-history-panel')
