@@ -21,6 +21,7 @@ const en = {
   home: 'Home',
   recent: 'Recent',
   starred: 'Starred',
+  starFile: 'Add to Starred',
   folders: 'Workspace folders',
   expandFolder: 'Expand folder',
   collapseFolder: 'Collapse folder',
@@ -86,8 +87,7 @@ const en = {
   retry: 'Try again',
   loading: 'Loading…',
   noResults: 'No matching files',
-  noResultsHelp:
-    'Try a different name or file extension. Search filters the current folder, not its subfolders.',
+  noResultsHelp: 'Try a different name or file extension, or clear the filter.',
   empty: 'This folder is empty',
   emptyHelp: 'No visible files or folders were found here.',
   welcome: 'Your files, with a little intelligence.',
@@ -134,6 +134,17 @@ const en = {
   clearSearch: 'Clear search',
   checked: 'Select item',
   resetLayout: 'Reset layout',
+  resetFileView: 'Reset file view',
+  selectionActions: 'Selection actions',
+  clearSelection: 'Clear selection',
+  chatSelection: 'Chat',
+  includesHiddenSelection: 'includes hidden items',
+  fileInteractionHint:
+    'Click to open. Use checkboxes or Space to select files for chat and file actions.',
+  recentEmpty: 'No recent files',
+  recentEmptyHelp: 'Files you open in Nawa will appear here.',
+  starredEmpty: 'No starred files',
+  starredEmptyHelp: 'Use a file’s actions menu to add it to Starred.',
 } as const
 export type ExplorerString = keyof typeof en
 const ja: Record<ExplorerString, string> = {
@@ -158,6 +169,7 @@ const ja: Record<ExplorerString, string> = {
   home: 'ホーム',
   recent: '最近使った項目',
   starred: 'お気に入り',
+  starFile: 'お気に入りに追加',
   folders: 'ワークスペース',
   expandFolder: 'フォルダーを展開',
   collapseFolder: 'フォルダーを折りたたむ',
@@ -224,7 +236,7 @@ const ja: Record<ExplorerString, string> = {
   retry: '再試行',
   loading: '読み込み中…',
   noResults: '一致するファイルはありません',
-  noResultsHelp: '名前や拡張子を変更してください。検索対象は現在のフォルダー内です。',
+  noResultsHelp: '名前や拡張子を変更するか、絞り込みを解除してください。',
   empty: 'このフォルダーは空です',
   emptyHelp: '対応する文書や表示可能なフォルダーが見つかりませんでした。',
   welcome: 'ファイル管理を、もっとスマートに。',
@@ -270,6 +282,17 @@ const ja: Record<ExplorerString, string> = {
   clearSearch: '検索をクリア',
   checked: '項目を選択',
   resetLayout: 'レイアウトをリセット',
+  resetFileView: 'ファイル表示をリセット',
+  selectionActions: '選択項目の操作',
+  clearSelection: '選択を解除',
+  chatSelection: 'チャット',
+  includesHiddenSelection: '非表示の項目を含む',
+  fileInteractionHint:
+    'クリックして開きます。チェックボックスまたはスペースキーで、チャットやファイル操作の対象を選択します。',
+  recentEmpty: '最近使ったファイルはありません',
+  recentEmptyHelp: 'Nawaで開いたファイルがここに表示されます。',
+  starredEmpty: 'お気に入りはありません',
+  starredEmptyHelp: 'ファイルの操作メニューからお気に入りに追加できます。',
 }
 const ar: Record<ExplorerString, string> = {
   explorerActions: 'إجراءات المستكشف',
@@ -293,6 +316,7 @@ const ar: Record<ExplorerString, string> = {
   home: 'الرئيسية',
   recent: 'الأخيرة',
   starred: 'المفضلة',
+  starFile: 'إضافة إلى المفضلة',
   folders: 'مجلدات مساحة العمل',
   expandFolder: 'توسيع المجلد',
   collapseFolder: 'طي المجلد',
@@ -358,8 +382,7 @@ const ar: Record<ExplorerString, string> = {
   retry: 'إعادة المحاولة',
   loading: 'جارٍ التحميل…',
   noResults: 'لا توجد ملفات مطابقة',
-  noResultsHelp:
-    'جرّب اسماً أو امتداداً آخر. يشمل البحث المجلد الحالي فقط ولا يشمل مجلداته الفرعية.',
+  noResultsHelp: 'جرّب اسماً أو امتداداً آخر، أو امسح التصفية.',
   empty: 'هذا المجلد فارغ',
   emptyHelp: 'لم يتم العثور على مستندات مدعومة أو مجلدات ظاهرة.',
   welcome: 'ملفاتك، بلمسة من الذكاء.',
@@ -404,6 +427,17 @@ const ar: Record<ExplorerString, string> = {
   clearSearch: 'مسح البحث',
   checked: 'تحديد عنصر',
   resetLayout: 'إعادة ضبط التخطيط',
+  resetFileView: 'إعادة ضبط عرض الملفات',
+  selectionActions: 'إجراءات التحديد',
+  clearSelection: 'مسح التحديد',
+  chatSelection: 'محادثة',
+  includesHiddenSelection: 'يشمل عناصر غير ظاهرة',
+  fileInteractionHint:
+    'انقر للفتح. استخدم مربعات التحديد أو مفتاح المسافة لاختيار ملفات للمحادثة وإجراءات الملفات.',
+  recentEmpty: 'لا توجد ملفات حديثة',
+  recentEmptyHelp: 'تظهر هنا الملفات التي تفتحها في نوى.',
+  starredEmpty: 'لا توجد ملفات مفضلة',
+  starredEmptyHelp: 'استخدم قائمة إجراءات الملف لإضافته إلى المفضلة.',
 }
 export function explorerText(lang: string): (key: ExplorerString) => string {
   const dictionary = lang === 'ja' ? ja : lang === 'ar' ? ar : en

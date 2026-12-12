@@ -152,9 +152,6 @@ function PreviewConversation({
   const [historyError, setHistoryError] = useState('')
   const [historyOpen, setHistoryOpen] = useState(false)
   const historyAnchor = useRef<HTMLDivElement>(null)
-  const [contextOpen, setContextOpen] = useState(false)
-  const contextAnchor = useRef<HTMLDivElement>(null)
-  const contextButton = useRef<HTMLButtonElement>(null)
   const loopRef = useRef<AgentLoop | null>(null)
   const settingsRef = useRef<AiSettings | null>(null)
   const visionRef = useRef(false)
@@ -163,24 +160,7 @@ function PreviewConversation({
     generation = useRef(0)
   const scrollRef = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
-  useEffect(() => {
-    if (!contextOpen) return
-    const dismiss = (event: PointerEvent) => {
-      if (!contextAnchor.current?.contains(event.target as Node)) setContextOpen(false)
-    }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setContextOpen(false)
-        requestAnimationFrame(() => contextButton.current?.focus())
-      }
-    }
-    document.addEventListener('pointerdown', dismiss)
-    document.addEventListener('keydown', escape)
-    return () => {
-      document.removeEventListener('pointerdown', dismiss)
-      document.removeEventListener('keydown', escape)
-    }
-  }, [contextOpen])
+
   useEffect(() => {
     if (!historyOpen) return
     const dismiss = (event: PointerEvent) => {
@@ -413,7 +393,8 @@ function PreviewConversation({
       <AiPanelResizer panel={panelWidth} lang={lang} />
       <ChatPanelHeader
         lang={lang}
-        leadingControl={
+        leadingControl={<span className="nawa-chat-title">{CHAT_LABELS[lang].fileChat}</span>}
+        newChatControl={
           <ChatNewButton
             lang={lang}
             disabled={busy}
@@ -428,14 +409,14 @@ function PreviewConversation({
         onCollapse={onCollapse}
         collapseLabel={t.hide}
       >
-        <div className="nawa-chat-conversation-row" style={{ flex: 1, minWidth: 0 }}>
+        <div className="nawa-chat-conversation-row" style={{ flex: 'none', minWidth: 0 }}>
           <div className="nawa-directory-history-anchor" ref={historyAnchor}>
             <button
               type="button"
               className="nawa-chat-history ex-tool"
               aria-label={CHAT_LABELS[lang].history}
               title={CHAT_LABELS[lang].history}
-              aria-haspopup="menu"
+              aria-haspopup="dialog"
               aria-expanded={historyOpen}
               disabled={busy}
               onClick={() => setHistoryOpen((open) => !open)}
@@ -567,55 +548,29 @@ function PreviewConversation({
         </p>
       )}
       <div className="ws-chat-composer">
-        <ChatComposerToolbar>
+        <ChatComposerToolbar
+          trailingControl={
+            <ChatModelPicker
+              lang={lang}
+              onOpenSettings={onOpenModels}
+              loadSettings={() => window.aiOffice.getAiSettings()}
+              initialId={data.modelId}
+              storageKey={`nawa.preview-model:${preview.path}`}
+              onChange={(modelId) =>
+                buffer.edit((current) =>
+                  current.modelId === modelId ? current : { ...current, modelId },
+                )
+              }
+              disabled={busy}
+              compact
+            />
+          }
+        >
           <SourceStatusBar paths={[preview.path]} disabled={busy} />
-          <ChatModelPicker
-            lang={lang}
-            onOpenSettings={onOpenModels}
-            loadSettings={() => window.aiOffice.getAiSettings()}
-            initialId={data.modelId}
-            storageKey={`nawa.preview-model:${preview.path}`}
-            onChange={(modelId) =>
-              buffer.edit((current) =>
-                current.modelId === modelId ? current : { ...current, modelId },
-              )
-            }
-            disabled={busy}
-            compact
-          />
         </ChatComposerToolbar>
         <AiComposer
           layout="inline"
-          leadingControl={
-            <div className="nawa-composer-add-anchor" ref={contextAnchor}>
-              <button
-                ref={contextButton}
-                type="button"
-                className="nawa-composer-add"
-                aria-label={t.connected}
-                title={t.connected}
-                aria-haspopup="menu"
-                aria-expanded={contextOpen}
-                onClick={() => setContextOpen((open) => !open)}
-              >
-                <span aria-hidden="true">＋</span>
-              </button>
-              {contextOpen && (
-                <div className="nawa-chat-context-menu" role="menu" aria-label={t.connected}>
-                  <p>{t.connected}</p>
-                  <bdi dir="auto">{preview.path}</bdi>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="set-btn"
-                    onClick={() => setContextOpen(false)}
-                  >
-                    {t.closeContext}
-                  </button>
-                </div>
-              )}
-            </div>
-          }
+
           value={data.draft}
           busy={busy}
           placeholder={t.ask}

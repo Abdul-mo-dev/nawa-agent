@@ -1,5 +1,5 @@
-import { useRef, useState, type ComponentProps, type ReactNode } from 'react'
-import { AnchoredMenu, ChatModelPicker } from '@nawa/ui'
+import { useRef, useState, type ReactNode } from 'react'
+import { AnchoredMenu } from '@nawa/ui'
 import type { DirectorySelection } from '../../../application/ai/directory-selection'
 import { SourceStatusBar } from '../SourceStatus'
 import { Icon } from '../explorer/Icons'
@@ -7,17 +7,15 @@ import { useSidebarText } from '../explorer/sidebar-i18n'
 
 import { resourcePaths } from '../../../shared/resource-selection'
 
-/** Identical resource and model placement, with optional runtime-specific controls. */
+/** Source facts stay beside the mode; model selection has its own fixed trailing slot. */
 export function ChatResourceRow({
   selection,
   disabled,
-  model,
   extra,
   sourceOverride,
 }: {
   selection: DirectorySelection
   disabled?: boolean
-  model: ComponentProps<typeof ChatModelPicker>
   extra?: ReactNode
   sourceOverride?: ReactNode
 }) {
@@ -29,9 +27,6 @@ export function ChatResourceRow({
           <SourceStatusBar paths={[...resourcePaths(selection)]} disabled={disabled} />
         </div>
       )}
-      <div className="nawa-composer-model">
-        <ChatModelPicker {...model} />
-      </div>
     </div>
   )
 }

@@ -20,10 +20,10 @@ const labels = {
 
 async function switchLanguage(shell: Page, from: Language, to: Language) {
   await shell.getByRole('button', { name: labels[from].settings, exact: true }).click()
-  await shell.locator('.set-nav-item').filter({ hasText: labels[from].general }).click()
+  await shell.locator('.set-category-select').selectOption('general')
   await shell.getByRole('button', { name: labels[from].language, exact: true }).click()
   await shell.getByRole('option', { name: labels[to].option, exact: true }).click()
-  await shell.locator('.set-close').click()
+  await shell.locator('#shell-section-panel .nawa-section-close').click()
   await expect(shell.locator('html')).toHaveAttribute('dir', to === 'ar' ? 'rtl' : 'ltr')
 }
 

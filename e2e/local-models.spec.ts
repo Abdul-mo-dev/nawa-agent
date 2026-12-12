@@ -103,7 +103,7 @@ test('model overview shows both defaults, keeps advanced controls collapsed, and
       'gemma-4-e4b',
     )
     await launched.page.getByRole('button', { name: 'Close editor', exact: true }).click()
-    await launched.page.getByRole('button', { name: 'Knowledge', exact: true }).click()
+    await launched.page.locator('.set-category-select').selectOption('knowledge')
     await expect(launched.page.locator('.nawa-knowledge-settings .nawa-rag-settings')).toHaveCount(
       0,
     )
@@ -153,7 +153,10 @@ for (const locale of [
     })
     try {
       await launched.page.getByRole('button', { name: locale.settings, exact: true }).click()
-      await launched.page.getByRole('button', { name: locale.title, exact: true }).click()
+      await launched.page.locator('.set-category-select').selectOption('aiModel')
+      await expect(launched.page.locator('.set-category-select option:checked')).toContainText(
+        locale.title,
+      )
       await expect(launched.page.getByRole('tablist')).toHaveCount(0)
       await launched.page.getByRole('button', { name: locale.add, exact: true }).click()
       await launched.page.getByLabel(locale.role, { exact: true }).selectOption('embedding')
@@ -236,7 +239,7 @@ test('official catalogs download verified llama.cpp and GGUF packages', async ()
 
 async function openModels(page: Awaited<ReturnType<typeof launchShell>>['page']) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await page.getByRole('button', { name: 'AI & Models', exact: true }).click()
+  await page.locator('.set-category-select').selectOption('aiModel')
 }
 const freePort = () =>
   new Promise<number>((resolve) => {

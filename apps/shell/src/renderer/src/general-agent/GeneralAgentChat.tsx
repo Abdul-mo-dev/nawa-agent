@@ -3,8 +3,9 @@ import {
   ChatNewButton,
   ChatOptionsMenu,
   ChatSkillChips,
-  ChatSkillsMenu,
   ChatMessageActions,
+  CHAT_LABELS,
+  exportConversation,
   useChatSkills,
 } from '@nawa/ui'
 import { RichResponse } from '../chat/rich/RichResponse'
@@ -860,26 +861,52 @@ export function GeneralAgentChat({
         )}
     </ChatHistoryControl>
   )
-  const optionsAction = headerTarget && (
+  const optionsAction = (!!chat?.entries.length || headerTarget?.historyOpen === undefined) && (
     <ChatOptionsMenu lang={lang} className="ex-tool">
       {(closeMenu) => (
         <>
-          {headerTarget.panelActions(closeMenu)}
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              closeMenu()
-              if (headerTarget.sharedHistory === 'consumer') headerTarget.onOpenSharedHistory?.()
-              else {
-                headerTarget.onPrepareHistory?.()
-                setHistoryOpen(true)
+          {headerTarget?.panelActions(closeMenu)}
+          {!!chat?.entries.length && (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={pending || loading || !api.export}
+              onClick={() =>
+                void perform(async () => {
+                  const exported = await api.export(chat.id)
+                  exportConversation(
+                    exported.chat.title,
+                    exported.entries.flatMap((entry) =>
+                      entry.role === 'user' || entry.role === 'assistant'
+                        ? [{ role: entry.role, text: entry.text }]
+                        : [],
+                    ),
+                    'md',
+                  )
+                })
               }
-            }}
-          >
-            <Icon name="recent" size={16} />
-            {s('Manage history')}
-          </button>
+            >
+              <Icon name="download" size={16} />
+              {CHAT_LABELS[lang].export}
+            </button>
+          )}
+          {headerTarget?.historyOpen === undefined && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                closeMenu()
+                if (headerTarget?.sharedHistory === 'consumer') headerTarget.onOpenSharedHistory?.()
+                else {
+                  headerTarget?.onPrepareHistory?.()
+                  setHistoryOpen(true)
+                }
+              }}
+            >
+              <Icon name="recent" size={16} />
+              {s('Manage history')}
+            </button>
+          )}
         </>
       )}
     </ChatOptionsMenu>
@@ -1092,7 +1119,6 @@ export function GeneralAgentChat({
         resourceKey={chat?.id ?? 'draft'}
         extraControls={
           <>
-            <ChatSkillsMenu draft={skillDraft} lang={lang} disabled={controlsDisabled} />
             <AgentTaskOptionsMenu
               lang={lang}
               modelId={model}
@@ -1102,6 +1128,7 @@ export function GeneralAgentChat({
               disabled={controlsDisabled}
               workingFolder={workingFolder}
               onOpenModels={onOpenModels}
+              skillDraft={skillDraft}
             />
           </>
         }
@@ -1218,6 +1245,7 @@ export function GeneralAgentChat({
   return (
     <UniversalChatPanel
       runtime="agent"
+      displayTitle={chat?.entries.length ? chat.title : undefined}
       empty={!loading && !loadFailed && !chat?.entries.length}
       patterns={!loading && !loadFailed}
       label={t.agent}

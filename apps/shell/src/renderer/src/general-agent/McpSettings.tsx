@@ -1,10 +1,22 @@
 import { useState } from 'react'
-import type { TFunc } from '../locale'
+import { useI18n, type TFunc } from '../locale'
+import { usePanelActivity } from '../explorer/panel-state'
+import { settingsCopy } from '../settings-copy'
 
 export function GeneralAgentMcpSettings({ t }: { t: TFunc }) {
+  const { lang } = useI18n()
   const [busy, setBusy] = useState(false)
   const [servers, setServers] = useState<string[] | null>(null)
   const [error, setError] = useState('')
+  usePanelActivity(
+    'provider',
+    'agent-mcp-settings',
+    busy
+      ? { kind: 'busy', text: settingsCopy[lang].working }
+      : error
+        ? { kind: 'error', text: error }
+        : null,
+  )
   const api = window.nawaGeneralAgent
   if (!api?.showMcpConfig) return null
 

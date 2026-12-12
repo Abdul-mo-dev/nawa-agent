@@ -3,11 +3,13 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TabBar } from '../src/renderer/src/TabBar'
-import { LocaleProvider } from '../src/renderer/src/locale'
+import { LocaleProvider, useI18n } from '../src/renderer/src/locale'
 import type { TabsApi, TabSummary } from '../src/shared/tabs-api'
 
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>
 let tabs: TabSummary[], changed: ((tabs: TabSummary[]) => void) | undefined
+let dockPreview: ((preview: { x: number } | null) => void) | undefined
+const reportDockIndex = vi.fn()
 const activate = vi.fn(async (id: string) => {
   tabs = tabs.map((tab) => ({ ...tab, active: tab.id === id }))
   changed?.(tabs)
@@ -49,8 +51,15 @@ beforeEach(() => {
     },
     activate,
     showMenu,
+    onDockPreview: (listener: (preview: { x: number } | null) => void) => {
+      dockPreview = listener
+      return () => {
+        dockPreview = undefined
+      }
+    },
+    reportDockIndex,
   } as unknown as TabsApi)
-  vi.stubGlobal('aiOffice', { renameFile })
+  vi.stubGlobal('aiOffice', { renameFile, setLanguage: vi.fn(async () => {}) })
   Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
   host = document.createElement('div')
   document.body.append(host)
@@ -64,8 +73,8 @@ afterEach(() => {
   delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
 })
 
-it.each(['en', 'ar'] as const)(
-  'keeps icon tabs identifiable and keyboard switchable in %s',
+it.each(['en', 'ja', 'ar'] as const)(
+  'keeps document names visible and keyboard switchable without duplicating Chat in %s',
   async (lang) => {
     await act(async () =>
       root.render(
@@ -79,14 +88,16 @@ it.each(['en', 'ar'] as const)(
     expect(documentTabs).toHaveLength(2)
     expect(documentTabs[0].getAttribute('aria-label')).toBe('First.md')
     expect(documentTabs[0].title).toBe('C:\\Files\\First.md')
-    expect(documentTabs[0].querySelector('.tab-title')).toBeNull()
-    const home = host.querySelector<HTMLElement>('.tab-home')!
-    home.focus()
-    key(home, lang === 'ar' ? 'ArrowLeft' : 'ArrowRight')
+    expect(documentTabs[0].querySelector('.tab-title')?.textContent).toBe('First.md')
+    expect(documentTabs[1].querySelector('.tab-title')?.textContent).toBe('Second.md')
+    expect(host.querySelector('.tab-home')).toBeNull()
+    expect(documentTabs[0].tabIndex).toBe(0)
+    documentTabs[0].focus()
+    key(documentTabs[0], 'Enter')
     expect(activate).toHaveBeenLastCalledWith('first')
     expect(document.activeElement).toBe(documentTabs[0])
     expect(documentTabs[0].getAttribute('aria-selected')).toBe('true')
-    key(documentTabs[0], 'End')
+    key(documentTabs[0], lang === 'ar' ? 'ArrowLeft' : 'ArrowRight')
     expect(activate).toHaveBeenLastCalledWith('second')
     expect(document.activeElement).toBe(documentTabs[1])
     act(() => host.querySelector<HTMLButtonElement>('.tab-overflow-btn')!.click())
@@ -94,7 +105,7 @@ it.each(['en', 'ar'] as const)(
   },
 )
 
-it('keeps inline rename available from the compact file tab with F2', async () => {
+it('keeps inline rename available from the file tab with F2', async () => {
   await act(async () => root.render(createElement(TabBar)))
   const file = host.querySelector<HTMLElement>('.tab-document')!
   key(file, 'F2')
@@ -105,4 +116,39 @@ it('keeps inline rename available from the compact file tab with F2', async () =
   key(input, 'Escape')
   expect(file.querySelector('.tab-rename-input')).toBeNull()
   expect(renameFile).not.toHaveBeenCalled()
+})
+
+it('uses the current language when docking beside a single visible document', async () => {
+  tabs = tabs.slice(0, 2)
+  let changeLanguage!: (lang: 'en' | 'ar') => void
+  function Driver() {
+    changeLanguage = useI18n().setLang
+    return createElement(TabBar)
+  }
+  await act(async () =>
+    root.render(createElement(LocaleProvider, { initial: 'en', children: createElement(Driver) })),
+  )
+  const strip = host.querySelector<HTMLElement>('.tab-strip')!
+  const document = host.querySelector<HTMLElement>('.tab-document')!
+  strip.getBoundingClientRect = () => new DOMRect(10, 0, 440, 40)
+  document.getBoundingClientRect = () => new DOMRect(230, 6, 120, 34)
+  await act(async () => changeLanguage('ar'))
+  act(() => dockPreview?.({ x: 330 }))
+  expect(reportDockIndex).toHaveBeenLastCalledWith(1)
+  act(() => dockPreview?.({ x: 250 }))
+  expect(reportDockIndex).toHaveBeenLastCalledWith(2)
+})
+
+it('places the docking marker at the leading edge of an empty Arabic strip', async () => {
+  tabs = tabs.slice(0, 1)
+  await act(async () =>
+    root.render(createElement(LocaleProvider, { initial: 'ar', children: createElement(TabBar) })),
+  )
+  host.querySelector<HTMLElement>('.tab-strip')!.getBoundingClientRect = () =>
+    new DOMRect(10, 0, 440, 40)
+  act(() => dockPreview?.({ x: 300 }))
+  expect(reportDockIndex).toHaveBeenLastCalledWith(1)
+  expect(host.querySelector<HTMLElement>('.tab-dock-indicator')!.style.left).toBe('440px')
+  expect(host.querySelector<HTMLButtonElement>('.tab-overflow-btn')!.hidden).toBe(true)
+  expect(host.querySelector('.tab-strip .tab-new-btn')).toBeNull()
 })

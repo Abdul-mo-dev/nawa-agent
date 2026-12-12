@@ -2588,13 +2588,16 @@ function registerTabsIpc(): void {
   ipcMain.handle(TABS_CHANNELS.showMenu, (_event, x: unknown, y: unknown) => {
     if (!tabManager || !shellWindow) return
     const menu = Menu.buildFromTemplate(
-      tabManager.list().map((tab) => ({
-        label: tab.title,
-        type: 'checkbox' as const,
-        checked: tab.active,
-        icon: menuIcons()[TAB_MENU_ICON[tab.kind]],
-        click: () => tabManager?.activateTab(tab.id),
-      })),
+      tabManager
+        .list()
+        .filter((tab) => tab.kind !== 'home')
+        .map((tab) => ({
+          label: tab.title,
+          type: 'checkbox' as const,
+          checked: tab.active,
+          icon: menuIcons()[TAB_MENU_ICON[tab.kind]],
+          click: () => tabManager?.activateTab(tab.id),
+        })),
     )
     menu.popup({
       window: shellWindow,
@@ -2690,8 +2693,6 @@ function registerTabsIpc(): void {
         icon: menuIcons().pdf,
         click: () => void newPdfTab(),
       },
-      { type: 'separator' },
-      { label: tm('menuOpen'), click: () => void openFileViaDialog() },
     ])
     menu.popup({
       window: shellWindow,

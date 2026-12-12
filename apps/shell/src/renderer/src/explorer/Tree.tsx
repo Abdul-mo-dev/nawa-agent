@@ -185,8 +185,10 @@ export function DirectoryTree({
     })
   }
   const activate = (item: Item) => {
-    if (item.kind === 'folder') navigate(item.path)
-    else onOpenFile?.(item.path)
+    if (item.kind === 'folder') {
+      navigate(item.path)
+      setExpanded((old) => (old.has(item.path) ? old : new Set([...old, item.path])))
+    } else onOpenFile?.(item.path)
   }
   const keyDown = (event: KeyboardEvent<HTMLElement>, item: Item, parent?: string) => {
     if (event.target !== event.currentTarget) return
@@ -403,7 +405,7 @@ export function DirectoryTree({
                 range: event.shiftKey,
                 additive: event.ctrlKey || event.metaKey,
               })
-            else navigate(path)
+            else activate(item)
           }}
           onKeyDown={(event) => keyDown(event, item, parent)}
           onContextMenu={(event) => onContext(event, item, depth === 0)}

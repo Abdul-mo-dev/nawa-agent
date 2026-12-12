@@ -2,6 +2,7 @@ import type { en } from './en'
 
 export const ja = {
   settings: 'タスク設定',
+  tools: 'ツール',
   reasoning: '推論',
   default: 'モデルの既定値',
   off: 'オフ',

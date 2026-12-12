@@ -40,7 +40,7 @@ function App({
       { className: 'fixture-navigation' },
       createElement(ShellNavigation, {
         panel: section,
-        chatMode: mode,
+        chatActive: true,
         historyOpen,
         historyAnchor,
         onTogglePanel: (requested) => {
@@ -48,12 +48,6 @@ function App({
           setSection((previous) => toggleShellPanel(previous, requested))
         },
         onShowChat: () => {
-          setMode('workspace')
-          setSection(null)
-          setHistoryOpen(false)
-        },
-        onShowAgent: () => {
-          setMode('agent')
           setSection(null)
           setHistoryOpen(false)
         },
@@ -290,7 +284,7 @@ it('shares the main panel while preserving drafts and a rail-owned history popup
   const section = host.querySelector<HTMLElement>('#shell-section-panel')!
   expect(nav.querySelector('[data-testid="shell-destination-files"]')).not.toBeNull()
   expect(nav.querySelector('[data-testid="shell-destination-history"]')).not.toBeNull()
-  expect(host.querySelector('[data-testid="shell-destination-agent"]')).not.toBeNull()
+  expect(host.querySelector('[data-testid="shell-destination-agent"]')).toBeNull()
   expect(host.querySelector('[data-testid="shell-destination-search"]')).toBeNull()
   expect(host.querySelectorAll('.nawa-workspace-panel')).toHaveLength(2)
   expect(host.querySelectorAll('.nawa-workspace-chat-header .nawa-chat-new')).toHaveLength(1)
@@ -301,7 +295,7 @@ it('shares the main panel while preserving drafts and a rail-owned history popup
   expect(host.querySelector('.nawa-workspace-chat-header .nawa-chat-history')).toBeNull()
   await typeDraft('Workspace draft remains here')
 
-  await click('Agent chat')
+  await switchMode('agent')
   const agent = host.querySelector('.pi-chat')!
   expect(host.querySelector('.nawa-workspace-control-panel')).toBe(panel)
   expect(host.querySelector('[data-testid="opened-directory"]')).toBe(directory)
@@ -345,8 +339,10 @@ it('shares the main panel while preserving drafts and a rail-owned history popup
     host.querySelector('[data-testid="shell-destination-history"]'),
   )
   expect(section.textContent).toBe('files')
-  await click('Workspace chat')
+  await click('Chat')
   expect(section.hidden).toBe(true)
+  expect(active().querySelector('textarea')!.value).toBe('General agent draft remains here')
+  await switchMode('workspace')
   expect(active().querySelector('textarea')!.value).toBe('Workspace draft remains here')
   expect(createAgent).not.toHaveBeenCalled()
 })
@@ -375,6 +371,9 @@ it('uses the production workspace bridge and preserves the next draft after leav
   await click('Send')
   expect(window.nawaWorkspaceRuns!.start).toHaveBeenCalledOnce()
   const id = remoteSnapshot!.record.id
+  expect(host.querySelector('.nawa-chat-title-value')?.textContent).toBe(
+    remoteSnapshot!.record.title,
+  )
   await typeDraft('Next message survives navigation')
   await act(async () =>
     host.querySelector<HTMLButtonElement>('.nawa-workspace-chat-header .nawa-chat-new')!.click(),

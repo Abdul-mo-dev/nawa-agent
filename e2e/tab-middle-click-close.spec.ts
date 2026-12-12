@@ -11,12 +11,13 @@ test.describe('tab bar', () => {
       await expect(editorTab).toHaveCount(1)
       await waitForPageWithUrl(app, '://docs/')
 
-      await page.locator('.tab-bar .tab-item.tab-home').click({ button: 'middle' })
+      await page.getByTestId('shell-show-chat').click({ button: 'middle' })
       await expect(editorTab).toHaveCount(1)
 
       await editorTab.click({ button: 'middle' })
       await expect(editorTab).toHaveCount(0)
-      await expect(page.locator('.tab-bar .tab-item.tab-home')).toHaveClass(/active/)
+      await expect(page.getByTestId('shell-show-chat')).toHaveAttribute('aria-pressed', 'true')
+      await expect(page.locator('.tab-home')).toHaveCount(0)
     } finally {
       await closeAndSaveVideo(launched, 'tab-middle-click-close')
     }

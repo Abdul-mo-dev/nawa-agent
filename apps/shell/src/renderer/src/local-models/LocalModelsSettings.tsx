@@ -292,19 +292,6 @@ export function LocalModelsSettings({
     <section className="lm-settings" aria-label={copy.title}>
       <h3 className="set-pane-title">{copy.title}</h3>
       <p className="lm-intro">{copy.overviewIntro}</p>
-      <details className="lm-runtime-setup">
-        <summary>{runtimeSetupStrings[lang].summary}</summary>
-        <RuntimeSetupPanel
-          blocked={applyBlocked || dirty || localBusy || remoteEditing || remoteWorking}
-          onBusyChange={setSetupRunning}
-          onChanged={() => {
-            void window.nawaLocalModels
-              ?.inspect()
-              .then((next) => accept(next, true))
-              .catch((cause) => setError(String(cause)))
-          }}
-        />
-      </details>
       <div className="lm-connections">
         <section className="lm-connection-card" aria-labelledby={`${id}-chat-title`}>
           <div className="lm-card-label" id={`${id}-chat-title`}>
@@ -394,6 +381,19 @@ export function LocalModelsSettings({
             {copy.addModel}
           </button>
         </div>
+        <details className="lm-runtime-setup">
+          <summary>{runtimeSetupStrings[lang].summary}</summary>
+          <RuntimeSetupPanel
+            blocked={applyBlocked || dirty || localBusy || remoteEditing || remoteWorking}
+            onBusyChange={setSetupRunning}
+            onChanged={() => {
+              void window.nawaLocalModels
+                ?.inspect()
+                .then((next) => accept(next, true))
+                .catch((cause) => setError(String(cause)))
+            }}
+          />
+        </details>
         <details
           className="lm-runtime-setup"
           open={runtimeOpen}
@@ -467,10 +467,23 @@ export function LocalModelsSettings({
                   <button
                     type="button"
                     className="lm-model-name"
+                    aria-label={`${copy.editModel}: ${p.name}`}
+                    title={`${copy.editModel}: ${p.name}`}
                     aria-expanded={editorOpen && p.id === selected}
                     onClick={() => showEditor(p.id)}
                   >
-                    {p.name}
+                    <span>{p.name}</span>
+                    <svg
+                      width="13"
+                      height="13"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.3"
+                      aria-hidden="true"
+                    >
+                      <path d="m10.8 2.3 2.9 2.9M3 10l7.2-7.2a1.4 1.4 0 0 1 2 0l1 1a1.4 1.4 0 0 1 0 2L6 13l-3.7.7Z" />
+                    </svg>
                   </button>
                   <span className="lm-model-meta">
                     {p.kind === 'chat' ? copy.chatModel : copy.embeddingModel}
@@ -509,14 +522,6 @@ export function LocalModelsSettings({
                       {p.kind === 'chat' ? copy.useChat : copy.useEmbedding}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className="set-btn lm-edit-button"
-                    aria-label={`${copy.editModel}: ${p.name}`}
-                    onClick={() => showEditor(p.id)}
-                  >
-                    {copy.edit}
-                  </button>
                 </div>
                 {view?.error && (
                   <p className="lm-error lm-row-error" role="alert">

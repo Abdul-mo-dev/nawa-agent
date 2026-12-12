@@ -8,18 +8,13 @@ import {
   mergeAppearancePreferences,
   type AppearancePreferences,
 } from '../src/shared/appearance-preferences'
-import {
-  appearanceStore,
-  updateAppearancePreferences,
-} from '../src/renderer/src/appearance/appearance-store'
+import { appearanceStore } from '../src/renderer/src/appearance/appearance-store'
 import { FileList } from '../src/renderer/src/explorer/FileList'
 import {
   DEFAULT_PREFERENCES,
   type Item,
   type Preferences,
 } from '../src/renderer/src/explorer/model'
-import { HomeScreen } from '../src/renderer/src/navigation/HomeScreen'
-import { LocaleProvider } from '../src/renderer/src/locale'
 
 vi.mock('../src/renderer/src/rag/RagStatus', () => ({
   useRagStatuses: () => ({ statuses: {} }),
@@ -172,43 +167,5 @@ describe('unused workspace decoration', () => {
     expect(host.querySelectorAll('.ex-file-row')).toHaveLength(1)
     await list(files(1))
     expect(ornament()).not.toBeNull()
-  })
-
-  it('shows Home decoration outside its actions and honors the shared workspace preference', async () => {
-    const onFolder = vi.fn()
-    await act(async () =>
-      root.render(
-        createElement(
-          LocaleProvider,
-          { initial: 'en' },
-          createElement(HomeScreen, {
-            sessions: [],
-            revision: 1,
-            busy: false,
-            onFolder,
-            onNewDocument: vi.fn(),
-            onBrowse: vi.fn(),
-            onFile: vi.fn(),
-            onAgent: vi.fn(),
-            onFiles: vi.fn(),
-          }),
-        ),
-      ),
-    )
-    expect(ornament()).not.toBeNull()
-    expect(ornament()!.closest('.ex-home-content')).toBeNull()
-    expect(host.querySelector('.ex-home-screen')!.lastElementChild!.contains(ornament())).toBe(true)
-    await act(async () => host.querySelector<HTMLButtonElement>('.ex-home-actions button')!.click())
-    expect(onFolder).toHaveBeenCalledOnce()
-
-    await act(async () => {
-      await updateAppearancePreferences({ directory: false })
-    })
-    expect(ornament()).toBeNull()
-    expect(host.querySelector('.ex-home-actions')).not.toBeNull()
-    await act(async () => {
-      await updateAppearancePreferences({ directory: true, pattern: 'floral' })
-    })
-    expect(ornament()!.getAttribute('data-pattern-style')).toBe('floral')
   })
 })

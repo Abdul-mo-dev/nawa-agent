@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { htmlDir, type Lang } from '@nawa/i18n'
 import { AnchoredMenu } from './AnchoredMenu'
 import './chat-panel.css'
@@ -13,11 +13,9 @@ export function ChatOptionsMenu({
   children: ReactNode | ((close: () => void) => ReactNode)
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
+  const menuId = useId()
   const [open, setOpen] = useState(false)
-  const close = () => {
-    trigger.current?.focus({ preventScroll: true })
-    setOpen(false)
-  }
+  const close = () => setOpen(false)
   const label =
     lang === 'ar'
       ? 'المزيد من خيارات المحادثة'
@@ -34,6 +32,7 @@ export function ChatOptionsMenu({
         title={label}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((value) => !value)}
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -43,6 +42,7 @@ export function ChatOptionsMenu({
         </svg>
       </button>
       <AnchoredMenu
+        id={menuId}
         open={open}
         anchor={trigger.current}
         label={label}

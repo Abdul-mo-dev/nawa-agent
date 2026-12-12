@@ -7,6 +7,7 @@ import { useI18n } from '../locale'
 import { appearanceStrings } from '../i18n/strings-appearance'
 import { PatternArtwork } from './PatternArtwork'
 import { updateAppearancePreferences, useAppearancePreferences } from './appearance-store'
+import { usePanelActivity } from '../explorer/panel-state'
 import './appearance.css'
 import './appearance-settings.css'
 
@@ -33,6 +34,15 @@ export function AppearanceSettings() {
     saved: boolean
   }>({ pending: 0, failed: null, saved: false })
   const saving = feedback.pending > 0
+  usePanelActivity(
+    'provider',
+    'appearance-settings',
+    saving
+      ? { kind: 'busy', text: labels.saving }
+      : feedback.failed
+        ? { kind: 'error', text: labels.saveError }
+        : null,
+  )
   const enabled = preferences.pattern !== 'none'
 
   const save = (patch: Partial<AppearancePreferences>) => {

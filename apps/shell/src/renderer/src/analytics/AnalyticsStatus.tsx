@@ -4,6 +4,7 @@ import { pathKey } from '../explorer/model'
 import { useSidebarText } from '../explorer/sidebar-i18n'
 import { useFileStatuses } from '../explorer/useFileStatuses'
 import { fileStatusHelp } from '../explorer/file-status-help'
+import { fileCapabilities } from '../../../shared/file-capabilities'
 
 export function useAnalyticsStatuses(
   files: Array<{ path: string; mtimeMs: number; sizeBytes: number }>,
@@ -88,9 +89,16 @@ export function AnalyticsBadge({
   if (!error && value?.message && state !== 'busy') details.push(value.message)
   if (state === 'failed' || value?.state === 'unavailable')
     details.push(s(fileStatusHelp(error || value?.message || '', 'analysis')))
+  // A document that cannot contain native table data needs no second idle badge.
+  // Preserve recorded results and active work, and explain all formats in the details dialog.
+  const recorded = value && !['not-imported', 'unsupported'].includes(value.state)
+  if (!expanded && path && !fileCapabilities(path).analysis && !recorded && !current && !queued)
+    return null
   return (
     <FileStatusIcon
       state={state}
+      readyIcon="table"
+      idleIcon={queued ? undefined : 'table'}
       label={s('Analysis') + ': ' + s(label)}
       details={details}
       expanded={expanded}

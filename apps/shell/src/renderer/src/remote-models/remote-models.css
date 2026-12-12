@@ -119,3 +119,16 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+@container (max-width: 540px) {
+  .rm-row {
+    align-items: start;
+    flex-direction: column;
+  }
+  .rm-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rm-editor {
+    padding: 12px;
+  }
+}

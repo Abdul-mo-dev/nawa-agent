@@ -1039,6 +1039,70 @@ html[data-ai-panel-side='right'] .ex-body > .nawa-workspace-control-panel {
   height: 13px;
   border-inline-start: 1px solid var(--ex-line);
 }
+.ex-selection-bar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  padding: 6px 10px;
+  min-width: 0;
+  border-bottom: 1px solid var(--ex-line);
+  background: var(--ex-selected);
+}
+.ex-selection-summary {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ex-selection-hidden {
+  color: var(--ex-muted);
+}
+.explorer .ex-selection-chat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 5px;
+  padding: 6px 8px;
+  background: var(--ex-accent);
+  color: var(--ex-mark);
+  white-space: nowrap;
+  font-size: 12px;
+}
+.ex-selection-bar .ex-tool {
+  flex: none;
+  min-width: 28px;
+  padding-inline: 5px;
+}
+.ex-files-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 32px 18px;
+  text-align: center;
+}
+.ex-files-empty h3,
+.ex-files-empty p {
+  margin: 0;
+}
+.ex-files-empty h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.ex-files-empty p {
+  color: var(--ex-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.ex-files-empty .ex-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .ex-empty {
   display: flex;
   align-items: center;

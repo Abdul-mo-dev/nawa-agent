@@ -386,9 +386,9 @@ export const strings = {
     daysAgo: '{n}d ago',
     language: 'Language',
     closeTab: 'Close tab',
-    tabList: 'All tabs',
-    appMenu: 'Menu',
-    newTab: 'New tab',
+    tabList: 'Open documents',
+    appMenu: 'Application menu',
+    newTab: 'New document',
     // First-run onboarding
     onbTitle1: 'Welcome to Nawa',
     onbSubtitle1: 'An open-source, AI-native office suite',
@@ -811,9 +811,9 @@ export const strings = {
     // Language / tab strip
     language: '言語',
     closeTab: 'タブを閉じる',
-    tabList: 'すべてのタブ',
-    appMenu: 'メニュー',
-    newTab: '新しいタブ',
+    tabList: '開いているドキュメント',
+    appMenu: 'アプリケーションメニュー',
+    newTab: '新しいドキュメント',
     // First-run onboarding
     onbTitle1: 'Nawa へようこそ',
     onbSubtitle1: 'オープンソースの AI ネイティブ Office スイート',
@@ -1228,9 +1228,9 @@ export const strings = {
     // Language / tab strip
     language: 'اللغة',
     closeTab: 'إغلاق علامة التبويب',
-    tabList: 'كل علامات التبويب',
-    appMenu: 'القائمة',
-    newTab: 'علامة تبويب جديدة',
+    tabList: 'المستندات المفتوحة',
+    appMenu: 'قائمة التطبيق',
+    newTab: 'مستند جديد',
     // First-run onboarding
     onbTitle1: 'مرحبًا بك في Nawa',
     onbSubtitle1: 'حزمة مكتبية مفتوحة المصدر وأصيلة في الذكاء الاصطناعي',

@@ -466,15 +466,17 @@ it('captures task options and retains attached skills until the backend accepts 
   await renderPanel()
   await act(async () => button('General agent').click())
   await select('Chat model', 'local')
-  await act(async () => button('Skills').click())
+  await act(async () => button('Tools').click())
+  await act(async () => {
+    host.querySelector<HTMLElement>('.agent-task-skills > summary')!.click()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
   await act(async () =>
     host.querySelector<HTMLButtonElement>('.chat-skills-row [role="checkbox"]')!.click(),
   )
-  await act(async () => button('Skills').click())
-  await act(async () => button('Task settings').click())
   await select('Tool approvals', 'scoped-read')
   await act(async () => host.querySelector<HTMLInputElement>('.agent-task-checkbox input')!.click())
-  await act(async () => button('Task settings').click())
+  await act(async () => button('Tools').click())
   await type('Research this topic without a workspace')
   vi.mocked(api.send).mockRejectedValueOnce(new Error('Model temporarily unavailable'))
   await act(async () => button('Send message').click())

@@ -73,17 +73,20 @@ test('file context actions prepare exact tables, index only selected files and r
     const fileOptions = page
       .locator('.nawa-file-filter-row')
       .getByRole('button', { name: 'More actions', exact: true })
-    await fileOptions.click()
+    const sortOptions = page
+      .locator('.nawa-file-filter-row')
+      .getByRole('button', { name: 'Sort', exact: true })
+    await sortOptions.click()
     await page.getByRole('menuitemcheckbox', { name: 'Sort: Size', exact: true }).click()
     await expect(page.locator('.ex-tree-file').first()).toContainText('unselected.csv')
-    await fileOptions.click()
+    await sortOptions.click()
     await page.getByRole('menuitemcheckbox', { name: 'Descending', exact: true }).click()
     await expect(page.locator('.ex-tree-file').first()).toContainText('sales.csv')
     // Folder contents stay in the same tree when sorting; no duplicate list is mounted.
     await expect(page.locator('.ex-file-list')).toHaveCount(0)
-    await fileOptions.click()
+    await sortOptions.click()
     await page.getByRole('menuitemcheckbox', { name: 'Sort: Name', exact: true }).click()
-    await fileOptions.click()
+    await sortOptions.click()
     await page.getByRole('menuitemcheckbox', { name: 'Ascending', exact: true }).click()
     await expect(page.locator('.ex-tree-file').first()).toContainText('sales.csv')
     await fileOptions.click()
@@ -92,10 +95,11 @@ test('file context actions prepare exact tables, index only selected files and r
     await fileOptions.click()
     await page.getByRole('menuitemcheckbox', { name: 'Compact spacing', exact: true }).click()
     const panel = page.locator('.nawa-workspace-control-panel')
-    const composer = panel.locator('.ai-input-box')
+    const workspace = panel.locator('.nawa-workspace-panel[aria-label="Workspace chat"]')
+    const composer = workspace.locator('.ai-input-box')
     const history = page.getByTestId('shell-destination-history')
     await expect(history).toBeEnabled()
-    const model = panel
+    const model = workspace
       .locator('.nawa-composer-model')
       .getByRole('combobox', { name: 'Chat model', exact: true })
     await expect(model).toBeVisible()
@@ -154,10 +158,15 @@ test('file context actions prepare exact tables, index only selected files and r
     await filesToggle.click()
     await expect(page.locator('.nawa-files-tree-view')).toBeVisible()
     await expect(row).toBeVisible()
-    await page.getByTestId('shell-destination-agent').click()
+    const mode = panel.locator('.nawa-workspace-panel:not([hidden]) .nawa-chat-mode')
+    await mode.selectOption('agent')
     await expect(panel.locator('.pi-chat')).toBeVisible()
     await page.getByTestId('shell-show-chat').click()
+    await expect(mode).toHaveValue('agent')
+    await mode.selectOption('workspace')
     await expect(draft).toHaveValue('Draft retained while toggling Files and switching chats')
+    await filesToggle.click()
+    await expect(row).toBeVisible()
     const tabBar = (await page.locator('.tab-bar').boundingBox())!
     expect((await panel.boundingBox())!.y).toBeGreaterThanOrEqual(tabBar.y + tabBar.height)
     await expect(history).toBeVisible()
@@ -186,6 +195,7 @@ test('file context actions prepare exact tables, index only selected files and r
       fullPage: true,
     })
     await page.evaluate(async (path) => window.nawaAnalytics.statuses([path], true), sales)
+    await row.getByRole('checkbox').check()
     await row.click({ button: 'right' })
     const menu = page.getByRole('menu', { name: 'Explorer actions' })
     await expect(

@@ -3,6 +3,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ChatComposerMenu } from '../src/ChatComposerMenu'
+import { ChatOptionsMenu } from '../src/ChatOptionsMenu'
 
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>
 beforeEach(() => {
@@ -84,4 +85,60 @@ it.each([
   )
   act(() => host.querySelector<HTMLButtonElement>('.chat-composer-menu-button')!.click())
   expect(host.querySelector<HTMLElement>('[popover]')!.style.left).toBe(`${left}px`)
+})
+
+it('closes when keyboard focus leaves the form without stealing the next field', () => {
+  act(() =>
+    root.render(
+      createElement(
+        'div',
+        {},
+        createElement(ChatComposerMenu, {
+          lang: 'en',
+          label: 'Options',
+          icon: null,
+          children: createElement('input', { 'aria-label': 'Setting' }),
+        }),
+        createElement('input', { 'aria-label': 'Draft' }),
+      ),
+    ),
+  )
+  const trigger = host.querySelector<HTMLButtonElement>('.chat-composer-menu-button')!
+  act(() => trigger.click())
+  const next = host.querySelector<HTMLInputElement>('[aria-label="Draft"]')!
+  act(() => next.focus())
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(next)
+})
+
+it('lets an action menu hand focus to its destination and closes on Tab', () => {
+  const destination = document.createElement('input')
+  document.body.append(destination)
+  act(() =>
+    root.render(
+      createElement(ChatOptionsMenu, {
+        lang: 'en',
+        children: createElement(
+          'button',
+          {
+            type: 'button',
+            role: 'menuitem',
+            onClick: () => destination.focus(),
+          },
+          'Open settings',
+        ),
+      }),
+    ),
+  )
+  const trigger = host.querySelector<HTMLButtonElement>('.nawa-chat-options-button')!
+  act(() => trigger.click())
+  const action = host.querySelector<HTMLButtonElement>('[role="menuitem"]')!
+  expect(action.tabIndex).toBe(-1)
+  act(() => action.click())
+  expect(document.activeElement).toBe(destination)
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  act(() => trigger.click())
+  act(() => action.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })))
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  destination.remove()
 })

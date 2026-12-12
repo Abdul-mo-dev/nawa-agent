@@ -104,7 +104,7 @@ test('Office setup installs to a private path containing spaces and restores it 
     expect((await page.evaluate(() => window.nawaRuntimeSetup!.inspect())).office).toBeNull()
     if (!(await page.evaluate(async () => (await window.nawaRuntimeSetup!.inspect()).offer))) {
       await page.getByRole('button', { name: 'Settings', exact: true }).click()
-      await page.getByRole('button', { name: 'AI & Models', exact: true }).click()
+      await page.locator('.set-category-select').selectOption('aiModel')
       await page.getByText('Default models and dependencies', { exact: true }).click()
     }
     const panel = page.locator('.runtime-setup')
@@ -181,7 +181,10 @@ for (const locale of [
         await welcome.locator('header button').click()
       }
       await launched.page.getByRole('button', { name: locale.settings, exact: true }).click()
-      await launched.page.getByRole('button', { name: locale.models, exact: true }).click()
+      await launched.page.locator('.set-category-select').selectOption('aiModel')
+      await expect(launched.page.locator('.set-category-select option:checked')).toContainText(
+        locale.models,
+      )
       await launched.page.getByText(locale.summary, { exact: true }).click()
       await expect(
         launched.page.getByRole('button', { name: locale.install, exact: true }),
@@ -275,7 +278,7 @@ test('default models install from verified cached assets, activate both connecti
       await welcome.locator('header button').click()
     }
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
-    await page.getByRole('button', { name: 'AI & Models', exact: true }).click()
+    await page.locator('.set-category-select').selectOption('aiModel')
     await page.getByText('Default models and dependencies', { exact: true }).click()
     const panel = page.locator('.runtime-setup')
     await expect(panel.locator('select')).toHaveValue('cuda')

@@ -5,7 +5,7 @@ import type { MindMapTreeNode } from '@nawa/agent-core'
 import { useChatSkills, ChatSkillsMenu, ChatSkillChips } from '@nawa/ui'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { AiPanelResizer } from '@nawa/ui'
-import { ChatPanelHeader, ChatNewButton } from '@nawa/ui'
+import { CHAT_LABELS, ChatPanelHeader, ChatNewButton } from '@nawa/ui'
 import { useEditorConversations } from '@nawa/ui'
 import {
   registerDirectoryEditor,
@@ -1353,8 +1353,8 @@ export function AiPanel({
       <AiPanelResizer panel={panelWidth} lang={lang} />
       <ChatPanelHeader
         lang={lang}
-        leadingControl={<ChatNewButton lang={lang} onClick={newChat} disabled={busy} />}
-        newChatControl={<></>}
+        leadingControl={<span className="nawa-chat-title">{CHAT_LABELS[lang].fileChat}</span>}
+        newChatControl={<ChatNewButton lang={lang} onClick={newChat} disabled={busy} />}
         disabled={busy}
         options={
           <>
@@ -1576,7 +1576,22 @@ export function AiPanel({
           onSend={sendQueue}
           onFocus={(qid) => onQueueFocus?.(qid)}
         />
-        <ChatComposerToolbar>
+        <ChatComposerToolbar
+          trailingControl={
+            <ChatModelPicker
+              lang={lang}
+              onOpenSettings={window.desktop?.openAiModelSettings}
+              loadSettings={loadChatModelSettings}
+              onChange={(id) => {
+                setRendererChatModel(id)
+                chatManagement.draftContextChanged()
+              }}
+              initialId={getRendererChatModel()}
+              disabled={busy}
+              compact
+            />
+          }
+        >
           <div className="ai-composer-tools">
             <button
               className={`ai-track-btn${trackChanges ? ' on' : ''}`}
@@ -1589,18 +1604,6 @@ export function AiPanel({
           </div>
           {chatManagement.sources}
           {chatSkills.available && <ChatSkillsMenu draft={chatSkills} lang={lang} />}
-          <ChatModelPicker
-            lang={lang}
-            onOpenSettings={window.desktop?.openAiModelSettings}
-            loadSettings={loadChatModelSettings}
-            onChange={(id) => {
-              setRendererChatModel(id)
-              chatManagement.draftContextChanged()
-            }}
-            initialId={getRendererChatModel()}
-            disabled={busy}
-            compact
-          />
         </ChatComposerToolbar>
         {chatSkills.available && (
           <ChatSkillChips ids={chatSkills.selected} lang={lang} onRemove={chatSkills.toggle} />

@@ -1,5 +1,6 @@
 export const en = {
   settings: 'Task settings',
+  tools: 'Tools',
   reasoning: 'Reasoning',
   default: 'Model default',
   off: 'Off',

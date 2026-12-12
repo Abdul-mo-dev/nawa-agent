@@ -50,6 +50,9 @@ const employeeFile = folder + '\\employee-data.xlsx'
 const fileStatusMode = new URLSearchParams(location.search).has('file-status')
 const workspaceMode = new URLSearchParams(location.search).has('workspace')
 const unifiedShellMode = new URLSearchParams(location.search).has('unified-shell')
+const requestedLanguage = new URLSearchParams(location.search).get('lang')
+const fixtureLanguage =
+  requestedLanguage === 'ar' || requestedLanguage === 'ja' ? requestedLanguage : 'en'
 if (unifiedShellMode) document.body.classList.add('overlay-title-bar')
 let registeredRoots = [
   { path: folder, name: 'Quarterly reports', usable: true },
@@ -60,8 +63,7 @@ document.documentElement.dataset.theme =
   new URLSearchParams(location.search).get('theme') || 'light'
 document.documentElement.dir =
   new URLSearchParams(location.search).get('lang') === 'ar' ? 'rtl' : 'ltr'
-document.documentElement.lang =
-  new URLSearchParams(location.search).get('lang') === 'ar' ? 'ar' : 'en'
+document.documentElement.lang = fixtureLanguage
 const fileStatusItems = [
   'revenue.xlsx',
   'survey.xlsx',
@@ -1666,7 +1668,7 @@ function Fixture() {
   )
 }
 createRoot(document.getElementById('root')!).render(
-  <LocaleProvider initial={new URLSearchParams(location.search).get('lang') === 'ar' ? 'ar' : 'en'}>
+  <LocaleProvider initial={fixtureLanguage}>
     <Fixture />
   </LocaleProvider>,
 )

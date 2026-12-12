@@ -64,16 +64,20 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-it('focuses reasoning first, describes meaningful overrides and closes the popover on Models handoff', async () => {
+it('keeps the trigger compact, describes overrides and offers a Models handoff only when loading fails', async () => {
   await render()
-  expect(trigger().textContent).toContain('Reasoning: High')
-  expect(trigger().textContent).toContain('Automatic instructions off')
-  expect(trigger().textContent).toContain('Allow reads in task folder')
+  expect(trigger().textContent).toBe('Task settings')
+  expect(trigger().getAttribute('aria-description')).toContain('Reasoning: High')
   expect(trigger().getAttribute('aria-description')).toContain('Automatic instructions off')
+  expect(trigger().getAttribute('aria-description')).toContain('Allow reads in task folder')
   await act(async () => trigger().click())
   expect(document.activeElement).toBe(reasoning())
   expect(host.textContent).toContain('Automatically load project instructions')
   expect(host.textContent).toContain('approved file reads remain available')
+  expect(host.textContent).not.toContain('Configure model controls')
+  load.mockRejectedValueOnce(new Error('Model settings unavailable'))
+  await act(async () => window.dispatchEvent(new Event('nawa:models-changed')))
+  expect(host.textContent).toContain('Could not load model controls.')
   const models = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
     (button) => button.textContent === 'Configure model controls',
   )!

@@ -171,7 +171,7 @@ export function FileList({
     if (next !== undefined && items[next]) {
       setFocused(items[next].path)
       bringIntoView(next)
-      if (!ctrl || e.shiftKey) onSelect(items[next].path, { range: e.shiftKey, additive: ctrl })
+      if (e.shiftKey) onSelect(items[next].path, { range: true, additive: ctrl })
     }
   }
   const date = (ms: number) =>
@@ -233,7 +233,7 @@ export function FileList({
             aria-label={t('indexed')}
             title={t('indexed')}
           >
-            <Icon name="search" size={15} />
+            <Icon name="library" size={15} />
           </div>
           <div
             role="columnheader"
@@ -241,7 +241,7 @@ export function FileList({
             aria-label={t('data')}
             title={t('data')}
           >
-            <Icon name="grid" size={15} />
+            <Icon name="table" size={15} />
           </div>
           {(['modified', 'type', 'size'] as const).map((key) => (
             <div
@@ -284,15 +284,17 @@ export function FileList({
               style={{ height: tile ? 178 : rowHeight }}
               title={`${item.name}\n${item.path}`}
               onClick={(e) => {
+                if (e.detail > 1) return
                 setFocused(item.path)
                 host.current?.focus({ preventScroll: true })
-                onSelect(item.path, {
-                  toggle: e.ctrlKey || e.metaKey,
-                  range: e.shiftKey,
-                  additive: e.ctrlKey || e.metaKey,
-                })
+                if (e.ctrlKey || e.metaKey || e.shiftKey)
+                  onSelect(item.path, {
+                    toggle: e.ctrlKey || e.metaKey,
+                    range: e.shiftKey,
+                    additive: e.ctrlKey || e.metaKey,
+                  })
+                else onOpen(item)
               }}
-              onDoubleClick={() => onOpen(item)}
               onContextMenu={(e) => {
                 setFocused(item.path)
                 onContext(e, item)

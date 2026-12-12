@@ -144,3 +144,30 @@ describe('tabDragPosition', () => {
     expect(tabDragPosition(mirrored, 1, 100)).toEqual({ dx: -0, target: 1 })
   })
 })
+
+describe('hidden Home geometry slot', () => {
+  const visible = [
+    { left: 80, width: 160 },
+    { left: 240, width: 110 },
+    { left: 350, width: 190 },
+  ]
+  const ltr = [{ left: 80, width: 0 }, ...visible]
+  const rtl = [
+    { left: 620, width: 0 },
+    ...visible.map((rect) => ({ left: 700 - rect.left - rect.width, width: rect.width })),
+  ]
+  it('keeps docking indices aligned with native Home plus document order in either direction', () => {
+    expect(insertionIndexForX(ltr, 100)).toBe(1)
+    expect(insertionIndexForX(ltr, 300)).toBe(3)
+    expect(insertionIndexForX(ltr, 600)).toBe(4)
+    expect(insertionIndexForX(rtl, 600)).toBe(1)
+    expect(insertionIndexForX(rtl, 400)).toBe(3)
+    expect(insertionIndexForX(rtl, 100)).toBe(4)
+  })
+  it('reorders the first and last visible documents without crossing native slot zero', () => {
+    expect(tabDragPosition(ltr, 1, 1000).target).toBe(3)
+    expect(tabDragPosition(ltr, 3, -1000).target).toBe(1)
+    expect(tabDragPosition(rtl, 1, -1000).target).toBe(3)
+    expect(tabDragPosition(rtl, 3, 1000).target).toBe(1)
+  })
+})

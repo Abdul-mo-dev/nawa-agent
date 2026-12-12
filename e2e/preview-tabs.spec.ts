@@ -21,15 +21,15 @@ test('Japanese, Arabic and English previews mirror chat placement and fit a narr
     const pane = page.getByRole('region', { name: 'ファイルのプレビュー', exact: true })
     await expect(pane.getByRole('button', { name: 'ファイルを閉じる', exact: true })).toBeVisible()
     const bounds = (await page.locator('.file-preview-pane').boundingBox())!
-    for (const [settings, general, language, option, close, direction] of [
+    for (const [settings, , language, option, close, direction] of [
       ['設定', '一般', '言語', 'العربية', 'إغلاق الملف', 'rtl'],
       ['الإعدادات', 'عام', 'اللغة', 'English', 'Close file', 'ltr'],
     ] as const) {
       await page.getByRole('button', { name: settings, exact: true }).click()
-      await page.locator('.set-nav-item').filter({ hasText: general }).click()
+      await page.locator('.set-category-select').selectOption('general')
       await page.getByRole('button', { name: language, exact: true }).click()
       await page.getByRole('option', { name: option, exact: true }).click()
-      await page.locator('.set-close').click()
+      await page.locator('#shell-section-panel .nawa-section-close').click()
       await expect(
         page.locator('.file-preview-toolbar').getByRole('button', { name: close, exact: true }),
       ).toBeVisible()

@@ -115,11 +115,13 @@ export function Menu({
   x,
   y,
   actions,
+  anchor,
   onClose,
 }: {
   x: number
   y: number
   actions: MenuAction[]
+  anchor?: HTMLElement
   onClose: () => void
 }) {
   const { lang } = useI18n()
@@ -138,11 +140,11 @@ export function Menu({
   }, [x, y])
   useEffect(() => {
     const close = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose()
+      if (!ref.current?.contains(e.target as Node) && !anchor?.contains(e.target as Node)) onClose()
     }
     document.addEventListener('pointerdown', close, true)
     return () => document.removeEventListener('pointerdown', close, true)
-  }, [onClose])
+  }, [onClose, anchor])
   return (
     <div
       ref={ref}

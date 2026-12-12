@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { Lang } from '@nawa/i18n'
 import { CHAT_SKILL_LIMITS, snapshotAttachedSkills, type AgentRunOptions } from '@nawa/agent-core'
 import type {
@@ -137,10 +137,13 @@ export function ChatSkillsMenu({
   draft,
   lang,
   disabled = false,
+  embedded = false,
 }: {
   draft: ChatSkillsDraft
   lang: Lang
   disabled?: boolean
+  /** Render inside an existing task-options popover instead of adding a nested trigger. */
+  embedded?: boolean
 }): ReactNode {
   const t = chatSkillsLabels(lang)
   const [entries, setEntries] = useState<ChatSkillSummary[] | null>(null)
@@ -169,25 +172,31 @@ export function ChatSkillsMenu({
   useEffect(() => {
     if (pendingDelete) cancel.current?.focus({ preventScroll: true })
   }, [pendingDelete])
-  const refresh = async (includeDeleted = managing) => {
-    if (!api) return
-    const version = ++generation.current
-    setError('')
-    try {
-      const list = await listSkills(api)
-      if (version !== generation.current || !alive.current) return
-      setEntries(list)
-      if (includeDeleted && api.deleted) {
-        const recent = await api.deleted()
-        if (version === generation.current && alive.current) setDeleted(recent)
+  const refresh = useCallback(
+    async (includeDeleted = managing) => {
+      if (!api) return
+      const version = ++generation.current
+      setError('')
+      try {
+        const list = await listSkills(api)
+        if (version !== generation.current || !alive.current) return
+        setEntries(list)
+        if (includeDeleted && api.deleted) {
+          const recent = await api.deleted()
+          if (version === generation.current && alive.current) setDeleted(recent)
+        }
+      } catch (reason) {
+        if (version === generation.current && alive.current) {
+          setError(reason instanceof Error ? reason.message : String(reason))
+          setEntries((previous) => previous ?? [])
+        }
       }
-    } catch (reason) {
-      if (version === generation.current && alive.current) {
-        setError(reason instanceof Error ? reason.message : String(reason))
-        setEntries((previous) => previous ?? [])
-      }
-    }
-  }
+    },
+    [api, managing],
+  )
+  useEffect(() => {
+    if (embedded && draft.available) void refresh()
+  }, [embedded, draft.available, refresh])
   const action = async (run: () => Promise<void>) => {
     if (workingRef.current || disabled) return
     workingRef.current = true
@@ -235,6 +244,245 @@ export function ChatSkillsMenu({
         )}
       </span>
     )
+  const content = (
+    <div
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && pendingDelete && !working) {
+          event.preventDefault()
+          event.stopPropagation()
+          setPendingDelete(null)
+          heading.current?.focus({ preventScroll: true })
+        }
+      }}
+    >
+      <h3 ref={heading} tabIndex={-1} className="chat-skills-heading">
+        {managing ? t.manage : t.title}
+      </h3>
+      {error && (
+        <div role="alert" className="chat-skills-error">
+          {error}
+        </div>
+      )}
+      {status && (
+        <p role="status" className="chat-skills-hint">
+          {t[status]}
+        </p>
+      )}
+      {pendingDelete ? (
+        <section className="chat-skills-confirm" aria-labelledby={confirmationId}>
+          <p id={confirmationId}>
+            <strong>{t.deleteTitle}</strong>
+          </p>
+          <p>
+            <bdi>{pendingDelete.name}</bdi>
+          </p>
+          <p>{t.deleteHint}</p>
+          <div className="chat-skills-actions">
+            <button
+              ref={cancel}
+              type="button"
+              disabled={working}
+              onClick={() => {
+                setPendingDelete(null)
+                setError('')
+                heading.current?.focus({ preventScroll: true })
+              }}
+            >
+              {t.cancel}
+            </button>
+            <button
+              type="button"
+              className="chat-skills-delete"
+              disabled={disabled || working || !canRecover}
+              onClick={() =>
+                void action(async () => {
+                  const item = await api!.remove(pendingDelete.id)
+                  draft.consume([pendingDelete.id])
+                  if (!alive.current) return
+                  setPendingDelete(null)
+                  if (item)
+                    setDeleted((previous) => [
+                      item,
+                      ...previous.filter((entry) => entry.receipt !== item.receipt),
+                    ])
+                  setStatus('deleted')
+                  heading.current?.focus({ preventScroll: true })
+                })
+              }
+            >
+              {error ? t.retry : t.delete}
+            </button>
+          </div>
+        </section>
+      ) : (
+        <>
+          <input
+            className="chat-skills-search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            aria-label={t.search}
+            placeholder={t.search}
+          />
+          {!managing && (
+            <button
+              type="button"
+              className="chat-skills-filter"
+              aria-pressed={office}
+              onClick={() => setOffice((value) => !value)}
+            >
+              {t.office}
+            </button>
+          )}
+          {managing && (
+            <div className="chat-skills-import">
+              <button
+                type="button"
+                disabled={disabled || working}
+                onClick={() =>
+                  void action(async () => {
+                    await api!.import('file')
+                  })
+                }
+              >
+                {t.file}
+              </button>
+              <button
+                type="button"
+                disabled={disabled || working}
+                onClick={() =>
+                  void action(async () => {
+                    await api!.import('folder')
+                  })
+                }
+              >
+                {t.folder}
+              </button>
+            </div>
+          )}
+          <div className="chat-skills-list" role="group" aria-label={managing ? t.manage : t.title}>
+            {entries === null ? (
+              <p>{t.loading}</p>
+            ) : !shown?.length ? (
+              !error && <p>{entries.length ? t.noMatch : managing ? t.manageEmpty : t.empty}</p>
+            ) : (
+              shown.map((entry) => (
+                <div className="chat-skills-row" key={entry.id}>
+                  {managing ? (
+                    <>
+                      <div className="chat-skills-description">
+                        <span>
+                          <bdi>{entry.name}</bdi>
+                        </span>
+                        <small>{entry.description}</small>
+                      </div>
+                      <button
+                        type="button"
+                        className="chat-skills-delete"
+                        disabled={disabled || working || !canRecover}
+                        aria-label={`${t.delete}: ${entry.name}`}
+                        title={!canRecover ? t.recoveryUnavailable : undefined}
+                        onClick={() => {
+                          setError('')
+                          setPendingDelete(entry)
+                        }}
+                      >
+                        {t.delete}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="chat-skills-choice"
+                      role="checkbox"
+                      aria-checked={draft.selected.includes(entry.id)}
+                      disabled={
+                        disabled ||
+                        working ||
+                        (!draft.selected.includes(entry.id) &&
+                          draft.selected.length >= CHAT_SKILL_LIMITS.count)
+                      }
+                      onClick={() => draft.toggle(entry.id)}
+                      title={entry.description}
+                    >
+                      <span>
+                        <bdi>{entry.name}</bdi>
+                      </span>
+                      <small>{entry.description}</small>
+                      {requirements(entry)}
+                    </button>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+          {error && (
+            <button
+              type="button"
+              className="chat-skills-filter"
+              disabled={working}
+              onClick={() => void refresh()}
+            >
+              {t.retry}
+            </button>
+          )}
+          {managing ? (
+            <>
+              {deleted.length > 0 && (
+                <section className="chat-skills-recovery" aria-label={t.recent}>
+                  <h4>{t.recent}</h4>
+                  <p className="chat-skills-hint">{t.recovery}</p>
+                  {deleted.map((item) => (
+                    <div className="chat-skills-row" key={item.receipt}>
+                      <span className="chat-skills-description">
+                        <bdi>{item.skill.name}</bdi>
+                      </span>
+                      <button
+                        type="button"
+                        disabled={disabled || working}
+                        aria-label={`${t.undo}: ${item.skill.name}`}
+                        onClick={() =>
+                          void action(async () => {
+                            await api!.restore!(item.receipt)
+                            if (alive.current) setStatus('restored')
+                          })
+                        }
+                      >
+                        {t.undo}
+                      </button>
+                    </div>
+                  ))}
+                </section>
+              )}
+              <button
+                type="button"
+                className="chat-skills-filter"
+                disabled={working}
+                onClick={() => manage(false)}
+              >
+                {t.back}
+              </button>
+            </>
+          ) : (
+            <>
+              {draft.selected.length >= CHAT_SKILL_LIMITS.count && (
+                <p role="status" className="chat-skills-hint">
+                  {t.limit}
+                </p>
+              )}
+              <p className="chat-skills-hint">{t.hint}</p>
+              {shown?.some((entry) => entry.requirements) && (
+                <p className="chat-skills-hint">{t.requirementsHint}</p>
+              )}
+              <button type="button" className="chat-skills-filter" onClick={() => manage(true)}>
+                {t.manage}
+              </button>
+            </>
+          )}
+        </>
+      )}
+    </div>
+  )
+  if (embedded) return <div className="chat-skills-menu is-embedded">{content}</div>
   return (
     <ChatComposerMenu
       lang={lang}
@@ -262,246 +510,7 @@ export function ChatSkillsMenu({
         </svg>
       }
     >
-      <div
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && pendingDelete && !working) {
-            event.preventDefault()
-            event.stopPropagation()
-            setPendingDelete(null)
-            heading.current?.focus({ preventScroll: true })
-          }
-        }}
-      >
-        <h3 ref={heading} tabIndex={-1} className="chat-skills-heading">
-          {managing ? t.manage : t.title}
-        </h3>
-        {error && (
-          <div role="alert" className="chat-skills-error">
-            {error}
-          </div>
-        )}
-        {status && (
-          <p role="status" className="chat-skills-hint">
-            {t[status]}
-          </p>
-        )}
-        {pendingDelete ? (
-          <section className="chat-skills-confirm" aria-labelledby={confirmationId}>
-            <p id={confirmationId}>
-              <strong>{t.deleteTitle}</strong>
-            </p>
-            <p>
-              <bdi>{pendingDelete.name}</bdi>
-            </p>
-            <p>{t.deleteHint}</p>
-            <div className="chat-skills-actions">
-              <button
-                ref={cancel}
-                type="button"
-                disabled={working}
-                onClick={() => {
-                  setPendingDelete(null)
-                  setError('')
-                  heading.current?.focus({ preventScroll: true })
-                }}
-              >
-                {t.cancel}
-              </button>
-              <button
-                type="button"
-                className="chat-skills-delete"
-                disabled={disabled || working || !canRecover}
-                onClick={() =>
-                  void action(async () => {
-                    const item = await api!.remove(pendingDelete.id)
-                    draft.consume([pendingDelete.id])
-                    if (!alive.current) return
-                    setPendingDelete(null)
-                    if (item)
-                      setDeleted((previous) => [
-                        item,
-                        ...previous.filter((entry) => entry.receipt !== item.receipt),
-                      ])
-                    setStatus('deleted')
-                    heading.current?.focus({ preventScroll: true })
-                  })
-                }
-              >
-                {error ? t.retry : t.delete}
-              </button>
-            </div>
-          </section>
-        ) : (
-          <>
-            <input
-              className="chat-skills-search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              aria-label={t.search}
-              placeholder={t.search}
-            />
-            {!managing && (
-              <button
-                type="button"
-                className="chat-skills-filter"
-                aria-pressed={office}
-                onClick={() => setOffice((value) => !value)}
-              >
-                {t.office}
-              </button>
-            )}
-            {managing && (
-              <div className="chat-skills-import">
-                <button
-                  type="button"
-                  disabled={disabled || working}
-                  onClick={() =>
-                    void action(async () => {
-                      await api!.import('file')
-                    })
-                  }
-                >
-                  {t.file}
-                </button>
-                <button
-                  type="button"
-                  disabled={disabled || working}
-                  onClick={() =>
-                    void action(async () => {
-                      await api!.import('folder')
-                    })
-                  }
-                >
-                  {t.folder}
-                </button>
-              </div>
-            )}
-            <div
-              className="chat-skills-list"
-              role="group"
-              aria-label={managing ? t.manage : t.title}
-            >
-              {entries === null ? (
-                <p>{t.loading}</p>
-              ) : !shown?.length ? (
-                !error && <p>{entries.length ? t.noMatch : managing ? t.manageEmpty : t.empty}</p>
-              ) : (
-                shown.map((entry) => (
-                  <div className="chat-skills-row" key={entry.id}>
-                    {managing ? (
-                      <>
-                        <div className="chat-skills-description">
-                          <span>
-                            <bdi>{entry.name}</bdi>
-                          </span>
-                          <small>{entry.description}</small>
-                        </div>
-                        <button
-                          type="button"
-                          className="chat-skills-delete"
-                          disabled={disabled || working || !canRecover}
-                          aria-label={`${t.delete}: ${entry.name}`}
-                          title={!canRecover ? t.recoveryUnavailable : undefined}
-                          onClick={() => {
-                            setError('')
-                            setPendingDelete(entry)
-                          }}
-                        >
-                          {t.delete}
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        className="chat-skills-choice"
-                        role="checkbox"
-                        aria-checked={draft.selected.includes(entry.id)}
-                        disabled={
-                          disabled ||
-                          working ||
-                          (!draft.selected.includes(entry.id) &&
-                            draft.selected.length >= CHAT_SKILL_LIMITS.count)
-                        }
-                        onClick={() => draft.toggle(entry.id)}
-                        title={entry.description}
-                      >
-                        <span>
-                          <bdi>{entry.name}</bdi>
-                        </span>
-                        <small>{entry.description}</small>
-                        {requirements(entry)}
-                      </button>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-            {error && (
-              <button
-                type="button"
-                className="chat-skills-filter"
-                disabled={working}
-                onClick={() => void refresh()}
-              >
-                {t.retry}
-              </button>
-            )}
-            {managing ? (
-              <>
-                {deleted.length > 0 && (
-                  <section className="chat-skills-recovery" aria-label={t.recent}>
-                    <h4>{t.recent}</h4>
-                    <p className="chat-skills-hint">{t.recovery}</p>
-                    {deleted.map((item) => (
-                      <div className="chat-skills-row" key={item.receipt}>
-                        <span className="chat-skills-description">
-                          <bdi>{item.skill.name}</bdi>
-                        </span>
-                        <button
-                          type="button"
-                          disabled={disabled || working}
-                          aria-label={`${t.undo}: ${item.skill.name}`}
-                          onClick={() =>
-                            void action(async () => {
-                              await api!.restore!(item.receipt)
-                              if (alive.current) setStatus('restored')
-                            })
-                          }
-                        >
-                          {t.undo}
-                        </button>
-                      </div>
-                    ))}
-                  </section>
-                )}
-                <button
-                  type="button"
-                  className="chat-skills-filter"
-                  disabled={working}
-                  onClick={() => manage(false)}
-                >
-                  {t.back}
-                </button>
-              </>
-            ) : (
-              <>
-                {draft.selected.length >= CHAT_SKILL_LIMITS.count && (
-                  <p role="status" className="chat-skills-hint">
-                    {t.limit}
-                  </p>
-                )}
-                <p className="chat-skills-hint">{t.hint}</p>
-                {shown?.some((entry) => entry.requirements) && (
-                  <p className="chat-skills-hint">{t.requirementsHint}</p>
-                )}
-                <button type="button" className="chat-skills-filter" onClick={() => manage(true)}>
-                  {t.manage}
-                </button>
-              </>
-            )}
-          </>
-        )}
-      </div>
+      {content}
     </ChatComposerMenu>
   )
 }

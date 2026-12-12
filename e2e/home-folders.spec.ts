@@ -112,7 +112,8 @@ test.describe('home folders panel', () => {
       expect(hasFile(root, '.pdf')).toBe(false)
       await expect(page.getByRole('tab', { name: /\.pdf$/i })).toBeVisible()
 
-      await page.locator('.tab-bar .tab-item.tab-home').click()
+      await page.getByTestId('shell-show-chat').click()
+      await page.getByTestId('shell-destination-files').click()
       await expect(page.locator('.ex-breadcrumbs [aria-current="page"]')).toHaveText('Personal')
       await createNewFile(page, 'Spreadsheet')
       expect(hasFile(join(root, 'Personal'), '.xlsx')).toBe(false)

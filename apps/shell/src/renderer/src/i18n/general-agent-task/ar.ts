@@ -2,6 +2,7 @@ import type { en } from './en'
 
 export const ar = {
   settings: 'إعدادات المهمة',
+  tools: 'الأدوات',
   reasoning: 'الاستدلال',
   default: 'إعداد النموذج الافتراضي',
   off: 'متوقف',

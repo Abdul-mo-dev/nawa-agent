@@ -28,7 +28,8 @@ test('workspace keeps file groups, recent controls and editors in the main layou
     await expect(page.locator('.ex-file-list')).toHaveCount(0)
     await page.getByRole('treeitem', { name: 'first.md', exact: true }).click()
     await expect(page.locator('.tab-bar .tab-item:not(.tab-home)')).toHaveCount(1)
-    await page.locator('.tab-bar .tab-home').click()
+    await page.getByTestId('shell-show-chat').click()
+    await page.getByTestId('shell-destination-files').click()
     await page.evaluate(
       async (paths) => {
         for (const path of paths) await window.aiOffice.toggleStar(path)
@@ -57,7 +58,8 @@ test('workspace keeps file groups, recent controls and editors in the main layou
     await filter.selectOption('Projects')
     await expect(rows).toHaveCount(2)
 
-    await row('first.md').click()
+    await page.getByRole('button', { name: 'Clear selection', exact: true }).click()
+    await row('first.md').locator('input[type="checkbox"]').check()
     await openGroupDialog('first.md')
     await groupDialog.getByRole('textbox', { name: 'Group name' }).fill('Personal')
     await groupDialog.getByRole('button', { name: 'New group', exact: true }).click()
@@ -83,6 +85,7 @@ test('workspace keeps file groups, recent controls and editors in the main layou
     await expect(rows).toHaveCount(0)
     expect(existsSync(first) && existsSync(second)).toBe(true)
 
+    await page.getByRole('button', { name: 'Clear selection', exact: true }).click()
     await page.getByTestId('shell-files-recent').click()
     await expect(row('first.md')).toBeVisible()
     await row('first.md').click({ button: 'right' })
@@ -92,7 +95,8 @@ test('workspace keeps file groups, recent controls and editors in the main layou
     await page.locator('.tab-bar .tab-item:not(.tab-home)').click()
     await expect(page.getByTestId('shell-icon-rail')).toBeVisible()
     await expect(page.locator('#shell-section-panel')).toHaveAttribute('data-section', 'files')
-    await page.locator('.tab-bar .tab-home').click()
+    await page.getByTestId('shell-show-chat').click()
+    await page.getByTestId('shell-destination-files').click()
     await expect(explorer).toHaveAttribute('data-persisted-layout', 'yes')
     await expect(page.locator('.home.workspace-home, .ex-legacy-back')).toHaveCount(0)
     await page.locator('.ex-file-options').click()
@@ -118,12 +122,17 @@ test('workspace keeps file groups, recent controls and editors in the main layou
     await expect(page.locator('.nawa-files-tree-view [role="treeitem"]:focus')).toHaveCount(1)
     await expect(composer).toHaveValue('Retain this design review draft')
     await page.getByRole('button', { name: 'More chat options', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Knowledge settings', exact: true }).click()
+    await expect(
+      page.getByRole('menuitem', { name: 'Knowledge settings', exact: true }),
+    ).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await page.getByTestId('shell-destination-settings').click()
     const settings = page.getByRole('region', { name: 'Settings', exact: true })
     await expect(settings).toBeVisible()
-    await expect(settings.locator('.set-nav-item.active')).toHaveText('Knowledge')
+    await settings.locator('.set-category-select').selectOption('knowledge')
+    await expect(settings.locator('.set-category-select')).toHaveValue('knowledge')
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('button', { name: 'More chat options', exact: true })).toBeFocused()
+    await expect(page.getByTestId('shell-destination-settings')).toBeFocused()
     await history.click()
     const active = page.locator('.nawa-history-open[aria-current="true"]')
     await expect(active).toBeVisible()

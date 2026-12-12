@@ -4,14 +4,14 @@ Every open file shares one window; the tab strip at the top switches between the
 
 ## Basics
 
-- **Switch**: click a tab, or scroll the wheel over the strip to cycle.
+- **Switch**: click a named tab. Arrow keys move between focused tabs; the mouse wheel scrolls the strip.
 - **Close**: the × on the tab, or ⌘W/ctrl+W. Unsaved changes ask first.
-- **New**: the + at the right end of the strip.
+- **New**: the fixed **New document (+)** button beside the tabs opens the format menu and remains visible while the strip scrolls.
 - **Activation is immediate**: pressing a tab switches as soon as it is pressed, without waiting for the click to finish.
 
 ## Rename: double-click a tab
 
-**Double-click any file tab** and the title turns into an inline input: Enter commits, Escape cancels, blur commits; the Enter that confirms an IME candidate is not mistaken for a commit. The rename goes through the same safety checks as Home's row rename (illegal characters, name conflicts), renames the file on disk and refreshes the recents list.
+**Double-click any file tab** and the title turns into an inline input: Enter commits, Escape cancels, blur commits; the Enter that confirms an IME candidate is not mistaken for a commit. The rename goes through the same safety checks as the Files panel's rename (illegal characters, name conflicts), renames the file on disk and refreshes the recents list.
 
 ## Drag to reorder
 
@@ -27,7 +27,7 @@ Right-click a tab for **Open in New Window** — offered on every document tab t
 
 ## The all-tabs list
 
-When tabs overflow, the small tab-bar icon at the right end of the strip opens the full list (a native menu, never covered by the content area); pick with the arrow keys.
+With several tabs open, **Open documents** beside the tab strip opens their full list. This native menu remains available even when tabs overflow; use the arrow keys to choose a document.
 
 ## The toolbar row inside every editor
 
@@ -38,6 +38,6 @@ Each editor tab has a toolbar row at the top (exact layout varies a little per e
 - **Find** (ctrl+F): opens that editor's find panel.
 - **AutoSave** toggle: when on, changes are written to disk on a timer; when off, only manual saves write (the unsaved marker on the tab/title reminds you).
 
-## The Home tab
+## Return to chat
 
-The leftmost Home tab cannot be closed; to get back from any editor, click it or use File ▸ **Back to Home**.
+Use **Chat** in the navigation rail or File ▸ **Back to chat**. The document strip contains open documents and Help; it does not duplicate Chat. The New document button remains visible when the strip scrolls.

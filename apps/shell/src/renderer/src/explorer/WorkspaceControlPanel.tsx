@@ -63,6 +63,7 @@ export function WorkspaceControlPanel(props: Props) {
   const mode = props.mode ?? 'workspace'
   const [expanded, setExpanded] = useState(false)
   const [newChatTarget, setNewChatTarget] = useState<HTMLDivElement | null>(null)
+  const [titleTarget, setTitleTarget] = useState<HTMLSpanElement | null>(null)
   const [optionsTarget, setOptionsTarget] = useState<HTMLDivElement | null>(null)
   const [historyTarget, setHistoryTarget] = useState<HTMLDivElement | null>(null)
   const historyHost = props.historyTarget ?? historyTarget
@@ -74,22 +75,22 @@ export function WorkspaceControlPanel(props: Props) {
   }, [props.drawer])
   const onOpenSettings = props.onOpenSettings
   const panelActions = useCallback(
-    (onDone: () => void) => (
-      <>
-        <button
-          type="button"
-          role="menuitem"
-          className="set-btn nawa-workspace-settings"
-          onClick={() => {
-            onDone()
-            // Let the options menu close before Settings captures its return target.
-            setTimeout(onOpenSettings, 0)
-          }}
-        >
-          <Icon name="settings" size={16} />
-          {s('Knowledge settings')}
-        </button>
-        {!primary && (
+    (onDone: () => void) =>
+      primary ? null : (
+        <>
+          <button
+            type="button"
+            role="menuitem"
+            className="set-btn nawa-workspace-settings"
+            onClick={() => {
+              onDone()
+              // Let the options menu close before Settings captures its return target.
+              setTimeout(onOpenSettings, 0)
+            }}
+          >
+            <Icon name="settings" size={16} />
+            {s('Knowledge settings')}
+          </button>
           <AiPanelSideButton
             menuItem
             lang={lang}
@@ -98,15 +99,15 @@ export function WorkspaceControlPanel(props: Props) {
               return window.aiOffice.setAiPanelPrefs({ side })
             }}
           />
-        )}
-      </>
-    ),
+        </>
+      ),
     [lang, onOpenSettings, s, primary],
   )
   const headerTarget = useMemo(
     () =>
       newChatTarget && historyHost && optionsTarget
         ? {
+            title: titleTarget,
             newChat: newChatTarget,
             history: historyHost,
             options: optionsTarget,
@@ -126,6 +127,7 @@ export function WorkspaceControlPanel(props: Props) {
           }
         : null,
     [
+      titleTarget,
       newChatTarget,
       historyHost,
       optionsTarget,
@@ -256,9 +258,11 @@ export function WorkspaceControlPanel(props: Props) {
           className="nawa-workspace-chat-header"
           leadingControl={
             <>
-              <span className="nawa-workspace-chat-title">
+              <span ref={setTitleTarget} className="nawa-workspace-chat-title">
                 {mode === 'agent' && <Icon name="sparkles" size={18} />}
-                <span>{mode === 'agent' ? labels.agent : labels.workspace}</span>
+                <span className="nawa-chat-title-fallback">
+                  {mode === 'agent' ? labels.agent : labels.workspace}
+                </span>
               </span>
               {!primary && <div ref={setNewChatTarget} className="nawa-workspace-chat-actions" />}
             </>

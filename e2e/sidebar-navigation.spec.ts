@@ -6,7 +6,7 @@ for (const [lang, removedLabel] of [
   ['ja', 'AIに質問'],
   ['ar', 'اسأل الذكاء الاصطناعي'],
 ] as const) {
-  test(`${lang}: rail chat shortcuts and section menus preserve both conversation drafts`, async () => {
+  test(`${lang}: Chat modes and section menus preserve both conversation drafts`, async () => {
     const launched = await launchShell({
       onboardingSeen: true,
       lang,
@@ -17,19 +17,18 @@ for (const [lang, removedLabel] of [
       const rail = page.getByTestId('shell-icon-rail')
       const panel = page.locator('#shell-section-panel')
       const main = page.locator('.nawa-shell-main')
-      const sections = ['home', 'files', 'settings']
+      const sections = ['files', 'settings']
       const historyButton = page.getByTestId('shell-destination-history')
       const historyPopup = page.locator('.nawa-history-panel')
       await expect(rail).toBeVisible()
       await expect(page.getByTestId('shell-window-brand')).toBeVisible()
       await expect(page.getByTestId('shell-window-brand').locator('.nawa-icon')).toHaveCount(1)
       await expect(rail.locator('.nawa-icon')).toHaveCount(0)
-      await expect(page.getByTestId('shell-show-chat').locator('[data-icon="files"]')).toHaveCount(
-        1,
-      )
+      await expect(page.getByTestId('shell-show-chat').locator('[data-icon="chat"]')).toHaveCount(1)
       await expect(panel).toBeHidden()
-      await expect(rail.locator('[data-testid^="shell-destination-"]')).toHaveCount(5)
-      await expect(page.getByTestId('shell-destination-agent')).toBeVisible()
+      await expect(rail.locator('[data-testid^="shell-destination-"]')).toHaveCount(3)
+      await expect(page.getByTestId('shell-destination-agent')).toHaveCount(0)
+      await expect(page.getByTestId('shell-destination-home')).toHaveCount(0)
       await expect(page.getByTestId('shell-destination-search')).toHaveCount(0)
       await expect(page.locator('.ex-workspace-search')).toHaveCount(0)
       await expect(page.getByRole('button', { name: removedLabel, exact: true })).toHaveCount(0)
@@ -80,11 +79,13 @@ for (const [lang, removedLabel] of [
         await page.getByTestId('shell-destination-files').click()
       }
 
-      await page.getByTestId('shell-destination-agent').click()
+      await mode.selectOption('agent')
       await expect(mode).toHaveValue('agent')
       await expect(activeChat.locator('textarea')).toHaveValue(drafts.agent)
       await page.getByTestId('shell-show-chat').click()
-      await expect(mode).toHaveValue('workspace')
+      await expect(mode).toHaveValue('agent')
+      await expect(activeChat.locator('textarea')).toHaveValue(drafts.agent)
+      await mode.selectOption('workspace')
       await expect(activeChat.locator('textarea')).toHaveValue(drafts.workspace)
 
       await page.getByTestId('shell-destination-files').click()
@@ -102,8 +103,8 @@ for (const [lang, removedLabel] of [
       await page.keyboard.press('Escape')
       const filter = panel.locator('#shell-file-filter')
       await filter.fill('document')
-      await page.getByTestId('shell-destination-home').click()
-      await expect(page.getByTestId('shell-home')).toBeVisible()
+      await page.getByTestId('shell-destination-settings').click()
+      await expect(panel).toHaveAttribute('data-section', 'settings')
       await page.getByTestId('shell-destination-files').click()
       await expect(filter).toHaveValue('document')
       await filter.press('Escape')

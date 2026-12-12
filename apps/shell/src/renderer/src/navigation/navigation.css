@@ -122,8 +122,6 @@
 }
 .ex-nav-label,
 .ex-run-state,
-.ex-home-detail bdi,
-.ex-home-detail small,
 .ex-agent-sessions bdi {
   min-width: 0;
   overflow: hidden;
@@ -177,8 +175,7 @@
   overflow: auto;
   padding: 12px 9px;
 }
-.ex-agent-sessions h2,
-.ex-home-section h2 {
+.ex-agent-sessions h2 {
   margin: 0;
   font-size: 13px;
   font-weight: 600;
@@ -200,96 +197,13 @@
   color: inherit;
   border-radius: 4px;
 }
-.ex-agent-sessions button:hover,
-.ex-home-section li button:hover {
+.ex-agent-sessions button:hover {
   background: var(--ex-hover);
 }
 .ex-agent-sessions small {
   margin-inline-start: auto;
   color: var(--ex-accent);
   font-size: 10px;
-}
-.ex-home-screen {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: clamp(20px, 5%, 56px);
-}
-.ex-home-content {
-  flex: none;
-  min-width: 0;
-}
-.ex-home-pattern-space {
-  min-height: 0;
-}
-.ex-home-screen h1 {
-  margin: 0 0 18px;
-  font-size: clamp(24px, 3vw, 34px);
-  line-height: 1.2;
-  font-weight: 620;
-}
-.ex-home-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 30px;
-}
-.ex-home-actions button {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-.ex-home-section,
-.ex-home-actions {
-  max-width: 920px;
-}
-.ex-home-section {
-  margin-block: 0 25px;
-}
-.ex-home-section header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-block-end: 9px;
-}
-.ex-home-link {
-  background: transparent;
-  border: 0;
-  padding: 4px;
-  color: var(--ex-accent);
-  font-size: 12px;
-}
-.ex-home-section ul {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  border-top: 1px solid var(--ex-line);
-}
-.ex-home-section li button {
-  width: 100%;
-  border: 0;
-  border-bottom: 1px solid var(--ex-line);
-  background: transparent;
-  display: flex;
-  text-align: start;
-  align-items: center;
-  gap: 10px;
-  min-height: 48px;
-  padding: 8px 4px;
-  color: inherit;
-}
-.ex-home-section small {
-  color: var(--ex-muted);
-}
-.ex-home-detail {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  gap: 2px;
 }
 .ex-search-hit-row {
   display: flex;
@@ -306,71 +220,4 @@
 .ex-agent-sessions button[aria-current='true'] {
   background: var(--ex-selected);
   font-weight: 600;
-}
-
-/* Home is a compact section beside chat, with the shell supplying its heading. */
-.nawa-shell-section .ex-home-screen {
-  padding: 16px;
-  scrollbar-gutter: stable;
-}
-.nawa-shell-section .ex-home-screen h1 {
-  display: none;
-}
-.nawa-shell-section .ex-home-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-block-end: 24px;
-}
-.nawa-shell-section .ex-home-actions button {
-  justify-content: flex-start;
-  min-width: 0;
-  min-height: 44px;
-  padding: 10px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--text-primary);
-  text-align: start;
-  white-space: normal;
-  font: inherit;
-  font-size: 12px;
-  line-height: 1.4;
-}
-.nawa-shell-section .ex-home-actions .ex-primary {
-  border-color: transparent;
-  background: var(--color-btn-primary);
-  color: var(--color-btn-primary-text);
-}
-.nawa-shell-section .ex-home-actions .ex-secondary:hover {
-  background: var(--hover);
-}
-.nawa-shell-section .ex-home-actions .ex-primary:hover {
-  background: var(--color-btn-primary-hover);
-}
-.nawa-shell-section .ex-home-section {
-  margin-block-end: 20px;
-}
-.nawa-shell-section .ex-home-section h2 {
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-.nawa-shell-section .ex-home-section ul,
-.nawa-shell-section .ex-home-section li button {
-  border: 0;
-}
-.nawa-shell-section .ex-home-section li button {
-  padding: 9px 6px;
-  border-radius: 8px;
-  gap: 8px;
-}
-.nawa-shell-section .ex-home-detail {
-  font-size: 13px;
-}
-.nawa-shell-section .ex-home-detail small,
-.nawa-shell-section .ex-home-section li button > small {
-  font-size: 11px;
-}
-.nawa-shell-section .ex-home-section li button > small {
-  flex-shrink: 0;
 }

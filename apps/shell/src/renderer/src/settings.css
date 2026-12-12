@@ -1,8 +1,5 @@
 /* Modified for Nawa: product branding and upgrade compatibility. */
-/* Settings modal (opened from the account menu): two-pane dialog matched to
-   GenMail's settings window (values read from its packaged CSS) — borderless
-   header/nav, label-left / control-right rows with hairline dividers.
-   Chrome colors use semantic tokens only (see CLAUDE.md theming rules). */
+/* One settings surface with categories and contextual form groups. */
 
 .set-overlay {
   position: fixed;
@@ -53,15 +50,10 @@
     flex-direction: column;
   }
   .set-panel .set-nav {
-    width: auto;
-    padding: 4px 12px 10px;
-    flex-direction: row;
-    overflow-x: auto;
+    display: none;
   }
-  .set-panel .set-nav-item {
-    width: auto;
-    flex: none;
-    white-space: nowrap;
+  .set-panel .set-category-picker {
+    display: flex;
   }
   .set-panel .set-pane {
     padding: 12px 16px 20px;
@@ -105,6 +97,31 @@
   flex: 1;
   min-height: 0;
   display: flex;
+}
+
+.set-category-picker {
+  display: none;
+  padding: 4px 16px 12px;
+}
+
+.set-category-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+}
+
+.set-category-select:focus-visible,
+.set-nav-item:focus-visible,
+.set-disclosure > summary:focus-visible {
+  outline: 2px solid var(--ex-accent, var(--color-brand-secondary));
+  outline-offset: 2px;
 }
 
 .set-nav {
@@ -158,6 +175,85 @@
   margin-inline-start: auto;
   border-radius: 50%;
   background: var(--danger);
+}
+
+.set-nav-activity {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  margin-inline-start: auto;
+  border-radius: 50%;
+  background: var(--text-secondary);
+}
+.set-nav-activity.is-error,
+.set-nav-activity.is-attention {
+  background: var(--danger);
+}
+.set-nav-activity.is-busy {
+  background: var(--ex-accent, var(--color-brand-secondary));
+}
+
+.set-section-intro {
+  margin: -6px 0 20px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.set-group-title {
+  margin: 24px 0 4px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+.set-section-intro + .set-group-title {
+  margin-block-start: 0;
+}
+
+.set-disclosure {
+  margin-block: 12px;
+  border-block-end: 1px solid var(--border-subtle);
+  padding-block-end: 12px;
+}
+.set-disclosure > summary {
+  cursor: pointer;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  padding-block: 4px;
+}
+.set-pattern-disclosure .nawa-appearance-settings {
+  padding-block: 12px 0;
+  border: 0;
+}
+
+.set-activity-summary {
+  flex: 0 0 auto;
+  padding: 10px 16px;
+  border-block-start: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  background: var(--surface);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (max-width: 640px) {
+  .set-overlay {
+    padding: 12px;
+  }
+  .set-overlay .set-body {
+    flex-direction: column;
+  }
+  .set-overlay .set-nav {
+    display: none;
+  }
+  .set-overlay .set-category-picker {
+    display: flex;
+  }
+  .set-overlay .set-pane {
+    padding: 12px 16px 20px;
+  }
 }
 
 .set-pane {

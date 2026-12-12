@@ -2,6 +2,8 @@
 
 ## Workspace and conversations
 
+- [Current UX review and implementation](ux-review.md)
+
 - [General agent chat with Pi](general-agent.md)
 - [Codebase review and chat architecture](nawa-codebase-review.md)
 - [Agent backend consolidation and validation](agent-backend-consolidation.md)

@@ -6,9 +6,20 @@ import { useAiPanelPrefs } from './ai-panel-prefs-store'
 // Keep in sync with the CSS `max-height` on `.ai-input-box textarea` (7 lines à 24px)
 const MAX_TEXTAREA_HEIGHT = 168
 
-/** One horizontally scrollable row for a chat's model, sources and optional tools. */
-export function ChatComposerToolbar({ children }: { children: React.ReactNode }) {
-  return <div className="nawa-composer-toolbar">{children}</div>
+/** Keep the model visible while optional context and task controls share the remaining space. */
+export function ChatComposerToolbar({
+  children,
+  trailingControl,
+}: {
+  children: React.ReactNode
+  trailingControl?: React.ReactNode
+}) {
+  return (
+    <div className={`nawa-composer-toolbar${trailingControl ? ' has-trailing-control' : ''}`}>
+      {trailingControl ? <div className="nawa-composer-toolbar-main">{children}</div> : children}
+      {trailingControl && <div className="nawa-composer-toolbar-trailing">{trailingControl}</div>}
+    </div>
+  )
 }
 
 /**
@@ -95,7 +106,8 @@ export function AiComposer({
 }): React.JSX.Element {
   const innerRef = useRef<HTMLTextAreaElement | null>(null)
   const ref = textareaRef ?? innerRef
-  const canSend = value.trim().length > 0 && !busy && !sendDisabled
+  const canSend = value.trim().length > 0 && !busy && !sendDisabled && !readOnly
+  const canQueue = value.trim().length > 0 && busy && !sendDisabled && !readOnly && !!onQueue
   const { spellcheck } = useAiPanelPrefs()
 
   // auto-grow up to ~6 lines; empty clears the inline height outright so the
@@ -148,7 +160,7 @@ export function AiComposer({
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault()
             if (canSend) onSend()
-            else if (busy && onQueue) onQueue()
+            else if (canQueue) onQueue?.()
           } else if (e.key === 'Escape' && busy && !e.nativeEvent.isComposing) {
             e.preventDefault()
             onStop()

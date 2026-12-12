@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { htmlDir, type Lang } from '@nawa/i18n'
 import { AnchoredPopover } from './AnchoredMenu'
 import './source-status.css'
@@ -8,6 +8,7 @@ export function ChatComposerMenu({
   lang,
   label,
   summary = label,
+  description = summary,
   icon,
   children,
   className = '',
@@ -20,6 +21,8 @@ export function ChatComposerMenu({
   lang: Lang
   label: string
   summary?: string
+  /** Full context for truncated or deliberately compact button summaries. */
+  description?: string
   icon: ReactNode
   children: ReactNode | ((close: () => void) => ReactNode)
   className?: string
@@ -30,8 +33,12 @@ export function ChatComposerMenu({
   onOpen?: (() => void) | undefined
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
+  const menuId = useId()
   const [open, setOpen] = useState(false)
   const close = () => setOpen(false)
+  useEffect(() => {
+    if (disabled) setOpen(false)
+  }, [disabled])
   return (
     <div className={`chat-source-status chat-composer-menu ${className}`} dir={htmlDir(lang)}>
       <button
@@ -39,9 +46,10 @@ export function ChatComposerMenu({
         type="button"
         className={`chat-composer-menu-button ${buttonClassName}`}
         aria-label={label}
-        aria-description={summary === label ? undefined : summary}
-        title={summary === label ? label : `${label}: ${summary}`}
+        aria-description={description === label ? undefined : description}
+        title={description === label ? label : `${label}: ${description}`}
         aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
         aria-haspopup={role === 'menu' ? 'menu' : undefined}
         disabled={disabled}
         onClick={() => {
@@ -63,6 +71,7 @@ export function ChatComposerMenu({
         </svg>
       </button>
       <AnchoredPopover
+        id={menuId}
         open={open}
         anchor={trigger.current}
         role={role}
