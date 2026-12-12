@@ -123,6 +123,10 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-inline-size: 0;
+}
+.nawa-workspace-chat-title:has(> .nawa-chat-title-value) > .nawa-chat-title-fallback {
+  display: none;
 }
 .nawa-workspace-chat-title > svg {
   flex: none;

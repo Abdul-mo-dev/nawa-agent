@@ -41,8 +41,8 @@ export interface TabsApi {
    */
   showMenu(x: number, y: number): Promise<void>
   /**
-   * pop up the native "+" new-file menu (new doc/sheet/slides, open local
-   * file) at (x, y) in window CSS coordinates. Native for the same reason
+   * pop up the native "+" new-file menu at (x, y) in window CSS coordinates.
+   * Existing files open from the Files section or application menu. Native for the same reason
    * as showMenu.
    */
   showNewMenu(x: number, y: number): Promise<void>

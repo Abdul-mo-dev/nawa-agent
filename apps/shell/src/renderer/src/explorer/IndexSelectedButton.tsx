@@ -189,7 +189,7 @@ export function IndexSelectedButton({
         }}
       >
         <Icon
-          name={busy ? 'refresh' : 'embedding'}
+          name={busy ? 'refresh' : 'index'}
           size={16}
           className={busy ? 'nawa-index-spinner' : ''}
         />

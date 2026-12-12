@@ -2,7 +2,10 @@
 
 ## Workspace and conversations
 
+- [Current UX review and implementation](ux-review.md)
+
 - [General agent chat with Pi](general-agent.md)
+- [Connected accounts: Google, Microsoft and Teams](connections.md)
 - [Codebase review and chat architecture](nawa-codebase-review.md)
 - [Agent backend consolidation and validation](agent-backend-consolidation.md)
 - [Selected-file chat flow](SELECTED_FILES_CHAT_FLOW.md)

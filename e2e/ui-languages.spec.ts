@@ -24,14 +24,14 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
     )
     const openSettings = () => page.getByTestId('shell-destination-settings').click()
     await openSettings()
-    await page.locator('.set-nav-item').filter({ hasText: strings.en.setSecGeneral }).click()
+    await page.locator('.set-category-select').selectOption('general')
 
     const layoutSelectors = [
       '.tab-strip',
       '.nawa-shell-rail',
       '.nawa-shell-main',
       '#shell-section-panel',
-      '.set-nav',
+      '.set-category-picker',
       '.set-pane',
       '.nawa-section-close',
     ]
@@ -42,7 +42,11 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
     let current: 'en' | 'ja' | 'ar' = 'en'
     for (const next of ['ja', 'ar', 'en'] as const) {
       await page.getByRole('button', { name: strings[current].language, exact: true }).click()
-      await expect(page.getByRole('option')).toHaveText(['العربية', 'English', '日本語'])
+      await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
+        'العربية',
+        'English',
+        '日本語',
+      ])
       const label = { en: 'English', ja: '日本語', ar: 'العربية' }[next]
       await page.getByRole('option', { name: label, exact: true }).click()
       await expect(page.locator('html')).toHaveAttribute(
@@ -66,7 +70,7 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
       }
       const nav = (await page.locator('.nawa-shell-rail').boundingBox())!
       const content = (await page.locator('.nawa-shell-main').boundingBox())!
-      const settingsNav = (await page.locator('.set-nav').boundingBox())!
+      const settingsNav = (await page.locator('.set-category-picker').boundingBox())!
       const settingsPane = (await page.locator('.set-pane').boundingBox())!
       const close = (await page.locator('.nawa-section-close').boundingBox())!
       const title = (await page.locator('#shell-section-title').boundingBox())!
@@ -185,15 +189,16 @@ test('Arabic tabs reorder in their mirrored visual order', async () => {
     await expect.poll(names).toEqual(['first.md', 'second.md'])
     const first = (await page.getByRole('tab', { name: 'first.md', exact: true }).boundingBox())!
     const second = (await page.getByRole('tab', { name: 'second.md', exact: true }).boundingBox())!
-    const home = (await page.locator('.tab-home').boundingBox())!
-    expect(home.x).toBeGreaterThan(first.x)
+    await expect(page.locator('.tab-home')).toHaveCount(0)
+    await expect(fileTabs.locator('.tab-title')).toHaveText(['first.md', 'second.md'])
     expect(first.x).toBeGreaterThan(second.x)
     await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2)
     await page.mouse.down()
     await page.mouse.move(second.x + second.width / 4, first.y + first.height / 2, { steps: 12 })
     await page.mouse.up()
     await expect.poll(names).toEqual(['second.md', 'first.md'])
-    expect((await page.locator('.tab-home').boundingBox())!.x).toBeCloseTo(home.x, 0)
+    await expect(page.locator('.tab-home')).toHaveCount(0)
+    await expect(fileTabs.locator('.tab-title')).toHaveText(['second.md', 'first.md'])
     await page.screenshot({ path: screenshotPath('arabic-tab-order') })
   } finally {
     await closeAndSaveVideo(launched, 'rtl-tabs')

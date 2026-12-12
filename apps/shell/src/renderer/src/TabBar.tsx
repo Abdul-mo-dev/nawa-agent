@@ -175,6 +175,8 @@ export function renamedFileName(currentPath: string, typedName: string): string 
 export function TabBar() {
   const { t, lang } = useI18n()
   const rtl = lang === 'ar'
+  const rtlRef = useRef(rtl)
+  rtlRef.current = rtl
   const [tabs, setTabs] = useState<TabSummary[]>([])
   const stripRef = useRef<HTMLDivElement>(null)
 
@@ -239,11 +241,28 @@ export function TabBar() {
   // (strip-relative) — the main process asks, this strip answers with the slot
   const [dockX, setDockX] = useState<number | null>(null)
 
-  const tabRects = () =>
-    Array.from(stripRef.current?.querySelectorAll<HTMLElement>('.tab-item') ?? [], (el) => {
-      const r = el.getBoundingClientRect()
-      return { left: r.left, width: r.width }
-    })
+  const tabRects = () => {
+    const rects = Array.from(
+      stripRef.current?.querySelectorAll<HTMLElement>('.tab-item') ?? [],
+      (el) => {
+        const r = el.getBoundingClientRect()
+        return { left: r.left, width: r.width }
+      },
+    )
+    // Home remains the pinned internal slot, but Chat has one visible entry in
+    // the rail. A zero-width leading slot preserves native drag/dock indices.
+    const first = rects[0]
+    const strip = stripRef.current?.getBoundingClientRect()
+    return [
+      {
+        left: first
+          ? first.left + (rtlRef.current ? first.width : 0)
+          : ((rtlRef.current ? strip?.right : strip?.left) ?? 0),
+        width: 0,
+      },
+      ...rects,
+    ]
+  }
 
   const finishDrag = (pointerId: number, commit: boolean) => {
     const drag = dragRef.current
@@ -411,6 +430,7 @@ export function TabBar() {
 
   // keep the active tab in view — new tabs open at the far end of the strip
   const activeId = tabs.find((tab) => tab.active)?.id
+  const documentTabs = tabs.filter((tab) => tab.kind !== 'home')
   useEffect(() => {
     // pointer-down activation runs while the user is pressing that tab — it is
     // already visible, and scrolling the strip mid-press would invalidate the
@@ -432,6 +452,7 @@ export function TabBar() {
           className="tab-app-menu-btn"
           title={t('appMenu')}
           aria-label={t('appMenu')}
+          aria-haspopup="menu"
           onClick={(event) => {
             const rect = event.currentTarget.getBoundingClientRect()
             void window.aiOfficeTabs.showAppMenu(Math.round(rect.left), Math.round(rect.bottom))
@@ -463,7 +484,8 @@ export function TabBar() {
           <div className="tab-dock-indicator" style={{ left: dockX }} aria-hidden="true" />
         )}
         {tabs.map((tab, index) => {
-          const compactDocument = tab.kind !== 'home' && tab.kind !== 'help'
+          if (tab.kind === 'home') return null
+          const compactDocument = tab.kind !== 'help'
           // live transforms: the grabbed tab tracks the pointer; tabs between
           // the origin and the current target slide aside by the grabbed width
           let dragStyle: CSSProperties | undefined
@@ -479,14 +501,14 @@ export function TabBar() {
           return (
             <div
               key={tab.id}
-              className={`tab-item ${tab.kind === 'home' ? 'tab-home' : ''} ${compactDocument ? 'tab-document' : ''} ${renaming?.id === tab.id ? 'tab-renaming' : ''} ${tab.active ? 'active' : ''} ${dragVisual?.id === tab.id ? 'drag-source' : ''}`}
-              // Filenames live beside Save in each document ribbon. The icon
-              // tab keeps the full identity for hover, keyboard and tab menus.
+              className={`tab-item ${compactDocument ? 'tab-document' : ''} ${renaming?.id === tab.id ? 'tab-renaming' : ''} ${tab.active ? 'active' : ''} ${dragVisual?.id === tab.id ? 'drag-source' : ''}`}
+              // Visible names distinguish documents with the same file type;
+              // the tooltip keeps their full paths available.
               title={tab.filePath || tab.title}
               role="tab"
               aria-label={tab.title}
               aria-selected={tab.active}
-              tabIndex={tab.active ? 0 : -1}
+              tabIndex={tab.active || (activeId === 'home' && index === 1) ? 0 : -1}
               style={dragStyle}
               onKeyDown={(event) => {
                 if (event.target !== event.currentTarget) return
@@ -507,9 +529,10 @@ export function TabBar() {
                   event.key === 'Home'
                     ? 0
                     : event.key === 'End'
-                      ? tabs.length - 1
-                      : (index + step * (rtl ? -1 : 1) + tabs.length) % tabs.length
-                void window.aiOfficeTabs.activate(tabs[next].id)
+                      ? documentTabs.length - 1
+                      : (documentTabs.indexOf(tab) + step * (rtl ? -1 : 1) + documentTabs.length) %
+                        documentTabs.length
+                void window.aiOfficeTabs.activate(documentTabs[next].id)
                 stripRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus()
               }}
               onContextMenu={(event) => {
@@ -606,16 +629,17 @@ export function TabBar() {
                   }}
                   onBlur={commitRename}
                 />
-              ) : !compactDocument ? (
+              ) : (
                 <span className="tab-title" dir="auto">
                   {tab.title}
                 </span>
-              ) : null}
+              )}
               {tab.closable && (
                 <button
                   className="tab-close"
                   title={t('closeTab')}
-                  aria-label={t('closeTab')}
+                  aria-label={`${t('closeTab')}: ${tab.title}`}
+                  tabIndex={tab.active ? 0 : -1}
                   onClick={(event) => {
                     event.stopPropagation()
                     void window.aiOfficeTabs.close(tab.id)
@@ -627,31 +651,34 @@ export function TabBar() {
             </div>
           )
         })}
-        <button
-          className="tab-new-btn"
-          title={t('newTab')}
-          aria-label={t('newTab')}
-          onClick={(event) => {
-            const rect = event.currentTarget.getBoundingClientRect()
-            void window.aiOfficeTabs.showNewMenu(Math.round(rect.left), Math.round(rect.bottom))
-          }}
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              d="M12 4.286v15.429M4.286 12h15.429"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
       </div>
+      <button
+        className="tab-new-btn"
+        title={t('newTab')}
+        aria-label={t('newTab')}
+        aria-haspopup="menu"
+        onClick={(event) => {
+          const rect = event.currentTarget.getBoundingClientRect()
+          void window.aiOfficeTabs.showNewMenu(Math.round(rect.left), Math.round(rect.bottom))
+        }}
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M12 4.286v15.429M4.286 12h15.429"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
       <button
         className="tab-overflow-btn"
         title={t('tabList')}
         aria-label={t('tabList')}
+        aria-haspopup="menu"
+        hidden={documentTabs.length < 2}
         onClick={(event) => {
           const rect = event.currentTarget.getBoundingClientRect()
           void window.aiOfficeTabs.showMenu(Math.round(rect.left), Math.round(rect.bottom))

@@ -1,8 +1,10 @@
 // Modified for Nawa: product branding and upgrade compatibility.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { McpStatus } from '../../shared/home-api'
-import type { TFunc } from './locale'
+import { useI18n, type TFunc } from './locale'
+import { PanelVisibility, usePanelActivity } from './explorer/panel-state'
+import { settingsCopy } from './settings-copy'
 
 // ── Settings → Integrations → MCP → local HTTP server ─────────
 // The in-app MCP server that drives the live Word editor. Lives in its own
@@ -63,6 +65,8 @@ function CopyTextButton({ t, text }: { t: TFunc; text: string }) {
 }
 
 export function McpServerSection({ t }: { t: TFunc }) {
+  const { lang } = useI18n()
+  const visible = useContext(PanelVisibility)
   const [running, setRunning] = useState(false)
   const [enabled, setEnabled] = useState(false)
   const [port, setPort] = useState('3093')
@@ -75,6 +79,15 @@ export function McpServerSection({ t }: { t: TFunc }) {
   const [logging, setLogging] = useState(false)
   const [logs, setLogs] = useState<string[]>([])
   const logViewRef = useRef<HTMLPreElement | null>(null)
+  usePanelActivity(
+    'provider',
+    'mcp-server-settings',
+    saving
+      ? { kind: 'busy', text: settingsCopy[lang].working }
+      : error
+        ? { kind: 'error', text: error }
+        : null,
+  )
 
   const takeStatus = (s: McpStatus) => {
     setRunning(s.running)
@@ -88,9 +101,14 @@ export function McpServerSection({ t }: { t: TFunc }) {
 
   useEffect(() => {
     let alive = true
-    void window.aiOffice.getMcpStatus?.().then((s) => {
-      if (alive) takeStatus(s)
-    })
+    void window.aiOffice
+      .getMcpStatus?.()
+      .then((s) => {
+        if (alive) takeStatus(s)
+      })
+      .catch((cause) => {
+        if (alive) setError(cause instanceof Error ? cause.message : String(cause))
+      })
     return () => {
       alive = false
     }
@@ -108,6 +126,7 @@ export function McpServerSection({ t }: { t: TFunc }) {
     logging?: boolean
   }) => {
     setSaving(true)
+    setError('')
     void window.aiOffice
       .setMcpSettings({
         enabled: patch.enabled ?? enabled,
@@ -116,7 +135,7 @@ export function McpServerSection({ t }: { t: TFunc }) {
         logging: patch.logging ?? logging,
       })
       .then(takeStatus)
-      .catch(() => {})
+      .catch((cause) => setError(cause instanceof Error ? cause.message : String(cause)))
       .finally(() => setSaving(false))
   }
 
@@ -129,11 +148,11 @@ export function McpServerSection({ t }: { t: TFunc }) {
 
   // poll while the log viewer is visible: entries land as tools run
   useEffect(() => {
-    if (!logging) return
+    if (!logging || !visible) return
     fetchLogs()
     const timer = window.setInterval(fetchLogs, 2000)
     return () => window.clearInterval(timer)
-  }, [logging, fetchLogs])
+  }, [logging, visible, fetchLogs])
 
   // follow the tail (newest entries last), but never fight a reader who scrolled up
   useEffect(() => {
@@ -151,7 +170,7 @@ export function McpServerSection({ t }: { t: TFunc }) {
           <div className="set-field-stack">
             <div className="set-field-label">{t('setMcp')}</div>
             <div className="set-field-desc">{t('setMcpDesc')}</div>
-            <div className="set-field-desc set-mcp-status">
+            <div className="set-field-desc set-mcp-status" role={error ? 'alert' : 'status'}>
               <span
                 className={`set-status-dot${error ? ' error' : running ? ' running' : ''}`}
                 aria-hidden="true"
@@ -183,6 +202,7 @@ export function McpServerSection({ t }: { t: TFunc }) {
           type="number"
           min={1024}
           max={65535}
+          disabled={saving}
           value={port}
           onChange={(e) => setPort(e.target.value)}
           onBlur={() => {

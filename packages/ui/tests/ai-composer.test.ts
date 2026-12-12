@@ -85,3 +85,22 @@ it('retains host integration markers and remeasures a wrapped draft when the pan
   act(() => resize!())
   expect(textarea.style.height).toBe('48px')
 })
+
+it('does not send a draft while it is restoring or queue an empty or blocked draft', () => {
+  const handlers = { ...props(), onQueue: vi.fn() }
+  const pressEnter = () =>
+    act(() =>
+      host
+        .querySelector('textarea')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+    )
+  act(() => root.render(createElement(AiComposer, { ...handlers, readOnly: true })))
+  pressEnter()
+  expect(handlers.onSend).not.toHaveBeenCalled()
+  expect(host.querySelector<HTMLButtonElement>('.ai-send-btn')!.disabled).toBe(true)
+  for (const state of [{ value: '   ' }, { readOnly: true }, { sendDisabled: true }]) {
+    act(() => root.render(createElement(AiComposer, { ...handlers, busy: true, ...state })))
+    pressEnter()
+  }
+  expect(handlers.onQueue).not.toHaveBeenCalled()
+})

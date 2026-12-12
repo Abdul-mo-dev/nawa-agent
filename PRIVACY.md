@@ -2,7 +2,7 @@
 
 <!-- Modified for Nawa: product identification and local editing description. -->
 
-Last updated: November 29, 2026
+Last updated: December 12, 2026
 
 Nawa opens, edits, and saves documents locally. AI features send the selected
 context to the configured provider when you use them. A local model can serve
@@ -38,6 +38,41 @@ and Microsoft's Visual C++ runtime from Microsoft when needed. These setup
 downloads do not include document content. Completed assets and resumable partial
 downloads remain in Nawa's per-user storage. Windows manages OCR recognition
 languages; the setup screen can open Windows language settings.
+
+## Connected Google and Microsoft accounts
+
+**Settings → Connections** lets you authorize selected Gmail, Google Drive,
+Outlook, OneDrive and work/school Teams services through the provider's sign-in
+page in your system browser. Nawa receives authorization tokens through a
+temporary local callback. It stores account identity, selected/granted service
+access, tokens and provider configuration in an encrypted local account file
+using the operating system's secure storage facility. Sign-in is unavailable
+when a supported secure-storage backend cannot be used. Saved account tokens
+and client credentials are not returned by the settings bridge or connection
+tools.
+
+When General Agent uses an approved connection tool, it contacts Google or
+Microsoft on behalf of the selected account. Read results can include mail
+bodies, recipients, attachment content, cloud file content and Teams messages.
+Those results are included in the agent context sent to your selected AI model,
+and can remain in the local transcript and Pi session. Downloaded attachments
+and files are saved in a private local conversation directory for follow-up
+reading. These downloaded copies are not individually encrypted by Nawa's
+account vault; their protection follows the computer's file permissions and
+disk configuration. The account vault encrypts credentials, not conversation
+history or downloaded documents.
+
+Creating a draft, sending mail or a Teams message, and uploading or replacing a
+cloud file send the reviewed content to the selected service. Read-and-write
+consent does not bypass Nawa's tool approval flow. Disconnect removes that
+account's saved local credentials and prevents further operations through the
+connection; it does not revoke provider consent, delete conversations, remove
+downloaded copies or undo completed remote operations. Manage consent in your
+Google or Microsoft account when you also want to revoke provider access.
+
+The built-in connections do not run background synchronization. See the
+[Connected accounts guide](docs/connections.md) for provider configuration,
+requested scopes, supported actions and limits.
 
 ## Usage analytics
 

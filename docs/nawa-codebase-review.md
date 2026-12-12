@@ -1,4 +1,4 @@
-> **Current shell layout:** The desktop now starts on chat with a persistent 60px icon rail. Home, Files, Search, Conversation history and Settings share one adjacent section panel; selecting the active icon closes it. The panel resizes on desktop and overlays the main area in compact windows. Files keeps the folder tree and file list together; an open document uses the main area while the rail and section remain available. The Nawa icon returns to the current chat. This supersedes the destination, dock/expand and history-popover descriptions in the historical review below. Its validation results describe that earlier revision and do not establish acceptance of the current shell.
+> **Historical architecture review:** For the current shell layout and December 12 implementation, use [UX review and implementation](ux-review.md). The current rail has one Chat destination, Files, History, Settings and Help; Home and separate mode shortcuts have been removed. The evidence below describes its original revision.
 
 # Nawa codebase review and shared chat workspace
 

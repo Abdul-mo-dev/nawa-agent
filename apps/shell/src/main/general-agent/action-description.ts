@@ -1,4 +1,5 @@
 import type { AgentActionDescriptor } from '../../shared/general-agent-outcome'
+import { CONNECTION_AGENT_TOOL_NAMES } from '../connections/agent-tools'
 
 function target(value: unknown): string | undefined {
   if (typeof value !== 'string' || !value.trim()) return undefined
@@ -17,6 +18,12 @@ export function describeAgentAction(
   input: Record<string, unknown>,
 ): AgentActionDescriptor | undefined {
   const path = target(input.path ?? input.directory)
+  if (name === 'connections_list_accounts') return { kind: 'discoverTools' }
+  if (CONNECTION_AGENT_TOOL_NAMES.includes(name))
+    return {
+      kind: 'connectedTool',
+      target: target([target(input.service), target(input.accountId)].filter(Boolean).join(' / ')),
+    }
   switch (name) {
     case 'read':
     case 'read_in_scope':

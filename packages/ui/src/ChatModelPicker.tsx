@@ -27,6 +27,29 @@ export interface ChatModelPickerProps {
   compact?: boolean
 }
 const identity = (text: string) => text
+const MODEL_LABELS: Record<Lang, Record<string, string>> = {
+  en: {},
+  ja: {
+    'Chat model': 'チャットモデル',
+    Default: '既定',
+    'configured model': '設定済みモデル',
+    'Default provider model': 'プロバイダーの既定モデル',
+    'Removed model — choose another': '削除済みモデル — 別のモデルを選択',
+    'This chat’s saved model was removed. Choose a model before sending.':
+      'このチャットのモデルは削除されています。送信する前に別のモデルを選択してください。',
+    'Add model profiles in Settings → AI model.': '設定のモデル画面でモデルを追加してください。',
+  },
+  ar: {
+    'Chat model': 'نموذج المحادثة',
+    Default: 'الافتراضي',
+    'configured model': 'النموذج المُعدّ',
+    'Default provider model': 'نموذج المزود الافتراضي',
+    'Removed model — choose another': 'نموذج محذوف — اختر نموذجًا آخر',
+    'This chat’s saved model was removed. Choose a model before sending.':
+      'تم حذف النموذج المحفوظ لهذه المحادثة. اختر نموذجًا قبل الإرسال.',
+    'Add model profiles in Settings → AI model.': 'أضف النماذج من صفحة النماذج في الإعدادات.',
+  },
+}
 export function ChatModelPicker({
   loadSettings,
   onChange,
@@ -39,6 +62,10 @@ export function ChatModelPicker({
   lang = 'en',
   compact = false,
 }: ChatModelPickerProps) {
+  const tr = (text: string) => {
+    const translated = translate(text)
+    return translated === text ? (MODEL_LABELS[lang][text] ?? text) : translated
+  }
   const [models, setModels] = useState<ModelChoice[]>([])
   const [selected, setSelected] = useState(() => {
     try {
@@ -128,19 +155,19 @@ export function ChatModelPicker({
   const modelLabel = (model: ModelChoice) =>
     `${model.name} · ${model.config.model} (${model.provider})`
   const defaultLabel = defaultId
-    ? `${translate('Default')} · ${models.find((m) => m.id === defaultId)?.name || translate('configured model')}`
-    : translate('Default provider model')
+    ? `${tr('Default')} · ${models.find((m) => m.id === defaultId)?.name || tr('configured model')}`
+    : tr('Default provider model')
   const current = models.find((model) => model.id === selected)
   const selectedLabel = selected
     ? current
       ? modelLabel(current)
-      : translate('Removed model — choose another')
+      : tr('Removed model — choose another')
     : defaultLabel
   return (
     <div className={`nawa-chat-model-control${compact ? ' is-compact' : ''}`}>
       <label className="nawa-chat-model-label">
         <select
-          aria-label={translate('Chat model')}
+          aria-label={tr('Chat model')}
           title={selectedLabel}
           value={selected}
           disabled={disabled}
@@ -158,9 +185,9 @@ export function ChatModelPicker({
             }
           }}
         >
-          <option value="">{compact && !defaultId ? translate('Default') : defaultLabel}</option>
+          <option value="">{compact && !defaultId ? tr('Default') : defaultLabel}</option>
           {selected && !models.some((m) => m.id === selected) && (
-            <option value={selected}>{translate('Removed model — choose another')}</option>
+            <option value={selected}>{tr('Removed model — choose another')}</option>
           )}
           {models.map((model) => (
             <option key={model.id} value={model.id}>
@@ -171,7 +198,7 @@ export function ChatModelPicker({
       </label>
       {error && (
         <span role="alert" className="nawa-chat-model-error">
-          {translate(error)}
+          {tr(error)}
           {onOpenSettings && (
             <button
               type="button"
@@ -191,7 +218,7 @@ export function ChatModelPicker({
       )}
       {!compact && !models.length && !error && (
         <span className="nawa-chat-model-hint">
-          {emptyHint ?? translate('Add model profiles in Settings → AI model.')}
+          {emptyHint ?? tr('Add model profiles in Settings → AI model.')}
         </span>
       )}
     </div>

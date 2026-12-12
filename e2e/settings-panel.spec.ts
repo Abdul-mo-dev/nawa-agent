@@ -32,7 +32,7 @@ test('Settings preserves the editor and History overlays it without changing doc
     const panel = section.getByRole('region', { name: 'Settings', exact: true })
     await expect(documentTab).toBeVisible()
     await expect(documentTab).toHaveAttribute('aria-label', 'settings-review.md')
-    await expect(documentTab.locator('.tab-title')).toHaveCount(0)
+    await expect(documentTab.locator('.tab-title')).toHaveText('settings-review.md')
     await expect.poll(async () => (await nativeEditor())?.visible).toBe(true)
     const markdown = app
       .context()
@@ -72,7 +72,7 @@ test('Settings preserves the editor and History overlays it without changing doc
     // The editor shortcut opens the same Settings section without changing document tabs.
     await markdown.evaluate(() => window.markdownApi.openAiModelSettings())
     await expect(panel).toBeVisible()
-    await expect(panel.locator('.set-nav-item.active')).toHaveText('AI & Models')
+    await expect(panel.locator('.set-category-select')).toHaveValue('aiModel')
     await expect.poll(async () => (await nativeEditor())?.visible).toBe(true)
     await documentTab.click()
     await expect(panel).toBeVisible()

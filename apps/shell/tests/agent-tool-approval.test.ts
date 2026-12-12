@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentApproval } from '../src/shared/general-agent-api'
 import { AgentToolApproval } from '../src/renderer/src/general-agent/AgentToolApproval'
 import { LocaleProvider } from '../src/renderer/src/locale'
+import type { ConnectionsApi } from '../src/shared/connections-api'
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -23,6 +24,7 @@ afterEach(async () => {
   await act(async () => root.unmount())
   host.remove()
   vi.unstubAllGlobals()
+  delete window.nawaConnections
 })
 const render = async (approval: AgentApproval, disabled = false) => {
   await act(async () =>
@@ -94,7 +96,99 @@ it('shows a connected server, tool and full arguments before a decision', async 
 })
 
 it.each([
+  [
+    'connections_send_mail',
+    {
+      to: ['reader@example.test'],
+      cc: ['copy@example.test'],
+      bcc: ['private@example.test'],
+      subject: 'Requested review',
+      body: 'Full exact email body.',
+    },
+    'Send email',
+  ],
+  [
+    'connections_draft_mail',
+    { to: ['reader@example.test'], subject: 'Draft only', body: 'This will be saved as a draft.' },
+    'Create mail draft',
+  ],
+  [
+    'connections_upload_file',
+    { folderId: 'chosen-folder', name: 'report.txt', content: 'Complete upload content.' },
+    'Upload cloud file',
+  ],
+  [
+    'connections_upload_file',
+    { fileId: 'existing-file', name: 'report.txt', content: 'Replacement content.' },
+    'Replace cloud file contents',
+  ],
+  [
+    'connections_send_message',
+    { teamId: 'chosen-team', channelId: 'chosen-channel', body: 'Full Teams message.' },
+    'Send Teams message',
+  ],
+])(
+  'shows the complete %s mutation and a verified account identity before any decision',
+  async (tool, input, label) => {
+    window.nawaConnections = {
+      get: vi.fn(async () => ({
+        accounts: [
+          { id: 'other-account', email: 'wrong@example.test', displayName: 'Wrong account' },
+          { id: 'chosen-account', email: 'sender@example.test', displayName: 'Work account' },
+        ],
+      })),
+      onChanged: vi.fn(() => () => {}),
+    } as unknown as ConnectionsApi
+    const service =
+      tool === 'connections_send_message'
+        ? 'teams'
+        : tool === 'connections_upload_file'
+          ? 'onedrive'
+          : 'outlook'
+    const approval = request(tool as string, {
+      accountId: 'chosen-account',
+      service,
+      ...(input as Record<string, unknown>),
+    })
+    await render(approval)
+    expect(host.querySelector('strong')?.textContent).toBe(label)
+    expect(host.querySelector('.pi-approval-target')?.textContent).toBe(
+      `${service} / chosen-account`,
+    )
+    expect(host.querySelector('.pi-approval-account')?.textContent).toContain(
+      'Work account · sender@example.test',
+    )
+    expect(host.textContent).not.toContain('wrong@example.test')
+    expect(host.querySelector('.pi-approval-folder')).toBeNull()
+    expect(host.querySelector('details')?.open).toBe(true)
+    expect(host.querySelector('details pre')?.textContent).toBe(approval.details)
+    expect(onDecision).not.toHaveBeenCalled()
+  },
+)
+
+it('keeps the exact connected account visible when a friendly account lookup is unavailable', async () => {
+  window.nawaConnections = {
+    get: vi.fn(async () => {
+      throw new Error('Unavailable')
+    }),
+    onChanged: vi.fn(() => () => {}),
+  } as unknown as ConnectionsApi
+  const approval = request('connections_send_message', {
+    accountId: 'explicit-account',
+    service: 'teams',
+    chatId: 'destination-chat',
+    body: 'Exact body',
+  })
+  await render(approval)
+  expect(host.querySelector('.pi-approval-target')?.textContent).toBe('teams / explicit-account')
+  expect(host.querySelector('details pre')?.textContent).toBe(approval.details)
+  expect(host.querySelector('details')?.open).toBe(true)
+  expect(onDecision).not.toHaveBeenCalled()
+})
+
+it.each([
   { id: 'unknown', tool: 'custom_action', details: '{"path":"report.md","delete":true}' },
+  { id: 'prototype-name', tool: 'constructor', details: '{"path":"report.md"}' },
   { id: 'malformed', tool: 'read', details: 'Unparsed request details' },
   { id: 'extra', tool: 'bash', details: '{"command":"echo ready","extra":"review this too"}' },
 ])('keeps unfamiliar request fields visible ($id)', async (approval) => {

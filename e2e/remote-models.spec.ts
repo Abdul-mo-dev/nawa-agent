@@ -12,7 +12,8 @@ async function openModels(page: Page, settings = 'Settings', models = 'AI & Mode
     await welcome.locator('header button').click()
   }
   await page.getByRole('button', { name: settings, exact: true }).click()
-  await page.getByRole('button', { name: models, exact: true }).click()
+  await page.locator('.set-category-select').selectOption('aiModel')
+  await expect(page.locator('.set-category-select option:checked')).toContainText(models)
 }
 test('remote chat and embedding profiles persist, use their own protected credentials, and apply to real consumers', async () => {
   test.setTimeout(180000)

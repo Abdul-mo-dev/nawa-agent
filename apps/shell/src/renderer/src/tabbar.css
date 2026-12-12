@@ -1,8 +1,8 @@
 /* Modified for Nawa: product branding and upgrade compatibility. */
 /* Chrome-style tab strip: tinted bar, white active tab with rounded top
  * corners + concave "feet" merging into the content area below.
- * Metrics copied from Chrome (macOS, light): 40px strip, 34px tabs that
- * shrink from 240px but never stretch, "+" hugging the last tab. */
+ * A 40px strip with 34px document tabs. Creation and overflow actions stay
+ * outside the scrollable list so they remain reachable with many files open. */
 :root {
   --shell-titlebar-height: max(40px, env(titlebar-area-height, 0px));
 }
@@ -113,28 +113,11 @@ html[dir='rtl'] .tab-bar-caption-spacer {
   user-select: none;
 }
 
-/* Home carries the product name and is never closable, so it hugs its own
- * content instead of sharing the document tabs' 240px flex basis — and it
- * never shrinks, so "Nawa" stays whole however many tabs are open.
- * ("tab-home", not "home" — home.css owns `.home` for the home page
- * container living in this same document.) */
-.tab-item.tab-home {
-  flex: 0 0 auto;
-  min-width: 0;
-  /* 2px tighter icon-to-label gap than document tabs: the home glyph is an
-   * outline (no solid plate), so the default 8px reads too loose */
-  gap: 6px;
-  /* 27px = 3px plate inset + 24px from "Nawa" to the plate's edge, so the
-   * label gets a real 24px of breathing room (the 9px the other tabs' icons
-   * get reads too tight after a word) */
-  padding-inline-end: 27px;
-}
-
 .tab-item.tab-document {
-  flex: 0 0 62px;
-  min-width: 62px;
-  justify-content: center;
-  padding-inline: 10px;
+  flex: 0 1 200px;
+  min-width: 128px;
+  max-width: 240px;
+  padding-inline: 12px 8px;
   gap: 8px;
 }
 
@@ -317,9 +300,13 @@ html[dir='rtl'] .tab-bar-caption-spacer {
   background: rgba(0, 0, 0, 0.1);
 }
 
-/* "+" new tab button: lives inside the strip so it hugs the last tab, Chrome-style */
+/* Keep document creation available independently of the strip's scroll position. */
 .tab-new-btn {
-  margin-inline-start: 4px;
+  margin-inline: 4px 8px;
+}
+
+.tab-overflow-btn[hidden] {
+  display: none;
 }
 
 .tab-overflow-btn {

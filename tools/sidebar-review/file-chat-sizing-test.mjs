@@ -12,6 +12,11 @@ import { createReviewServer } from './server.mjs'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const output = path.join(root, '.task/file-chat-sizing')
 await fs.mkdir(output, { recursive: true })
+const cases = (values, selected) => {
+  if (!selected) return values
+  assert.ok(values.includes(selected), `Unsupported review case: ${selected}`)
+  return [selected]
+}
 const browser = await chromium.launch({
   headless: true,
   executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
@@ -27,7 +32,10 @@ const near = (actual, expected, label) =>
   assert.ok(Math.abs(actual - expected) <= 1, `${label}: expected ${expected}, got ${actual}`)
 
 try {
-  for (const app of ['docs', 'sheets', 'slides', 'pdf', 'markdown', 'html', 'preview']) {
+  for (const app of cases(
+    ['docs', 'sheets', 'slides', 'pdf', 'markdown', 'html', 'preview'],
+    process.env.NAWA_FILE_CHAT_APP,
+  )) {
     const server = await createReviewServer(0, {
       plugins: [
         {
@@ -57,7 +65,7 @@ try {
       ],
     })
     try {
-      for (const dir of ['ltr', 'rtl'])
+      for (const dir of cases(['ltr', 'rtl'], process.env.NAWA_FILE_CHAT_DIR))
         for (const side of ['left', 'right']) {
           const page = await browser.newPage({ viewport: { width: 1200, height: 800 } })
           const errors = []
@@ -139,6 +147,33 @@ try {
                 geometry.announced,
                 `${app} ${label}: announced width matches the dock`,
               )
+              if (geometry.panel.width >= 180) {
+                const controls = await page.locator('.nawa-chat-panel').evaluate((panel) => {
+                  const bounds = panel.getBoundingClientRect()
+                  const model = panel
+                    .querySelector('.nawa-composer-toolbar-trailing select')
+                    ?.getBoundingClientRect()
+                  return {
+                    title: panel.querySelector('.nawa-chat-title')?.textContent,
+                    modelFits:
+                      !!model && model.left >= bounds.left - 1 && model.right <= bounds.right + 1,
+                    actionsFit: [...panel.querySelectorAll('.nawa-chat-header button')].every(
+                      (button) => {
+                        if (!button.getClientRects().length) return true
+                        const rect = button.getBoundingClientRect()
+                        return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1
+                      },
+                    ),
+                  }
+                })
+                assert.equal(
+                  controls.title,
+                  dir === 'rtl' ? 'محادثة الملف' : 'File chat',
+                  `${app}: named file chat`,
+                )
+                assert.ok(controls.modelFits, `${app} ${label}: model remains visible`)
+                assert.ok(controls.actionsFit, `${app} ${label}: header controls fit`)
+              }
               return geometry
             }
             const resizeHost = async (width) =>

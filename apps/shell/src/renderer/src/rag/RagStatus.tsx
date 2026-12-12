@@ -158,6 +158,7 @@ export function RagBadge({
     <FileStatusIcon
       state={state}
       readyIcon="library"
+      idleIcon={active && job?.status === 'pending' ? undefined : 'library'}
       label={s('Search') + ': ' + s(label)}
       details={details}
       percent={percent}

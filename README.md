@@ -8,23 +8,24 @@ Nawa is an office workspace built on an [upstream open-source project](NOTICE). 
 
 ## What Nawa provides
 
-The desktop opens on chat in one persistent layout. The Nawa logo sits at the far left of the window header. In the 60px icon rail, the documents icon returns to the current **Workspace chat**, and **Agent** returns to the current General Agent conversation and draft. **Home**, **Files** and **Settings** share one adjacent panel; selecting its active icon closes it. Drag the panel edge to resize it on desktop. In a narrow window, the panel overlays the main area.
+The desktop opens on chat in one persistent layout. The 60px icon rail has **Chat**, **Files**, **Conversation history**, **Settings**, and **Help**. Chat resumes the current conversation and mode. Choose **Workspace chat** or **General agent** in the composer. Files and Settings use one adjacent, resizable panel; narrow windows show that same panel as an overlay. History opens a separate popover with one categorized filter menu.
 
-**Files** shows all registered folders and their documents in one tree. Expand folders, open documents directly, and select sources with the row checkboxes or Ctrl/Command-click and Shift-click. **Add folder** and **Index selected files** sit before Recent and Starred in the Files header. Each registered root has its own trailing **Remove workspace folder** button, which removes the shortcut and keeps the files on disk. **Filter files** narrows the tree by name; Recent and Starred switch the same panel to their collection lists. Search-ready files use a library icon, with status details on hover or keyboard focus.
+**Files** shows all registered folders and their documents in one tree. Click a file to open it; use checkboxes, Space, or selection modifiers to choose chat sources. Opening a document does not change checked sources. Add folder, Index selected files, Recent and Starred stay in the Files header. Selection actions appear only when something is selected. Sort has one menu; folder navigation and view preferences live in More. Each root has a trailing Remove workspace folder action that keeps its files on disk. Recent and Starred preserve the selected sources and working folder.
 
-**Conversation history** opens a popover beside the rail while preserving the open section and document. Search saved chats and combine **Mode**, **Status** and **Folder** in one **Filters** dropdown. The categories retain independent selections; **Reset filters** keeps the search text.
+Document tabs show filenames, with full paths on hover. The fixed **New document** button chooses a format; use **Files → More → Open file** or the application File menu for existing documents. The rail returns to Chat, so there is no second Home tab or Home panel. A document's filename also appears beside Save in its editor.
 
-Workspace Chat, General Agent and File Chat share the same composer layout and appearance settings, including Pattern. Chat mode, model and task controls stay close to the draft. Opening a document keeps the rail available and shows its filename beside **Save**; compact document tabs and their tooltips identify the open files.
+Workspace Chat, General Agent and File Chat share the same composer layout and appearance settings, including Pattern. The model picker remains visible at the end of the toolbar. General Agent's **Tools** menu groups skills, reasoning, project instructions and approval preferences. Saved conversation titles appear in the main chat header. **Settings** groups General, Connections, AI & Models, AI Media & Search, Knowledge, Integrations and About; its compact category selector and retained drafts keep navigation predictable.
 
 - Open directories, select files and ask questions across the selected sources.
 - Workspace Chat and General Agent display Mermaid diagrams, styled HTML, tables, images and file artifacts directly in their replies. [Inline response guide](docs/general-agent.md#inline-responses-in-workspace-chat-and-general-agent).
-- General Agent and editor drafts restore their selected settings and attachments. All eight chat surfaces share reading-position and Jump to latest behavior. Workspace streaming preserves settled message rows; shared editor activity stays compact until expanded. [Conversation behavior](docs/chat-management.md).
+- General Agent and editor drafts restore their selected settings and attachments. The chat surfaces share reading-position and Jump to latest behavior. Workspace streaming preserves settled message rows; shared editor activity stays compact until expanded. [Conversation behavior](docs/chat-management.md).
 - General Agent records known output files in its task details, retains specific file checks and detects changed outputs. Saved models have separate Workspace and Pi readiness observations. [Results and model testing](docs/general-agent.md).
 - Read and edit an open document through its own assistant and editor tools.
 - Review proposed directory file changes before saving them.
 - Prepare selected files for knowledge search and table analysis.
-- Choose **General agent** in the shared composer to research, write code, run scripts and inspect results with the Pi harness. Attach imported skills and choose reasoning, project instructions and approvals in Task settings. The opened folder supplies the next task's working directory; a task can also start without one. Tools use explicit approval, with an optional scoped-read policy. Receipts retain failed actions and explicitly linked model retries; a finished task remains unverified until its result is checked. See the [General agent guide](docs/general-agent.md).
+- Choose **General agent** in the shared composer to research, write code, run scripts and inspect results with the Pi harness. Use Tools to attach imported skills and choose reasoning, project instructions and approvals. The opened folder supplies a new task's working directory; a task can also start without one. A restored Agent draft can retain saved context; choose Use current context to replace it with the current folder and sources. Tools use explicit approval, with an optional scoped-read policy. Receipts retain failed actions and explicitly linked model retries; a finished task remains unverified until its result is checked. See the [General agent guide](docs/general-agent.md).
 - Configure local llama.cpp models or remote API providers, with model selection per chat.
+- Connect Gmail, Google Drive, Outlook, OneDrive and work/school Teams accounts under **Settings → Connections**. General Agent can read mail, attachments and cloud files, create drafts, and send messages or upload small files through reviewed tools. Each account has explicit service access; developer OAuth setup is required. See [Connected accounts](docs/connections.md).
 - Use the bundled `nawa` CLI or optional MCP integrations for document automation.
 
 See [supported editor formats](docs/editor-formats.md) for the exact open, save and import behavior. AI requests use the configured provider; local models and optional remote services are described in the [privacy policy](PRIVACY.md).
@@ -79,9 +80,11 @@ nawa docs check report.docx --json
 
 [Settings → Integrations](packages/cli/README.md) offers skill installation and MCP setup for external assistants. Nawa's directory and file chats use their own native tools; directory chat can additionally use the optional MyAgent backend.
 
+**Settings → Connections** manages built-in Google and Microsoft account access for desktop General Agent. See [provider setup, supported operations and access controls](docs/connections.md).
+
 ## Documentation
 
-The [documentation index](docs/README.md) covers chat behavior, models, knowledge, analytics, supported formats and deployment. The [codebase review](docs/nawa-codebase-review.md) explains the architecture, shared chat layout, persistence boundaries and validation scope in one place.
+The [documentation index](docs/README.md) covers chat behavior, models, knowledge, analytics, supported formats and deployment. The [UX review and implementation](docs/ux-review.md) explains the current navigation, interaction changes, code references and validation. The [earlier codebase review](docs/nawa-codebase-review.md) retains architectural background.
 
 For bugs and feature requests, use [Nawa issues](https://github.com/Abdul-mo-dev/nawa-agent/issues). For security reports, follow [SECURITY.md](SECURITY.md).
 

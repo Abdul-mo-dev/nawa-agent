@@ -94,8 +94,16 @@ export async function runPiTurn({
 }: PiTurn): Promise<void> {
   signal.throwIfAborted()
   const definitions = hostTools?.definitions ?? []
+  // OAuth client setup belongs to main. Workers (and their approved child
+  // commands) otherwise inherit process.env, even without credential workerData.
+  const workerEnvironment = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) => name.toUpperCase() !== 'NAWA_GOOGLE_CLIENT_SECRET',
+    ),
+  )
   const worker = new Worker(workerPath, {
     workerData: { ...workerData, chatOutputGuidance, hostTools: definitions },
+    env: workerEnvironment,
   })
   const approved = new Map<string, PiApproval>()
   const hostInvocations = new Map<string, { name: string; completed: boolean }>()

@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Lang } from '@nawa/i18n'
-import { ChatComposerMenu, subscribeModelSettingsRefresh } from '@nawa/ui'
+import {
+  ChatComposerMenu,
+  ChatSkillsMenu,
+  subscribeModelSettingsRefresh,
+  type ChatSkillsDraft,
+} from '@nawa/ui'
 import {
   applyChatModel,
   reasoningSelectionsFor,
@@ -29,6 +34,7 @@ export function AgentTaskOptionsMenu({
   workingFolder,
   disabled,
   onOpenModels,
+  skillDraft,
 }: {
   lang: Lang
   modelId: string
@@ -38,11 +44,13 @@ export function AgentTaskOptionsMenu({
   workingFolder?: string | null
   disabled?: boolean
   onOpenModels?: () => void
+  skillDraft?: ChatSkillsDraft
 }) {
   const t = agentTaskLabels(lang)
   const [levels, setLevels] = useState<AiReasoningSelection[]>(['default'])
   const [error, setError] = useState(false)
   const [reasoningReset, setReasoningReset] = useState(false)
+  const [skillsExpanded, setSkillsExpanded] = useState(false)
   const generation = useRef(0)
   const current = useRef({ value, onChange, disabled, modelId })
   current.current = { value, onChange, disabled, modelId }
@@ -94,12 +102,23 @@ export function AgentTaskOptionsMenu({
     !value.projectInstructions && t.instructionsOff,
     value.approvalMode === 'scoped-read' && t.scopedRead,
   ].filter(Boolean)
+  const label = skillDraft ? t.tools : t.settings
+  const hasChoices = overrides.length > 0 || !!skillDraft?.selected.length
   return (
     <>
       <ChatComposerMenu
         lang={lang}
-        label={t.settings}
-        summary={overrides.length ? `${t.settings} · ${overrides.join(' · ')}` : t.settings}
+        label={label}
+        summary={skillDraft?.selected.length ? `${label} (${skillDraft.selected.length})` : label}
+        className={hasChoices ? 'has-custom-options' : ''}
+        description={
+          [
+            ...overrides,
+            skillDraft?.selected.length && `${t.skills}: ${skillDraft.selected.length}`,
+          ]
+            .filter(Boolean)
+            .join(' · ') || label
+        }
         disabled={disabled}
         onOpen={() => void refresh()}
         panelClassName="agent-task-options"
@@ -117,85 +136,104 @@ export function AgentTaskOptionsMenu({
         }
       >
         {(closeMenu) => (
-          <fieldset disabled={disabled} className="agent-task-fields">
-            <label>
-              <span>{t.reasoning}</span>
-              <select
-                aria-label={t.reasoning}
-                value={value.reasoning}
-                onChange={(event) => {
-                  setReasoningReset(false)
-                  onChange({ reasoning: event.target.value as AiReasoningSelection })
-                }}
+          <>
+            {skillDraft?.available && (
+              <details
+                className="agent-task-skills"
+                open={skillsExpanded}
+                onToggle={(event) => setSkillsExpanded(event.currentTarget.open)}
               >
-                {!levels.includes(value.reasoning) && (
-                  <option value={value.reasoning} disabled>
-                    {t[value.reasoning]}
-                  </option>
+                <summary>
+                  {t.skills}
+                  {skillDraft.selected.length ? ` (${skillDraft.selected.length})` : ''}
+                </summary>
+                {skillsExpanded && (
+                  <ChatSkillsMenu draft={skillDraft} lang={lang} disabled={disabled} embedded />
                 )}
-                {levels.map((level) => (
-                  <option key={level} value={level}>
-                    {t[level]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p>{t.supportedHint}</p>
-            {error && <p role="status">{t.modelError}</p>}
-            {onOpenModels && (
-              <button
-                type="button"
-                className="ws-chat-close"
-                onClick={() => {
-                  closeMenu()
-                  onOpenModels()
-                }}
-              >
-                {t.modelSettings}
-              </button>
+              </details>
             )}
-            <label className="agent-task-checkbox">
-              <input
-                type="checkbox"
-                checked={value.projectInstructions}
-                onChange={(event) => onChange({ projectInstructions: event.target.checked })}
-              />
-              <span>{t.projectInstructions}</span>
-            </label>
-            <p>{t.instructionsHint}</p>
-            <label>
-              <span>{t.approvals}</span>
-              <select
-                aria-label={t.approvals}
-                value={value.approvalMode}
-                onChange={(event) =>
-                  onChange({
-                    approvalMode: event.target.value === 'scoped-read' ? 'scoped-read' : 'ask',
-                  })
-                }
-              >
-                <option value="ask">{t.ask}</option>
-                <option value="scoped-read">{t.scopedRead}</option>
-              </select>
-            </label>
-            {value.approvalMode === 'scoped-read' ? (
-              <>
-                <p>
-                  {t.readHint} <bdi>{workingFolder || t.privateFolder}</bdi>
-                </p>
-                <p>{t.scopeHint}</p>
-              </>
-            ) : (
-              <p>{t.askHint}</p>
+            <fieldset disabled={disabled} className="agent-task-fields">
+              <legend>{t.settings}</legend>
+              <label>
+                <span>{t.reasoning}</span>
+                <select
+                  aria-label={t.reasoning}
+                  value={value.reasoning}
+                  onChange={(event) => {
+                    setReasoningReset(false)
+                    onChange({ reasoning: event.target.value as AiReasoningSelection })
+                  }}
+                >
+                  {!levels.includes(value.reasoning) && (
+                    <option value={value.reasoning} disabled>
+                      {t[value.reasoning]}
+                    </option>
+                  )}
+                  {levels.map((level) => (
+                    <option key={level} value={level}>
+                      {t[level]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p>{t.supportedHint}</p>
+              {error && <p role="status">{t.modelError}</p>}
+              {error && onOpenModels && (
+                <button
+                  type="button"
+                  className="ws-chat-close"
+                  onClick={() => {
+                    closeMenu()
+                    onOpenModels()
+                  }}
+                >
+                  {t.modelSettings}
+                </button>
+              )}
+              <label className="agent-task-checkbox">
+                <input
+                  type="checkbox"
+                  checked={value.projectInstructions}
+                  onChange={(event) => onChange({ projectInstructions: event.target.checked })}
+                />
+                <span>{t.projectInstructions}</span>
+              </label>
+              <p>{t.instructionsHint}</p>
+              <label>
+                <span>{t.approvals}</span>
+                <select
+                  aria-label={t.approvals}
+                  value={value.approvalMode}
+                  onChange={(event) =>
+                    onChange({
+                      approvalMode: event.target.value === 'scoped-read' ? 'scoped-read' : 'ask',
+                    })
+                  }
+                >
+                  <option value="ask">{t.ask}</option>
+                  <option value="scoped-read">{t.scopedRead}</option>
+                </select>
+              </label>
+              {value.approvalMode === 'scoped-read' ? (
+                <>
+                  <p>
+                    {t.readHint} <bdi>{workingFolder || t.privateFolder}</bdi>
+                  </p>
+                  <p>{t.scopeHint}</p>
+                </>
+              ) : (
+                <p>{t.askHint}</p>
+              )}
+            </fieldset>
+
+            {reasoningReset && (
+              <p className="agent-task-options-notice" role="status">
+                {t.reasoningReset}
+              </p>
             )}
-          </fieldset>
+          </>
         )}
       </ChatComposerMenu>
-      {reasoningReset && (
-        <p className="agent-task-options-notice" role="status">
-          {t.reasoningReset}
-        </p>
-      )}
     </>
   )
 }

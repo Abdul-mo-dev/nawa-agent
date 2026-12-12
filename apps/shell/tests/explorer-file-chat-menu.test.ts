@@ -10,8 +10,11 @@ import type { AnalyticsFileStatus } from '../src/shared/analytics-api'
 import { fileCapabilities } from '../src/shared/file-capabilities'
 
 vi.mock('../src/renderer/src/WorkspaceChat', () => ({
-  WorkspaceChat: (props: { scopePaths: string[] }) =>
-    createElement('div', { 'data-chat-paths': JSON.stringify(props.scopePaths) }),
+  WorkspaceChat: (props: { scopePaths: string[]; folder: string | null }) =>
+    createElement('div', {
+      'data-chat-paths': JSON.stringify(props.scopePaths),
+      'data-chat-folder': props.folder ?? '',
+    }),
 }))
 vi.mock('../src/renderer/src/explorer/Settings', () => ({ ExplorerSettings: () => null }))
 
@@ -118,7 +121,10 @@ beforeEach(() => {
       workspaceRoots: async () => [{ path: folder, name: 'Workspace', usable: true }],
       onWorkspaceRootsChanged: () => () => {},
       onFolderChanged: () => () => {},
+      openPath: vi.fn(async () => {}),
       recents: async () => ({ entries: [], total: 0, totalAll: 0 }),
+      starred: async () => ({ entries: [], total: 0, totalAll: 0 }),
+      starredGroups: async () => [],
       listWorkspaceFolder: async () => ({
         dir: folder,
         folders: [{ path: folder + '\\Subfolder', name: 'Subfolder', mtimeMs: 1 }],
@@ -226,8 +232,9 @@ it('indexes the right-clicked file rather than a previously selected file', asyn
   await click('Index for file chat')
   expect(indexSelected).toHaveBeenCalledExactlyOnceWith(folder, [sales.path], true)
   expect(prepareSelected).toHaveBeenCalledExactlyOnceWith(folder, [sales.path])
+  expect(window.aiOfficeTabs.activate).not.toHaveBeenCalled()
   expect(host.querySelector('[data-chat-paths]')?.getAttribute('data-chat-paths')).toBe(
-    JSON.stringify([sales.path]),
+    JSON.stringify([other.path]),
   )
 })
 
@@ -361,3 +368,139 @@ it('keeps folder menus nonrecursive and does not offer table or indexing actions
   expect(indexSelected).not.toHaveBeenCalled()
   expect(prepareSelected).not.toHaveBeenCalled()
 })
+
+it('opens documents without changing checked sources and offers an explicit clear action', async () => {
+  await render()
+  await select(sales)
+  await act(async () => row(notes).click())
+  expect(window.aiOffice.openPath).toHaveBeenCalledExactlyOnceWith(notes.path)
+  expect(host.querySelector('[data-chat-paths]')?.getAttribute('data-chat-paths')).toBe(
+    JSON.stringify([sales.path]),
+  )
+  expect(row(notes).querySelector<HTMLInputElement>('input')!.checked).toBe(false)
+  const selection = host.querySelector('.ex-selection-bar')!
+  expect(selection.textContent).toContain('1 selected')
+  await act(async () =>
+    selection.querySelector<HTMLButtonElement>('[aria-label="Clear selection"]')!.click(),
+  )
+  expect(host.querySelector('.ex-selection-bar')).toBeNull()
+  expect(host.querySelector('[data-chat-paths]')?.getAttribute('data-chat-paths')).toBe('[]')
+})
+
+it('opens the right-clicked document while retaining the previously checked chat source', async () => {
+  await render()
+  await select(sales)
+  await rightClick(notes)
+  expect(host.querySelector('[data-chat-paths]')?.getAttribute('data-chat-paths')).toBe(
+    JSON.stringify([sales.path]),
+  )
+  await click('Open')
+  expect(window.aiOffice.openPath).toHaveBeenCalledExactlyOnceWith(notes.path)
+  expect(row(sales).querySelector<HTMLInputElement>('input')!.checked).toBe(true)
+  expect(row(notes).querySelector<HTMLInputElement>('input')!.checked).toBe(false)
+  expect(host.querySelector('[data-chat-paths]')?.getAttribute('data-chat-paths')).toBe(
+    JSON.stringify([sales.path]),
+  )
+  expect(host.querySelector('.ex-selection-bar')?.textContent).toContain('1 selected')
+})
+
+it('changes sources when Chat with this file is explicitly chosen from a context menu', async () => {
+  await render()
+  await select(sales)
+  await rightClick(notes)
+  expect(row(sales).querySelector<HTMLInputElement>('input')!.checked).toBe(true)
+  expect(row(notes).querySelector<HTMLInputElement>('input')!.checked).toBe(false)
+  await click('Chat with this file')
+  expect(window.aiOfficeTabs.activate).toHaveBeenCalledWith('home')
+  expect(host.querySelector('[data-chat-paths]')?.getAttribute('data-chat-paths')).toBe(
+    JSON.stringify([notes.path]),
+  )
+  expect(window.aiOffice.openPath).not.toHaveBeenCalled()
+})
+
+it('preserves checked sources and the working folder when browsing Recent and opening another file', async () => {
+  Object.assign(window.aiOffice, {
+    recents: async () => ({ entries: [other], total: 1, totalAll: 1 }),
+  })
+  await render()
+  await select(notes)
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[data-testid="shell-files-recent"]')!.click(),
+  )
+  const chat = host.querySelector('[data-chat-paths]')!
+  expect(chat.getAttribute('data-chat-folder')).toBe(folder)
+  expect(chat.getAttribute('data-chat-paths')).toBe(JSON.stringify([notes.path]))
+  expect(host.querySelector('.ex-selection-bar')?.textContent).toContain('includes hidden items')
+  await act(async () => host.querySelector<HTMLElement>('.ex-file-row')!.click())
+  expect(window.aiOffice.openPath).toHaveBeenCalledExactlyOnceWith(other.path)
+  expect(chat.getAttribute('data-chat-paths')).toBe(JSON.stringify([notes.path]))
+  expect(localStorage.getItem('nawa.shell.chat-folder.v1')).toBe(folder)
+})
+
+it('keeps global settings and duplicate sorting choices out of Files More', async () => {
+  await render()
+  await act(async () => host.querySelector<HTMLButtonElement>('.ex-file-options')!.click())
+  expect(action('Open file')).toBeDefined()
+  expect(action('Create folder')).toBeDefined()
+  expect(action('Refresh')).toBeDefined()
+  expect(action('Knowledge')).toBeUndefined()
+  expect(action('Models')).toBeUndefined()
+  expect(document.querySelector('.ex-menu')?.textContent).not.toContain('Sort:')
+  const trigger = host.querySelector<HTMLButtonElement>('.ex-file-options')!
+  expect(trigger.getAttribute('aria-expanded')).toBe('true')
+  await act(async () => {
+    trigger.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    trigger.click()
+  })
+  expect(document.querySelector('.ex-menu')).toBeNull()
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+})
+
+it.each(['recent', 'starred'] as const)(
+  'removes revoked workspace selections while preserving external %s sources',
+  async (collection) => {
+    const external = { ...notes, path: 'C:\\External\\notes.docx' }
+    let currentRoots = [{ path: folder, name: 'Workspace', usable: true }]
+    let rootsChanged = () => {}
+    Object.assign(window.aiOffice, {
+      workspaceRoots: async () => currentRoots,
+      onWorkspaceRootsChanged: (callback: () => void) => {
+        rootsChanged = callback
+        return () => {}
+      },
+      [collection === 'recent' ? 'recents' : 'starred']: async () => ({
+        entries: [sales, external],
+        total: 2,
+        totalAll: 2,
+      }),
+    })
+    await render()
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>(`[data-testid="shell-files-${collection}"]`)!.click(),
+    )
+    await act(async () => {
+      for (const checkbox of host.querySelectorAll<HTMLInputElement>(
+        '.ex-file-row input[type="checkbox"]',
+      ))
+        checkbox.click()
+    })
+    const chat = host.querySelector('[data-chat-paths]')!
+    expect(JSON.parse(chat.getAttribute('data-chat-paths')!)).toEqual([external.path, sales.path])
+    currentRoots = []
+    await act(async () => rootsChanged())
+    expect(JSON.parse(chat.getAttribute('data-chat-paths')!)).toEqual([external.path])
+    expect(chat.getAttribute('data-chat-folder')).toBe('')
+    expect(host.querySelector('.ex-selection-bar')?.textContent).toContain('1 selected')
+    const sourceRows = [...host.querySelectorAll<HTMLElement>('.ex-file-row')]
+    expect(
+      sourceRows
+        .find((row) => row.dataset.path === sales.path)
+        ?.querySelector<HTMLInputElement>('input')?.checked,
+    ).toBe(false)
+    expect(
+      sourceRows
+        .find((row) => row.dataset.path === external.path)
+        ?.querySelector<HTMLInputElement>('input')?.checked,
+    ).toBe(true)
+  },
+)

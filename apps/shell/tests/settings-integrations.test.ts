@@ -170,8 +170,8 @@ describe('Settings → Integrations', () => {
     // guidance: hero steps, one-of-three note, example prompts, npx command shown inline
     expect(host.querySelectorAll('.set-intg-hero-steps li')).toHaveLength(3)
     expect(host.textContent).toContain('Pick any one of these three ways')
-    // the same three prompts appear under both the CLI and the MCP part
-    expect(host.querySelectorAll('.set-intg-example')).toHaveLength(6)
+    // Example prompts have one shared home instead of repeating under every setup path.
+    expect(host.querySelectorAll('.set-intg-example')).toHaveLength(3)
     expect(host.textContent).toContain('npx skills add Abdul-mo-dev/nawa-agent --skill nawa')
     // MCP block: the launcher itself while nawa is not on the PATH, as a command and as JSON
     const mcp = [...host.querySelectorAll('.set-intg-mcp code')].map((c) => c.textContent)
@@ -187,6 +187,97 @@ describe('Settings → Integrations', () => {
       },
     })
     expect(host.textContent).toContain('assistant picks one')
+  })
+
+  it('preserves an integration confirmation and MCP result across category changes', async () => {
+    const read = vi.fn(async () => baseStatus())
+    vi.stubGlobal('nawaGeneralAgent', {
+      showMcpConfig: vi.fn(async () => {}),
+      checkMcpConfig: vi.fn(async () => ['deepwiki']),
+    })
+    await openIntegrations({ status: read })
+    await click(buttonWithText('Check configuration'))
+    await click(buttonWithText('Install', host.querySelector('[data-agent="claude-code"]')!))
+    expect(host.querySelector('.set-intg-confirm')).not.toBeNull()
+    await click(buttonWithText('About'))
+    await click(buttonWithText('Integrations'))
+    expect(host.textContent).toContain('Enabled servers: deepwiki')
+    expect(host.querySelector('.set-intg-confirm')?.textContent).toContain(
+      '/home/u/.claude/skills/nawa/SKILL.md',
+    )
+    expect(read).toHaveBeenCalledOnce()
+    const option = host.querySelector<HTMLOptionElement>(
+      '.set-category-select option[value="integrations"]',
+    )!
+    expect(option.textContent).toContain('Unsaved')
+  })
+
+  it('keeps failed writes visible and retryable without losing their confirmation', async () => {
+    const install = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Cannot write to the selected folder'))
+      .mockResolvedValue({ status: 'installed' })
+    await openIntegrations({ status: async () => baseStatus(), installSkill: install })
+    const row = host.querySelector('[data-agent="claude-code"]')!
+    await click(buttonWithText('Install', row))
+    await click(buttonWithText('Confirm', row))
+    expect(host.querySelector('.set-intg-warn[role="alert"]')?.textContent).toContain(
+      'Cannot write to the selected folder',
+    )
+    expect(row.querySelector('.set-intg-confirm')).not.toBeNull()
+    await click(buttonWithText('Confirm', row))
+    expect(install).toHaveBeenCalledTimes(2)
+    expect(row.querySelector('.set-intg-confirm')).toBeNull()
+    expect(host.querySelector('.set-intg-warn[role="alert"]')).toBeNull()
+  })
+
+  it('keeps a running integration operation alive and prevents close after navigating away', async () => {
+    let finish!: (value: unknown) => void
+    const install = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    const onClose = vi.fn()
+    await openIntegrations(
+      {
+        status: async () => baseStatus(),
+        installSkill: install as IntegrationsApi['installSkill'],
+      },
+      { onClose },
+    )
+    const row = host.querySelector('[data-agent="claude-code"]')!
+    await click(buttonWithText('Install', row))
+    await click(buttonWithText('Confirm', row))
+    await click(buttonWithText('About'))
+    const close = host.querySelector<HTMLButtonElement>('.set-close')!
+    expect(close.disabled).toBe(true)
+    await click(close)
+    expect(onClose).not.toHaveBeenCalled()
+    await act(async () => finish({ status: 'installed' }))
+    expect(close.disabled).toBe(false)
+    await click(close)
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('restores each category scroll position when using the compact category selector', async () => {
+    await openIntegrations({ status: async () => baseStatus() })
+    const pane = host.querySelector<HTMLElement>('.set-pane')!
+    const selector = host.querySelector<HTMLSelectElement>('.set-category-select')!
+    pane.scrollTop = 280
+    await act(async () => {
+      selector.value = 'about'
+      selector.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(pane.scrollTop).toBe(0)
+    pane.scrollTop = 40
+    await act(async () => {
+      selector.value = 'integrations'
+      selector.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(pane.scrollTop).toBe(280)
+    expect(host.querySelector('.set-nav-item.active')?.getAttribute('aria-current')).toBe('page')
   })
 
   it('names the bare command once nawa is on the PATH and runs the app as Node on Windows', () => {

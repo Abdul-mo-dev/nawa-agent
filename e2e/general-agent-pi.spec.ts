@@ -5,7 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { closeAndSaveVideo, launchShell, waitForPageWithUrl, type LaunchedApp } from './helpers'
 
-test('General agent on empty Home asks before executing a command, then returns its result to Pi', async () => {
+test('General agent from Chat asks before executing a command, then returns its result to Pi', async () => {
   const shell = process.platform === 'win32' ? 'powershell' : 'bash'
   const command =
     process.platform === 'win32'
@@ -86,9 +86,10 @@ test('General agent on empty Home asks before executing a command, then returns 
       'http://127.0.0.1:' + address.port + '/v1',
     )
     await page.screenshot({ path: test.info().outputPath('home.png') })
-    await page.getByTestId('home-new-agent').click()
+    const mode = page.locator('.nawa-workspace-panel:not([hidden]) .nawa-chat-mode')
+    await mode.selectOption('agent')
     await page
-      .getByRole('textbox', { name: 'Message Pi…' })
+      .getByRole('textbox', { name: 'Message Nawa', exact: true })
       .fill('Create proof.txt with a shell command and check its contents.')
     await page.getByRole('button', { name: 'Send message', exact: true }).click()
     const approval = page.locator('.pi-approval')
@@ -101,10 +102,10 @@ test('General agent on empty Home asks before executing a command, then returns 
     await expect(timeline.locator('.directory-step.is-waiting')).toHaveCount(1)
     await page.screenshot({ path: test.info().outputPath('agent-review.png') })
     await disclosure.click()
-    const route = page.getByTestId('shell-destination-files')
-    await page.getByRole('combobox', { name: 'Chat mode', exact: true }).selectOption('workspace')
+    const route = page.getByTestId('shell-show-chat')
+    await mode.selectOption('workspace')
     await expect(approval).toBeHidden()
-    await expect(page.locator('.ex-navigation .ex-run-state')).toHaveAccessibleName(/waiting/i)
+    await expect(page.getByTestId('shell-activity')).toHaveAccessibleName(/waiting/i)
     const note = join(launched.userDataDir, 'layout-note.md')
     await writeFile(note, '# Layout note\n')
     await page.evaluate((path) => window.aiOffice.openPath(path), note)
@@ -113,9 +114,9 @@ test('General agent on empty Home asks before executing a command, then returns 
     await editor.keyboard.press('End')
     await editor.keyboard.type(' unsaved text')
     await expect(editor.locator('.doc-editor')).toContainText('unsaved text')
-    await expect(page.locator('.ex-navigation .ex-run-state')).toHaveAccessibleName(/waiting/i)
+    await expect(page.getByTestId('shell-activity')).toHaveAccessibleName(/waiting/i)
     await route.click()
-    await page.getByRole('combobox', { name: 'Chat mode', exact: true }).selectOption('agent')
+    await mode.selectOption('agent')
     await expect(approval).toContainText('proof.txt')
     await expect(disclosure).toHaveAttribute('aria-expanded', 'false')
     const cwd = await page.evaluate(async () => (await window.nawaGeneralAgent.list())[0].cwd)
@@ -126,8 +127,7 @@ test('General agent on empty Home asks before executing a command, then returns 
         BrowserWindow.getAllWindows()[0].setContentSize(value, 550)
       }, width)
       await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width)
-      if (!(await page.locator('.nawa-workspace-control-panel').isVisible()))
-        await page.locator('.ex-file-controls .ex-assistant-toggle').click()
+      if (!(await page.locator('.nawa-workspace-control-panel').isVisible())) await route.click()
       await page.screenshot({ path: test.info().outputPath('agent-' + width + '.png') })
       await expect(
         approval.getByRole('button', { name: 'Allow once' }),
@@ -140,8 +140,6 @@ test('General agent on empty Home asks before executing a command, then returns 
     await expect(page.locator('.pi-chat')).toContainText('The desktop command succeeded.')
     await disclosure.click()
     await expect(timeline.locator('.directory-step.is-completed')).toHaveCount(1)
-    if (await page.locator('.nawa-workspace-control-panel.is-drawer').isVisible())
-      await page.locator('.nawa-workspace-chat-header .ai-panel-collapse').click()
     await page.getByRole('tab', { name: 'layout-note.md', exact: true }).click()
     await expect(editor.locator('.doc-editor')).toContainText('unsaved text')
     expect(await readFile(note, 'utf8')).toBe('# Layout note\n')

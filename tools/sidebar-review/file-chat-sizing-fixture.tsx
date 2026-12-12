@@ -7,6 +7,11 @@ import {
   AiComposer,
   AiPanelResizer,
   ChatPanelHeader,
+  ChatComposerToolbar,
+  ChatModelPicker,
+  ChatComposerMenu,
+  ChatNewButton,
+  CHAT_LABELS,
   applyAiPanelPrefs,
   useAiPanelWidth,
 } from '@nawa/ui'
@@ -79,6 +84,7 @@ Object.assign(window, {
 function Panel() {
   const panel = useAiPanelWidth(storageKey, true, app === 'sheets' ? 'sheet-grid' : 'dock')
   const className = ['docs', 'slides'].includes(app) ? 'ai-panel' : 'copilot'
+  const labels = CHAT_LABELS[lang]
   return (
     <aside
       ref={panel.asideRef}
@@ -87,9 +93,48 @@ function Panel() {
       style={app === 'sheets' ? undefined : { width: '100%' }}
     >
       <AiPanelResizer panel={panel} lang={lang} />
-      <ChatPanelHeader lang={lang} />
+      <ChatPanelHeader
+        lang={lang}
+        leadingControl={<span className="nawa-chat-title">{labels.fileChat}</span>}
+        newChatControl={<ChatNewButton lang={lang} onClick={() => {}} />}
+        options={
+          <button type="button" role="menuitem">
+            {labels.export}
+          </button>
+        }
+        onCollapse={() => {}}
+        collapseLabel={lang === 'ar' ? 'إغلاق المحادثة' : 'Close chat'}
+      >
+        <button type="button" className="ai-header-btn" aria-label={labels.history}>
+          <span aria-hidden="true">↶</span>
+        </button>
+      </ChatPanelHeader>
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>File chat</div>
       <div className="ai-composer">
+        <ChatComposerToolbar
+          trailingControl={
+            <ChatModelPicker
+              lang={lang}
+              compact
+              loadSettings={async () => ({
+                chatModels: [
+                  {
+                    id: 'local',
+                    name: 'A long local model name',
+                    provider: 'custom',
+                    config: { model: 'local-model' },
+                  },
+                ],
+                defaultChatModelId: 'local',
+              })}
+              onChange={() => {}}
+            />
+          }
+        >
+          <ChatComposerMenu lang={lang} label={lang === 'ar' ? 'المصادر' : 'Sources'} icon={null}>
+            <p>Current document</p>
+          </ChatComposerMenu>
+        </ChatComposerToolbar>
         <AiComposer
           value=""
           busy={false}

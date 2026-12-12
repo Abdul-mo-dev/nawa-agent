@@ -3,6 +3,12 @@ import { createPortal } from 'react-dom'
 import './file-status.css'
 
 export type FileStatusState = 'busy' | 'ready' | 'waiting' | 'failed' | 'attention' | 'unavailable'
+type StatusGlyph = 'check' | 'library' | 'table'
+const statusGlyphs: Record<StatusGlyph, string> = {
+  check: 'm4 10 4 4 8-9',
+  library: 'M2.5 3h3v13h-3ZM8.5 3h3v13h-3ZM13 4l2.8-.8 3.2 12-2.8.8ZM2 18h16',
+  table: 'M2 3h16v14H2ZM2 8h16M7 3v14M12 8v9',
+}
 
 /** File readiness stays in Explorer. Hover and keyboard focus expose the same details. */
 export function FileStatusIcon({
@@ -12,13 +18,15 @@ export function FileStatusIcon({
   percent,
   expanded = false,
   readyIcon = 'check',
+  idleIcon,
 }: {
   state: FileStatusState
   label: string
   details?: string[]
   percent?: number
   expanded?: boolean
-  readyIcon?: 'check' | 'library'
+  readyIcon?: StatusGlyph
+  idleIcon?: 'library' | 'table'
 }) {
   const id = useId()
   const anchor = useRef<HTMLSpanElement>(null)
@@ -35,6 +43,7 @@ export function FileStatusIcon({
     })
   }
   const progress = percent === undefined ? undefined : Math.max(0, Math.min(100, percent))
+  const glyph = state === 'ready' ? readyIcon : state === 'waiting' ? idleIcon : undefined
   return (
     <>
       <span
@@ -58,7 +67,7 @@ export function FileStatusIcon({
         }}
       >
         <svg
-          data-icon={state === 'ready' ? readyIcon : undefined}
+          data-icon={glyph}
           width="18"
           height="18"
           viewBox="0 0 20 20"
@@ -93,14 +102,8 @@ export function FileStatusIcon({
                 transform="rotate(-90 10 10)"
               />
             </>
-          ) : state === 'ready' ? (
-            <path
-              d={
-                readyIcon === 'library'
-                  ? 'M2.5 3h3v13h-3ZM8.5 3h3v13h-3ZM13 4l2.8-.8 3.2 12-2.8.8ZM2 18h16'
-                  : 'm4 10 4 4 8-9'
-              }
-            />
+          ) : glyph ? (
+            <path d={statusGlyphs[glyph]} />
           ) : state === 'waiting' ? (
             <>
               <circle cx="10" cy="10" r="7" />

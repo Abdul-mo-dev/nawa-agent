@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useDismissablePopover } from './popover-dismiss'
 
-const menuItems = '[role="menuitem"]:not(:disabled), [role="menuitemradio"]:not(:disabled)'
+const menuItems =
+  ':is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):not(:disabled):not([aria-disabled="true"])'
 
 interface AnchoredProps {
+  id?: string
   anchor: HTMLElement | null
   className: string
   label: string
@@ -17,6 +19,7 @@ interface AnchoredProps {
 
 /** A popup in the browser's top layer, outside ancestor overflow and stacking contexts. */
 export function AnchoredPopover({
+  id,
   anchor,
   className,
   label,
@@ -45,8 +48,13 @@ export function AnchoredPopover({
       const size = element.getBoundingClientRect()
       const below = window.innerHeight - trigger.bottom - 12
       const above = trigger.top - 12
+      const minimumUsableHeight = Math.min(size.height, 120)
       const openBelow =
-        placement === 'below' || (placement !== 'above' && (size.height <= below || below >= above))
+        placement === 'below'
+          ? below >= minimumUsableHeight || below >= above
+          : placement === 'above'
+            ? above < minimumUsableHeight && below > above
+            : size.height <= below || below >= above
       const maxHeight = Math.max(
         0,
         Math.min(
@@ -73,13 +81,17 @@ export function AnchoredPopover({
       })
     }
     update()
+    // Arrow keys move within an action menu. Tab leaves it as a single control.
+    if (role === 'menu') {
+      for (const item of element.querySelectorAll<HTMLElement>(menuItems)) item.tabIndex = -1
+    }
     const firstControl =
       role === 'menu'
         ? (element.querySelector<HTMLElement>(
             '[role="menuitemradio"][aria-checked="true"]:not(:disabled)',
           ) ?? element.querySelector<HTMLElement>(menuItems))
         : element.querySelector<HTMLElement>(
-            'input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), a[href], [tabindex="0"]',
+            'input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), summary, a[href], [tabindex="0"]',
           )
     if (!firstControl) element.tabIndex = -1
     ;(firstControl ?? element).focus({ preventScroll: true })
@@ -105,6 +117,7 @@ export function AnchoredPopover({
   return (
     <div
       ref={menu}
+      id={id}
       popover="manual"
       role={role}
       aria-label={label}
@@ -124,10 +137,21 @@ export function AnchoredPopover({
         ...position,
         ...(!open ? { display: 'none' } : {}),
       }}
+      onBlurCapture={(event) => {
+        const next = event.relatedTarget
+        if (next instanceof Node && next !== anchor && !event.currentTarget.contains(next))
+          onClose()
+      }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.preventDefault()
           event.stopPropagation()
+          anchor?.focus({ preventScroll: true })
+          onClose()
+          return
+        }
+        if (role === 'menu' && event.key === 'Tab') {
+          // Starting from the trigger lets the browser choose the next/previous outside control.
           anchor?.focus({ preventScroll: true })
           onClose()
           return

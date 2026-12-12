@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
+import { launchShell, createNewFile, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 /**
  * Settings → General → "Open the AI panel in new documents" (upstream issue #1589), the way the
  * reporter hit it: flip the toggle in the UI, restart, then start a *new*
- * document from the Home screen. Pre-seeding app-settings.json is not the same
+ * document from New document. Pre-seeding app-settings.json is not the same
  * thing — it skips the write, and the write is half of what is being reported.
  */
 
@@ -19,16 +19,16 @@ async function aiPanelState(
 
 async function turnOffOpenInNewDocs(page: import('@playwright/test').Page): Promise<void> {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await page.locator('.set-nav-item').filter({ hasText: 'General' }).click()
+  await page.locator('.set-category-select').selectOption('general')
   // role=switch, not an implicit button
   const toggle = page.getByRole('switch', { name: 'Open the AI panel in new documents' })
   if ((await toggle.getAttribute('aria-checked')) === 'true') await toggle.click()
   await expect(toggle).toHaveAttribute('aria-checked', 'false')
-  await page.locator('.set-close').click()
+  await page.locator('#shell-section-panel .nawa-section-close').click()
 }
 
 test.describe('#1589 the "open the AI panel in new documents" setting', () => {
-  test('a new document from the Home screen opens collapsed after the toggle is turned off', async () => {
+  test('a new document from New document opens collapsed after the toggle is turned off', async () => {
     test.setTimeout(300_000)
     const first = await launchShell({ onboardingSeen: true, videoDir: 'ai-panel-1589-on' })
     let userDataDir: string
@@ -44,8 +44,7 @@ test.describe('#1589 the "open the AI panel in new documents" setting', () => {
 
     const restarted = await launchShell({ userDataDir, videoDir: 'ai-panel-1589-new-doc' })
     try {
-      await expect(restarted.page.locator('.quick-card').first()).toContainText('AI Docs')
-      await restarted.page.locator('.quick-card').first().click()
+      await createNewFile(restarted.page, 'Document')
       const editor = await waitForPageWithUrl(restarted.app, '://docs/')
       await expect(editor.locator('.ProseMirror').first()).toBeVisible({ timeout: 30_000 })
       expect(await aiPanelState(editor)).toBe('collapsed')
@@ -63,8 +62,7 @@ test.describe('#1589 the "open the AI panel in new documents" setting', () => {
     test.setTimeout(300_000)
     const launched = await launchShell({ onboardingSeen: true, videoDir: 'ai-panel-1589-on-new' })
     try {
-      await expect(launched.page.locator('.quick-card').first()).toContainText('AI Docs')
-      await launched.page.locator('.quick-card').first().click()
+      await createNewFile(launched.page, 'Document')
       const editor = await waitForPageWithUrl(launched.app, '://docs/')
       await expect(editor.locator('.ProseMirror').first()).toBeVisible({ timeout: 30_000 })
       expect(await aiPanelState(editor)).toBe('expanded')

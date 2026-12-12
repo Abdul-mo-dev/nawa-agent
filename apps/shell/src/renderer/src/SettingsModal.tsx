@@ -1,7 +1,12 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { ChatModelsEditor } from './ChatModelsEditor'
 import { ModelPolicyEditor } from './ModelPolicyEditor'
-import { PanelActivityContext, usePanelActivity, type PanelActivity } from './explorer/panel-state'
+import {
+  PanelActivityContext,
+  PanelVisibility,
+  usePanelActivity,
+  type PanelActivity,
+} from './explorer/panel-state'
 import { useSidebarText } from './explorer/sidebar-i18n'
 import {
   REDACTED_AI_KEY,
@@ -9,7 +14,17 @@ import {
   validateModelPolicy,
   modelCapabilityIdentity,
 } from '@nawa/ai-provider/browser'
-import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import type { ReactNode, Ref } from 'react'
 import {
   AI_CUSTOM_FONT_MAX_PX,
@@ -52,9 +67,17 @@ import { MyAgentSettings } from './myagent/MyAgentSettings'
 import { LocalModelsSettings } from './local-models/LocalModelsSettings'
 import { KnowledgeSettings } from './KnowledgeSettings'
 import { AppearanceSettings } from './appearance/AppearanceSettings'
+import { settingsCopy } from './settings-copy'
+import { connectionsNavigationCopy } from './connections/connections-navigation-copy'
 import './settings.css'
 
-// ── Settings modal (opened from the account menu) ─────────
+const ConnectionsSettings = lazy(() =>
+  import('./connections/ConnectionsSettings').then((module) => ({
+    default: module.ConnectionsSettings,
+  })),
+)
+
+// One settings surface, embedded in the shell or opened as a modal.
 
 // All values go through the existing home IPC; nothing is stored locally.
 
@@ -146,19 +169,38 @@ function CustomFontSizeInput({
 }
 
 export type SettingsSection =
-  'aiModel' | 'aiMedia' | 'knowledge' | 'general' | 'integrations' | 'about'
+  'aiModel' | 'aiMedia' | 'knowledge' | 'general' | 'connections' | 'integrations' | 'about'
 export type SectionId = SettingsSection
 
-const SECTIONS: readonly { id: SettingsSection; labelKey: StringKey }[] = [
+const SECTIONS: readonly { id: SettingsSection; labelKey?: StringKey }[] = [
+  { id: 'general', labelKey: 'setSecGeneral' },
+  { id: 'connections' },
   { id: 'aiModel', labelKey: 'setSecAiModel' },
   { id: 'aiMedia', labelKey: 'setSecAiMedia' },
-  { id: 'knowledge', labelKey: 'setSecIntegrations' },
-  { id: 'general', labelKey: 'setSecGeneral' },
+  { id: 'knowledge' },
   { id: 'integrations', labelKey: 'setSecIntegrations' },
   { id: 'about', labelKey: 'setSecAbout' },
 ]
 
 function SectionIcon({ id }: { id: SettingsSection }) {
+  if (id === 'connections')
+    return (
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        aria-hidden="true"
+      >
+        <circle cx="5.5" cy="4.5" r="2.2" />
+        <path
+          d="M1.5 13v-1.5a4 4 0 0 1 7-2.6M10 7.5h2a2.5 2.5 0 0 1 0 5h-1M8.5 10H11M9 7.5H8a2.5 2.5 0 0 0 0 5h2"
+          strokeLinecap="round"
+        />
+      </svg>
+    )
   if (id === 'knowledge')
     return (
       <svg
@@ -1025,12 +1067,14 @@ function AiMediaPane({
           ? { kind: 'error', text: saveError }
           : null,
   )
-  const focused = useRef(false)
-  const scrollToFocused = (el: HTMLDivElement | null) => {
-    if (!el || focused.current) return
-    focused.current = true
-    el.scrollIntoView({ block: 'start' })
-  }
+  const blockNodes = useRef(new Map<TestedBlock, HTMLDivElement>())
+  const ready = settings !== null
+  useEffect(() => {
+    if (!focusBlock || !ready) return
+    const element = blockNodes.current.get(focusBlock)
+    element?.scrollIntoView?.({ block: 'start' })
+    element?.focus({ preventScroll: true })
+  }, [focusBlock, ready])
 
   const dirtyRef = useRef(dirty)
   dirtyRef.current = dirty
@@ -1235,7 +1279,14 @@ function AiMediaPane({
       : { kind: 'err', text: r.error || t('setAiTestFail') }
   }
   const subhead = (block: TestedBlock, title: string) => (
-    <div className="set-pane-subhead" ref={block === focusBlock ? scrollToFocused : undefined}>
+    <div
+      className="set-pane-subhead"
+      tabIndex={-1}
+      ref={(element) => {
+        if (element) blockNodes.current.set(block, element)
+        else blockNodes.current.delete(block)
+      }}
+    >
       <h4 className="set-pane-subtitle">{title}</h4>
       <AiStatusPill status={blockStatus(block)} />
     </div>
@@ -1703,6 +1754,8 @@ export function SettingsModal({
   target,
 }: SettingsModalProps) {
   const { lang, setLang, t } = useI18n()
+  const copy = settingsCopy[lang]
+  const id = useId()
   const { s, dir } = useSidebarText()
   const [section, setSection] = useState<SettingsSection>(target?.section ?? initialSection)
   const [visited, setVisited] = useState<Set<SettingsSection>>(
@@ -1713,6 +1766,20 @@ export function SettingsModal({
   const [activities, setActivities] = useState<Record<string, PanelActivity>>({})
   const [closePrompt, setClosePrompt] = useState(false)
   const modal = useRef<HTMLDivElement>(null)
+  const pane = useRef<HTMLDivElement>(null)
+  const scrollPositions = useRef<Partial<Record<SettingsSection, number>>>({})
+  const activeSection = useRef(section)
+  activeSection.current = section
+  const chooseSection = useCallback((next: SettingsSection) => {
+    if (pane.current) scrollPositions.current[activeSection.current] = pane.current.scrollTop
+    setSection(next)
+    setVisited((previous) => new Set([...previous, next]))
+    setClosePrompt(false)
+  }, [])
+  useLayoutEffect(() => {
+    const element = pane.current
+    if (element) element.scrollTop = scrollPositions.current[section] ?? 0
+  }, [section])
   const publish = useCallback((_tab: unknown, source: string, activity: PanelActivity | null) => {
     setActivities((previous) => {
       if (!activity) {
@@ -1743,11 +1810,34 @@ export function SettingsModal({
   closeRef.current = requestClose
   useImperativeHandle(closeRequestRef, () => requestClose, [requestClose])
   const knowledgeLabel = s('Knowledge')
+  const sectionLabel = (value: SettingsSection) => {
+    if (value === 'connections') return connectionsNavigationCopy[lang].categoryLabel
+    const entry = SECTIONS.find((item) => item.id === value)!
+    return entry.labelKey ? t(entry.labelKey) : knowledgeLabel
+  }
+  const activitySection = (source: string): SettingsSection => {
+    if (source === 'connections' || source.startsWith('connections-')) return 'connections'
+    if (source === 'media-settings') return 'aiMedia'
+    if (source === 'analysis-settings') return 'knowledge'
+    if (source === 'appearance-settings') return 'general'
+    if (
+      ['myagent-settings', 'integrations', 'agent-mcp-settings', 'mcp-server-settings'].includes(
+        source,
+      )
+    )
+      return 'integrations'
+    return 'aiModel'
+  }
+  const sectionActivity = (value: SettingsSection) => {
+    const priority = { busy: 0, error: 1, attention: 2, unsaved: 3 }
+    return Object.entries(activities)
+      .filter(([source]) => activitySection(source) === value)
+      .map(([, activity]) => activity)
+      .sort((a, b) => priority[a.kind] - priority[b.kind])[0]
+  }
   useEffect(() => {
-    if (!target) return
-    setSection(target.section)
-    setVisited((previous) => new Set([...previous, target.section]))
-  }, [target])
+    if (target) chooseSection(target.section)
+  }, [target, chooseSection])
   const [theme, setTheme] = useState<UiTheme>('system')
   const [docTheme, setDocTheme] = useState<DocTheme>('follow')
   const [saveDir, setSaveDir] = useState('')
@@ -1761,6 +1851,12 @@ export function SettingsModal({
   const [channel, setChannel] = useState<'stable' | 'beta'>('stable')
   const [appVersion, setAppVersion] = useState('')
   const [updateState, setUpdateState] = useState<UpdateUiState | null>(null)
+  const onIntegrationStatus = useCallback(
+    (status: Parameters<typeof skillUpdateDue>[0]) => {
+      onSkillUpdateDue?.(skillUpdateDue(status))
+    },
+    [onSkillUpdateDue],
+  )
 
   useEffect(() => {
     let alive = true
@@ -1805,6 +1901,18 @@ export function SettingsModal({
     }
   }, [])
 
+  // Settings can remain open while another chat or editor changes the shared preferences.
+  useEffect(() => {
+    const offPrefs = window.aiOffice.onAiPanelPrefsChanged?.(setAiPrefs)
+    const offTheme = window.aiOffice.onThemeChanged?.(setTheme)
+    const offDocumentTheme = window.aiOffice.onDocumentThemeChanged?.(setDocTheme)
+    return () => {
+      offPrefs?.()
+      offTheme?.()
+      offDocumentTheme?.()
+    }
+  }, [])
+
   // live update state: the About row offers the update as soon as one is known
   useEffect(() => {
     const off = window.aiOffice.onUpdateStateChanged?.((s) => setUpdateState(s))
@@ -1829,7 +1937,12 @@ export function SettingsModal({
     inert.forEach(([node]) => {
       node.inert = true
     })
-    element.querySelector<HTMLElement>('.set-nav-item.active')?.focus()
+    const picker = element.querySelector<HTMLElement>('.set-category-picker')
+    if (picker && getComputedStyle(picker).display !== 'none') {
+      picker.querySelector<HTMLSelectElement>('select')?.focus()
+    } else {
+      element.querySelector<HTMLElement>('.set-nav-item.active')?.focus()
+    }
     const handler = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return
       if (document.querySelector('dialog[open]')) return
@@ -1952,7 +2065,8 @@ export function SettingsModal({
               className="set-close"
               disabled={busy}
               onClick={requestClose}
-              aria-label={t('cancel')}
+              aria-label={copy.close}
+              title={busy ? copy.working : copy.close}
             >
               <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
                 <path
@@ -1965,28 +2079,102 @@ export function SettingsModal({
             </button>
           </div>
           <div className="set-body">
-            <nav className="set-nav" aria-label={t('settings')}>
-              {SECTIONS.map((s) => (
-                <button
-                  key={s.id}
-                  className={`set-nav-item${section === s.id ? ' active' : ''}`}
-                  aria-current={section === s.id}
-                  onClick={() => {
-                    setSection(s.id)
-                    setVisited((previous) => new Set([...previous, s.id]))
-                  }}
-                >
-                  <SectionIcon id={s.id} />
-                  <span className="set-nav-label">
-                    {s.id === 'knowledge' ? knowledgeLabel : t(s.labelKey)}
-                  </span>
-                  {s.id === 'integrations' && updateDue && (
-                    <span className="set-nav-dot" role="img" aria-label={t('intgUpdateDue')} />
-                  )}
-                </button>
-              ))}
+            <label className="set-category-picker">
+              <span className="ex-sr-only">{copy.categories}</span>
+              <select
+                className="set-category-select"
+                value={section}
+                onChange={(event) => chooseSection(event.target.value as SettingsSection)}
+              >
+                {SECTIONS.map((item) => (
+                  <option value={item.id} key={item.id}>
+                    {sectionLabel(item.id)}
+                    {sectionActivity(item.id)
+                      ? ` — ${copy.states[sectionActivity(item.id)!.kind]}`
+                      : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <nav
+              className="set-nav"
+              aria-label={copy.categories}
+              onKeyDown={(event) => {
+                const controls = [
+                  ...event.currentTarget.querySelectorAll<HTMLButtonElement>('.set-nav-item'),
+                ]
+                const index = controls.indexOf(event.target as HTMLButtonElement)
+                if (index < 0) return
+                const forward =
+                  event.key === 'ArrowDown' ||
+                  event.key === (dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight')
+                const backward =
+                  event.key === 'ArrowUp' ||
+                  event.key === (dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft')
+                const next =
+                  event.key === 'Home'
+                    ? 0
+                    : event.key === 'End'
+                      ? controls.length - 1
+                      : forward
+                        ? (index + 1) % controls.length
+                        : backward
+                          ? (index - 1 + controls.length) % controls.length
+                          : -1
+                if (next < 0) return
+                event.preventDefault()
+                controls[next]?.focus()
+              }}
+            >
+              {SECTIONS.map((item) => {
+                const activity = sectionActivity(item.id)
+                return (
+                  <button
+                    type="button"
+                    id={`${id}-${item.id}`}
+                    key={item.id}
+                    className={`set-nav-item${section === item.id ? ' active' : ''}`}
+                    aria-current={section === item.id ? 'page' : undefined}
+                    aria-controls={`${id}-pane`}
+                    title={copy.sections[item.id]}
+                    onClick={() => chooseSection(item.id)}
+                  >
+                    <SectionIcon id={item.id} />
+                    <span className="set-nav-label">{sectionLabel(item.id)}</span>
+                    {activity ? (
+                      <span
+                        className={`set-nav-activity is-${activity.kind}`}
+                        role="img"
+                        aria-label={activity.text}
+                        title={activity.text}
+                      />
+                    ) : item.id === 'integrations' && updateDue ? (
+                      <span className="set-nav-dot" role="img" aria-label={t('intgUpdateDue')} />
+                    ) : null}
+                  </button>
+                )
+              })}
             </nav>
-            <div className="set-pane">
+            <div
+              className="set-pane"
+              id={`${id}-pane`}
+              ref={pane}
+              role="region"
+              aria-labelledby={`${id}-${section}`}
+            >
+              <div hidden={section !== 'connections'}>
+                {visited.has('connections') && (
+                  <Suspense
+                    fallback={
+                      <p className="set-section-intro" role="status">
+                        {connectionsNavigationCopy[lang].loading}
+                      </p>
+                    }
+                  >
+                    <ConnectionsSettings />
+                  </Suspense>
+                )}
+              </div>
               <div hidden={section !== 'aiModel'}>
                 {visited.has('aiModel') && (
                   <LocalModelsSettings
@@ -2014,240 +2202,254 @@ export function SettingsModal({
                 {visited.has('knowledge') && (
                   <KnowledgeSettings
                     onOpenModels={() => {
-                      setSection('aiModel')
-                      setVisited((previous) => new Set([...previous, 'aiModel']))
+                      chooseSection('aiModel')
                       setEmbeddingRequest((value) => value + 1)
                     }}
                   />
                 )}
               </div>
-              {section === 'general' && (
-                <>
-                  <h3 className="set-pane-title">{t('setSecGeneral')}</h3>
-                  <div className="set-field">
-                    <div className="set-field-text">
-                      <label className="set-field-label">{t('language')}</label>
-                    </div>
-                    <Dropdown
-                      className="set-dd"
-                      value={lang}
-                      ariaLabel={t('language')}
-                      options={LANG_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
-                      onPick={(v) => setLang(v as typeof lang)}
-                    />
-                  </div>
-                  <div className="set-field">
-                    <div className="set-field-text">
-                      <label className="set-field-label">{t('theme')}</label>
-                    </div>
-                    <Dropdown
-                      className="set-dd"
-                      value={theme}
-                      ariaLabel={t('theme')}
-                      options={THEME_OPTIONS.map((opt) => ({
-                        value: opt.value,
-                        label: t(opt.labelKey),
-                      }))}
-                      onPick={(v) => applyTheme(v as UiTheme)}
-                    />
-                  </div>
-                  <AppearanceSettings />
-                  <div className="set-field">
-                    <div className="set-field-text">
-                      <label className="set-field-label">{t('documentTheme')}</label>
-                    </div>
-                    <Dropdown
-                      className="set-dd"
-                      value={docTheme}
-                      ariaLabel={t('documentTheme')}
-                      options={DOC_THEME_OPTIONS.map((opt) => ({
-                        value: opt.value,
-                        label: t(opt.labelKey),
-                      }))}
-                      onPick={(v) => applyDocumentTheme(v as DocTheme)}
-                    />
-                  </div>
-                  <div className="set-field">
-                    <div className="set-field-text">
-                      <label className="set-field-label">{t('setAiPanelSide')}</label>
-                    </div>
-                    <Dropdown
-                      className="set-dd"
-                      value={aiPanelPhysicalSide(aiPrefs.side, lang === 'ar' ? 'rtl' : 'ltr')}
-                      ariaLabel={t('setAiPanelSide')}
-                      options={[
-                        { value: 'left', label: t('aiPanelSideLeft') },
-                        { value: 'right', label: t('aiPanelSideRight') },
-                      ]}
-                      onPick={(side) =>
-                        updateAiPrefs({
-                          side: aiPanelPhysicalSide(
-                            side as AiPanelSide,
-                            lang === 'ar' ? 'rtl' : 'ltr',
-                          ),
-                        })
-                      }
-                    />
-                  </div>
-                  <div className="set-field">
-                    <div className="set-field-text">
-                      <label className="set-field-label">{t('setAiFontSize')}</label>
-                    </div>
-                    {aiPrefs.fontSize === 'custom' && (
-                      <CustomFontSizeInput
-                        value={aiPrefs.customFontSize}
-                        label={t('aiFontSizeCustom')}
-                        onCommit={(px) => updateAiPrefs({ customFontSize: px })}
+              <div hidden={section !== 'general'}>
+                {visited.has('general') && (
+                  <>
+                    <h3 className="set-pane-title">{t('setSecGeneral')}</h3>
+                    <p className="set-section-intro">{copy.generalHint}</p>
+                    <h4 className="set-group-title">{copy.display}</h4>
+                    <div className="set-field">
+                      <div className="set-field-text">
+                        <label className="set-field-label">{t('language')}</label>
+                      </div>
+                      <Dropdown
+                        className="set-dd"
+                        value={lang}
+                        ariaLabel={t('language')}
+                        options={LANG_OPTIONS.map((opt) => ({
+                          value: opt.value,
+                          label: opt.label,
+                        }))}
+                        onPick={(v) => setLang(v as typeof lang)}
                       />
-                    )}
-                    <Dropdown
-                      className="set-dd"
-                      value={aiPrefs.fontSize}
-                      ariaLabel={t('setAiFontSize')}
-                      options={AI_FONT_SIZE_OPTIONS.map((opt) => ({
-                        value: opt.value,
-                        label: t(opt.labelKey),
-                      }))}
-                      onPick={(v) => {
-                        const fontSize = v as AiFontSize
-                        // start the custom size from the preset being left so nothing jumps
-                        updateAiPrefs(
-                          fontSize === 'custom' && aiPrefs.fontSize !== 'custom'
-                            ? { fontSize, customFontSize: aiPanelFontPx(aiPrefs) }
-                            : { fontSize },
-                        )
-                      }}
-                    />
-                  </div>
-                  <div className="set-field">
-                    <div className="set-field-text">
-                      <div className="set-field-stack">
-                        <div className="set-field-label">{t('setAiSpellcheck')}</div>
-                        <div className="set-field-desc">{t('setAiSpellcheckDesc')}</div>
-                      </div>
                     </div>
-                    <button
-                      className="set-switch"
-                      role="switch"
-                      aria-checked={aiPrefs.spellcheck}
-                      aria-label={t('setAiSpellcheck')}
-                      onClick={() => updateAiPrefs({ spellcheck: !aiPrefs.spellcheck })}
-                    />
-                  </div>
-                  <div className="set-field">
-                    <div className="set-field-text">
-                      <div className="set-field-stack">
-                        <div className="set-field-label">{t('setAiOpenInNewDocs')}</div>
-                        <div className="set-field-desc">{t('setAiOpenInNewDocsDesc')}</div>
+                    <div className="set-field">
+                      <div className="set-field-text">
+                        <label className="set-field-label">{t('theme')}</label>
                       </div>
+                      <Dropdown
+                        className="set-dd"
+                        value={theme}
+                        ariaLabel={t('theme')}
+                        options={THEME_OPTIONS.map((opt) => ({
+                          value: opt.value,
+                          label: t(opt.labelKey),
+                        }))}
+                        onPick={(v) => applyTheme(v as UiTheme)}
+                      />
                     </div>
-                    <button
-                      className="set-switch"
-                      role="switch"
-                      aria-checked={aiPrefs.openInNewDocs}
-                      aria-label={t('setAiOpenInNewDocs')}
-                      onClick={() => updateAiPrefs({ openInNewDocs: !aiPrefs.openInNewDocs })}
-                    />
-                  </div>
-                  {defaultApp && defaultApp.state !== 'unsupported' && (
+                    <div className="set-field">
+                      <div className="set-field-text">
+                        <label className="set-field-label">{t('documentTheme')}</label>
+                      </div>
+                      <Dropdown
+                        className="set-dd"
+                        value={docTheme}
+                        ariaLabel={t('documentTheme')}
+                        options={DOC_THEME_OPTIONS.map((opt) => ({
+                          value: opt.value,
+                          label: t(opt.labelKey),
+                        }))}
+                        onPick={(v) => applyDocumentTheme(v as DocTheme)}
+                      />
+                    </div>
+                    <details className="set-disclosure set-pattern-disclosure">
+                      <summary>{copy.pattern}</summary>
+                      <AppearanceSettings />
+                    </details>
+                    <h4 className="set-group-title">{copy.chat}</h4>
+                    <div className="set-field">
+                      <div className="set-field-text">
+                        <label className="set-field-label">{t('setAiPanelSide')}</label>
+                      </div>
+                      <Dropdown
+                        className="set-dd"
+                        value={aiPanelPhysicalSide(aiPrefs.side, lang === 'ar' ? 'rtl' : 'ltr')}
+                        ariaLabel={t('setAiPanelSide')}
+                        options={[
+                          { value: 'left', label: t('aiPanelSideLeft') },
+                          { value: 'right', label: t('aiPanelSideRight') },
+                        ]}
+                        onPick={(side) =>
+                          updateAiPrefs({
+                            side: aiPanelPhysicalSide(
+                              side as AiPanelSide,
+                              lang === 'ar' ? 'rtl' : 'ltr',
+                            ),
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="set-field">
+                      <div className="set-field-text">
+                        <label className="set-field-label">{t('setAiFontSize')}</label>
+                      </div>
+                      {aiPrefs.fontSize === 'custom' && (
+                        <CustomFontSizeInput
+                          value={aiPrefs.customFontSize}
+                          label={t('aiFontSizeCustom')}
+                          onCommit={(px) => updateAiPrefs({ customFontSize: px })}
+                        />
+                      )}
+                      <Dropdown
+                        className="set-dd"
+                        value={aiPrefs.fontSize}
+                        ariaLabel={t('setAiFontSize')}
+                        options={AI_FONT_SIZE_OPTIONS.map((opt) => ({
+                          value: opt.value,
+                          label: t(opt.labelKey),
+                        }))}
+                        onPick={(v) => {
+                          const fontSize = v as AiFontSize
+                          // start the custom size from the preset being left so nothing jumps
+                          updateAiPrefs(
+                            fontSize === 'custom' && aiPrefs.fontSize !== 'custom'
+                              ? { fontSize, customFontSize: aiPanelFontPx(aiPrefs) }
+                              : { fontSize },
+                          )
+                        }}
+                      />
+                    </div>
                     <div className="set-field">
                       <div className="set-field-text">
                         <div className="set-field-stack">
-                          <div className="set-field-label">{t('setDefaultApp')}</div>
-                          <div className="set-field-desc">{defaultAppDesc}</div>
+                          <div className="set-field-label">{t('setAiSpellcheck')}</div>
+                          <div className="set-field-desc">{t('setAiSpellcheckDesc')}</div>
                         </div>
                       </div>
                       <button
-                        className="set-btn"
-                        disabled={defaultAppBusy || defaultApp.state === 'default'}
-                        onClick={claimDefaultApp}
-                      >
-                        {defaultApp.manualOnly
-                          ? t('setDefaultAppOpenSettings')
-                          : t('setDefaultAppSet')}
-                      </button>
-                    </div>
-                  )}
-                  <Field
-                    label={t('saveLocation')}
-                    value={saveDir || '—'}
-                    valueTitle={saveDir}
-                    action={
-                      <button className="set-btn" onClick={changeSaveDir}>
-                        {t('setChange')}
-                      </button>
-                    }
-                  />
-                  <div className="set-field">
-                    <div className="set-field-text">
-                      <div className="set-field-stack">
-                        <div className="set-field-label">{t('setAutoSave')}</div>
-                        <div className="set-field-desc">{t('setAutoSaveDesc')}</div>
-                      </div>
-                    </div>
-                    <button
-                      className="set-switch"
-                      role="switch"
-                      aria-checked={autoSaveOn}
-                      aria-label={t('setAutoSave')}
-                      onClick={() => {
-                        const next = !autoSaveOn
-                        setAutoSaveOn(next)
-                        void window.aiOffice.setAutoSaveDefault?.(next).catch(() => {})
-                      }}
-                    />
-                  </div>
-                  <div className="set-field">
-                    <div className="set-field-text">
-                      <div className="set-field-stack">
-                        <div className="set-field-label">{t('setAnalytics')}</div>
-                        <div className="set-field-desc">{t('setAnalyticsDesc')}</div>
-                      </div>
-                    </div>
-                    <button
-                      className="set-switch"
-                      role="switch"
-                      aria-checked={analyticsOn}
-                      aria-label={t('setAnalytics')}
-                      disabled={analyticsSaving}
-                      onClick={() => {
-                        const next = !analyticsOn
-                        setAnalyticsSaving(true)
-                        void window.aiOffice
-                          .setAnalyticsEnabled(next)
-                          .then((persisted) => {
-                            if (persisted) setAnalyticsOn(next)
-                          })
-                          .catch(() => {})
-                          .finally(() => setAnalyticsSaving(false))
-                      }}
-                    />
-                  </div>
-                </>
-              )}
-              {section === 'integrations' && (
-                <IntegrationsPane t={t} onStatus={(st) => onSkillUpdateDue?.(skillUpdateDue(st))} />
-              )}
-              <div hidden={section !== 'integrations'}>
-                {visited.has('integrations') && (
-                  <details
-                    className="set-optional-integration"
-                    onToggle={(event) => {
-                      if (event.currentTarget.open) setMyAgentVisited(true)
-                    }}
-                  >
-                    <summary>{s('MyAgent server (optional)')}</summary>
-                    {myAgentVisited && (
-                      <MyAgentSettings
-                        hideConnection
-                        connectionPending={
-                          !!activities['search-settings']?.dirty ||
-                          ['unsaved', 'busy'].includes(activities['search-settings']?.kind ?? '')
-                        }
+                        className="set-switch"
+                        role="switch"
+                        aria-checked={aiPrefs.spellcheck}
+                        aria-label={t('setAiSpellcheck')}
+                        onClick={() => updateAiPrefs({ spellcheck: !aiPrefs.spellcheck })}
                       />
+                    </div>
+                    <div className="set-field">
+                      <div className="set-field-text">
+                        <div className="set-field-stack">
+                          <div className="set-field-label">{t('setAiOpenInNewDocs')}</div>
+                          <div className="set-field-desc">{t('setAiOpenInNewDocsDesc')}</div>
+                        </div>
+                      </div>
+                      <button
+                        className="set-switch"
+                        role="switch"
+                        aria-checked={aiPrefs.openInNewDocs}
+                        aria-label={t('setAiOpenInNewDocs')}
+                        onClick={() => updateAiPrefs({ openInNewDocs: !aiPrefs.openInNewDocs })}
+                      />
+                    </div>
+                    <h4 className="set-group-title">{copy.files}</h4>
+                    {defaultApp && defaultApp.state !== 'unsupported' && (
+                      <div className="set-field">
+                        <div className="set-field-text">
+                          <div className="set-field-stack">
+                            <div className="set-field-label">{t('setDefaultApp')}</div>
+                            <div className="set-field-desc">{defaultAppDesc}</div>
+                          </div>
+                        </div>
+                        <button
+                          className="set-btn"
+                          disabled={defaultAppBusy || defaultApp.state === 'default'}
+                          onClick={claimDefaultApp}
+                        >
+                          {defaultApp.manualOnly
+                            ? t('setDefaultAppOpenSettings')
+                            : t('setDefaultAppSet')}
+                        </button>
+                      </div>
                     )}
-                  </details>
+                    <Field
+                      label={t('saveLocation')}
+                      value={saveDir || '—'}
+                      valueTitle={saveDir}
+                      action={
+                        <button className="set-btn" onClick={changeSaveDir}>
+                          {t('setChange')}
+                        </button>
+                      }
+                    />
+                    <div className="set-field">
+                      <div className="set-field-text">
+                        <div className="set-field-stack">
+                          <div className="set-field-label">{t('setAutoSave')}</div>
+                          <div className="set-field-desc">{t('setAutoSaveDesc')}</div>
+                        </div>
+                      </div>
+                      <button
+                        className="set-switch"
+                        role="switch"
+                        aria-checked={autoSaveOn}
+                        aria-label={t('setAutoSave')}
+                        onClick={() => {
+                          const next = !autoSaveOn
+                          setAutoSaveOn(next)
+                          void window.aiOffice.setAutoSaveDefault?.(next).catch(() => {})
+                        }}
+                      />
+                    </div>
+                    <h4 className="set-group-title">{copy.privacy}</h4>
+                    <div className="set-field">
+                      <div className="set-field-text">
+                        <div className="set-field-stack">
+                          <div className="set-field-label">{t('setAnalytics')}</div>
+                          <div className="set-field-desc">{t('setAnalyticsDesc')}</div>
+                        </div>
+                      </div>
+                      <button
+                        className="set-switch"
+                        role="switch"
+                        aria-checked={analyticsOn}
+                        aria-label={t('setAnalytics')}
+                        disabled={analyticsSaving}
+                        onClick={() => {
+                          const next = !analyticsOn
+                          setAnalyticsSaving(true)
+                          void window.aiOffice
+                            .setAnalyticsEnabled(next)
+                            .then((persisted) => {
+                              if (persisted) setAnalyticsOn(next)
+                            })
+                            .catch(() => {})
+                            .finally(() => setAnalyticsSaving(false))
+                        }}
+                      />
+                    </div>
+                  </>
                 )}
+              </div>
+              <div hidden={section !== 'integrations'}>
+                <PanelVisibility.Provider value={visible && section === 'integrations'}>
+                  {visited.has('integrations') && (
+                    <IntegrationsPane t={t} onStatus={onIntegrationStatus} />
+                  )}
+                  {visited.has('integrations') && (
+                    <details
+                      className="set-optional-integration"
+                      onToggle={(event) => {
+                        if (event.currentTarget.open) setMyAgentVisited(true)
+                      }}
+                    >
+                      <summary>{s('MyAgent server (optional)')}</summary>
+                      {myAgentVisited && (
+                        <MyAgentSettings
+                          hideConnection
+                          connectionPending={
+                            !!activities['search-settings']?.dirty ||
+                            ['unsaved', 'busy'].includes(activities['search-settings']?.kind ?? '')
+                          }
+                        />
+                      )}
+                    </details>
+                  )}
+                </PanelVisibility.Provider>
               </div>
               {section === 'about' && (
                 <>
@@ -2296,6 +2498,11 @@ export function SettingsModal({
               )}
             </div>
           </div>
+          {!closePrompt && Object.keys(activities).length > 0 && (
+            <div className="set-activity-summary" role="status" aria-live="polite">
+              {busy ? copy.working : dirty ? copy.pending : copy.attention}
+            </div>
+          )}
           {closePrompt && (
             <div className="set-close-prompt" role="alert">
               <span>{s('Discard unsaved settings?')}</span>

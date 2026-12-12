@@ -2,6 +2,7 @@ import type { en } from './en'
 
 export const ja = {
   settings: 'タスク設定',
+  tools: 'ツール',
   reasoning: '推論',
   default: 'モデルの既定値',
   off: 'オフ',
@@ -38,7 +39,7 @@ export const ja = {
   requirementsHint:
     'ツールの承認は引き続き必要です。MCP は設定の有無を示し、接続確認ではありません。',
   instructions: 'プロジェクトの指示',
-  connections: 'MCP 接続',
+  connections: 'MCP サーバー',
   none: 'なし',
   noInstructions: 'プロジェクトの指示は見つかりませんでした',
   disabled: 'このタスクでは無効',

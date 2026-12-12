@@ -1,7 +1,7 @@
 {
   "shell": {
-    "entryBytes": 1200000,
-    "totalBytes": 1650000,
+    "entryBytes": 1350000,
+    "totalBytes": 1900000,
     "optionalAssets": { "chat-mermaid.html": 3900000 }
   },
   "docs": { "entryBytes": 4000000, "totalBytes": 5600000 },

@@ -8,10 +8,7 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } fr
 
 async function language(page: Page, from: 'en' | 'ar', to: 'en' | 'ar') {
   await page.getByTestId('shell-destination-settings').click()
-  await page
-    .locator('.set-nav-item')
-    .filter({ hasText: from === 'en' ? 'General' : 'عام' })
-    .click()
+  await page.locator('.set-category-select').selectOption('general')
   await page
     .getByRole('button', { name: from === 'en' ? 'Language' : 'اللغة', exact: true })
     .click()
@@ -366,7 +363,7 @@ test('main chat and Files mirror with language while native file-chat placement 
     await filePosition(editor, 'right')
     fileChatWidth = await resizeFileChat(editor, 'right')
     await editor.screenshot({ path: screenshotPath('file-chat-arabic-left') })
-    await page.locator('.tab-item.tab-home').click()
+    await page.getByTestId('shell-show-chat').click()
     await workspacePosition(page, panel)
     await expect(draft).toHaveValue('مسودة محفوظة عند تغيير اللغة وموقع المحادثة')
     await expect(row).toHaveAttribute('aria-selected', 'true')
@@ -415,7 +412,7 @@ test('main chat and Files mirror with language while native file-chat placement 
     await expect(editor.locator('.ai-composer textarea')).toHaveValue(
       'File chat draft survives language and side changes',
     )
-    await restarted.page.locator('.tab-item.tab-home').click()
+    await restarted.page.getByTestId('shell-show-chat').click()
     await workspacePosition(
       restarted.page,
       restarted.page.locator('.nawa-shell-main .nawa-main-chat'),

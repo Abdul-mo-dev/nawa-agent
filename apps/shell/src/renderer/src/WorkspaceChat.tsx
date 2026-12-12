@@ -413,9 +413,6 @@ function HistoryWorkspace(props: WorkspaceChatProps) {
             {s('Retry opening history')}
           </button>
         )}
-        <button type="button" className="ws-chat-close" onClick={props.onClose}>
-          {s('Hide chat')}
-        </button>
         <footer className="ws-chat-footer">
           <div className="nawa-conversation-footer-content">
             <div className="ws-chat-composer">
@@ -873,23 +870,26 @@ function DirectoryChat({
             role="menuitem"
             type="button"
             className="set-btn nawa-chat-export"
+            disabled={!messages.length}
             onClick={() => exportConversation(data.title, messages, 'md')}
           >
             <Icon name="download" size={16} />
             {labels.export}
           </button>
-          <button
-            role="menuitem"
-            type="button"
-            className="set-btn"
-            aria-expanded={historyOpen}
-            onClick={() => {
-              closeMenu()
-              setTimeout(toggleHistory, 0)
-            }}
-          >
-            {s('Manage history')}
-          </button>
+          {headerTarget?.historyOpen === undefined && (
+            <button
+              role="menuitem"
+              type="button"
+              className="set-btn"
+              aria-expanded={historyOpen}
+              onClick={() => {
+                closeMenu()
+                setTimeout(toggleHistory, 0)
+              }}
+            >
+              {s('Manage history')}
+            </button>
+          )}
           <PrepareExportButton
             menuItem
             paths={selection.files}
@@ -900,17 +900,19 @@ function DirectoryChat({
               void send({ paths, folder: opened })
             }}
           />
-          <button
-            role="menuitem"
-            type="button"
-            className="set-btn"
-            onClick={() => {
-              closeMenu()
-              onHide()
-            }}
-          >
-            {s('Hide chat')}
-          </button>
+          {!headerTarget && (
+            <button
+              role="menuitem"
+              type="button"
+              className="set-btn"
+              onClick={() => {
+                closeMenu()
+                onHide()
+              }}
+            >
+              {s('Hide chat')}
+            </button>
+          )}
           <button type="button" role="menuitem" onClick={() => setDetailsOpen(true)}>
             <Icon name="info" size={16} />
             {s('Conversation details')}
@@ -1235,6 +1237,7 @@ function DirectoryChat({
   return (
     <UniversalChatPanel
       empty={!messages.length}
+      displayTitle={messages.length ? data.title : undefined}
       label={s('Chat with {folder}', { folder: folderName })}
       newChat={newChatAction}
       history={conversationControl}

@@ -14,10 +14,10 @@ test('Jev reranking lives in the AI Media & Search pane, saves with it, and repo
   const { page, userDataDir } = launched
   try {
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
-    await page.locator('.set-nav-item').filter({ hasText: 'General' }).click()
+    await page.locator('.set-category-select').selectOption('general')
     await expect(page.getByRole('switch', { name: 'Jev search reranking' })).toHaveCount(0)
 
-    await page.locator('.set-nav-item').filter({ hasText: 'AI Media & Search' }).click()
+    await page.locator('.set-category-select').selectOption('aiMedia')
     await page.getByRole('button', { name: 'Web search', exact: true }).click()
     await page.getByRole('option', { name: 'Serper', exact: true }).click()
     const block = page.locator('section', {

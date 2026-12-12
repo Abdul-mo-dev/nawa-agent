@@ -11,7 +11,13 @@ import {
   type UIEventHandler,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { AiComposer, ChatComposerToolbar, ChatPanelHeader, CHAT_LABELS } from '@nawa/ui'
+import {
+  AiComposer,
+  ChatComposerToolbar,
+  ChatModelPicker,
+  ChatPanelHeader,
+  CHAT_LABELS,
+} from '@nawa/ui'
 import { useI18n } from '../locale'
 import { useSidebarText } from '../explorer/sidebar-i18n'
 import { ChatHeaderTarget } from '../explorer/chat-header'
@@ -48,6 +54,7 @@ export function useChatHistoryState(active = true) {
 /** Presentation only. Runtime adapters retain ownership of execution, storage and permissions. */
 export function UniversalChatPanel({
   label,
+  displayTitle,
   runtime,
   empty = false,
   patterns = true,
@@ -66,6 +73,7 @@ export function UniversalChatPanel({
   footer,
 }: {
   label: string
+  displayTitle?: string
   runtime?: 'agent' | 'workspace'
   empty?: boolean
   patterns?: boolean
@@ -102,6 +110,14 @@ export function UniversalChatPanel({
         <>
           {target.active !== false && (
             <>
+              {target.title &&
+                displayTitle &&
+                createPortal(
+                  <span className="nawa-chat-title-value" dir="auto" title={displayTitle}>
+                    {displayTitle}
+                  </span>,
+                  target.title,
+                )}
               {createPortal(newChat, target.newChat)}
               {createPortal(options, target.options)}
             </>
@@ -113,7 +129,12 @@ export function UniversalChatPanel({
       ) : (
         <ChatPanelHeader
           lang={lang}
-          leadingControl={newChat}
+          leadingControl={
+            <span className="nawa-chat-title" dir="auto">
+              {displayTitle || label}
+            </span>
+          }
+          newChatControl={newChat}
           onCollapse={onHide}
           collapseLabel={s('Hide chat')}
         >
@@ -207,7 +228,9 @@ export function UniversalChatComposer({
   extraControls,
   attachments,
 }: {
-  resources: ComponentProps<typeof ChatResourceRow>
+  resources: ComponentProps<typeof ChatResourceRow> & {
+    model: ComponentProps<typeof ChatModelPicker>
+  }
   composer: Omit<
     ComponentProps<typeof AiComposer>,
     | 'layout'
@@ -234,7 +257,13 @@ export function UniversalChatComposer({
   const { s } = useSidebarText()
   return (
     <fieldset className="ws-chat-composer" disabled={disabled}>
-      <ChatComposerToolbar>
+      <ChatComposerToolbar
+        trailingControl={
+          <div className="nawa-composer-model">
+            <ChatModelPicker {...resources.model} />
+          </div>
+        }
+      >
         <ChatModeSelector />
         <ChatResourceRow key={resourceKey} {...resources} />
         {extraControls}

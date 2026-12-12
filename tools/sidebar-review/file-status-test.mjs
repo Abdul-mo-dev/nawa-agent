@@ -47,16 +47,16 @@ try {
     await page
       .locator('.ex-file-row .ex-column-data [data-state]')
       .evaluateAll((nodes) => nodes.map((node) => node.dataset.state)),
-    ['ready', 'busy', 'unavailable', 'failed', 'unavailable', 'waiting', 'unavailable'],
+    ['ready', 'busy', 'failed', 'waiting'],
   )
   console.log('PASS search and analysis states appear in the file table')
   check(
-    'Indexed search uses the library glyph while analysis readiness retains its check',
+    'Search and analysis use distinct library and table glyphs',
     (await page
       .locator('.ex-column-indexed [data-state="ready"] svg[data-icon="library"]')
       .count()) === 1 &&
       (await page
-        .locator('.ex-column-data [data-state="ready"] svg[data-icon="check"]')
+        .locator('.ex-column-data [data-state="ready"] svg[data-icon="table"]')
         .count()) === 1 &&
       (await page
         .locator('.ex-column-indexed [data-state="ready"] svg[data-icon="check"]')

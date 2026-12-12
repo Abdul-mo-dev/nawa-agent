@@ -185,7 +185,9 @@ it('shows live per-file indexing and analysis icons with details on hover and fo
   ])
   expect(icons('indexed')[0].textContent).toBe('')
   expect(icons('indexed')[2].querySelector('[data-icon="library"]')).not.toBeNull()
-  expect(icons('data')[2].querySelector('[data-icon="check"]')).not.toBeNull()
+  expect(icons('data')[2].querySelector('[data-icon="table"]')).not.toBeNull()
+  expect(icons('indexed')[1].querySelector('[data-icon="library"]')).toBeNull()
+  expect(icons('data')[1].querySelector('[data-icon="table"]')).toBeNull()
   expect(icons('indexed')[0].getAttribute('aria-label')).toBe('Search: Indexing…')
   await act(async () =>
     icons('indexed')[0].dispatchEvent(new MouseEvent('mouseover', { bubbles: true })),
@@ -202,6 +204,32 @@ it('shows live per-file indexing and analysis icons with details on hover and fo
   await act(async () => icons('data')[0].blur())
   await act(async () => icons('indexed')[3].focus())
   expect(document.querySelector('[role="tooltip"]')?.textContent).toContain('OCR unavailable')
+})
+
+it('uses distinct idle search and table glyphs and hides irrelevant analysis badges', async () => {
+  const entries = [
+    items[0],
+    { ...items[0], path: workspace + '\\notes.pdf', name: 'notes.pdf', ext: 'pdf' },
+  ]
+  ragStatuses.mockResolvedValue(
+    entries.map((entry) => ({ path: entry.path, status: 'not-indexed', chunks: 0 })),
+  )
+  analyticsStatuses.mockResolvedValue([
+    { path: entries[0].path, state: 'not-imported', tables: 0, rows: 0 },
+    { path: entries[1].path, state: 'unsupported', tables: 0, rows: 0 },
+  ])
+  await render(roots, entries)
+  const rows = [...host.querySelectorAll('.ex-file-row')]
+  expect(rows[0].querySelector('.ex-column-indexed [data-icon="library"]')).not.toBeNull()
+  expect(rows[0].querySelector('.ex-column-data [data-icon="table"]')).not.toBeNull()
+  expect(rows[0].querySelector('.ex-column-indexed [aria-label]')?.getAttribute('aria-label')).toBe(
+    'Search: Not indexed',
+  )
+  expect(rows[0].querySelector('.ex-column-data [aria-label]')?.getAttribute('aria-label')).toBe(
+    'Analysis: Not prepared',
+  )
+  expect(rows[1].querySelector('.ex-column-indexed [data-icon="library"]')).not.toBeNull()
+  expect(rows[1].querySelector('.ex-column-data [data-state]')).toBeNull()
 })
 
 it.each(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'tif', 'tiff'])(

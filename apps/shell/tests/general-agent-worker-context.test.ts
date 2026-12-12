@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   workers: [] as Array<{
     emit: (name: string, value: unknown) => boolean
     data: Record<string, unknown>
+    env: NodeJS.ProcessEnv
   }>,
 }))
 vi.mock('node:worker_threads', async () => {
@@ -13,9 +14,14 @@ vi.mock('node:worker_threads', async () => {
   return {
     Worker: class extends EventEmitter {
       data: Record<string, unknown>
-      constructor(_path: string, options: { workerData: Record<string, unknown> }) {
+      env: NodeJS.ProcessEnv
+      constructor(
+        _path: string,
+        options: { workerData: Record<string, unknown>; env: NodeJS.ProcessEnv },
+      ) {
         super()
         this.data = options.workerData
+        this.env = options.env
         state.workers.push(this)
       }
       postMessage = vi.fn()
@@ -28,9 +34,15 @@ import { runPiTurn } from '../src/main/general-agent/pi'
 
 afterEach(() => {
   state.workers.length = 0
+  vi.unstubAllEnvs()
 })
 
 it('passes accepted instruction snapshots to the worker while keeping MCP credentials in main', async () => {
+  vi.stubEnv('NAWA_GOOGLE_CLIENT_SECRET', 'main-only-oauth-client-secret')
+  vi.stubEnv('NAWA_GOOGLE_CLIENT_ID', 'public-client-id')
+  vi.stubEnv('NAWA_AGENT_PRESERVED_SETTING', 'preserved-setting')
+  if (process.platform !== 'win32')
+    vi.stubEnv('nawa_google_client_secret', 'mixed-case-client-secret')
   const context: AgentRuntimeContext = {
     snapshot: {
       version: 1,
@@ -86,6 +98,15 @@ it('passes accepted instruction snapshots to the worker while keeping MCP creden
   expect(serialized).not.toContain('private-process-key')
   expect(serialized).not.toContain('https://example.invalid/mcp')
   expect(worker.data.model).toMatchObject({ apiKey: 'model-key' })
+  expect(worker.env).not.toHaveProperty('NAWA_GOOGLE_CLIENT_SECRET')
+  expect(worker.env).not.toHaveProperty('nawa_google_client_secret')
+  expect(JSON.stringify(worker.env)).not.toContain('main-only-oauth-client-secret')
+  expect(JSON.stringify(worker.env)).not.toContain('mixed-case-client-secret')
+  expect(worker.env).toMatchObject({
+    NAWA_GOOGLE_CLIENT_ID: 'public-client-id',
+    NAWA_AGENT_PRESERVED_SETTING: 'preserved-setting',
+  })
+  expect(process.env.NAWA_GOOGLE_CLIENT_SECRET).toBe('main-only-oauth-client-secret')
   worker.emit('message', { kind: 'done' })
   await running
 })

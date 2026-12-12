@@ -131,6 +131,15 @@ it('describes known targets without copying command arguments, content, URL cred
     }),
   ).toEqual({ kind: 'connectedTool', target: 'Reports / find_report' })
   expect(
+    describeAgentAction('connections_send_mail', {
+      accountId: 'chosen-account',
+      service: 'gmail',
+      to: ['private@example.test'],
+      body: 'Private message content',
+      accessToken: 'must-not-appear',
+    }),
+  ).toEqual({ kind: 'connectedTool', target: 'gmail / chosen-account' })
+  expect(
     describeAgentAction('unknown', { path: 'should-not-guess', secret: 'secret' }),
   ).toBeUndefined()
   expect(describeAgentAction('web_search', { query: 'sensitive query' })).toEqual({

@@ -49,9 +49,9 @@ const TOPIC_TITLES: Record<string, Record<HelpTitleLang, string>> = {
     ar: 'بدء سريع: الواجهة والأساسيات',
   },
   'home-screen': {
-    en: 'The Home screen: where your files live',
-    ja: 'ホーム画面：ファイルの置き場所',
-    ar: 'الشاشة الرئيسية: مكان ملفاتك',
+    en: 'Chat, files and navigation',
+    ja: 'チャット、ファイルと画面の移動',
+    ar: 'المحادثة والملفات والتنقل',
   },
   'tabs-and-windows': {
     en: 'Tabs and window management',

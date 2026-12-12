@@ -7,6 +7,7 @@ import type { PiTurn } from './pi'
 import { ToolRegistry } from '../tools/registry'
 import { lstat } from 'node:fs/promises'
 import { authorizedArtifact } from '../chat-artifacts'
+import { CONNECTION_AGENT_TOOL_NAMES } from '../connections/agent-tools'
 
 function parameters(properties: Record<string, object>, required: string[] = []) {
   return { type: 'object', properties, required, additionalProperties: false }
@@ -97,9 +98,10 @@ const definitions = [
 ]
 
 /** Names only: checking a skill requirement never initializes a connection or executes a tool. */
-export const GENERAL_AGENT_HOST_TOOL_NAMES: readonly string[] = Object.freeze(
-  definitions.map(({ name }) => name),
-)
+export const GENERAL_AGENT_HOST_TOOL_NAMES: readonly string[] = Object.freeze([
+  ...definitions.map(({ name }) => name),
+  ...CONNECTION_AGENT_TOOL_NAMES,
+])
 
 /** One client per turn keeps paged discovery and calls in the same MCP session. */
 export function createGeneralAgentHostTools(

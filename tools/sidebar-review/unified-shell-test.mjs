@@ -15,7 +15,7 @@ let browser
 let page
 const errors = []
 const measurements = []
-const sections = ['home', 'files', 'settings']
+const sections = ['files', 'settings']
 const report = (message) => console.log('PASS ' + message)
 
 try {
@@ -66,15 +66,14 @@ try {
   }
   const openSavedModel = async (language = 'en') => {
     await openSection('settings')
-    await panel
-      .locator('.set-nav')
-      .getByRole('button', {
-        name: language === 'ar' ? 'الذكاء الاصطناعي والنماذج' : 'AI & Models',
-        exact: true,
-      })
-      .click()
+    await panel.locator('.set-category-select').selectOption('aiModel')
     const configure = panel.getByRole('button', {
-      name: language === 'ar' ? 'إعداد المحادثة' : 'Configure chat',
+      name:
+        language === 'ar'
+          ? 'إعداد المحادثة'
+          : language === 'ja'
+            ? 'チャットを設定'
+            : 'Configure chat',
       exact: true,
     })
     if ((await configure.getAttribute('aria-expanded')) !== 'true') await configure.click()
@@ -82,10 +81,18 @@ try {
     if (!(await card.evaluate((node) => node.open))) await card.locator(':scope > summary').click()
     await expect(card.locator('.nawa-model-readiness')).toBeVisible()
     await expect(card.locator('.nawa-model-readiness [role="status"]')).toHaveText(
-      language === 'ar' ? 'الوكيل العام: لم يُختبر.' : 'General Agent: not tested.',
+      language === 'ar'
+        ? 'الوكيل العام: لم يُختبر.'
+        : language === 'ja'
+          ? '汎用エージェント: 未テストです。'
+          : 'General Agent: not tested.',
     )
     await expect(card.locator('.nawa-model-readiness')).toContainText(
-      language === 'ar' ? 'مساحة العمل: لم يُختبر.' : 'Workspace: not tested.',
+      language === 'ar'
+        ? 'مساحة العمل: لم يُختبر.'
+        : language === 'ja'
+          ? 'ワークスペース: 未テストです。'
+          : 'Workspace: not tested.',
     )
     return card
   }
@@ -164,7 +171,7 @@ try {
       'Nawa brand stays at the physical left of the window header',
     )
     assert.ok(bounds.y + bounds.height <= (await rail.boundingBox()).y + 1)
-    await expect(page.getByTestId('shell-show-chat').locator('[data-icon="files"]')).toHaveCount(1)
+    await expect(page.getByTestId('shell-show-chat').locator('[data-icon="chat"]')).toHaveCount(1)
     await expect(rail.locator('.nawa-icon')).toHaveCount(0)
   }
   const expectFilesHeader = async () => {
@@ -206,13 +213,18 @@ try {
     assert.ok(await destination(name).getAttribute('aria-label'))
     assert.ok(await destination(name).getAttribute('title'))
   }
-  await expect(destination('agent')).toBeVisible()
+  await expect(destination('agent')).toHaveCount(0)
+  await expect(destination('home')).toHaveCount(0)
+  await expect(page.locator('.tab-home')).toHaveCount(0)
+  await expect(page.locator('.tab-document .tab-title')).toBeVisible()
   await expect(destination('history')).toBeVisible()
   await expect(destination('search')).toHaveCount(0)
   await expect(page.locator('.ex-workspace-search')).toHaveCount(0)
   await expectWindowBrand()
   report('Startup has a 60px icon rail, a main conversation, and no open section')
-  report('Nawa branding stays in the window header; the Workspace shortcut uses a documents glyph')
+  report(
+    'Nawa branding stays in the window header; Chat uses one speech-bubble destination and document tabs show filenames',
+  )
   await screenshot('desktop-chat')
 
   await openSection('settings')
@@ -393,8 +405,8 @@ try {
 
   await openSection('files')
   await expect(note).toHaveAttribute('aria-selected', 'true')
-  await openSection('home')
-  await expect(page.getByTestId('shell-home')).toBeVisible()
+  await openSection('settings')
+  await expect(panel.locator('.set-category-select')).toBeVisible()
   await openSection('files')
   await expect(note).toHaveAttribute('aria-selected', 'true')
   await expectDraft()
@@ -482,25 +494,34 @@ try {
     'History has one categorized filter menu; independent choices reset together and Escape closes one layer',
   )
 
-  await destination('agent').click()
+  await main.locator('.nawa-workspace-panel:not([hidden]) .nawa-chat-mode').selectOption('agent')
   const agentComposer = main.locator('.nawa-workspace-panel:not([hidden]) textarea')
   await expect(agentComposer).toBeVisible()
   await agentComposer.fill('Keep this Agent draft when returning to Workspace')
   const agentTextarea = await agentComposer.elementHandle()
-  await page.getByTestId('shell-show-chat').click()
+  await main
+    .locator('.nawa-workspace-panel:not([hidden]) .nawa-chat-mode')
+    .selectOption('workspace')
   await expectDraft()
-  await destination('agent').click()
+  await main.locator('.nawa-workspace-panel:not([hidden]) .nawa-chat-mode').selectOption('agent')
   await expect(agentComposer).toHaveValue('Keep this Agent draft when returning to Workspace')
   assert.equal(await agentTextarea.evaluate((node) => node.isConnected), true)
-  await screenshot('desktop-agent-chat')
   await page.getByTestId('shell-show-chat').click()
+  await expect(main.locator('.nawa-workspace-panel:not([hidden]) .nawa-chat-mode')).toHaveValue(
+    'agent',
+  )
+  await expect(agentComposer).toHaveValue('Keep this Agent draft when returning to Workspace')
+  await screenshot('desktop-agent-chat')
+  await main
+    .locator('.nawa-workspace-panel:not([hidden]) .nawa-chat-mode')
+    .selectOption('workspace')
   await expectDraft()
-  report('Agent rail shortcut and Workspace shortcut preserve their separate mounted drafts')
+  report('Composer mode changes preserve both drafts; returning to Chat retains the current mode')
 
   await openSection('settings')
   const settings = panel.getByRole('region', { name: 'Settings', exact: true })
   await expect(settings).toBeVisible()
-  await settings.getByRole('button', { name: 'Knowledge', exact: true }).click()
+  await settings.locator('.set-category-select').selectOption('knowledge')
   await settings
     .getByRole('button', { name: 'Configure models in AI & Models', exact: true })
     .click()
@@ -689,7 +710,7 @@ try {
     'Native layout bridge reserves desktop panels, suspends compact overlays, and returns to the same chat draft',
   )
 
-  for (const language of ['en', 'ar']) {
+  for (const language of ['en', 'ja', 'ar']) {
     for (const width of [800, 390]) {
       await page.setViewportSize({ width, height: 760 })
       await page.goto(
@@ -699,7 +720,12 @@ try {
       await expect(rail).toBeVisible()
       await expectWindowBrand()
       const localComposer = main.getByRole('textbox', {
-        name: language === 'ar' ? 'رسالة إلى ناوا' : 'Message Nawa',
+        name:
+          language === 'ar'
+            ? 'رسالة إلى ناوا'
+            : language === 'ja'
+              ? 'Nawa にメッセージ'
+              : 'Message Nawa',
         exact: true,
       })
       await localComposer.fill(`Retain ${language} draft at ${width}px`)
@@ -733,19 +759,8 @@ try {
           'Compact section must touch its rail without counting the rail width twice',
         )
         if (name === 'settings') {
-          await expect
-            .poll(() =>
-              panel
-                .locator('.set-nav')
-                .evaluate(
-                  (node) =>
-                    node.scrollWidth <= node.clientWidth + 1 &&
-                    [...node.querySelectorAll('.set-nav-item')].every(
-                      (button) => button.scrollWidth <= button.clientWidth + 1,
-                    ),
-                ),
-            )
-            .toBe(true)
+          await expect(panel.locator('.set-category-select')).toBeVisible()
+          await expectFits('.set-category-select')
           const modelCard = await openSavedModel(language)
           await expect
             .poll(() => modelCard.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
@@ -780,7 +795,11 @@ try {
       assert.deepEqual(await main.boundingBox(), compactBeforeHistory)
       await page.evaluate(() => window.sidebarFixture.setAgentHistoryStatus('save-failed'))
       await expect(history.locator('[data-conversation-id="fixture-agent-result"]')).toContainText(
-        language === 'ar' ? 'يتطلب الحفظ الانتباه' : 'Save needs attention',
+        language === 'ar'
+          ? 'يتطلب الحفظ الانتباه'
+          : language === 'ja'
+            ? '保存の確認が必要です'
+            : 'Save needs attention',
       )
       await page.evaluate(() => window.sidebarFixture.setAgentHistoryStatus(undefined))
       await screenshot(`${language}-${width}-history`)

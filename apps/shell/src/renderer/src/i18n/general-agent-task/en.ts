@@ -1,5 +1,6 @@
 export const en = {
   settings: 'Task settings',
+  tools: 'Tools',
   reasoning: 'Reasoning',
   default: 'Model default',
   off: 'Off',
@@ -36,7 +37,7 @@ export const en = {
   requirementsHint:
     'Tool approvals still apply. MCP status indicates configuration, not tested connectivity.',
   instructions: 'Project instructions',
-  connections: 'MCP connections',
+  connections: 'MCP servers',
   none: 'None',
   noInstructions: 'No project instructions found',
   disabled: 'Disabled for this task',

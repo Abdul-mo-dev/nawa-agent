@@ -3,37 +3,9 @@ import type { AgentChatSummary } from '../../../shared/general-agent-api'
 import { useI18n } from '../locale'
 import { Icon, type IconName } from '../explorer/Icons'
 import { explorerText } from '../explorer/strings'
-import { LAST_LOCATION_KEY } from '../explorer/model'
 import { useSidebarText } from '../explorer/sidebar-i18n'
-import { generalAgentLabels } from '../general-agent/labels'
-import type { ChatMode } from '../explorer/chat-mode'
 import { SHELL_SECTION_PANEL_ID, type ShellPanel, type ShellPanelName } from './shell-panel-state'
 export type { ShellPanel, ShellPanelName } from './shell-panel-state'
-
-export type ShellDestination = 'home' | 'files' | 'search' | 'agent'
-const DESTINATION_KEY = 'nawa.shell.destination.v1'
-
-export function initialDestination(): ShellDestination {
-  try {
-    const value = localStorage.getItem(DESTINATION_KEY)
-    if (value === 'agent') return 'files'
-    if (value === 'home' || value === 'search' || value === 'files') return value
-    // Before the shell had destinations, Explorer restored the last folder.
-    if (JSON.parse(localStorage.getItem(LAST_LOCATION_KEY) || 'null')?.kind === 'folder')
-      return 'files'
-  } catch {
-    /* Preferences are optional. */
-  }
-  return 'home'
-}
-
-export function rememberDestination(value: ShellDestination) {
-  try {
-    localStorage.setItem(DESTINATION_KEY, value)
-  } catch {
-    /* Storage is optional. */
-  }
-}
 
 /** The navigation reads session summaries only. Opening a destination never starts a run. */
 export function useAgentSessions(agentOpened: boolean) {
@@ -91,24 +63,22 @@ export function activeSession(sessions: AgentChatSummary[]) {
 export function ShellNavigation({
   panel,
   activity,
-  chatMode,
+  chatActive,
   historyOpen,
   historyAnchor,
   onTogglePanel,
   onShowChat,
-  onShowAgent,
   onToggleHistory,
   onHelp,
   onOpenActivity,
 }: {
   panel: ShellPanel
   activity?: Pick<AgentChatSummary, 'runState'>
-  chatMode: ChatMode
+  chatActive: boolean
   historyOpen: boolean
   historyAnchor?: Ref<HTMLButtonElement>
   onTogglePanel(panel: ShellPanelName): void
   onShowChat(): void
-  onShowAgent(): void
   onToggleHistory(): void
   onHelp(): void
   onOpenActivity?(): void
@@ -116,10 +86,9 @@ export function ShellNavigation({
   const { lang, t: homeText } = useI18n()
   const t = explorerText(lang)
   const { s } = useSidebarText()
-  const chatLabels = generalAgentLabels(lang)
+  const chatLabel = lang === 'ja' ? 'チャット' : s('Chat')
   const historyLabel = lang === 'ja' ? '会話履歴' : s('Conversation history')
   const destinations: { id: ShellPanelName; icon: IconName; label: string }[] = [
-    { id: 'home', icon: 'home', label: t('home') },
     { id: 'files', icon: 'folder', label: t('files') },
   ]
   const activityLabel = activity
@@ -174,27 +143,15 @@ export function ShellNavigation({
         type="button"
         data-rail-control
         data-testid="shell-show-chat"
-        className={'ex-rail-button' + (chatMode === 'workspace' ? ' is-current' : '')}
-        aria-label={chatLabels.workspace}
-        title={chatLabels.workspace}
-        aria-pressed={chatMode === 'workspace'}
+        className={'ex-rail-button' + (chatActive ? ' is-current' : '')}
+        aria-label={chatLabel}
+        title={chatLabel}
+        aria-pressed={chatActive}
         onClick={onShowChat}
       >
-        <Icon name="files" size={20} />
+        <Icon name="chat" size={20} />
       </button>
       <div className="ex-rail-sections">
-        <button
-          type="button"
-          data-rail-control
-          data-testid="shell-destination-agent"
-          className={'ex-rail-button' + (chatMode === 'agent' ? ' is-current' : '')}
-          aria-label={t('agentChat')}
-          title={t('agentChat')}
-          aria-pressed={chatMode === 'agent'}
-          onClick={onShowAgent}
-        >
-          <Icon name="sparkles" size={20} />
-        </button>
         {destinations.map(sectionButton)}
         <button
           ref={historyAnchor}
@@ -225,7 +182,7 @@ export function ShellNavigation({
             title={activityLabel}
             onClick={onOpenActivity}
           >
-            <Icon name="sparkles" size={20} />
+            <Icon name="activity" size={20} />
             <span className="ex-rail-status-dot" aria-hidden="true" />
           </button>
         )}
@@ -241,7 +198,7 @@ export function ShellNavigation({
           aria-label={homeText('navUserGuide')}
           onClick={onHelp}
         >
-          <Icon name="info" size={20} />
+          <Icon name="help" size={20} />
         </button>
       </div>
     </nav>
