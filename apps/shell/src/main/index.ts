@@ -105,6 +105,7 @@ import { createDefaultAppService, execFileRunner } from './default-app'
 import { registerIntegrationsIpc } from './integrations-ipc'
 import { registerChatArtifactsIpc } from './chat-artifacts-ipc'
 import { registerGeneralAgentIpc } from './general-agent/ipc'
+import { registerConnectionsIpc } from './connections/ipc'
 import {
   ANALYTICS_ENABLED_KEY,
   analyticsEnabledFrom,
@@ -1666,12 +1667,14 @@ function registerHomeIpc(): void {
     },
   }))
 
+  const connections = registerConnectionsIpc(() => shellWindow)
   const agentFolder = registerGeneralAgentIpc(
     () => shellWindow,
     workspaces.authorizeFolder,
     workspaces.authorizeResource,
     workspaces.selectedTools,
     { cli: bundledCliRunner },
+    connections,
   )
 
   registerChatArtifactsIpc({

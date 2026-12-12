@@ -19,6 +19,8 @@ import { ChatSkillsStore } from '../chat-skills-store'
 import { createScopedReadTools } from './approval-policy'
 import { GeneralAgentResults } from './output-results'
 import type { ArtifactCheckOptions } from './output-checks'
+import type { AgentConnections } from '../connections/types'
+import { ConnectionError } from '../connections/errors'
 
 /** No HTTP bridge or editor preload exposes this capability. */
 export function registerGeneralAgentIpc(
@@ -27,6 +29,7 @@ export function registerGeneralAgentIpc(
   authorizeResource?: (path: string, kind: 'file' | 'directory') => Promise<void>,
   selectedTools?: (selection: ResourceSelection, signal: AbortSignal) => ScopedHostTools,
   artifactChecks: ArtifactCheckOptions = {},
+  connections?: AgentConnections,
 ) {
   const shellUrl = new URL(
     (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) ||
@@ -80,18 +83,36 @@ export function registerGeneralAgentIpc(
       async (turn) => {
         const { runPiTurn } = await import('./pi')
         const { createGeneralAgentHostTools } = await import('./host-tools')
+        const { createConnectionAgentTools } = await import('../connections/agent-tools')
         const { createAgentNativeTools } = await import('../mcp/app-mcp')
         turn.signal.throwIfAborted()
         const { combineHostTools } = await import('../agents/selected-resource-tools')
         const scoped = turn.resources && selectedTools?.(turn.resources, turn.signal)
         const reads = turn.context?.readScope && createScopedReadTools(turn.context.readScope)
+        const connected = createConnectionAgentTools(
+          connections ?? {
+            list: () => [],
+            execute: async () => {
+              throw new ConnectionError(
+                'not-connected',
+                'Connect an account in Settings → Connections before using connected-service tools.',
+              )
+            },
+          },
+          { downloadDirectory: join(turn.sessionDir, 'connected-files') },
+        )
         try {
           const hostTools = createGeneralAgentHostTools(
             join(app.getPath('userData'), 'general-agent'),
             turn.cwd,
             readDesktopAiSettings,
             turn.model.vision,
-            combineHostTools([createAgentNativeTools(turn.cwd, turn.signal), scoped, reads]),
+            combineHostTools([
+              createAgentNativeTools(turn.cwd, turn.signal),
+              scoped,
+              reads,
+              connected,
+            ]),
             { resultDirectory: turn.sessionDir, servers: turn.mcpServers },
           )
           try {
@@ -102,6 +123,7 @@ export function registerGeneralAgentIpc(
         } finally {
           await scoped?.close()
           await reads?.close()
+          await connected.close()
         }
       },
       (profileId, chatId) => generalAgentModel(readDesktopAiSettings(), profileId, chatId),

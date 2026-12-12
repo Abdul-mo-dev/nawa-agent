@@ -15,6 +15,8 @@ import {
   modelCapabilityIdentity,
 } from '@nawa/ai-provider/browser'
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -66,7 +68,14 @@ import { LocalModelsSettings } from './local-models/LocalModelsSettings'
 import { KnowledgeSettings } from './KnowledgeSettings'
 import { AppearanceSettings } from './appearance/AppearanceSettings'
 import { settingsCopy } from './settings-copy'
+import { connectionsNavigationCopy } from './connections/connections-navigation-copy'
 import './settings.css'
+
+const ConnectionsSettings = lazy(() =>
+  import('./connections/ConnectionsSettings').then((module) => ({
+    default: module.ConnectionsSettings,
+  })),
+)
 
 // One settings surface, embedded in the shell or opened as a modal.
 
@@ -160,11 +169,12 @@ function CustomFontSizeInput({
 }
 
 export type SettingsSection =
-  'aiModel' | 'aiMedia' | 'knowledge' | 'general' | 'integrations' | 'about'
+  'aiModel' | 'aiMedia' | 'knowledge' | 'general' | 'connections' | 'integrations' | 'about'
 export type SectionId = SettingsSection
 
 const SECTIONS: readonly { id: SettingsSection; labelKey?: StringKey }[] = [
   { id: 'general', labelKey: 'setSecGeneral' },
+  { id: 'connections' },
   { id: 'aiModel', labelKey: 'setSecAiModel' },
   { id: 'aiMedia', labelKey: 'setSecAiMedia' },
   { id: 'knowledge' },
@@ -173,6 +183,24 @@ const SECTIONS: readonly { id: SettingsSection; labelKey?: StringKey }[] = [
 ]
 
 function SectionIcon({ id }: { id: SettingsSection }) {
+  if (id === 'connections')
+    return (
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        aria-hidden="true"
+      >
+        <circle cx="5.5" cy="4.5" r="2.2" />
+        <path
+          d="M1.5 13v-1.5a4 4 0 0 1 7-2.6M10 7.5h2a2.5 2.5 0 0 1 0 5h-1M8.5 10H11M9 7.5H8a2.5 2.5 0 0 0 0 5h2"
+          strokeLinecap="round"
+        />
+      </svg>
+    )
   if (id === 'knowledge')
     return (
       <svg
@@ -1783,10 +1811,12 @@ export function SettingsModal({
   useImperativeHandle(closeRequestRef, () => requestClose, [requestClose])
   const knowledgeLabel = s('Knowledge')
   const sectionLabel = (value: SettingsSection) => {
+    if (value === 'connections') return connectionsNavigationCopy[lang].categoryLabel
     const entry = SECTIONS.find((item) => item.id === value)!
     return entry.labelKey ? t(entry.labelKey) : knowledgeLabel
   }
   const activitySection = (source: string): SettingsSection => {
+    if (source === 'connections' || source.startsWith('connections-')) return 'connections'
     if (source === 'media-settings') return 'aiMedia'
     if (source === 'analysis-settings') return 'knowledge'
     if (source === 'appearance-settings') return 'general'
@@ -2132,6 +2162,19 @@ export function SettingsModal({
               role="region"
               aria-labelledby={`${id}-${section}`}
             >
+              <div hidden={section !== 'connections'}>
+                {visited.has('connections') && (
+                  <Suspense
+                    fallback={
+                      <p className="set-section-intro" role="status">
+                        {connectionsNavigationCopy[lang].loading}
+                      </p>
+                    }
+                  >
+                    <ConnectionsSettings />
+                  </Suspense>
+                )}
+              </div>
               <div hidden={section !== 'aiModel'}>
                 {visited.has('aiModel') && (
                   <LocalModelsSettings

@@ -37,6 +37,8 @@ npm ci
 
 ### Web research and connected services
 
+Connect Google and Microsoft accounts under **Settings → Connections** for Gmail, Google Drive, Outlook, OneDrive and work/school Teams. Dedicated tools can discover the exact connected account, read mail/attachments/files, create drafts, send messages and upload small files with normal per-tool approval. Read-only service access is enforced in the main process. See [Connected accounts](connections.md) for one-time OAuth setup, permissions, supported operations and limits. The **MCP servers** row in Task configuration refers to MCP configuration; built-in accounts are discovered through `connections_list_accounts` and keep their own service grants.
+
 | Tool                | When Pi uses it                                                                                                                                                                                 |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `web_search`        | Find public sources with Nawa's configured search provider and existing fallbacks. Results include titles, URLs and snippets.                                                                   |
@@ -46,7 +48,7 @@ npm ci
 | `mcp_read_result`   | Read another bounded page of a stored large MCP result, using the opaque result ID returned by the original call. It does not rerun that call.                                                  |
 | `mcp_search_result` | Find a literal phrase in the stored result and return bounded snippets and offsets for further reading.                                                                                         |
 
-Set up services under **Settings → Integrations → General Agent MCP servers**. Nawa supports local stdio and remote Streamable HTTP servers. For browser interaction such as clicking controls or using an authenticated site, configure a browser MCP with that capability. The page reader has no signed-in browser session. See [General Agent MCP setup](general-agent-mcp.md).
+Set up additional MCP services under **Settings → Integrations → General Agent MCP servers**. Nawa supports local stdio and remote Streamable HTTP servers. For browser interaction such as clicking controls or using an authenticated site, configure a browser MCP with that capability. The page reader has no signed-in browser session. See [General Agent MCP setup](general-agent-mcp.md).
 
 For example, ask “Find the public release notes for the package in this folder, compare the changes with the version in its manifest, and save a Markdown summary with source links.” Pi can combine a file read, a search, page reads and a file write in one conversation. Opening Settings or asking a question that needs no external tools does not connect to an MCP server. Each turn closes the MCP connections and local servers it opened when it ends.
 

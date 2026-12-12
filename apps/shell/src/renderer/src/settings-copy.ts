@@ -27,6 +27,7 @@ export const settingsCopy = {
     examples: 'Example requests',
     sections: {
       general: 'Language, appearance, chat preferences and file defaults',
+      connections: 'Google and Microsoft accounts, services and access permissions',
       aiModel: 'Chat models, embedding models, API connections and local runtimes',
       aiMedia: 'Web search, images, video and file search providers',
       knowledge: 'Indexing and table analysis preferences',
@@ -56,6 +57,7 @@ export const settingsCopy = {
     examples: 'リクエストの例',
     sections: {
       general: '言語、表示、チャットの設定、ファイルの初期設定',
+      connections: 'Google と Microsoft のアカウント、サービス、アクセス権',
       aiModel: 'チャットと埋め込みのモデル、API 接続、ローカル実行環境',
       aiMedia: 'Web 検索、画像、動画、ファイル検索のプロバイダー',
       knowledge: 'インデックスと表分析の設定',
@@ -91,6 +93,7 @@ export const settingsCopy = {
     examples: 'أمثلة على الطلبات',
     sections: {
       general: 'اللغة والمظهر وتفضيلات المحادثة والإعدادات الافتراضية للملفات',
+      connections: 'حسابات Google وMicrosoft والخدمات وصلاحيات الوصول',
       aiModel: 'نماذج المحادثة والتضمين واتصالات API وبيئات التشغيل المحلية',
       aiMedia: 'مزوّدو البحث في الويب والصور والفيديو والملفات',
       knowledge: 'إعدادات الفهرسة وتحليل الجداول',

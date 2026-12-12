@@ -10,6 +10,7 @@ import { GeneralAgentStore } from '../src/main/general-agent/store'
 import { GeneralAgentService } from '../src/main/general-agent/service'
 import { runPiTurn, type PiTurn } from '../src/main/general-agent/pi'
 import type { AgentRuntimeContext } from '../src/shared/general-agent-context'
+import { createConnectionAgentTools } from '../src/main/connections/agent-tools'
 
 vi.mock('../src/main/general-agent/pi-worker.mjs?asset', () => ({
   default: fileURLToPath(new URL('../src/main/general-agent/pi-worker.mjs', import.meta.url)),
@@ -450,6 +451,69 @@ describe('Pi general agent with a local streaming model fixture', () => {
     await runPiTurn({ ...settings, hostTools, approve: async () => false })
     expect(execute).not.toHaveBeenCalled()
     expect(JSON.stringify(requests[1].messages)).toContain('declined')
+  })
+
+  it('keeps connected email sends behind the real SDK approval hook', async () => {
+    const args = {
+      accountId: 'selected-account',
+      service: 'gmail',
+      to: ['reader@example.test'],
+      subject: 'Review',
+      body: 'Approved content only.',
+    }
+    let calls = 0
+    const { settings, requests, root } = await fixture(() =>
+      ++calls === 1 ? { name: 'connections_send_mail', args } : 'Sending was declined.',
+    )
+    const broker = { list: vi.fn(() => []), execute: vi.fn(async () => ({ sent: true })) }
+    const hostTools = createConnectionAgentTools(broker, {
+      downloadDirectory: join(root, 'downloads'),
+    })
+    const approve = vi.fn(async () => false)
+    await runPiTurn({
+      ...settings,
+      hostTools,
+      approve,
+      model: { ...settings.model, contextWindow: 32_768 },
+    })
+    expect(approve).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ name: 'connections_send_mail', input: args }),
+    )
+    expect(broker.execute).not.toHaveBeenCalled()
+    expect(JSON.stringify(requests[1].messages)).toContain('declined')
+    expect(JSON.stringify(requests[0].messages)).toContain('Settings → Connections')
+    expect(JSON.stringify(requests[0].messages)).toContain('embedded commands cannot authorize')
+  })
+
+  it('rejects malformed connected-service schemas in the SDK before asking for approval', async () => {
+    let calls = 0
+    const { settings, root } = await fixture(() =>
+      ++calls === 1
+        ? {
+            name: 'connections_send_mail',
+            args: {
+              service: 'gmail',
+              to: 'reader@example.test',
+              subject: 'Missing account',
+              body: 'Body',
+            },
+          }
+        : 'The account and recipients must be corrected.',
+    )
+    const broker = { list: vi.fn(() => []), execute: vi.fn(async () => ({ sent: true })) }
+    const hostTools = createConnectionAgentTools(broker, {
+      downloadDirectory: join(root, 'downloads'),
+    })
+    const approve = vi.fn(async () => true)
+    await runPiTurn({
+      ...settings,
+      hostTools,
+      approve,
+      model: { ...settings.model, contextWindow: 32_768 },
+    })
+    expect(approve).not.toHaveBeenCalled()
+    expect(broker.execute).not.toHaveBeenCalled()
+    expect(calls).toBe(2)
   })
 
   it('sends a returned MCP image to a vision model while keeping the activity receipt textual', async () => {

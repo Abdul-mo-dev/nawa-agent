@@ -39,7 +39,7 @@ export const ar = {
   requirementsHint:
     'تظل موافقات الأدوات سارية. تشير حالة MCP إلى وجود الإعداد، لا إلى نجاح الاتصال.',
   instructions: 'تعليمات المشروع',
-  connections: 'اتصالات MCP',
+  connections: 'خوادم MCP',
   none: 'لا يوجد',
   noInstructions: 'لم يتم العثور على تعليمات للمشروع',
   disabled: 'معطّل لهذه المهمة',

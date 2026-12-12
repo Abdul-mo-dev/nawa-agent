@@ -52,6 +52,11 @@ describe('task-scoped read approvals', () => {
       'write',
       'mcp_call_tool',
       'mcp_read_in_scope',
+      'connections_send_mail',
+      'connections_draft_mail',
+      'connections_upload_file',
+      'connections_send_message',
+      'connections_read_mail',
     ])
       expect(await scopedReadApproval(scope, request(name, { path: 'notes.txt' }))).toBeUndefined()
     expect(

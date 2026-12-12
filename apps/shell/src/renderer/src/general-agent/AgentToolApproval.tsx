@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { AgentApproval } from '../../../shared/general-agent-api'
 import { chatUxLabels } from '../i18n/strings-chat-ux'
 import { useI18n } from '../locale'
@@ -27,12 +27,45 @@ type ActionLabel =
   | 'searchWeb'
   | 'readWeb'
   | 'connectedTool'
+  | 'listAccounts'
+  | 'searchMail'
+  | 'readMail'
+  | 'readAttachment'
+  | 'draftMail'
+  | 'sendMail'
+  | 'searchCloudFiles'
+  | 'readCloudFile'
+  | 'uploadCloudFile'
+  | 'replaceCloudFile'
+  | 'listTeamsChats'
+  | 'listTeams'
+  | 'listTeamsChannels'
+  | 'readTeamsMessages'
+  | 'sendTeamsMessage'
   | 'reviewAction'
+
+const connectedActions: Record<string, ActionLabel> = {
+  connections_list_accounts: 'listAccounts',
+  connections_search_mail: 'searchMail',
+  connections_read_mail: 'readMail',
+  connections_read_attachment: 'readAttachment',
+  connections_draft_mail: 'draftMail',
+  connections_send_mail: 'sendMail',
+  connections_search_files: 'searchCloudFiles',
+  connections_read_file: 'readCloudFile',
+  connections_upload_file: 'uploadCloudFile',
+  connections_list_chats: 'listTeamsChats',
+  connections_list_teams: 'listTeams',
+  connections_list_channels: 'listTeamsChannels',
+  connections_read_messages: 'readTeamsMessages',
+  connections_send_message: 'sendTeamsMessage',
+}
 
 function presentation(approval: AgentApproval): {
   label: ActionLabel
   target?: string
   open: boolean
+  accountId?: string
 } {
   const fallback = { label: 'reviewAction' as const, open: true }
   if (approval.details.length > 1_000_000) return fallback
@@ -47,6 +80,23 @@ function presentation(approval: AgentApproval): {
   const value = (key: string) =>
     typeof input[key] === 'string' && input[key] ? visibleText(input[key]) : undefined
   const known = (keys: readonly string[]) => Object.keys(input).every((key) => keys.includes(key))
+  const connectedLabel = Object.hasOwn(connectedActions, approval.tool)
+    ? connectedActions[approval.tool]
+    : undefined
+  if (connectedLabel) {
+    const accountId = value('accountId')
+    return {
+      label:
+        approval.tool === 'connections_upload_file' && value('fileId')
+          ? 'replaceCloudFile'
+          : connectedLabel,
+      target: [value('service'), accountId].filter(Boolean).join(' / ') || undefined,
+      accountId,
+      // Recipients, body, attachments and destination remain fully visible for
+      // review. Resolving a friendly account label never alters these exact args.
+      open: approval.tool !== 'connections_list_accounts',
+    }
+  }
   switch (approval.tool) {
     case 'bash':
     case 'powershell':
@@ -105,6 +155,33 @@ export function AgentToolApproval({
   const ux = chatUxLabels(lang)
   const action = useMemo(() => presentation(approval), [approval])
   const [detailsOpen, setDetailsOpen] = useState(action.open)
+  const [accountLabel, setAccountLabel] = useState<string>()
+  useEffect(() => {
+    setAccountLabel(undefined)
+    const api = window.nawaConnections
+    if (!action.accountId || !api) return
+    let active = true
+    const refresh = () => {
+      void api
+        .get()
+        .then((snapshot) => {
+          if (!active) return
+          const account = snapshot.accounts.find((item) => item.id === action.accountId)
+          setAccountLabel(
+            account ? [account.displayName, account.email].filter(Boolean).join(' · ') : undefined,
+          )
+        })
+        .catch(() => {
+          if (active) setAccountLabel(undefined)
+        })
+    }
+    refresh()
+    const unsubscribe = api.onChanged(refresh)
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [action.accountId])
   return (
     <section className="pi-approval" aria-label={t.approval}>
       <div className="pi-approval-heading">
@@ -112,14 +189,21 @@ export function AgentToolApproval({
         <code dir="ltr">{visibleText(approval.tool)}</code>
       </div>
       <div className="pi-approval-body" tabIndex={0} aria-label={t.approval}>
+        {accountLabel && (
+          <p className="pi-approval-account">
+            {ux.connectedAccount} · <bdi>{visibleText(accountLabel)}</bdi>
+          </p>
+        )}
         {action.target && (
           <pre className="pi-approval-target" dir="ltr" aria-label={ux[action.label]}>
             {action.target}
           </pre>
         )}
-        <div className="pi-approval-folder">
-          {t.folder} · <bdi>{visibleText(cwd)}</bdi>
-        </div>
+        {!Object.hasOwn(connectedActions, approval.tool) && (
+          <div className="pi-approval-folder">
+            {t.folder} · <bdi>{visibleText(cwd)}</bdi>
+          </div>
+        )}
         <details
           className="pi-approval-details"
           open={detailsOpen}

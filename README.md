@@ -14,7 +14,7 @@ The desktop opens on chat in one persistent layout. The 60px icon rail has **Cha
 
 Document tabs show filenames, with full paths on hover. The fixed **New document** button chooses a format; use **Files → More → Open file** or the application File menu for existing documents. The rail returns to Chat, so there is no second Home tab or Home panel. A document's filename also appears beside Save in its editor.
 
-Workspace Chat, General Agent and File Chat share the same composer layout and appearance settings, including Pattern. The model picker remains visible at the end of the toolbar. General Agent's **Tools** menu groups skills, reasoning, project instructions and approval preferences. Saved conversation titles appear in the main chat header. **Settings** groups General, AI & Models, AI Media & Search, Knowledge, Integrations and About; its compact category selector and retained drafts keep navigation predictable.
+Workspace Chat, General Agent and File Chat share the same composer layout and appearance settings, including Pattern. The model picker remains visible at the end of the toolbar. General Agent's **Tools** menu groups skills, reasoning, project instructions and approval preferences. Saved conversation titles appear in the main chat header. **Settings** groups General, Connections, AI & Models, AI Media & Search, Knowledge, Integrations and About; its compact category selector and retained drafts keep navigation predictable.
 
 - Open directories, select files and ask questions across the selected sources.
 - Workspace Chat and General Agent display Mermaid diagrams, styled HTML, tables, images and file artifacts directly in their replies. [Inline response guide](docs/general-agent.md#inline-responses-in-workspace-chat-and-general-agent).
@@ -25,6 +25,7 @@ Workspace Chat, General Agent and File Chat share the same composer layout and a
 - Prepare selected files for knowledge search and table analysis.
 - Choose **General agent** in the shared composer to research, write code, run scripts and inspect results with the Pi harness. Use Tools to attach imported skills and choose reasoning, project instructions and approvals. The opened folder supplies a new task's working directory; a task can also start without one. A restored Agent draft can retain saved context; choose Use current context to replace it with the current folder and sources. Tools use explicit approval, with an optional scoped-read policy. Receipts retain failed actions and explicitly linked model retries; a finished task remains unverified until its result is checked. See the [General agent guide](docs/general-agent.md).
 - Configure local llama.cpp models or remote API providers, with model selection per chat.
+- Connect Gmail, Google Drive, Outlook, OneDrive and work/school Teams accounts under **Settings → Connections**. General Agent can read mail, attachments and cloud files, create drafts, and send messages or upload small files through reviewed tools. Each account has explicit service access; developer OAuth setup is required. See [Connected accounts](docs/connections.md).
 - Use the bundled `nawa` CLI or optional MCP integrations for document automation.
 
 See [supported editor formats](docs/editor-formats.md) for the exact open, save and import behavior. AI requests use the configured provider; local models and optional remote services are described in the [privacy policy](PRIVACY.md).
@@ -78,6 +79,8 @@ nawa docs check report.docx --json
 ```
 
 [Settings → Integrations](packages/cli/README.md) offers skill installation and MCP setup for external assistants. Nawa's directory and file chats use their own native tools; directory chat can additionally use the optional MyAgent backend.
+
+**Settings → Connections** manages built-in Google and Microsoft account access for desktop General Agent. See [provider setup, supported operations and access controls](docs/connections.md).
 
 ## Documentation
 

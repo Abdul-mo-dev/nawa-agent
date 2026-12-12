@@ -4,9 +4,15 @@
 
 ## Opening settings
 
-The account row at the bottom left of Home opens the settings panel (it reads Sign in when you are logged out). It has six sections: Account, AI Model, AI Media & Search, General, Integrations and About.
+Open **Settings** from the navigation rail. Its seven categories are **General**, **Connections**, **AI & Models**, **AI Media & Search**, **Knowledge**, **Integrations** and **About**.
 
 AI model configuration has its own article; **AI Media & Search** is where you turn image generation, image analysis, video analysis, web search and local file search on per provider.
+
+## Connected accounts
+
+In **Settings → Connections**, connect Google accounts for Gmail and Google Drive, and Microsoft accounts for Outlook, OneDrive and Teams. These services become tools for **General Agent**. Choose **Read only** or **Read and write** for each service; creating drafts, sending messages and uploading files require your approval. Teams requires a work or school account.
+
+If **Provider setup** is needed, a developer or administrator completes it once per provider. You can then sign in to each account in your system browser. Return to Connections to manage access, reconnect or disconnect an account.
 
 ## Language
 
