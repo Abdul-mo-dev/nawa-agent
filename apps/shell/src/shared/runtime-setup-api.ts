@@ -3,6 +3,7 @@ import type { LocalModelProfile } from './local-models-api'
 export const RUNTIME_SETUP_CHANNEL = 'nawa:runtime-setup:v1'
 export interface RuntimeSetupOptions {
   chatModel: boolean
+  draftModel?: boolean
   embeddingModel: boolean
   runtime: boolean
   office: boolean

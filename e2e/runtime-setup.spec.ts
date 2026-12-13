@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { copyFile, link, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
-import { createHash } from 'node:crypto'
+import { DEFAULT_CHAT_ASSET } from '../apps/shell/src/main/runtime-setup/assets'
 import { launchShell, closeAndSaveVideo, screenshotPath, openSettingsPage } from './helpers'
 
 test('a packaged first launch offers setup, includes working OCR, and remembers deferral', async () => {
@@ -107,7 +107,9 @@ test('Office setup installs to a private path containing spaces and restores it 
       await page.getByText('Default models and dependencies', { exact: true }).click()
     }
     const panel = page.locator('.runtime-setup')
-    await panel.getByLabel('Chat model — Gemma 4 E4B and chat template', { exact: true }).uncheck()
+    await panel
+      .getByLabel('Chat model — NVIDIA Nemotron 3.5 Bolt E4B (UD-IQ3_XXS)', { exact: true })
+      .uncheck()
     await panel
       .getByLabel('Embedding model — EmbeddingGemma 2 and projector', { exact: true })
       .uncheck()
@@ -187,23 +189,28 @@ for (const locale of [
       await expect(
         settingsPage.getByRole('button', { name: locale.install, exact: true }),
       ).toBeVisible()
-      await expect(settingsPage.locator('.runtime-setup input[type=checkbox]')).toHaveCount(6)
+      await expect(settingsPage.locator('.runtime-setup input[type=checkbox]')).toHaveCount(7)
       await expect(settingsPage.locator('.runtime-setup select')).toHaveValue('cuda')
       await expect(settingsPage.locator('.runtime-setup select option')).toHaveCount(3)
       const choices = settingsPage.locator('.runtime-setup input[type=checkbox]')
-      await choices.nth(0).uncheck()
-      await expect(choices.nth(1)).toBeChecked()
-      await expect(choices.nth(2)).toBeChecked()
-      await choices.nth(2).uncheck()
       await expect(choices.nth(1)).toBeEnabled()
-      await expect(choices.nth(1)).toBeChecked()
-      await expect(choices.nth(4)).toBeDisabled()
+      await expect(choices.nth(1)).not.toBeChecked()
+      await choices.nth(0).uncheck()
+      await expect(choices.nth(1)).toBeDisabled()
+      await expect(choices.nth(2)).toBeChecked()
+      await expect(choices.nth(3)).toBeChecked()
+      await choices.nth(3).uncheck()
+      await expect(choices.nth(2)).toBeEnabled()
+      await expect(choices.nth(2)).toBeChecked()
       await expect(choices.nth(5)).toBeDisabled()
+      await expect(choices.nth(6)).toBeDisabled()
       await expect(settingsPage.locator('.runtime-setup select')).toBeDisabled()
-      await choices.nth(2).check()
+      await choices.nth(3).check()
       await choices.nth(0).check()
       await expect(settingsPage.locator('.runtime-setup [role="tablist"]')).toHaveCount(0)
-      await expect(settingsPage.locator('.runtime-setup')).toContainText('Gemma 4 E4B')
+      await expect(settingsPage.locator('.runtime-setup')).toContainText(
+        'NVIDIA Nemotron 3.5 Bolt E4B (UD-IQ3_XXS)',
+      )
       await expect(settingsPage.locator('.runtime-setup')).toContainText('EmbeddingGemma 2')
       for (const theme of ['light', 'dark']) {
         await settingsPage.evaluate(
@@ -239,22 +246,11 @@ test('default models install from verified cached assets, activate both connecti
   await mkdir(setupRoot, { recursive: true })
   const source = process.env.NAWA_TEST_DEFAULT_MODEL_ROOT!
   await link(
-    join(source, 'google/gemma-4-E4B-it-qat-q4_0-gguf/gemma-4-E4B_q4_0-it.gguf'),
-    join(modelsRoot, 'gemma-4-E4B_q4_0-it.gguf'),
+    join(source, 'unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF', DEFAULT_CHAT_ASSET.name),
+    join(modelsRoot, DEFAULT_CHAT_ASSET.name),
   )
   for (const name of ['embeddinggemma-2-Q8_0.gguf', 'mmproj-embeddinggemma-2-Q8_0.gguf'])
     await link(join(source, 'ggml-org/embeddinggemma-2-GGUF', name), join(modelsRoot, name))
-  const template = Buffer.from(
-    await (
-      await fetch(
-        'https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-unquantized/resolve/476025a01dbf99361c062bbeca3d6a76bb4c4566/chat_template.jinja',
-      )
-    ).arrayBuffer(),
-  )
-  expect(createHash('sha256').update(template).digest('hex')).toBe(
-    '0a2c8073c878ab1da004bee933a998606537bbb62016310352c7285c3f01c5b5',
-  )
-  await writeFile(join(modelsRoot, 'chat_template.jinja'), template)
   for (const name of [
     'llama-b11541-bin-win-cuda-12.4-x64.zip',
     'cudart-llama-bin-win-cuda-12.4-x64.zip',
@@ -304,8 +300,8 @@ test('default models install from verified cached assets, activate both connecti
     expect(result.setup.needsActivation).toBe(false)
     expect(result.setup.profiles).toHaveLength(2)
     expect(result.models.config.executablePath).toContain('default-b11541-cuda-x64')
-    expect(result.ai.defaultChatModelId).toBe('runtime-nawa-default-chat')
-    expect(result.ai.providers.custom?.model).toBe('gemma-4-e4b')
+    expect(result.ai.defaultChatModelId).toBe('runtime-nawa-default-nemotron-bolt')
+    expect(result.ai.providers.custom?.model).toBe('nemotron-bolt')
     expect(result.rag.settings).toMatchObject({
       backend: 'local',
       enabled: true,
@@ -316,7 +312,9 @@ test('default models install from verified cached assets, activate both connecti
     })
     expect(JSON.stringify(result.setup.profiles)).not.toContain('MyAgent')
     const command = JSON.parse(await readFile(join(setupRoot, 'chat.command.json'), 'utf8'))
-    expect(command.arguments).toContain(join(modelsRoot, 'chat_template.jinja'))
+    expect(command.arguments).toContain(join(modelsRoot, DEFAULT_CHAT_ASSET.name))
+    expect(command.arguments).toContain('--jinja')
+    expect(command.arguments).not.toContain('--chat-template-file')
     expect(await readFile(join(setupRoot, 'Start-chat.ps1'), 'utf8')).toContain('@runtimeArgs')
     if (process.env.NAWA_TEST_DEFAULT_MODEL_INFERENCE === '1') {
       for (const kind of ['embedding', 'chat']) {

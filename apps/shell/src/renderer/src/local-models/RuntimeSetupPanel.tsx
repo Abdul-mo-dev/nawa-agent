@@ -25,6 +25,7 @@ export function RuntimeSetupPanel({
     [error, setError] = useState('')
   const [options, setOptions] = useState<RuntimeSetupOptions>({
     chatModel: true,
+    draftModel: false,
     embeddingModel: true,
     runtime: true,
     office: true,
@@ -54,7 +55,18 @@ export function RuntimeSetupPanel({
             setView(next)
             if (!initialized.current) {
               initialized.current = true
-              if (next.runtime) setOptions((previous) => ({ ...previous, runtime: false }))
+              setOptions((previous) => ({
+                ...previous,
+                runtime: next.runtime ? false : previous.runtime,
+                draftModel: next.profiles.some(
+                  (profile) =>
+                    profile.kind === 'chat' &&
+                    profile.arguments.some(
+                      (arg) =>
+                        arg.enabled && arg.name === '--spec-type' && arg.value === 'draft-dflash',
+                    ),
+                ),
+              }))
             }
           }
         })
@@ -101,6 +113,7 @@ export function RuntimeSetupPanel({
         (options.chatModel || options.embeddingModel) && (!!view?.runtime || options.runtime)
       const request = {
         ...options,
+        draftModel: options.chatModel && !!options.draftModel,
         startModels: options.startModels && canConnect,
         useDefaults: options.useDefaults && canConnect,
       }
@@ -139,18 +152,23 @@ export function RuntimeSetupPanel({
       <p className="runtime-setup-hint">{copy.size}</p>
       <fieldset disabled={busy || blocked || !view?.supported}>
         <legend>{copy.downloads}</legend>
-        {(['chatModel', 'embeddingModel', 'runtime', 'office'] as const).map((key) => (
-          <label className="runtime-setup-choice" key={key}>
-            <input
-              type="checkbox"
-              checked={options[key]}
-              onChange={(event) =>
-                setOptions((previous) => ({ ...previous, [key]: event.target.checked }))
-              }
-            />
-            {copy[key === 'runtime' ? 'runtimeChoice' : key]}
-          </label>
-        ))}
+        {(['chatModel', 'draftModel', 'embeddingModel', 'runtime', 'office'] as const).map(
+          (key) => (
+            <label className="runtime-setup-choice" key={key}>
+              <input
+                type="checkbox"
+                disabled={key === 'draftModel' && !options.chatModel}
+                checked={
+                  key === 'draftModel' ? !!options.chatModel && !!options.draftModel : options[key]
+                }
+                onChange={(event) =>
+                  setOptions((previous) => ({ ...previous, [key]: event.target.checked }))
+                }
+              />
+              {copy[key === 'runtime' ? 'runtimeChoice' : key]}
+            </label>
+          ),
+        )}
         <label className="runtime-setup-field">
           {copy.backend}
           <select

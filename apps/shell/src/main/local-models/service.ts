@@ -121,7 +121,11 @@ export class LocalModelsService {
       config.executablePath,
       profile.modelPath,
       ...profile.arguments
-        .filter((arg) => arg.enabled && ['--chat-template-file', '--mmproj'].includes(arg.name))
+        .filter(
+          (arg) =>
+            arg.enabled &&
+            ['--chat-template-file', '--mmproj', '--spec-draft-model'].includes(arg.name),
+        )
         .map((arg) => arg.value),
     ]
     const files = await Promise.all(

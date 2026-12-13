@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { defaultAiSettings } from '@nawa/ai-provider'
 import { RuntimeSetupPanel } from '../src/renderer/src/local-models/RuntimeSetupPanel'
 import { LocaleProvider } from '../src/renderer/src/locale'
+import { en as labels } from '../src/renderer/src/i18n/runtime-setup/en'
 import { DEFAULT_RAG_SETTINGS } from '../src/shared/rag-api'
 import type { RuntimeSetupOptions, RuntimeSetupSnapshot } from '../src/shared/runtime-setup-api'
 
@@ -18,11 +19,11 @@ let install: ReturnType<typeof vi.fn>,
   saveChat: ReturnType<typeof vi.fn>,
   saveEmbedding: ReturnType<typeof vi.fn>
 const profile = (kind: 'chat' | 'embedding') => ({
-  id: `nawa-default-${kind}`,
+  id: kind === 'chat' ? 'nawa-default-nemotron-bolt' : 'nawa-default-embedding',
   name: kind,
   kind,
   modelPath: kind === 'chat' ? '/models/chat.gguf' : '/models/embeddinggemma-2-Q8_0.gguf',
-  alias: kind === 'chat' ? 'gemma-4-e4b' : 'embeddinggemma-2',
+  alias: kind === 'chat' ? 'nemotron-bolt' : 'embeddinggemma-2',
   port: kind === 'chat' ? 18083 : 18086,
   contextSize: kind === 'chat' ? 65536 : 8192,
   gpuLayers: 'auto' as const,
@@ -98,9 +99,14 @@ async function open() {
     root.render(createElement(LocaleProvider, { initial: 'en' }, createElement(RuntimeSetupPanel))),
   )
 }
-async function choose(index: number, checked: boolean) {
+function checkbox(label: string) {
+  return [...host.querySelectorAll<HTMLInputElement>('input[type=checkbox]')].find((input) =>
+    [...(input.labels ?? [])].some((element) => element.textContent?.trim() === label),
+  )!
+}
+async function choose(label: string, checked: boolean) {
   await act(async () => {
-    const input = host.querySelectorAll<HTMLInputElement>('input[type=checkbox]')[index]
+    const input = checkbox(label)
     if (input.checked !== checked) input.click()
   })
 }
@@ -113,8 +119,8 @@ async function submit() {
 }
 it('activates only embedding settings when only the embedding model is selected', async () => {
   await open()
-  await choose(0, false)
-  await choose(3, false)
+  await choose(labels.chatModel, false)
+  await choose(labels.office, false)
   await submit()
   expect(install).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -132,23 +138,23 @@ it('activates only embedding settings when only the embedding model is selected'
 })
 it('activates only chat settings when only the chat model is selected', async () => {
   await open()
-  await choose(1, false)
-  await choose(3, false)
+  await choose(labels.embeddingModel, false)
+  await choose(labels.office, false)
   await submit()
   expect(host.querySelector('[role=alert]')?.textContent).toBeUndefined()
   expect(saveChat).toHaveBeenCalledWith(
-    expect.objectContaining({ defaultChatModelId: 'runtime-nawa-default-chat' }),
+    expect.objectContaining({ defaultChatModelId: 'runtime-nawa-default-nemotron-bolt' }),
   )
   expect(saveEmbedding).not.toHaveBeenCalled()
 })
 it('allows model-only downloads without a runtime and disables connection actions', async () => {
   snapshot = { ...snapshot, runtime: null, reuseRuntime: false }
   await open()
-  await choose(0, false)
-  await choose(2, false)
-  await choose(3, false)
-  expect(host.querySelectorAll<HTMLInputElement>('input[type=checkbox]')[4].disabled).toBe(true)
-  expect(host.querySelectorAll<HTMLInputElement>('input[type=checkbox]')[4].checked).toBe(false)
+  await choose(labels.chatModel, false)
+  await choose(labels.runtimeChoice, false)
+  await choose(labels.office, false)
+  expect(checkbox(labels.start).disabled).toBe(true)
+  expect(checkbox(labels.start).checked).toBe(false)
   await submit()
   expect(install).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -164,10 +170,10 @@ it('allows model-only downloads without a runtime and disables connection action
 })
 it('allows downloading llama.cpp without downloading or activating any models', async () => {
   await open()
-  await choose(0, false)
-  await choose(1, false)
-  await choose(2, true)
-  await choose(3, false)
+  await choose(labels.chatModel, false)
+  await choose(labels.embeddingModel, false)
+  await choose(labels.runtimeChoice, true)
+  await choose(labels.office, false)
   await submit()
   expect(install).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -180,4 +186,20 @@ it('allows downloading llama.cpp without downloading or activating any models', 
   )
   expect(saveChat).not.toHaveBeenCalled()
   expect(saveEmbedding).not.toHaveBeenCalled()
+})
+it('includes the checked drafter only when the chat model is selected', async () => {
+  await open()
+  expect(checkbox(labels.draftModel).checked).toBe(false)
+  await choose(labels.draftModel, true)
+  await submit()
+  expect(install).toHaveBeenLastCalledWith(
+    expect.objectContaining({ chatModel: true, draftModel: true }),
+  )
+  await choose(labels.chatModel, false)
+  expect(checkbox(labels.draftModel).disabled).toBe(true)
+  expect(checkbox(labels.draftModel).checked).toBe(false)
+  await submit()
+  expect(install).toHaveBeenLastCalledWith(
+    expect.objectContaining({ chatModel: false, draftModel: false }),
+  )
 })

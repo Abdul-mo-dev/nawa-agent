@@ -17,14 +17,19 @@ import { localModelArguments } from '../../shared/local-model-command'
 import { LocalModelsService } from '../local-models/service'
 import { safeArchivePath } from '../local-models/downloads'
 import {
+  DEFAULT_CHAT_ASSET,
+  DEFAULT_DRAFT_ASSET,
   MODEL_ASSETS,
   engineAsset,
   engineAssets,
   officeAsset,
   vcAsset,
+  type ModelAsset,
   type SetupAsset,
 } from './assets'
 import { downloadAsset } from './download'
+
+const defaultChatProfileId = 'nawa-default-nemotron-bolt'
 
 interface Saved {
   dismissed?: boolean
@@ -41,7 +46,7 @@ interface Options {
   fetch?: typeof fetch
   ocrAvailable(): boolean
   run?: typeof runSetupProcess
-  assets?: SetupAsset[]
+  assets?: ModelAsset[]
   engines?: typeof engineAssets
   needsVc?: () => boolean
 }
@@ -280,6 +285,7 @@ export class RuntimeSetupService {
       ['chatModel', 'embeddingModel', 'runtime', 'office', 'startModels', 'useDefaults'].some(
         (key) => typeof (input as unknown as Record<string, unknown>)[key] !== 'boolean',
       ) ||
+      (input.draftModel !== undefined && typeof input.draftModel !== 'boolean') ||
       (!input.chatModel && !input.embeddingModel && !input.runtime && !input.office)
     )
       throw new Error(
@@ -299,7 +305,8 @@ export class RuntimeSetupService {
       const selectedModels = input.chatModel || input.embeddingModel
       const selectedAssets = (this.options.assets ?? MODEL_ASSETS).filter(
         (asset) =>
-          (input.chatModel && ['chat', 'template'].includes(asset.id)) ||
+          (input.chatModel &&
+            (asset.id === 'chat' || (input.draftModel && asset.id === 'draft'))) ||
           (input.embeddingModel && ['embedding', 'projector'].includes(asset.id)),
       )
       let executable = current.config.executablePath
@@ -465,12 +472,21 @@ export class RuntimeSetupService {
           input,
         )
         const next = [...current.config.profiles]
-        for (const profile of defaults)
-          if (!next.some((value) => value.id === profile.id)) next.push(profile)
+        for (const profile of defaults) {
+          const index = next.findIndex((value) => value.id === profile.id)
+          if (index < 0) next.push(profile)
+          else next[index] = profile
+        }
         await this.models.save({ executablePath: executable, profiles: next }, current.revision)
-        this.saved.profileIds = [
-          ...new Set([...(this.saved.profileIds ?? []), ...defaults.map((profile) => profile.id)]),
-        ]
+        // Setup offers one profile per role. Older profiles remain in Local Models.
+        this.saved.profileIds = next
+          .filter((profile) => {
+            const selected = defaults.find((item) => item.kind === profile.kind)
+            return selected
+              ? selected.id === profile.id
+              : this.saved.profileIds?.includes(profile.id)
+          })
+          .map((profile) => profile.id)
         const pending = (await this.inspect()).activationKinds
         if (input.useDefaults && executable)
           this.saved.activationKinds = [
@@ -549,14 +565,9 @@ export class RuntimeSetupService {
       await this.persist()
       await writeJson(join(this.directory, 'third-party-sources.json'), {
         version: 1,
-        models: (this.options.assets ?? MODEL_ASSETS)
-          .filter((asset) =>
-            existsSync(join(this.userData, 'local-models', 'defaults-v1', asset.name)),
-          )
-          .map((asset) => ({
-            ...asset,
-            license: 'Apache-2.0',
-          })),
+        models: (this.options.assets ?? MODEL_ASSETS).filter((asset) =>
+          existsSync(join(this.userData, 'local-models', 'defaults-v1', asset.name)),
+        ),
         runtime: {
           ...engineAsset(arch, input.backend),
           license: 'MIT',
@@ -598,11 +609,12 @@ export class RuntimeSetupService {
     root: string,
     existing: LocalModelProfile[],
     autoStart: boolean,
-    selection: Pick<RuntimeSetupOptions, 'chatModel' | 'embeddingModel'>,
+    selection: Pick<RuntimeSetupOptions, 'chatModel' | 'embeddingModel' | 'draftModel'>,
   ): Promise<LocalModelProfile[]> {
     const argument = (name: string, value = '') => ({ enabled: true, name, value })
+    const savedChat = existing.find((profile) => profile.id === defaultChatProfileId)
     const chatPort =
-      existing.find((profile) => profile.id === 'nawa-default-chat')?.port ??
+      savedChat?.port ??
       (selection.chatModel
         ? await freePort(
             8083,
@@ -619,38 +631,54 @@ export class RuntimeSetupService {
         : 8086)
     const common = { gpuLayers: 'auto' as const, threads: 0, pooling: 'model' as const, autoStart }
     const profiles: LocalModelProfile[] = []
-    if (selection.chatModel)
-      profiles.push(
-        existing.find((profile) => profile.id === 'nawa-default-chat') ?? {
-          ...common,
-          id: 'nawa-default-chat',
-          name: 'Gemma 4 E4B',
-          alias: 'gemma-4-e4b',
-          kind: 'chat',
-          port: chatPort,
-          contextSize: 65536,
-          modelPath: join(root, 'gemma-4-E4B_q4_0-it.gguf'),
-          arguments: [
-            argument('-b', '512'),
-            argument('-ub', '128'),
-            argument('-np', '2'),
-            argument('-fa', 'on'),
-            argument('-ctk', 'q8_0'),
-            argument('-ctv', 'q8_0'),
-            argument('--jinja'),
-            argument('--reasoning', 'off'),
-            argument('--reasoning-budget', '0'),
-            argument('--temp', '0.2'),
-            argument('--top-p', '0.85'),
-            argument('--top-k', '20'),
-            argument('--min-p', '0.05'),
-            argument('--n-predict', '1024'),
-            argument('--presence-penalty', '0'),
-            argument('--repeat-penalty', '1'),
-            argument('--chat-template-file', join(root, 'chat_template.jinja')),
-          ],
-        },
+    if (selection.chatModel) {
+      const chat: LocalModelProfile = savedChat ?? {
+        ...common,
+        id: defaultChatProfileId,
+        name: 'NVIDIA Nemotron 3.5 Bolt E4B',
+        alias: 'nemotron-bolt',
+        kind: 'chat',
+        port: chatPort,
+        contextSize: 65536,
+        modelPath: join(root, DEFAULT_CHAT_ASSET.name),
+        arguments: [
+          argument('-b', '512'),
+          argument('-ub', '128'),
+          argument('-np', '1'),
+          argument('-fa', 'on'),
+          argument('-ctk', 'q8_0'),
+          argument('-ctv', 'q8_0'),
+          argument('--jinja'),
+          argument('--reasoning', 'on'),
+          argument('--reasoning-budget', '4096'),
+          argument('--temp', '1.0'),
+          argument('--top-p', '0.95'),
+          argument('--n-predict', '16000'),
+        ],
+      }
+      const draftPath = join(root, DEFAULT_DRAFT_ASSET.name)
+      const draftArgs = [
+        argument('--spec-draft-model', draftPath),
+        argument('--spec-type', 'draft-dflash'),
+        argument('--spec-draft-n-max', '7'),
+        argument('--spec-draft-ngl', '999'),
+      ]
+      const usesDrafter = chat.arguments.some(
+        (arg) => arg.enabled && arg.name === '--spec-draft-model' && arg.value === draftPath,
       )
+      if (selection.draftModel === undefined || selection.draftModel === usesDrafter)
+        profiles.push(chat)
+      else {
+        const managed = new Set(draftArgs.map((arg) => arg.name))
+        profiles.push({
+          ...chat,
+          arguments: [
+            ...chat.arguments.filter((arg) => !managed.has(arg.name)),
+            ...(selection.draftModel ? draftArgs : []),
+          ],
+        })
+      }
+    }
     if (selection.embeddingModel)
       profiles.push(
         existing.find((profile) => profile.id === 'nawa-default-embedding') ?? {

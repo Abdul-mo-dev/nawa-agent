@@ -8,11 +8,20 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import JSZip from 'jszip'
 import { RuntimeSetupService } from '../src/main/runtime-setup/service'
 import { LocalModelsService } from '../src/main/local-models/service'
-import { MODEL_ASSETS } from '../src/main/runtime-setup/assets'
+import {
+  DEFAULT_CHAT_ASSET,
+  DEFAULT_DRAFT_ASSET,
+  MODEL_ASSETS,
+} from '../src/main/runtime-setup/assets'
 import { localModelArguments, localChatLimits } from '../src/shared/local-model-command'
 
 vi.mock('@nawa/electron-utils/legacy-office', () => ({
   findLibreOffice: vi.fn(async () => null),
+}))
+vi.mock('node:fs/promises', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:fs/promises')>()),
+  // These installs use tiny fixture files, independent of the host disk capacity.
+  statfs: async () => ({ bavail: 4 * 1024 * 1024, bsize: 4096 }),
 }))
 const gguf = Buffer.from([71, 71, 85, 70, 3, 0, 0, 0])
 const assets = MODEL_ASSETS.map((asset) => ({
@@ -54,7 +63,7 @@ const setup = (fetcher: typeof fetch = async () => new Response(gguf)) =>
     fetch: fetcher,
   })
 
-it('offers setup on a fresh install and saves portable defaults with the template and projector', async () => {
+it('installs Nemotron UD-IQ3_XXS with its embedded template and the embedding projector', async () => {
   const service = setup()
   expect((await service.inspect()).offer).toBe(true)
   const result = await service.install(install)
@@ -62,11 +71,27 @@ it('offers setup on a fresh install and saves portable defaults with the templat
   expect(result.needsActivation).toBe(true)
   expect(result.profiles).toHaveLength(2)
   const [chat, embedding] = result.profiles
-  expect(localChatLimits(chat)).toEqual({ contextTokens: 32768, outputTokens: 1024 })
+  expect(chat).toMatchObject({
+    id: 'nawa-default-nemotron-bolt',
+    alias: 'nemotron-bolt',
+    modelPath: join(
+      directory,
+      'local-models/defaults-v1/NVIDIA-Nemotron-3.5-Bolt-E4B-UD-IQ3_XXS.gguf',
+    ),
+  })
+  expect(localChatLimits(chat)).toEqual({ contextTokens: 65536, outputTokens: 16000 })
   const args = localModelArguments(chat)
-  expect(args[args.indexOf('--chat-template-file') + 1]).toBe(
-    join(directory, 'local-models/defaults-v1/chat_template.jinja'),
+  expect(chat.arguments).toEqual(
+    expect.arrayContaining([
+      { enabled: true, name: '--jinja', value: '' },
+      { enabled: true, name: '--reasoning', value: 'on' },
+      { enabled: true, name: '--reasoning-budget', value: '4096' },
+      { enabled: true, name: '--temp', value: '1.0' },
+      { enabled: true, name: '--top-p', value: '0.95' },
+    ]),
   )
+  expect(args).not.toContain('--chat-template-file')
+  expect(args).not.toContain('--spec-draft-model')
   expect(localModelArguments(embedding)).toContain(
     join(directory, 'local-models/defaults-v1/mmproj-embeddinggemma-2-Q8_0.gguf'),
   )
@@ -75,6 +100,12 @@ it('offers setup on a fresh install and saves portable defaults with the templat
   expect(
     JSON.parse(await readFile(join(directory, 'setup/chat.command.json'), 'utf8')).arguments,
   ).toEqual(args)
+  const sources = JSON.parse(
+    await readFile(join(directory, 'setup/third-party-sources.json'), 'utf8'),
+  )
+  expect(sources.models).toContainEqual(
+    expect.objectContaining({ name: DEFAULT_CHAT_ASSET.name, license: 'OpenMDW-1.1' }),
+  )
   // A crash before connection activation offers a finish step on the next launch.
   expect((await setup().inspect()).offer).toBe(true)
   await service.activated()
@@ -96,6 +127,72 @@ it('preserves customized profiles and reuses verified downloads on a retry', asy
   expect(fetcher).not.toHaveBeenCalled()
   current = await models.inspect()
   expect(current.config.profiles).toHaveLength(2)
+})
+it('downloads the optional DFlash model and toggles its launch arguments on the same chat profile', async () => {
+  const fetcher = vi.fn<typeof fetch>(async () => new Response(gguf))
+  const service = setup(fetcher)
+  const selection = { ...install, embeddingModel: false }
+  const enabled = await service.install({ ...selection, draftModel: true })
+  expect(enabled.state, enabled.error).toBe('ready')
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+    DEFAULT_CHAT_ASSET.url,
+    DEFAULT_DRAFT_ASSET.url,
+  ])
+  const requiredArgs = [
+    ['--spec-draft-model', join(directory, 'local-models/defaults-v1', DEFAULT_DRAFT_ASSET.name)],
+    ['--spec-type', 'draft-dflash'],
+    ['--spec-draft-n-max', '7'],
+    ['--spec-draft-ngl', '999'],
+  ]
+  for (const [name, value] of requiredArgs)
+    expect(enabled.profiles[0].arguments).toContainEqual({ enabled: true, name, value })
+
+  fetcher.mockClear()
+  const disabled = await service.install({ ...selection, draftModel: false })
+  expect(disabled.state, disabled.error).toBe('ready')
+  expect(disabled.profiles[0].id).toBe(enabled.profiles[0].id)
+  expect(disabled.profiles[0].arguments.some((arg) => arg.name.startsWith('--spec-'))).toBe(false)
+  expect(fetcher).not.toHaveBeenCalled()
+  expect(existsSync(join(directory, 'local-models/defaults-v1', DEFAULT_DRAFT_ASSET.name))).toBe(
+    true,
+  )
+})
+it('offers Nemotron as the setup chat default on upgrade and keeps the saved Gemma profile', async () => {
+  await setup().install({ ...install, chatModel: false })
+  const current = await models.inspect()
+  const legacy = {
+    ...current.config.profiles[0],
+    id: 'nawa-default-chat',
+    kind: 'chat' as const,
+    name: 'My Gemma profile',
+    alias: 'gemma-4-e4b',
+    port: 8083,
+    modelPath: join(directory, 'gemma-4-E4B_q4_0-it.gguf'),
+    arguments: [],
+  }
+  await writeFile(legacy.modelPath, gguf)
+  await models.save(
+    { ...current.config, profiles: [legacy, ...current.config.profiles] },
+    current.revision,
+  )
+  const statePath = join(directory, 'setup/settings-v1.json')
+  const prior = JSON.parse(await readFile(statePath, 'utf8'))
+  await writeFile(
+    statePath,
+    JSON.stringify({ ...prior, profileIds: [legacy.id, ...prior.profileIds] }),
+  )
+
+  const result = await setup().install({ ...install, embeddingModel: false })
+  expect(result.state, result.error).toBe('ready')
+  expect(result.activationKinds).toContain('chat')
+  const chats = result.profiles.filter((profile) => profile.kind === 'chat')
+  expect(chats).toHaveLength(1)
+  expect(chats[0].alias).toBe('nemotron-bolt')
+  expect(chats[0].port).not.toBe(legacy.port)
+  const saved = (await models.inspect()).config.profiles.find((profile) => profile.id === legacy.id)
+  expect(saved).toMatchObject(legacy)
+  const command = JSON.parse(await readFile(join(directory, 'setup/chat.command.json'), 'utf8'))
+  expect(command.arguments).toContain(chats[0].modelPath)
 })
 it('does not publish profiles after a download failure and can dismiss the first-run offer', async () => {
   const service = setup(async () => new Response('missing', { status: 404 }))
@@ -181,7 +278,7 @@ it('upgrades a managed CPU runtime to CUDA with both verified archives and expor
   expect((await models.inspect()).config.executablePath).toBe(join(root, 'llama-server.exe'))
   const command = JSON.parse(await readFile(join(directory, 'setup/chat.command.json'), 'utf8'))
   expect(command.executable).toBe(join(root, 'llama-server.exe'))
-  expect(command.arguments).toContain('--chat-template-file')
+  expect(command.arguments).toContain(result.profiles[0].modelPath)
   expect(command.arguments).toContain('auto')
 })
 it('does not publish an incomplete CUDA runtime when its redistributable download fails', async () => {
@@ -201,7 +298,7 @@ it('reports missing CUDA devices before downloading models instead of silently u
 })
 
 it.each([
-  ['chat', true, false, ['chat', 'template']],
+  ['chat', true, false, ['chat']],
   ['embedding', false, true, ['embedding', 'projector']],
 ] as const)(
   'downloads and configures only the selected %s model',
@@ -211,7 +308,7 @@ it.each([
     expect(result.state, result.error).toBe('ready')
     expect(result.profiles.map((profile) => profile.kind)).toEqual([kind])
     expect(result.activationKinds).toEqual([kind])
-    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(fetcher).toHaveBeenCalledTimes(ids.length)
     for (const asset of assets) {
       expect(existsSync(join(directory, 'local-models/defaults-v1', asset.name))).toBe(
         ids.includes(asset.id as never),

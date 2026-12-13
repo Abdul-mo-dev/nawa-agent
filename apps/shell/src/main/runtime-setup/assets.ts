@@ -5,25 +5,39 @@ export interface SetupAsset {
   bytes: number
   sha256: string
 }
+export type ModelAsset = SetupAsset & { license: string }
+
 const hf = (repo: string, revision: string, name: string) =>
   `https://huggingface.co/${repo}/resolve/${revision}/${name}?download=true`
-export const MODEL_ASSETS: SetupAsset[] = [
-  {
-    id: 'chat',
-    name: 'gemma-4-E4B_q4_0-it.gguf',
-    bytes: 5154941280,
-    sha256: '676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee',
-    url: hf(
-      'google/gemma-4-E4B-it-qat-q4_0-gguf',
-      '4b4a2c1d584be7264f87aac328a1bc739ce81b6c',
-      'gemma-4-E4B_q4_0-it.gguf',
-    ),
-  },
+const nemotronRepo = 'unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF'
+const nemotronRevision = 'b738967d6da3441a7d1c71fcec15e49e32e16ecd'
+const nemotronFile = 'NVIDIA-Nemotron-3.5-Bolt-E4B-UD-IQ3_XXS.gguf'
+export const DEFAULT_CHAT_ASSET: ModelAsset = {
+  id: 'chat',
+  name: nemotronFile,
+  bytes: 3703968960,
+  sha256: 'e678b2bdc79a31a6f954062fedeb43b41e5bab105c3743a4d1a1926f2a9be173',
+  url: hf(nemotronRepo, nemotronRevision, nemotronFile),
+  license: 'OpenMDW-1.1',
+}
+const drafterFile = 'dflash-NVIDIA-Nemotron-3.5-Bolt-E4B-Q8_0.gguf'
+export const DEFAULT_DRAFT_ASSET: ModelAsset = {
+  id: 'draft',
+  name: drafterFile,
+  bytes: 398892256,
+  sha256: '9a63662ae8395b8bfc1a1b00d7a9ef354120f172704bd6ba88d3870cf22d4d03',
+  url: hf(nemotronRepo, nemotronRevision, drafterFile),
+  license: 'OpenMDW-1.1',
+}
+export const MODEL_ASSETS: ModelAsset[] = [
+  DEFAULT_CHAT_ASSET,
+  DEFAULT_DRAFT_ASSET,
   {
     id: 'embedding',
     name: 'embeddinggemma-2-Q8_0.gguf',
     bytes: 309855456,
     sha256: '2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135',
+    license: 'Apache-2.0',
     url: hf(
       'ggml-org/embeddinggemma-2-GGUF',
       'bfcd298762cc34d0357ece5ebdd31791a3a374d8',
@@ -35,21 +49,11 @@ export const MODEL_ASSETS: SetupAsset[] = [
     name: 'mmproj-embeddinggemma-2-Q8_0.gguf',
     bytes: 554821024,
     sha256: 'c4a8a52691ecef40618438928bdf9e68379b854e24166f292592353db0aab64f',
+    license: 'Apache-2.0',
     url: hf(
       'ggml-org/embeddinggemma-2-GGUF',
       'bfcd298762cc34d0357ece5ebdd31791a3a374d8',
       'mmproj-embeddinggemma-2-Q8_0.gguf',
-    ),
-  },
-  {
-    id: 'template',
-    name: 'chat_template.jinja',
-    bytes: 18569,
-    sha256: '0a2c8073c878ab1da004bee933a998606537bbb62016310352c7285c3f01c5b5',
-    url: hf(
-      'google/gemma-4-E4B-it-qat-q4_0-unquantized',
-      '476025a01dbf99361c062bbeca3d6a76bb4c4566',
-      'chat_template.jinja',
     ),
   },
 ]
