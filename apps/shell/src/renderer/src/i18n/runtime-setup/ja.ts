@@ -7,7 +7,7 @@ export const ja = {
   size: 'チャットモデルは約 3.7 GB、埋め込みモデルとプロジェクターは約 865 MB です。llama.cpp は別途ダウンロードします。すべて導入する場合は空き容量 12 GiB、ローカルチャットにはメモリ 16 GB を推奨します。',
   downloads: 'ダウンロードする項目',
   chatModel: 'チャットモデル — NVIDIA Nemotron 3.5 Bolt E4B (UD-IQ3_XXS)',
-  draftModel: '応答を高速化する DFlash ドラフトモデル（任意、399 MB）',
+  draftModel: '応答を高速化する DFlash ドラフトモデル（任意、737 MB）',
   embeddingModel: '埋め込みモデル — EmbeddingGemma 2 とプロジェクター',
   runtimeChoice: 'llama.cpp をダウンロードして使用',
   afterDownload: '選択したモデルの設定',

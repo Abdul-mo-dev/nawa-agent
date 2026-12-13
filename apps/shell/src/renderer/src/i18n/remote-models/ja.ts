@@ -13,6 +13,8 @@ export const ja = {
   editProfile: 'リモートモデルを編集',
   name: '表示名',
   role: 'モデルの用途',
+  providerPreset: 'プロバイダー',
+  customProvider: 'カスタムプロバイダー',
   chat: 'チャット',
   embedding: '埋め込み',
   url: 'API ベース URL',

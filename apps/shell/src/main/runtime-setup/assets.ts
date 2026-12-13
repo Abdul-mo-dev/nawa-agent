@@ -20,13 +20,17 @@ export const DEFAULT_CHAT_ASSET: ModelAsset = {
   url: hf(nemotronRepo, nemotronRevision, nemotronFile),
   license: 'OpenMDW-1.1',
 }
-const drafterFile = 'dflash-NVIDIA-Nemotron-3.5-Bolt-E4B-Q8_0.gguf'
+const drafterFile = 'Nemotron-3.5-Bolt-E4B-DFlash-BF16.gguf'
 export const DEFAULT_DRAFT_ASSET: ModelAsset = {
   id: 'draft',
   name: drafterFile,
-  bytes: 398892256,
-  sha256: '9a63662ae8395b8bfc1a1b00d7a9ef354120f172704bd6ba88d3870cf22d4d03',
-  url: hf(nemotronRepo, nemotronRevision, drafterFile),
+  bytes: 736812096,
+  sha256: '8103aa42fd31fb661c3fbe8701d04d698ea2c5d09351dc3e8c9da639958de989',
+  url: hf(
+    'nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB-DFlash',
+    '0949a2eb7152ec6fda1a91ff9302aecbcd464fbf',
+    drafterFile,
+  ),
   license: 'OpenMDW-1.1',
 }
 export const MODEL_ASSETS: ModelAsset[] = [

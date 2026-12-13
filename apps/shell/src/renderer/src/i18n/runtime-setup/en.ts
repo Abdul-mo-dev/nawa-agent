@@ -6,7 +6,7 @@ export const en = {
   size: 'Chat downloads about 3.7 GB. Embeddings and the projector total about 865 MB. llama.cpp is a separate download. Installing all components can require 12 GiB of disk space. Local chat works best with at least 16 GB RAM.',
   downloads: 'Choose downloads',
   chatModel: 'Chat model — NVIDIA Nemotron 3.5 Bolt E4B (UD-IQ3_XXS)',
-  draftModel: 'DFlash drafter for faster chat (optional, 399 MB)',
+  draftModel: 'DFlash drafter for faster chat (optional, 737 MB)',
   embeddingModel: 'Embedding model — EmbeddingGemma 2 and projector',
   runtimeChoice: 'Download and use llama.cpp',
   afterDownload: 'For the selected models',

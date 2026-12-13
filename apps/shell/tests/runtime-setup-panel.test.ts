@@ -23,7 +23,7 @@ const profile = (kind: 'chat' | 'embedding') => ({
   name: kind,
   kind,
   modelPath: kind === 'chat' ? '/models/chat.gguf' : '/models/embeddinggemma-2-Q8_0.gguf',
-  alias: kind === 'chat' ? 'nemotron-bolt' : 'embeddinggemma-2',
+  alias: kind === 'chat' ? 'NVIDIA-Nemotron-3.5-Bolt-E4B' : 'embeddinggemma-2',
   port: kind === 'chat' ? 18083 : 18086,
   contextSize: kind === 'chat' ? 65536 : 8192,
   gpuLayers: 'auto' as const,

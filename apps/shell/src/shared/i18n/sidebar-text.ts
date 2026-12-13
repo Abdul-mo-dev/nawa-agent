@@ -738,6 +738,9 @@ export const sidebarArabic: Record<string, string> = {
   'Default for new chats': 'النموذج الافتراضي للمحادثات الجديدة',
   'Use current connection': 'استخدام الاتصال الحالي',
   'Add current model': 'إضافة النموذج الحالي',
+  'Add model by provider': 'إضافة نموذج حسب المزود',
+  'Provider for new model': 'مزود النموذج الجديد',
+  'Add model': 'إضافة نموذج',
   'Configure a connection, then save it as a profile to reuse in chats.':
     'أعدّ الاتصال، ثم احفظه كملف تعريف لإعادة استخدامه في المحادثات.',
   'Existing conversations keep their selected model. Save changes before using a new profile.':
@@ -873,6 +876,9 @@ const workspaceChatStrings: Record<string, Record<string, string>> = {
     'Saved locally': 'ローカルに保存済み',
     'Saving locally…': 'ローカルに保存中…',
     'Chat model': 'チャットモデル',
+    'Add model by provider': 'プロバイダーごとにモデルを追加',
+    'Provider for new model': '新しいモデルのプロバイダー',
+    'Add model': 'モデルを追加',
     Default: '既定',
     'configured model': '設定済みモデル',
     'Default provider model': 'プロバイダーの既定モデル',

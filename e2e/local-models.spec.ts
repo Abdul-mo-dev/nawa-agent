@@ -87,7 +87,10 @@ test('model overview shows both defaults, keeps advanced controls collapsed, and
       'embeddinggemma-2',
     )
     await expect(settingsPage.locator('.lm-default-badge')).toHaveCount(2)
-    await expect(settingsPage.locator('.set-pane [role="tablist"]')).toHaveCount(0)
+    await expect(settingsPage.locator('.set-pane [role="tablist"]')).toHaveCount(1)
+    await expect(
+      settingsPage.locator('.set-pane [role="tablist"] [aria-selected="true"]'),
+    ).toContainText('Local models')
     await expect(settingsPage.locator('.lm-editor')).toHaveCount(0)
     await expect(settingsPage.getByLabel('llama-server executable', { exact: true })).toBeHidden()
     await expect(settingsPage.getByLabel('Hugging Face repository', { exact: true })).toBeHidden()
@@ -152,7 +155,7 @@ for (const locale of [
       await expect(
         settingsPage.locator('[role="tab"][data-section="aiModel"][aria-selected="true"]'),
       ).toContainText(locale.title)
-      await expect(settingsPage.locator('.set-pane [role="tablist"]')).toHaveCount(0)
+      await expect(settingsPage.locator('.set-pane [role="tablist"]')).toHaveCount(1)
       await settingsPage.getByRole('button', { name: locale.add, exact: true }).click()
       await settingsPage.getByLabel(locale.role, { exact: true }).selectOption('embedding')
       await expect(settingsPage.getByLabel(locale.model, { exact: true })).toBeVisible()
@@ -218,16 +221,15 @@ test('official catalogs download verified llama.cpp and GGUF packages', async ()
     expect(result.download.state).toBe('completed')
     expect((await readFile(result.models[0].path)).subarray(0, 4).toString()).toBe('GGUF')
     const settingsPage = await openModels(launched)
-    await settingsPage.locator('.lm-download-section > summary').click()
-    await expect(settingsPage.getByLabel('Downloaded models', { exact: true })).toBeVisible()
-    await settingsPage
-      .getByLabel('Downloaded models', { exact: true })
-      .selectOption(result.models[0].path)
-    await settingsPage.getByRole('button', { name: 'Use model file', exact: true }).click()
+    await settingsPage.getByRole('tab', { name: 'Setup', exact: true }).click()
+    const repoCard = settingsPage
+      .locator('.lm-repo-card')
+      .filter({ hasText: 'nomic-ai/nomic-embed-text-v1.5-GGUF' })
+    await expect(repoCard).toBeVisible()
+    await repoCard.getByRole('button', { name: 'Use model file', exact: true }).click()
     await expect(settingsPage.getByLabel('GGUF model', { exact: true })).toHaveValue(
       result.models[0].path,
     )
-    await expect(settingsPage.locator('.lm-download-section')).not.toHaveAttribute('open')
   } finally {
     await closeAndSaveVideo(launched, 'local-model-downloads')
   }

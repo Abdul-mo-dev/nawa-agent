@@ -35,6 +35,9 @@ export interface LocalModelFile {
   path: string
   name: string
   bytes: number
+  /** Hugging Face owner/repository this file was downloaded from, when known. */
+  repository?: string
+  revision?: string
 }
 export interface LocalEngineAsset {
   id: number

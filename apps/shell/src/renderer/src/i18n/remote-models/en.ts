@@ -11,6 +11,8 @@ export const en = {
   editProfile: 'Edit remote model',
   name: 'Display name',
   role: 'Use this model for',
+  providerPreset: 'Provider',
+  customProvider: 'Custom provider',
   chat: 'Chat',
   embedding: 'Embeddings',
   url: 'API base URL',

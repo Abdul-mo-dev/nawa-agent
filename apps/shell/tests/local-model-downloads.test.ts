@@ -38,6 +38,25 @@ it('pins a GGUF revision, verifies every shard, and publishes the complete packa
   ).toBe(true)
   expect(manager.progress).toMatchObject({ state: 'completed', received: 16, total: 16 })
 })
+it('publishes files from one repository into a shared repository directory', async () => {
+  const names = ['a.gguf', 'b.gguf']
+  const fetcher = vi.fn(async (url: string | URL | Request) =>
+    String(url).includes('/api/') ? Response.json(catalog(names)) : new Response(gguf),
+  )
+  const manager = new ModelDownloads(directory, fetcher)
+  await manager.modelFiles('owner/model')
+  await manager.downloadModel('owner/model', revision, 'a.gguf')
+  await manager.downloadModel('owner/model', revision, 'b.gguf')
+  const library = await manager.models()
+  expect(library.map((f) => f.name)).toEqual(names)
+  expect(library[0].repository).toBe('owner/model')
+  expect(library[0].path).toBe(join(directory, 'models', 'owner', 'model', 'a.gguf'))
+  const manifest = JSON.parse(
+    await readFile(join(directory, 'models', 'owner', 'model', 'manifest.json'), 'utf8'),
+  )
+  expect(manifest.repository).toBe('owner/model')
+  expect(manifest.files.map((f: { name: string }) => f.name)).toEqual(names)
+})
 it('rejects corrupt downloads and removes partial packages', async () => {
   const manager = new ModelDownloads(directory, async (url) =>
     String(url).includes('/api/')

@@ -35,6 +35,7 @@ export function ChatModelsEditor({
 }) {
   const { s } = useSidebarText()
   const [expanded, setExpanded] = useState<string | null>(null)
+  const [addProvider, setAddProvider] = useState<AiProviderId | ''>('')
   const [testing, setTesting] = useState<string | null>(null)
   const [testingAgent, setTestingAgent] = useState(false)
   const [agentTests, setAgentTests] = useState<Record<string, AiGeneralAgentTest>>({})
@@ -80,12 +81,58 @@ export function ChatModelsEditor({
     onChange({ ...settings, chatModels: [...models, profile] })
     setExpanded(profile.id)
   }
+  const addProviderChoice = catalog.some((entry) => entry.id === addProvider)
+    ? (addProvider as AiProviderId)
+    : settings.provider
+  const addForProvider = () => {
+    const provider = addProviderChoice,
+      meta = catalog.find((entry) => entry.id === provider),
+      source = settings.providers[provider],
+      policy = modelPolicyOf(provider, source, settings.maxOutputTokens)
+    const profile: AiChatModel = {
+      id: crypto.randomUUID(),
+      name: `${meta?.label ?? provider} ${models.length + 1}`,
+      provider,
+      config: {
+        ...source,
+        model: source?.model ?? meta?.defaultModel ?? '',
+        baseUrl: source?.baseUrl ?? meta?.defaultBaseUrl ?? '',
+        policy: { ...source?.policy, outputTokens: policy.outputTokens },
+      },
+    }
+    onChange({ ...settings, chatModels: [...models, profile] })
+    setExpanded(profile.id)
+  }
   return (
     <section className="nawa-models-settings" aria-label={s('Saved chat models')}>
       <div className="nawa-models-title">
         <h4>{s('Saved chat models')}</h4>
         <button type="button" className="set-btn" onClick={add} disabled={models.length >= 64}>
           {s('+ Add current model')}
+        </button>
+      </div>
+      <div className="nawa-model-add-row">
+        <label>
+          {s('Add model by provider')}
+          <select
+            aria-label={s('Provider for new model')}
+            value={addProviderChoice}
+            onChange={(event) => setAddProvider(event.target.value as AiProviderId)}
+          >
+            {catalog.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className="set-btn"
+          onClick={addForProvider}
+          disabled={models.length >= 64 || !catalog.length}
+        >
+          {s('Add model')}
         </button>
       </div>
       <p>
@@ -130,6 +177,9 @@ export function ChatModelsEditor({
               <small>
                 {model.provider} · {model.config.model || s('Model ID required')}
               </small>
+              {settings.defaultChatModelId === model.id && (
+                <span className="nawa-model-badge">{s('Default')}</span>
+              )}
             </summary>
             <fieldset disabled={!!testing}>
               <div className="nawa-model-fields">

@@ -7,6 +7,8 @@ export type ModelCopy = { [K in keyof typeof en]: string }
 export function LocalProfileEditor({
   profile,
   executable,
+  engines,
+  executableDisabled,
   modelPaths,
   isNew,
   disabled,
@@ -17,12 +19,16 @@ export function LocalProfileEditor({
   update,
   changeKind,
   chooseModel,
+  chooseEngine,
+  onExecutable,
   save,
   close,
   remove,
 }: {
   profile: LocalModelProfile
   executable: string
+  engines: string[]
+  executableDisabled: boolean
   modelPaths: { path: string; name: string }[]
   isNew: boolean
   disabled: boolean
@@ -33,6 +39,8 @@ export function LocalProfileEditor({
   update(patch: Partial<LocalModelProfile>): void
   changeKind(kind: LocalModelProfile['kind']): void
   chooseModel(): void
+  chooseEngine(): void
+  onExecutable(path: string): void
   save(): void
   close(): void
   remove(): void
@@ -95,6 +103,21 @@ export function LocalProfileEditor({
         </div>
         <label className="lm-field">
           <span>{copy.model}</span>
+          {!!modelPaths.length && (
+            <select
+              className="set-input"
+              aria-label={copy.chooseDownloadedModel}
+              value={modelPaths.some((m) => m.path === profile.modelPath) ? profile.modelPath : ''}
+              onChange={(e) => update({ modelPath: e.target.value })}
+            >
+              <option value="">{copy.chooseDownloadedModel}</option>
+              {modelPaths.map((m) => (
+                <option key={m.path} value={m.path}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          )}
           <div className="lm-input-action">
             <input
               className="set-input"
@@ -108,6 +131,7 @@ export function LocalProfileEditor({
               {copy.browse}
             </button>
           </div>
+          <small className="lm-field-hint">{copy.modelHint}</small>
           <datalist id={`${id}-models`}>
             {modelPaths.map((m) => (
               <option key={m.path} value={m.path}>
@@ -115,6 +139,50 @@ export function LocalProfileEditor({
               </option>
             ))}
           </datalist>
+        </label>
+        <label className="lm-field">
+          <span>{copy.executable}</span>
+          <div className="lm-input-action">
+            <input
+              className="set-input"
+              aria-label={copy.executable}
+              dir="ltr"
+              disabled={executableDisabled}
+              value={executable}
+              onChange={(e) => onExecutable(e.target.value)}
+            />
+            <button
+              type="button"
+              className="set-btn"
+              disabled={executableDisabled}
+              onClick={chooseEngine}
+            >
+              {copy.browse}
+            </button>
+          </div>
+          {!!engines.length && (
+            <select
+              className="set-input"
+              aria-label={copy.installed}
+              disabled={executableDisabled}
+              value=""
+              onChange={(e) => onExecutable(e.target.value)}
+            >
+              <option value="">{copy.selectEngine}</option>
+              {engines.map((path) => (
+                <option key={path}>{path}</option>
+              ))}
+            </select>
+          )}
+          <small className="lm-field-hint">{copy.sharedRuntime}</small>
+        </label>
+        <label className="lm-check">
+          <input
+            type="checkbox"
+            checked={profile.autoStart}
+            onChange={(e) => update({ autoStart: e.target.checked })}
+          />
+          {copy.autoStart}
         </label>
         <details className="lm-advanced">
           <summary>{copy.advancedOptions}</summary>
@@ -179,15 +247,13 @@ export function LocalProfileEditor({
               </label>
             )}
           </div>
-          <label className="lm-check">
-            <input
-              type="checkbox"
-              checked={profile.autoStart}
-              onChange={(e) => update({ autoStart: e.target.checked })}
-            />
-            {copy.autoStart}
-          </label>
           <h5>{copy.arguments}</h5>
+          <div className="lm-argument lm-argument-head" aria-hidden="true">
+            <span>{copy.enabled}</span>
+            <span>{copy.argumentName}</span>
+            <span>{copy.argumentValue}</span>
+            <span />
+          </div>
           {profile.arguments.map((arg, index) => (
             <div className="lm-argument" key={index}>
               <input

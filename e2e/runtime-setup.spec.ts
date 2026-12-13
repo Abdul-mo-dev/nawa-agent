@@ -104,7 +104,7 @@ test('Office setup installs to a private path containing spaces and restores it 
     expect((await page.evaluate(() => window.nawaRuntimeSetup!.inspect())).office).toBeNull()
     if (!(await page.evaluate(async () => (await window.nawaRuntimeSetup!.inspect()).offer))) {
       page = await openSettingsPage(launched, { section: 'aiModel' })
-      await page.getByText('Default models and dependencies', { exact: true }).click()
+      await page.getByRole('tab', { name: 'Setup', exact: true }).click()
     }
     const panel = page.locator('.runtime-setup')
     await panel
@@ -147,6 +147,7 @@ for (const locale of [
     settings: 'Settings',
     models: 'AI & Models',
     summary: 'Default models and dependencies',
+    setup: 'Setup',
     install: 'Install and set up',
   },
   {
@@ -154,6 +155,7 @@ for (const locale of [
     settings: 'الإعدادات',
     models: 'الذكاء الاصطناعي والنماذج',
     summary: 'النماذج الافتراضية والمتطلبات',
+    setup: 'الإعداد',
     install: 'تثبيت وإعداد',
   },
   {
@@ -161,6 +163,7 @@ for (const locale of [
     settings: '設定',
     models: 'AI とモデル',
     summary: '既定モデルと必要なツール',
+    setup: 'セットアップ',
     install: 'インストールして設定',
   },
 ])
@@ -185,7 +188,7 @@ for (const locale of [
       await expect(
         settingsPage.locator('[role="tab"][data-section="aiModel"][aria-selected="true"]'),
       ).toContainText(locale.models)
-      await settingsPage.getByText(locale.summary, { exact: true }).click()
+      await settingsPage.getByRole('tab', { name: locale.setup, exact: true }).click()
       await expect(
         settingsPage.getByRole('button', { name: locale.install, exact: true }),
       ).toBeVisible()
@@ -272,7 +275,7 @@ test('default models install from verified cached assets, activate both connecti
       await welcome.locator('header button').click()
     }
     const settingsPage = await openSettingsPage(launched, { section: 'aiModel' })
-    await settingsPage.getByText('Default models and dependencies', { exact: true }).click()
+    await settingsPage.getByRole('tab', { name: 'Setup', exact: true }).click()
     const panel = settingsPage.locator('.runtime-setup')
     await expect(panel.locator('select')).toHaveValue('cuda')
     await panel.getByLabel('Install Office conversion when missing', { exact: true }).uncheck()
@@ -301,7 +304,7 @@ test('default models install from verified cached assets, activate both connecti
     expect(result.setup.profiles).toHaveLength(2)
     expect(result.models.config.executablePath).toContain('default-b11541-cuda-x64')
     expect(result.ai.defaultChatModelId).toBe('runtime-nawa-default-nemotron-bolt')
-    expect(result.ai.providers.custom?.model).toBe('nemotron-bolt')
+    expect(result.ai.providers.custom?.model).toBe('NVIDIA-Nemotron-3.5-Bolt-E4B')
     expect(result.rag.settings).toMatchObject({
       backend: 'local',
       enabled: true,

@@ -13,6 +13,7 @@ import type {
   RemoteEmbeddingSnapshot,
 } from '../../../shared/remote-models-api'
 import type { RagSettings } from '../../../shared/rag-api'
+import type { AiCatalogEntry } from '../../../shared/home-api'
 import { useI18n } from '../locale'
 import { remoteModelStrings } from '../i18n/strings-remote-models'
 import { usePanelActivity } from '../explorer/panel-state'
@@ -83,6 +84,7 @@ export function RemoteModelsSettings({
   const { lang } = useI18n(),
     copy = remoteModelStrings[lang],
     id = useId()
+  const [providers, setProviders] = useState<AiCatalogEntry[]>([])
   const [ai, setAi] = useState<AiSettings | null>(null)
   const [embeddings, setEmbeddings] = useState<RemoteEmbeddingSnapshot | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -110,6 +112,8 @@ export function RemoteModelsSettings({
     })),
     ...(embeddings?.profiles ?? []).map((profile) => ({ ...profile, role: 'embedding' as const })),
   ]
+  const chatRows = rows.filter((row) => row.role === 'chat'),
+    embeddingRows = rows.filter((row) => row.role === 'embedding')
   usePanelActivity(
     'provider',
     'remote-models',
@@ -119,6 +123,11 @@ export function RemoteModelsSettings({
         ? { kind: 'unsaved', text: copy.unsaved }
         : null,
   )
+  useEffect(() => {
+    try {
+      setProviders((window.aiOffice.getAiProviders?.() ?? []).filter((e) => e.defaultBaseUrl))
+    } catch {}
+  }, [])
   useEffect(() => onEditingChange(editing), [editing, onEditingChange])
   useEffect(() => onWorkingChange(working), [working, onWorkingChange])
   const reload = useCallback(async () => {
@@ -324,6 +333,47 @@ export function RemoteModelsSettings({
       />
     </label>
   )
+  const renderRow = (row: Row) => (
+    <article className="rm-row" key={`${row.role}:${row.id}`}>
+      <div className="rm-description">
+        <strong>{row.name}</strong>
+        <span>
+          {copy[row.role]} · <bdi>{row.model}</bdi>
+        </span>
+        <bdi>{row.baseUrl}</bdi>
+      </div>
+      <div className="rm-actions">
+        {isDefault(row) && <span className="rm-badge">{copy.current}</span>}
+        {!isDefault(row) && (
+          <button
+            type="button"
+            className="set-btn"
+            disabled={locked || !!draft}
+            onClick={() => void apply(row)}
+          >
+            {copy.use}
+          </button>
+        )}
+        <button
+          type="button"
+          className="set-btn"
+          disabled={locked || !!draft}
+          onClick={() => open(row)}
+        >
+          {copy.edit}
+        </button>
+        <button
+          type="button"
+          className="set-btn danger"
+          title={isDefault(row) ? copy.activeDelete : undefined}
+          disabled={locked || !!draft || isDefault(row)}
+          onClick={() => setConfirm(row)}
+        >
+          {copy.remove}
+        </button>
+      </div>
+    </article>
+  )
   if (!window.nawaRemoteEmbeddings)
     return (
       <p className="lm-error" role="alert">
@@ -351,46 +401,19 @@ export function RemoteModelsSettings({
       ) : !rows.length ? (
         <p className="lm-hint">{copy.empty}</p>
       ) : (
-        <div className="rm-list">
-          {rows.map((row) => (
-            <article className="rm-row" key={`${row.role}:${row.id}`}>
-              <div className="rm-description">
-                <strong>{row.name}</strong>
-                <span>
-                  {copy[row.role]} · <bdi>{row.model}</bdi>
-                </span>
-                <bdi>{row.baseUrl}</bdi>
-              </div>
-              <div className="rm-actions">
-                {isDefault(row) && <span className="rm-badge">{copy.current}</span>}
-                <button
-                  type="button"
-                  className="set-btn"
-                  disabled={locked || !!draft || (row.role === 'chat' && isDefault(row))}
-                  onClick={() => void apply(row)}
-                >
-                  {copy.use}
-                </button>
-                <button
-                  type="button"
-                  className="set-btn"
-                  disabled={locked || !!draft}
-                  onClick={() => open(row)}
-                >
-                  {copy.edit}
-                </button>
-                <button
-                  type="button"
-                  className="set-btn danger"
-                  title={isDefault(row) ? copy.activeDelete : undefined}
-                  disabled={locked || !!draft || isDefault(row)}
-                  onClick={() => setConfirm(row)}
-                >
-                  {copy.remove}
-                </button>
-              </div>
-            </article>
-          ))}
+        <div className="rm-groups">
+          {!!chatRows.length && (
+            <>
+              <h5 className="rm-group-title">{copy.chat}</h5>
+              <div className="rm-list">{chatRows.map(renderRow)}</div>
+            </>
+          )}
+          {!!embeddingRows.length && (
+            <>
+              <h5 className="rm-group-title">{copy.embedding}</h5>
+              <div className="rm-list">{embeddingRows.map(renderRow)}</div>
+            </>
+          )}
         </div>
       )}
       {draft && (
@@ -407,7 +430,6 @@ export function RemoteModelsSettings({
           </h4>
           <fieldset disabled={locked}>
             <div className="rm-fields">
-              {field('name', copy.name)}
               <label className="rm-field" htmlFor={`${id}-role`}>
                 <span>{copy.role}</span>
                 <select
@@ -426,6 +448,35 @@ export function RemoteModelsSettings({
                   <option value="embedding">{copy.embedding}</option>
                 </select>
               </label>
+              {!!providers.length && (
+                <label className="rm-field" htmlFor={`${id}-provider`}>
+                  <span>{copy.providerPreset}</span>
+                  <select
+                    id={`${id}-provider`}
+                    aria-label={copy.providerPreset}
+                    className="set-input"
+                    value={providers.find((p) => p.defaultBaseUrl === draft!.baseUrl)?.id ?? ''}
+                    onChange={(event) => {
+                      const preset = providers.find((p) => p.id === event.target.value)
+                      if (!preset?.defaultBaseUrl) return
+                      update({
+                        baseUrl: preset.defaultBaseUrl,
+                        model: '',
+                        policy: { ...draft!.policy, tested: undefined },
+                        ...(draft!.hasKey ? { key: '', hasKey: false } : {}),
+                      })
+                    }}
+                  >
+                    <option value="">{copy.customProvider}</option>
+                    {providers.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {field('name', copy.name)}
               {field('baseUrl', copy.url)}
               <label className="rm-field" htmlFor={`${id}-key`}>
                 <span>{copy.key}</span>

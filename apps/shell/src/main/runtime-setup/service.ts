@@ -617,10 +617,10 @@ export class RuntimeSetupService {
       savedChat?.port ??
       (selection.chatModel
         ? await freePort(
-            8083,
+            8080,
             existing.map((profile) => profile.port),
           )
-        : 8083)
+        : 8080)
     const embeddingPort =
       existing.find((profile) => profile.id === 'nawa-default-embedding')?.port ??
       (selection.embeddingModel
@@ -636,24 +636,37 @@ export class RuntimeSetupService {
         ...common,
         id: defaultChatProfileId,
         name: 'NVIDIA Nemotron 3.5 Bolt E4B',
-        alias: 'nemotron-bolt',
+        alias: 'NVIDIA-Nemotron-3.5-Bolt-E4B',
         kind: 'chat',
         port: chatPort,
         contextSize: 65536,
+        gpuLayers: 999,
         modelPath: join(root, DEFAULT_CHAT_ASSET.name),
         arguments: [
-          argument('-b', '512'),
-          argument('-ub', '128'),
-          argument('-np', '1'),
-          argument('-fa', 'on'),
-          argument('-ctk', 'q8_0'),
-          argument('-ctv', 'q8_0'),
           argument('--jinja'),
           argument('--reasoning', 'on'),
-          argument('--reasoning-budget', '4096'),
+          argument('--reasoning-format', 'auto'),
+          argument('--reasoning-budget', '8192'),
           argument('--temp', '1.0'),
           argument('--top-p', '0.95'),
-          argument('--n-predict', '16000'),
+          argument('--top-k', '0'),
+          argument('--min-p', '0.0'),
+          argument('--repeat-penalty', '1.0'),
+          argument('--presence-penalty', '0.0'),
+          argument('--frequency-penalty', '0.0'),
+          argument('--n-predict', '16384'),
+          argument('--batch-size', '2048'),
+          argument('--ubatch-size', '512'),
+          argument('--flash-attn', 'on'),
+          argument('--cache-type-k', 'q8_0'),
+          argument('--cache-type-v', 'q8_0'),
+          argument('--parallel', '1'),
+          argument('--cache-ram', '8192'),
+          argument('--cont-batching'),
+          argument('--no-context-shift'),
+          argument('--no-mmap'),
+          argument('--metrics'),
+          argument('--timeout', '600'),
         ],
       }
       const draftPath = join(root, DEFAULT_DRAFT_ASSET.name)

@@ -11,7 +11,11 @@ import {
   type LaunchedApp,
 } from './helpers'
 
-async function openModels(launched: LaunchedApp, models = 'AI & Models'): Promise<Page> {
+async function openModels(
+  launched: LaunchedApp,
+  models = 'AI & Models',
+  cloud = 'Cloud models',
+): Promise<Page> {
   const shell = launched.page
   const welcome = shell.getByRole('dialog').filter({ has: shell.locator('.runtime-setup') })
   if (await shell.evaluate(async () => (await window.nawaRuntimeSetup!.inspect()).offer)) {
@@ -24,6 +28,7 @@ async function openModels(launched: LaunchedApp, models = 'AI & Models'): Promis
     'aria-selected',
     'true',
   )
+  await page.getByRole('tab', { name: cloud, exact: true }).click()
   return page
 }
 
@@ -298,6 +303,7 @@ for (const locale of [
     lang: 'ar',
     settings: 'الإعدادات',
     models: 'الذكاء الاصطناعي والنماذج',
+    cloud: 'النماذج السحابية',
     remote: 'النماذج البعيدة',
     add: 'إضافة نموذج بعيد',
   },
@@ -305,6 +311,7 @@ for (const locale of [
     lang: 'ja',
     settings: '設定',
     models: 'AI とモデル',
+    cloud: 'クラウドモデル',
     remote: 'リモートモデル',
     add: 'リモートモデルを追加',
   },
@@ -316,7 +323,7 @@ for (const locale of [
       videoDir: `remote-models-${locale.lang}`,
     })
     try {
-      const page = await openModels(launched, locale.models)
+      const page = await openModels(launched, locale.models, locale.cloud)
       const panel = page.getByRole('region', { name: locale.remote, exact: true })
       await panel.getByRole('button', { name: locale.add, exact: true }).click()
       await expect(panel.locator('form select').first()).toHaveValue('chat')

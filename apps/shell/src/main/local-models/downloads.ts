@@ -262,7 +262,9 @@ export class ModelDownloads {
       throw new Error('The repository is missing one or more GGUF shards.')
     const id = randomUUID(),
       stage = join(this.directory, 'staging', id),
-      destination = join(this.directory, 'models', id)
+      // Files from one repository live together under models/<owner>/<repo>/ so
+      // additional files from the same repository join the existing folder.
+      destination = safeArchivePath(join(this.directory, 'models'), repo)
     await this.job(
       selected.name,
       chosen.reduce((sum, f) => sum + f.bytes, 0),
@@ -291,12 +293,25 @@ export class ModelDownloads {
             }
           }
           signal.throwIfAborted()
+          await mkdir(destination, { recursive: true })
+          for (const f of chosen) {
+            const target = safeArchivePath(destination, f.name)
+            await mkdir(dirname(target), { recursive: true })
+            await rm(target, { force: true })
+            await rename(safeArchivePath(stage, f.name), target)
+          }
+          const merged = new Map<string, RemoteModelFile>()
+          try {
+            const existing = JSON.parse(
+              await readFile(join(destination, 'manifest.json'), 'utf8'),
+            ) as { files?: RemoteModelFile[] }
+            for (const f of existing.files ?? []) merged.set(`${f.revision}\n${f.name}`, f)
+          } catch {}
+          for (const f of chosen) merged.set(`${f.revision}\n${f.name}`, f)
           await writeFile(
-            join(stage, 'manifest.json'),
-            JSON.stringify({ repository: repo, revision, files: chosen }, null, 2),
+            join(destination, 'manifest.json'),
+            JSON.stringify({ repository: repo, revision, files: [...merged.values()] }, null, 2),
           )
-          await mkdir(dirname(destination), { recursive: true })
-          await rename(stage, destination)
         } finally {
           await rm(stage, { recursive: true, force: true }).catch(() => {})
         }
@@ -392,6 +407,24 @@ export class ModelDownloads {
     }
     return result
   }
+  private async manifestFor(path: string): Promise<{ repository?: string; revision?: string }> {
+    const root = join(this.directory, 'models')
+    let dir = dirname(path)
+    while (dir !== root && dir.startsWith(root + sep)) {
+      try {
+        const parsed = JSON.parse(await readFile(join(dir, 'manifest.json'), 'utf8')) as {
+          repository?: unknown
+          revision?: unknown
+        }
+        return {
+          repository: typeof parsed.repository === 'string' ? parsed.repository : undefined,
+          revision: typeof parsed.revision === 'string' ? parsed.revision : undefined,
+        }
+      } catch {}
+      dir = dirname(dir)
+    }
+    return {}
+  }
   async models(): Promise<LocalModelFile[]> {
     const paths = await this.walk(
       join(this.directory, 'models'),
@@ -399,9 +432,22 @@ export class ModelDownloads {
         /\.gguf$/i.test(path) &&
         (!/-\d{5}-of-\d{5}\.gguf$/i.test(path) || /-00001-of-\d{5}\.gguf$/i.test(path)),
     )
-    return Promise.all(
-      paths.map(async (path) => ({ path, name: basename(path), bytes: (await stat(path)).size })),
+    const cache = new Map<string, { repository?: string; revision?: string }>()
+    const files = await Promise.all(
+      paths.map(async (path) => {
+        const dir = dirname(path)
+        if (!cache.has(dir)) cache.set(dir, await this.manifestFor(path))
+        const info = cache.get(dir) ?? {}
+        return {
+          path,
+          name: basename(path),
+          bytes: (await stat(path)).size,
+          repository: info.repository,
+          revision: info.revision,
+        }
+      }),
     )
+    return files.sort((a, b) => a.path.localeCompare(b.path))
   }
   async engines(): Promise<string[]> {
     return this.walk(join(this.directory, 'engines'), (path) =>

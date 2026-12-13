@@ -8,6 +8,15 @@
   display: grid;
   gap: 10px;
 }
+.rm-group-title {
+  margin: 18px 0 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.rm-groups .rm-group-title:first-child {
+  margin-top: 0;
+}
 .rm-row {
   display: flex;
   align-items: center;

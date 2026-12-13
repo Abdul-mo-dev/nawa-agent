@@ -73,21 +73,37 @@ it('installs Nemotron UD-IQ3_XXS with its embedded template and the embedding pr
   const [chat, embedding] = result.profiles
   expect(chat).toMatchObject({
     id: 'nawa-default-nemotron-bolt',
-    alias: 'nemotron-bolt',
+    alias: 'NVIDIA-Nemotron-3.5-Bolt-E4B',
+    gpuLayers: 999,
     modelPath: join(
       directory,
       'local-models/defaults-v1/NVIDIA-Nemotron-3.5-Bolt-E4B-UD-IQ3_XXS.gguf',
     ),
   })
-  expect(localChatLimits(chat)).toEqual({ contextTokens: 65536, outputTokens: 16000 })
+  expect(localChatLimits(chat)).toEqual({ contextTokens: 65536, outputTokens: 16384 })
   const args = localModelArguments(chat)
   expect(chat.arguments).toEqual(
     expect.arrayContaining([
       { enabled: true, name: '--jinja', value: '' },
       { enabled: true, name: '--reasoning', value: 'on' },
-      { enabled: true, name: '--reasoning-budget', value: '4096' },
+      { enabled: true, name: '--reasoning-budget', value: '8192' },
+      { enabled: true, name: '--reasoning-format', value: 'auto' },
       { enabled: true, name: '--temp', value: '1.0' },
       { enabled: true, name: '--top-p', value: '0.95' },
+      { enabled: true, name: '--top-k', value: '0' },
+      { enabled: true, name: '--min-p', value: '0.0' },
+      { enabled: true, name: '--n-predict', value: '16384' },
+      { enabled: true, name: '--batch-size', value: '2048' },
+      { enabled: true, name: '--ubatch-size', value: '512' },
+      { enabled: true, name: '--flash-attn', value: 'on' },
+      { enabled: true, name: '--cache-type-k', value: 'q8_0' },
+      { enabled: true, name: '--parallel', value: '1' },
+      { enabled: true, name: '--cache-ram', value: '8192' },
+      { enabled: true, name: '--cont-batching', value: '' },
+      { enabled: true, name: '--no-context-shift', value: '' },
+      { enabled: true, name: '--no-mmap', value: '' },
+      { enabled: true, name: '--metrics', value: '' },
+      { enabled: true, name: '--timeout', value: '600' },
     ]),
   )
   expect(args).not.toContain('--chat-template-file')
@@ -187,7 +203,7 @@ it('offers Nemotron as the setup chat default on upgrade and keeps the saved Gem
   expect(result.activationKinds).toContain('chat')
   const chats = result.profiles.filter((profile) => profile.kind === 'chat')
   expect(chats).toHaveLength(1)
-  expect(chats[0].alias).toBe('nemotron-bolt')
+  expect(chats[0].alias).toBe('NVIDIA-Nemotron-3.5-Bolt-E4B')
   expect(chats[0].port).not.toBe(legacy.port)
   const saved = (await models.inspect()).config.profiles.find((profile) => profile.id === legacy.id)
   expect(saved).toMatchObject(legacy)

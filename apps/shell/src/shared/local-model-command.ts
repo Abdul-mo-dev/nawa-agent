@@ -50,7 +50,12 @@ export function validateLocalModels(raw: unknown): LocalModelsConfig {
       name = text(p.name, 120),
       modelPath = text(p.modelPath, 4096)
     const alias = p.alias === undefined ? undefined : text(p.alias, 256)
-    if (!/^[a-zA-Z0-9-]+$/.test(id) || ids.has(id) || !name)
+    if (
+      !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(alias ?? id) ||
+      !/^[a-zA-Z0-9-]+$/.test(id) ||
+      ids.has(id) ||
+      !name
+    )
       throw new Error('Use unique profile IDs and a display name.')
     ids.add(id)
     if (p.kind !== 'chat' && p.kind !== 'embedding') throw new Error('Invalid model kind.')

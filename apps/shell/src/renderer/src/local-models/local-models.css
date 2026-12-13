@@ -16,6 +16,209 @@
   gap: 12px;
   margin-bottom: 24px;
 }
+.lm-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.lm-tab {
+  appearance: none;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 14px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+.lm-tab:hover {
+  color: var(--text-primary);
+}
+.lm-tab.is-active {
+  color: var(--text-primary);
+  border-bottom-color: var(--accent);
+}
+.lm-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.lm-run-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-content);
+}
+.lm-run-select {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 220px;
+  min-width: 0;
+  font-size: 12px;
+}
+.lm-run-toolbar .set-btn {
+  font-size: 12px;
+  padding: 6px 10px;
+}
+.lm-setup-block {
+  margin-bottom: 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.lm-setup-block h4 {
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+.lm-downloads-block {
+  margin-bottom: 24px;
+}
+.lm-repo-card {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  margin-bottom: 8px;
+}
+.lm-repo-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  background: none;
+  border: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  text-align: start;
+  cursor: pointer;
+}
+.lm-repo-head > span:nth-child(2) {
+  color: var(--text-secondary);
+  margin-inline-start: auto;
+}
+.lm-repo-body {
+  border-top: 1px solid var(--border);
+  padding: 10px 12px;
+  display: grid;
+  gap: 8px;
+}
+.lm-repo-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.lm-repo-file-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lm-repo-file-name small {
+  color: var(--text-secondary);
+}
+.lm-repo-file-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.lm-repo-file-actions .set-btn {
+  font-size: 12px;
+  padding: 6px 10px;
+}
+.lm-download-tools select[size] {
+  height: auto;
+}
+.lm-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.lm-jump .set-btn {
+  font-size: 12px;
+}
+.lm-step-block {
+  margin-bottom: 24px;
+}
+.lm-step-heading {
+  margin-bottom: 12px;
+}
+.lm-step-heading h4 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.lm-step-heading p {
+  margin: 0;
+}
+.lm-step-eyebrow {
+  margin: 0 0 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.lm-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+.lm-status-chip {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lm-status-chip.is-ready {
+  color: var(--success);
+}
+.lm-profile-group {
+  margin-top: 20px;
+}
+.lm-group-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.lm-group-heading h5 {
+  margin: 0;
+  font-size: 13px;
+}
+.lm-group-heading .set-btn {
+  margin-inline-start: auto;
+  font-size: 12px;
+  padding: 6px 10px;
+}
+.lm-inline-editor {
+  margin-bottom: 16px;
+}
+.lm-field-hint {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.lm-argument-head {
+  margin-bottom: 2px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.lm-editor-footer .set-btn.danger {
+  margin-inline-start: auto;
+}
 .lm-connection-card {
   min-width: 0;
   display: flex;
@@ -195,7 +398,7 @@
   padding-block: 12px;
 }
 .lm-editor {
-  margin-top: 16px;
+  margin-top: 8px;
   padding: 16px;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -262,8 +465,13 @@
 .lm-pending {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
-  margin-top: 12px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--accent-soft);
   font-size: 12px;
 }
 .lm-refresh {
@@ -306,6 +514,24 @@
 }
 .lm-download-tools .lm-actions {
   margin-block: 12px;
+}
+.lm-download-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.lm-download-picker select[size] {
+  width: 100%;
+}
+@media (max-width: 760px) {
+  .lm-download-picker {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (max-width: 640px) {
+  .lm-download-picker {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .lm-library-block,
 .lm-engine-download {

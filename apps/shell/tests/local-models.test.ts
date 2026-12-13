@@ -270,6 +270,23 @@ it('never deletes external models or a downloaded package referenced by a profil
   expect((await stat(model)).isFile()).toBe(true)
 })
 
+it('deletes one downloaded file at a time and removes the repository folder when empty', async () => {
+  service = new LocalModelsService(directory)
+  const repoDir = join(directory, 'models', 'owner', 'repo')
+  await mkdir(repoDir, { recursive: true })
+  const a = join(repoDir, 'a.gguf'),
+    b = join(repoDir, 'b.gguf')
+  await writeFile(a, await readFile(model))
+  await writeFile(b, await readFile(model))
+  await service.removeModel(a)
+  await expect(stat(a)).rejects.toMatchObject({ code: 'ENOENT' })
+  expect((await stat(b)).isFile()).toBe(true)
+  expect((await stat(repoDir)).isDirectory()).toBe(true)
+  await service.removeModel(b)
+  await expect(stat(repoDir)).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(stat(join(directory, 'models', 'owner'))).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
 it('starts only opted-in profiles and reports unexpected process exits', async () => {
   const child = fakeChild(),
     launch = vi.fn(() => child as unknown as ChildProcess)

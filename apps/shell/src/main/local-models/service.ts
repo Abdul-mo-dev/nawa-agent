@@ -1,7 +1,17 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, readFile, writeFile, rename, rm, stat, open } from 'node:fs/promises'
-import { isAbsolute, join, dirname, extname, relative, sep } from 'node:path'
+import {
+  mkdir,
+  readFile,
+  writeFile,
+  rename,
+  rm,
+  rmdir,
+  readdir,
+  stat,
+  open,
+} from 'node:fs/promises'
+import { isAbsolute, join, dirname, extname, sep } from 'node:path'
 import { createServer } from 'node:net'
 import type {
   LocalModelsConfig,
@@ -348,16 +358,61 @@ export class LocalModelsService {
       const files = await this.downloads.models()
       if (typeof path !== 'string' || !files.some((file) => file.path === path))
         throw new Error('Only models downloaded by Nawa can be deleted here.')
-      const packageId = relative(root, path).split(sep)[0]
-      if (!/^[a-f0-9-]{36}$/.test(packageId)) throw new Error('Invalid managed model directory.')
-      const packagePath = join(root, packageId)
+      const directory = dirname(path),
+        shard = /^(.*)-\d{5}-of-\d{5}\.gguf$/i.exec(files.find((f) => f.path === path)!.name)
+      const shardPrefix = shard?.[1]?.toLowerCase()
+      const isSibling = (candidate: string) =>
+        dirname(candidate) === directory &&
+        (!shardPrefix ||
+          new RegExp(
+            '^' + shardPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '-\\d{5}-of-\\d{5}\\.gguf$',
+            'i',
+          ).test(candidate.split(sep).pop() ?? ''))
+      // Collect every shard file on disk belonging to the same split model.
+      const onDisk = shard ? await readdir(directory).catch(() => [] as string[]) : []
+      const deletePaths = [
+        path,
+        ...onDisk
+          .filter(
+            (name) =>
+              name !== files.find((f) => f.path === path)!.name && isSibling(join(directory, name)),
+          )
+          .map((name) => join(directory, name)),
+      ]
       if (
-        config.profiles.some((p) =>
-          p.modelPath.toLowerCase().startsWith((packagePath + sep).toLowerCase()),
+        config.profiles.some(
+          (p) =>
+            deletePaths.some((target) => p.modelPath.toLowerCase() === target.toLowerCase()) ||
+            (shardPrefix !== undefined && isSibling(p.modelPath)),
         )
       )
         throw new Error('Remove this model from its saved profiles first.')
-      await rm(packagePath, { recursive: true })
+      for (const target of deletePaths) await rm(target, { force: true })
+      // Drop the deleted entries from the repository manifest, if any.
+      for (let dir: string | undefined = directory; dir && dir !== root; dir = dirname(dir)) {
+        try {
+          const manifest = JSON.parse(await readFile(join(dir, 'manifest.json'), 'utf8')) as {
+            files?: { name: string }[]
+          }
+          const remaining = (manifest.files ?? []).filter(
+            (entry) => !deletePaths.includes(join(dir, entry.name)),
+          )
+          if (remaining.length) {
+            manifest.files = remaining
+            await writeFile(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2))
+          } else await rm(join(dir, 'manifest.json'), { force: true })
+          break
+        } catch {}
+      }
+      // Prune now-empty directories up to (not including) the models root, so
+      // deleting a repository's last file removes the repository folder too.
+      for (let dir = directory; dir !== root && dir.startsWith(root + sep); dir = dirname(dir)) {
+        try {
+          await rmdir(dir)
+        } catch {
+          break
+        }
+      }
       return this.inspect()
     }
     const task = this.queue.then(run, run)

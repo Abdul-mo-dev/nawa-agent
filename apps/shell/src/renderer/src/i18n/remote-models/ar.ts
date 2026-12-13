@@ -12,6 +12,8 @@ export const ar = {
   editProfile: 'تعديل النموذج البعيد',
   name: 'اسم العرض',
   role: 'استخدام النموذج في',
+  providerPreset: 'المزود',
+  customProvider: 'مزود مخصص',
   chat: 'المحادثة',
   embedding: 'التضمينات',
   url: 'عنوان API الأساسي',
