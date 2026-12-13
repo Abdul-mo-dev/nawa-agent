@@ -90,7 +90,8 @@ function SourceStatusContent({
   const unavailable = values.filter(
     (value) => value.access === 'detached' || value.source?.availability !== 'available',
   ).length
-  const summary = `${labels.sources}: ${JSON.parse(key).length}${changed ? ` · ${changed} ${labels.changed}` : ''}${unavailable ? ` · ${unavailable} ${labels.unavailable}` : ''}`
+  const count = JSON.parse(key).length
+  const summary = `${labels.sources}: ${count}${changed ? ` · ${changed} ${labels.changed}` : ''}${unavailable ? ` · ${unavailable} ${labels.unavailable}` : ''}`
   const content = (
     <>
       <button type="button" disabled={busy} onClick={() => void refresh(true)}>
@@ -296,7 +297,7 @@ function SourceStatusContent({
   if (management)
     return <div className="chat-source-status-body nawa-source-management">{content}</div>
   return (
-    <SourceStatusMenu lang={lang} summary={summary}>
+    <SourceStatusMenu lang={lang} summary={summary} compactSummary={String(count)}>
       {(close) => (
         <>
           {content}

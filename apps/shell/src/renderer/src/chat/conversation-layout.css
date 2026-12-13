@@ -136,3 +136,24 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.ws-chat-empty .ws-chat-choose-files {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-block-start: 18px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font: 500 13px/1.5 var(--gs-font-sans);
+  cursor: pointer;
+}
+.ws-chat-empty .ws-chat-choose-files:hover {
+  background: var(--bg-hover);
+}
+.ws-chat-empty .ws-chat-choose-files:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

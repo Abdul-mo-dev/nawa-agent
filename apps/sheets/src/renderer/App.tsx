@@ -469,7 +469,7 @@ import {
   shiftVisualForStructuralOp,
 } from './edit-journal'
 import { shiftPinnedCells } from './formula-closure'
-import { getLang, t, aiLangDirective } from './i18n/locale'
+import { getLang, t, aiLangDirective, useI18n } from './i18n/locale'
 import { planStillMatches } from './lazy-plan'
 import { lastSurvivingScreenLine, netAxisDelta, screenToFile } from './view-transform'
 import { selectionFormatEquals, toSelectionFormat, type SelectionFormat } from './selection-format'
@@ -557,6 +557,7 @@ export function App({
 }: {
   queuedWorkbookAtBoot?: boolean
 }): React.JSX.Element {
+  const { lang } = useI18n()
   const adapterRef = useRef(new InMemoryWorkbookAdapter(initialSnapshot))
   const univerRef = useRef<UniverRuntime | null>(null)
   const lazyWorkbookRef = useRef<LazyWorkbookState | null>(null)
@@ -5060,7 +5061,7 @@ export function App({
       if (context?.modelId !== undefined) setRendererChatModel(context.modelId)
     },
     busy: aiBusy,
-    lang: getLang(),
+    lang,
     getKey: () => {
       const ids = chatRefIdsRef.current
       return ids ? `${ids.projectId}:${ids.chatId}` : null
@@ -5407,7 +5408,7 @@ export function App({
       {viewImage && (
         <ImageViewer
           src={viewImage}
-          lang={getLang()}
+          lang={lang}
           labels={{
             zoomIn: t('appZoomIn'),
             zoomOut: t('appZoomOut'),

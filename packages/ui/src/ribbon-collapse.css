@@ -38,3 +38,41 @@
 .ribbon-expand-btn {
   margin-left: 4px;
 }
+
+/* Editor views can sit beside Files. Contain the quick-access controls and
+   tabs locally so the window never scrolls the document out of view. */
+.ribbon-collapsible > .ribbon-tabs {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+  white-space: nowrap;
+}
+.ribbon-collapsible > .ribbon-tabs > :is(button, .autosave-toggle, .file-tab-wrap) {
+  flex-shrink: 0;
+}
+.ribbon-collapsible > .ribbon-tabs :is(button, input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* The native window owns the drag region on detached windows. Inside
+   the shell this row is editor content, including its scrollbar. */
+.ribbon-collapsible > .ribbon-tabs:not(.ribbon-tabs-mac, .ribbon-tabs-win) {
+  -webkit-app-region: no-drag;
+}
+.ribbon-tabs .file-tab-wrap {
+  anchor-name: --editor-file-menu;
+}
+.ribbon-tabs .file-tab-wrap .file-menu {
+  position: fixed;
+  position-anchor: --editor-file-menu;
+  inset: auto;
+  top: calc(anchor(bottom) + 2px);
+  inset-inline-start: anchor(start);
+  max-block-size: calc(100vh - 60px);
+  overflow-y: auto;
+}

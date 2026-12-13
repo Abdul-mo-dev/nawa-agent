@@ -1,4 +1,12 @@
-import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  nativeTheme,
+  type IpcMainInvokeEvent,
+  type WebContents,
+} from 'electron'
+import { tabStripOverlay } from './title-bar-overlay'
 import {
   SETTINGS_WINDOW_CHANNEL,
   SETTINGS_WINDOW_CLOSE,
@@ -102,6 +110,13 @@ export function registerSettingsWindow(options: Options) {
       title: 'Nawa — Settings',
       show: false,
       autoHideMenuBar: true,
+      // Match the main window’s native controls and draggable title area.
+      ...(process.platform === 'darwin'
+        ? { titleBarStyle: 'hiddenInset' as const, vibrancy: 'sidebar' as const }
+        : {
+            titleBarStyle: 'hidden' as const,
+            titleBarOverlay: tabStripOverlay(nativeTheme.shouldUseDarkColors),
+          }),
       backgroundColor: options.backgroundColor(),
       webPreferences: {
         preload: options.preload,
@@ -113,6 +128,14 @@ export function registerSettingsWindow(options: Options) {
     window = created
     let rendererCrashed = false
     created.setMenu(null)
+    if (process.platform !== 'darwin') {
+      const refreshOverlay = () => {
+        if (!created.isDestroyed())
+          created.setTitleBarOverlay(tabStripOverlay(nativeTheme.shouldUseDarkColors))
+      }
+      nativeTheme.on('updated', refreshOverlay)
+      created.once('closed', () => nativeTheme.off('updated', refreshOverlay))
+    }
     created.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     created.webContents.on('will-navigate', (event) => {
       if (event.url.split('#')[0] !== source.href) event.preventDefault()

@@ -10,7 +10,16 @@ import { RagBadge, useRagStatuses } from '../rag/RagStatus'
 import { AnalyticsBadge, useAnalyticsStatuses } from '../analytics/AnalyticsStatus'
 import type { SelectedFileActions } from './IndexSelectedButton'
 import { fileChatSelection, fileIndexAction } from './file-chat-actions'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { activeSession, ShellNavigation, useAgentSessions } from '../navigation/ShellNavigation'
 import {
   initialShellPanel,
@@ -40,10 +49,11 @@ import { SourceManagementPanel } from '../SourceStatus'
 import { chatUxLabels } from '../i18n/strings-chat-ux'
 import { requestSourceManagement, sourceManagementPaths } from '../source-management-events'
 import { FilePreview } from '../FilePreview'
+import { collectFolderFiles, folderChecks } from './folder-selection'
 import { DirectoryTree } from './Tree'
 import { FileList } from './FileList'
 import { FolderGlyph, Icon } from './Icons'
-import { Dialog, Menu, Splitter, ToolButton, useEditorSlot } from './Controls'
+import { Dialog, Menu, Splitter, useEditorSlot } from './Controls'
 import type { MenuAction } from './Controls'
 import { useDirectories } from './useDirectories'
 import { explorerText } from './strings'
@@ -148,6 +158,24 @@ export function ExplorerHome({ editorTab }: Props) {
   const [history, setHistory] = useState<Navigation>({ entries: [{ kind: 'home' }], index: 0 })
   const [revision, setRevision] = useState(0)
   const [selected, setSelected] = useState(new Set<string>())
+  // Later checkbox choices take precedence over an in-flight recursive selection.
+  // Each request tracks the paths explicitly changed while its listing was loading.
+  const pendingFolders = useRef(new Map<string, Set<string>>())
+  const [selectingFolders, setSelectingFolders] = useState(() => new Set<string>())
+  useEffect(() => {
+    const pending = pendingFolders.current
+    return () => pending.clear()
+  }, [])
+  const cancelFolderSelection = useCallback(() => {
+    if (!pendingFolders.current.size) return
+    pendingFolders.current.clear()
+    setSelectingFolders(new Set())
+  }, [])
+  const clearSelection = useCallback(() => {
+    cancelFolderSelection()
+    setSelected(new Set())
+    anchor.current = null
+  }, [cancelFolderSelection])
   const selectedRef = useRef(selected)
   selectedRef.current = selected
   const [treeItems, setTreeItems] = useState<Item[]>([])
@@ -163,6 +191,9 @@ export function ExplorerHome({ editorTab }: Props) {
   const [groupPaths, setGroupPaths] = useState<string[] | null>(null)
   const anchor = useRef<string | null>(null)
   const [search, setSearch] = useState('')
+  const [filterOpen, setFilterOpen] = useState(false)
+  const filterButton = useRef<HTMLButtonElement>(null)
+  const filterPopup = useRef<HTMLDivElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -226,14 +257,15 @@ export function ExplorerHome({ editorTab }: Props) {
   const showFiles = panel === 'files'
   const compactShell = windowWidth < 900
   const inspectorVisible = !editorActive
-  const effectivePanelWidth = Math.min(
-    panelWidth,
-    Math.max(260, windowWidth - (compactShell ? 60 : 420)),
-  )
+  // Reserve 280px for an explicitly opened file chat and 240px for the
+  // document. Keep the limit stable when switching back to workspace chat.
+  const maxPanelWidth = Math.min(560, windowWidth - 60 - (compactShell ? 0 : 4 + 520))
+  const effectivePanelWidth = Math.min(panelWidth, Math.max(0, maxPanelWidth))
   const title = folder
     ? basename(folder)
     : t(location.kind === 'home' ? 'files' : (location.kind as 'recent' | 'starred'))
   const suspended =
+    filterOpen ||
     !!menu ||
     !!dialog ||
     !!groupPaths ||
@@ -476,13 +508,13 @@ export function ExplorerHome({ editorTab }: Props) {
       setPanel('files')
       setHistory((old) => visit(old, next))
       if (next.kind === 'folder') setChatFolder(next.path)
-      if (options?.clearSelection) setSelected(new Set())
+      if (options?.clearSelection) clearSelection()
       anchor.current = null
       if (!options?.preserveFilter) setSearch('')
       setHistoryOpen(false)
       setNotice(null)
     },
-    [],
+    [clearSelection],
   )
   const toggleCollection = (kind: 'recent' | 'starred') => {
     const previousFolder = history.entries
@@ -593,8 +625,46 @@ export function ExplorerHome({ editorTab }: Props) {
     )
   }, [allItems, treeMode, search, prefs.sort, prefs.descending, dateLocale])
   // Checked sources stay explicit while users browse folders, collections and previews.
+  const checks = folderChecks(roots, directory, selected)
+  const toggleFolder = async (path: string) => {
+    const pending = pendingFolders.current
+    anchor.current = null
+    const deselect = pending.has(path) || checks.checked.has(path)
+    for (const [root, exceptions] of pending) {
+      if (isWithin(root, path)) pending.delete(root)
+      else if (isWithin(path, root)) exceptions.add(path)
+    }
+    if (deselect) {
+      setSelectingFolders(new Set(pending.keys()))
+      setSelected((old) => new Set([...old].filter((file) => !isWithin(file, path))))
+      return
+    }
+    const exceptions = new Set<string>()
+    pending.set(path, exceptions)
+    setSelectingFolders(new Set(pending.keys()))
+    const cancelled = () => pending.get(path) !== exceptions
+    try {
+      const result = await collectFolderFiles(path, loadDirectory, cancelled)
+      if (!result || cancelled() || !rootFor(path, registeredRoots.current)) return
+      if (result.incomplete) notify(t('unavailable'), true)
+      for (const file of result.files) knownTreeItems.current.set(file.path, file)
+      const include = result.files
+        .map((file) => file.path)
+        .filter((file) => {
+          for (const exception of exceptions) if (isWithin(file, exception)) return false
+          return true
+        })
+      setSelected((old) => new Set([...old, ...include]))
+    } finally {
+      if (!cancelled()) {
+        pending.delete(path)
+        setSelectingFolders(new Set(pending.keys()))
+      }
+    }
+  }
+  const currentItems = new Map(allItems.map((item) => [item.path, item]))
   const selectedItems = [...selected].flatMap((path) => {
-    const item = allItems.find((entry) => entry.path === path) ?? knownTreeItems.current.get(path)
+    const item = currentItems.get(path) ?? knownTreeItems.current.get(path)
     return item ? [item] : []
   })
   const selectedFileScope = fileChatSelection(
@@ -613,15 +683,29 @@ export function ExplorerHome({ editorTab }: Props) {
     options: { toggle?: boolean; range?: boolean; additive?: boolean },
   ) => {
     for (const item of items) knownTreeItems.current.set(item.path, item)
+    if (options.toggle && knownTreeItems.current.get(path)?.kind === 'folder') {
+      void toggleFolder(path)
+      return
+    }
+    if (!options.toggle || options.range) cancelFolderSelection()
+    else
+      for (const [parent, exceptions] of pendingFolders.current) {
+        if (isWithin(path, parent)) exceptions.add(path)
+      }
     if (options.range)
-      setSelected((previous) =>
-        selectRange(
-          items.map((item) => item.path),
-          anchor.current,
-          path,
-          previous,
-          !!options.additive,
-        ),
+      setSelected(
+        (previous) =>
+          new Set(
+            [
+              ...selectRange(
+                items.map((item) => item.path),
+                anchor.current,
+                path,
+                previous,
+                !!options.additive,
+              ),
+            ].filter((entry) => knownTreeItems.current.get(entry)?.kind === 'file'),
+          ),
       )
     else if (options.toggle) {
       setSelected((previous) => {
@@ -637,11 +721,13 @@ export function ExplorerHome({ editorTab }: Props) {
     }
   }
   const selectAll = (toggle = false) => {
+    cancelFolderSelection()
     for (const item of items) knownTreeItems.current.set(item.path, item)
+    const files = items.filter((item) => item.kind === 'file')
     setSelected((old) =>
-      toggle && items.length > 0 && items.every((item) => old.has(item.path))
-        ? new Set([...old].filter((path) => !items.some((item) => item.path === path)))
-        : new Set([...old, ...items.map((item) => item.path)]),
+      toggle && files.length > 0 && files.every((item) => old.has(item.path))
+        ? new Set([...old].filter((path) => !files.some((item) => item.path === path)))
+        : new Set([...old, ...files.map((item) => item.path)]),
     )
   }
   const beginDialog = (next: DialogState) => {
@@ -729,7 +815,6 @@ export function ExplorerHome({ editorTab }: Props) {
   const ask = (list: Item[]) => {
     setChatMode('workspace')
     setPanel('files')
-    void window.aiOfficeTabs.activate('home').catch(failure)
     if (!list.length) {
       showAssistant()
       return
@@ -740,9 +825,22 @@ export function ExplorerHome({ editorTab }: Props) {
       else navigate({ kind: 'home' })
     }
     for (const item of list) knownTreeItems.current.set(item.path, item)
+    cancelFolderSelection()
     setSelected(new Set(list.map((item) => item.path)))
     showAssistant()
   }
+  const chatAction = (list: Item[]): MenuAction => ({
+    id: 'chat-selection',
+    label: t(
+      list.every((item) => item.kind === 'file')
+        ? list.length === 1
+          ? 'chatWithFile'
+          : 'chatWithFiles'
+        : 'ask',
+    ),
+    icon: 'chat',
+    action: () => ask(list),
+  })
   const fileActions = (list: Item[], isRoot = false): MenuAction[] => {
     const one = list.length === 1 ? list[0] : undefined,
       protectedSelection = isRoot || list.some(protectedItem)
@@ -767,17 +865,7 @@ export function ExplorerHome({ editorTab }: Props) {
           if (one) openItem(one)
         },
       },
-      {
-        label: t(
-          selection.files.length === list.length
-            ? list.length === 1
-              ? 'chatWithFile'
-              : 'chatWithFiles'
-            : 'ask',
-        ),
-        icon: 'chat',
-        action: () => ask(list),
-      },
+      chatAction(list),
       ...(selection.files.length
         ? [
             ...(indexing.searchable || selection.tables.length
@@ -824,6 +912,7 @@ export function ExplorerHome({ editorTab }: Props) {
       },
       { label: t('copy'), icon: 'copy', shortcut: 'Ctrl+C', action: () => beginCopy(list) },
       {
+        id: 'paste',
         label: t('paste'),
         icon: 'paste',
         shortcut: 'Ctrl+V',
@@ -923,13 +1012,13 @@ export function ExplorerHome({ editorTab }: Props) {
     const list = selected.has(item.path) ? selectedItems : [item]
     setMenu({ x: event.clientX, y: event.clientY, actions: [], items: [...list], isRoot })
   }
-  const toolbarMenu = (event: MouseEvent, actions: MenuAction[]) => {
+  const toolbarMenu = (event: MouseEvent, actions: MenuAction[], items?: Item[]) => {
     const trigger = event.currentTarget as HTMLElement
     const rect = event.currentTarget.getBoundingClientRect()
     setMenu((current) =>
       current?.anchor === trigger
         ? null
-        : { x: rect.left, y: rect.bottom + 6, actions, anchor: trigger },
+        : { x: rect.left, y: rect.bottom + 6, actions, items, anchor: trigger },
     )
   }
   const sortActions = (): MenuAction[] => [
@@ -951,6 +1040,9 @@ export function ExplorerHome({ editorTab }: Props) {
     },
   ]
   const fileOptionsActions = (): MenuAction[] => [
+    ...(selectingFolders.size && !selectedItems.length
+      ? [{ label: t('clearSelection'), icon: 'close' as const, action: clearSelection }]
+      : []),
     {
       label: t('openFile'),
       icon: 'fileOpen',
@@ -1032,8 +1124,34 @@ export function ExplorerHome({ editorTab }: Props) {
       divider: true,
       action: () => changePrefs({ compact: !prefs.compact }),
     },
+    ...(!treeMode
+      ? (['details', 'tiles'] as const).map((view) => ({
+          label: t(view),
+          checked: prefs.view === view,
+          action: () => changePrefs({ view }),
+        }))
+      : []),
     { label: t('resetFileView'), action: () => setPrefs({ ...DEFAULT_PREFERENCES }) },
   ]
+  const menuRows = (): MenuAction[] => {
+    if (!menu?.items) return menu?.actions ?? []
+    const actions = fileActions(menu.items, menu.isRoot)
+    if (menu.anchor?.dataset.fileMenu !== 'options') return actions
+    return [
+      chatAction(menu.items),
+      {
+        label: t('selectionActions'),
+        icon: 'files',
+        children: actions.filter(
+          (action) => action.id !== 'chat-selection' && action.id !== 'paste' && !action.disabled,
+        ),
+      },
+      { label: t('clearSelection'), icon: 'close', action: clearSelection },
+      ...menu.actions
+        .filter((action) => !action.disabled)
+        .map((action, index) => (index === 0 ? { ...action, divider: true } : action)),
+    ]
+  }
   const commitDialog = async () => {
     if (!dialog || busy) return
     if ((dialog.kind === 'newFolder' || dialog.kind === 'rename') && !validName(name)) {
@@ -1064,8 +1182,7 @@ export function ExplorerHome({ editorTab }: Props) {
         if (files.length) await window.aiOffice.deleteFiles(files)
         for (const item of dialog.items.filter((item) => item.kind === 'folder'))
           await window.aiOffice.deleteFolder(item.path)
-        setSelected(new Set())
-        anchor.current = null
+        clearSelection()
       } else if (dialog.kind === 'conflicts') {
         await moveFiles(dialog.paths, dialog.destination, true)
         return
@@ -1106,11 +1223,44 @@ export function ExplorerHome({ editorTab }: Props) {
   const focusSearch = useCallback(() => {
     setPanel('files')
     setHistoryOpen(false)
+    setFilterOpen(true)
     requestAnimationFrame(() => {
       searchInput.current?.focus()
       searchInput.current?.select()
     })
   }, [])
+  useLayoutEffect(() => {
+    if (!filterOpen) return
+    const popup = filterPopup.current
+    const panel = filterButton.current?.closest('aside')
+    if (!showFiles || !popup || !panel) {
+      setFilterOpen(false)
+      return
+    }
+    const position = () => {
+      const rect = panel.getBoundingClientRect()
+      const width = popup.offsetWidth
+      const right = rect.right + 8
+      const left = rect.left - width - 8
+      const beside = right + width <= window.innerWidth - 8 ? right : left >= 8 ? left : null
+      popup.style.left = (beside ?? Math.max(8, rect.right - width - 8)) + 'px'
+      popup.style.top = rect.top + (beside === null ? 46 : 6) + 'px'
+    }
+    position()
+    searchInput.current?.focus()
+    const dismiss = (event: Event) => {
+      const target = event.target as Node
+      if (!popup.contains(target) && !filterButton.current?.contains(target)) setFilterOpen(false)
+    }
+    document.addEventListener('pointerdown', dismiss, true)
+    document.addEventListener('focusin', dismiss, true)
+    window.addEventListener('resize', position)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss, true)
+      document.removeEventListener('focusin', dismiss, true)
+      window.removeEventListener('resize', position)
+    }
+  }, [filterOpen, showFiles, effectivePanelWidth, dir])
   const upPath =
     folder && currentRootPath && !samePath(folder, currentRootPath) ? parentPath(folder) : null
   const keyboardRef = useRef({
@@ -1203,13 +1353,13 @@ export function ExplorerHome({ editorTab }: Props) {
         void commands.paste()
       } else if (e.key === 'Escape' && !input) {
         closeMenu()
-        setSelected(new Set())
+        clearSelection()
         setCutItems([])
       }
     }
     window.addEventListener('keydown', keyboard)
     return () => window.removeEventListener('keydown', keyboard)
-  }, [closeMenu, focusSearch, showFiles])
+  }, [clearSelection, closeMenu, focusSearch, showFiles])
 
   const crumbPath = folder
   const crumbRoot = crumbPath ? rootFor(crumbPath, roots) : undefined
@@ -1248,6 +1398,7 @@ export function ExplorerHome({ editorTab }: Props) {
       data-shell-panel={panel ?? 'none'}
       style={{ '--shell-panel-width': `${effectivePanelWidth}px` } as CSSProperties}
       onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return
         if (event.key !== 'Escape' || event.defaultPrevented || panel === null || historyOpen)
           return
         if (
@@ -1296,17 +1447,90 @@ export function ExplorerHome({ editorTab }: Props) {
           className="nawa-shell-section"
           data-section={panel ?? 'none'}
           hidden={panel === null}
-          aria-labelledby="shell-section-title"
+          aria-label={sectionTitle}
           dir={dir}
         >
           <header className="nawa-section-header">
-            <h2 id="shell-section-title">{sectionTitle}</h2>
+            <h2 id="shell-section-title">
+              {location.kind === 'home' ? (
+                sectionTitle
+              ) : (
+                <button
+                  type="button"
+                  className="nawa-file-location"
+                  aria-label={`${t('breadcrumb')}: ${title}`}
+                  title={folder ?? title}
+                  aria-haspopup="menu"
+                  data-file-menu="location"
+                  aria-expanded={menu?.anchor?.dataset.fileMenu === 'location'}
+                  onClick={(event) =>
+                    toolbarMenu(event, [
+                      { label: sectionTitle, action: () => navigate({ kind: 'home' }) },
+                      ...crumbs.map((crumb) => ({
+                        label: crumb.name,
+                        checked: crumb.path === folder,
+                        action: () => navigate({ kind: 'folder', path: crumb.path }),
+                      })),
+                    ])
+                  }
+                >
+                  <span dir="auto">{title}</span>
+                  <Icon name="down" size={14} />
+                </button>
+              )}
+            </h2>
             <div
               className="nawa-files-header-actions"
               role="group"
               aria-label={t('files')}
               hidden={!showFiles}
             >
+              <button
+                type="button"
+                ref={filterButton}
+                className="ex-tool"
+                data-testid="shell-files-filter"
+                title={search ? t('folderFilter') + ' · ' + search : t('folderFilter')}
+                aria-label={t('folderFilter')}
+                aria-expanded={filterOpen}
+                aria-controls={filterOpen ? 'shell-file-filter' : undefined}
+                aria-description={search || undefined}
+                aria-pressed={!!search}
+                onClick={() => (filterOpen ? setFilterOpen(false) : focusSearch())}
+              >
+                <Icon name="search" size={16} />
+              </button>
+              <button
+                type="button"
+                className="ex-tool"
+                aria-label={t('sort')}
+                title={t('sort')}
+                aria-haspopup="menu"
+                data-file-menu="sort"
+                aria-expanded={menu?.anchor?.dataset.fileMenu === 'sort'}
+                onClick={(event) => toolbarMenu(event, sortActions())}
+              >
+                <Icon name="sort" />
+              </button>
+              <button
+                type="button"
+                className="ex-tool ex-file-options"
+                aria-label={homeText('moreActions')}
+                title={homeText('moreActions')}
+                aria-haspopup="menu"
+                data-file-menu="options"
+                aria-expanded={menu?.anchor?.dataset.fileMenu === 'options'}
+                onClick={(event) =>
+                  toolbarMenu(
+                    event,
+                    fileOptionsActions(),
+                    selectedItems.length ? selectedItems : undefined,
+                  )
+                }
+              >
+                <Icon name="more" />
+              </button>
+
               <button
                 type="button"
                 className="ex-tool"
@@ -1384,139 +1608,6 @@ export function ExplorerHome({ editorTab }: Props) {
               })
             }}
           >
-            <div className="nawa-file-filter-row">
-              <label className="nawa-file-filter" htmlFor="shell-file-filter">
-                <Icon name="search" size={16} />
-                <input
-                  id="shell-file-filter"
-                  ref={searchInput}
-                  type="search"
-                  aria-label={t('folderFilter')}
-                  placeholder={`${t('folderFilter')}…`}
-                  value={search}
-                  onChange={(event) => {
-                    setSearch(event.target.value)
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Escape' && search) {
-                      event.preventDefault()
-                      event.stopPropagation()
-                      setSearch('')
-                    }
-                  }}
-                />
-              </label>
-              <button
-                type="button"
-                className="ex-tool"
-                aria-label={t('sort')}
-                title={t('sort')}
-                aria-haspopup="menu"
-                data-file-menu="sort"
-                aria-expanded={menu?.anchor?.dataset.fileMenu === 'sort'}
-                onClick={(event) => toolbarMenu(event, sortActions())}
-              >
-                <Icon name="sort" />
-              </button>
-              <button
-                type="button"
-                className="ex-tool ex-file-options"
-                aria-label={homeText('moreActions')}
-                title={homeText('moreActions')}
-                aria-haspopup="menu"
-                data-file-menu="options"
-                aria-expanded={menu?.anchor?.dataset.fileMenu === 'options'}
-                onClick={(event) => toolbarMenu(event, fileOptionsActions())}
-              >
-                <Icon name="more" />
-              </button>
-            </div>
-            {location.kind !== 'home' && (
-              <header className="ex-address-row">
-                <nav aria-label={t('breadcrumb')} className="ex-breadcrumbs nawa-file-breadcrumbs">
-                  <span className="ex-crumb">
-                    <button type="button" onClick={() => navigate({ kind: 'home' })}>
-                      {t('files')}
-                    </button>
-                  </span>
-                  {crumbs.length ? (
-                    crumbs.map((crumb, index) => (
-                      <span className="ex-crumb" key={crumb.path}>
-                        <Icon name="chevron" size={11} />
-                        <button
-                          type="button"
-                          aria-current={index === crumbs.length - 1 ? 'page' : undefined}
-                          onClick={() => navigate({ kind: 'folder', path: crumb.path })}
-                          title={crumb.path}
-                        >
-                          {crumb.name}
-                        </button>
-                      </span>
-                    ))
-                  ) : (
-                    <span className="ex-crumb">
-                      <Icon name="chevron" size={11} />
-                      <span aria-current="page">{title}</span>
-                    </span>
-                  )}
-                </nav>
-              </header>
-            )}
-            {selectedItems.length > 0 && (
-              <div className="ex-selection-bar" role="group" aria-label={t('selectionActions')}>
-                <span
-                  className="ex-selection-summary"
-                  role="status"
-                  title={selectedItems.map((item) => item.path).join('\n')}
-                >
-                  {selectedItems.length.toLocaleString(dateLocale)} {t('selected')}
-                  {selectedItems.some(
-                    (item) => !items.some((visible) => visible.path === item.path),
-                  ) && (
-                    <span className="ex-selection-hidden"> · {t('includesHiddenSelection')}</span>
-                  )}
-                </span>
-                <button
-                  type="button"
-                  className="ex-selection-chat"
-                  onClick={() => ask(selectedItems)}
-                >
-                  <Icon name="chat" size={16} />
-                  <span>{t('chatSelection')}</span>
-                </button>
-                <button
-                  type="button"
-                  className="ex-tool"
-                  aria-label={t('selectionActions')}
-                  title={t('selectionActions')}
-                  aria-haspopup="menu"
-                  data-file-menu="selection"
-                  aria-expanded={menu?.anchor?.dataset.fileMenu === 'selection'}
-                  onClick={(event) => {
-                    const trigger = event.currentTarget
-                    const rect = event.currentTarget.getBoundingClientRect()
-                    setMenu((current) =>
-                      current?.anchor === trigger
-                        ? null
-                        : {
-                            x: rect.left,
-                            y: rect.bottom + 6,
-                            actions: [],
-                            items: [...selectedItems],
-                            anchor: trigger,
-                          },
-                    )
-                  }}
-                >
-                  <Icon name="more" size={16} />
-                </button>
-                <ToolButton
-                  icon="close"
-                  label={t('clearSelection')}
-                  onClick={() => setSelected(new Set())}
-                />
-              </div>
-            )}
             {notice && (
               <div
                 className={`ex-notice${notice.error ? ' is-error' : ''}`}
@@ -1548,7 +1639,9 @@ export function ExplorerHome({ editorTab }: Props) {
                       active={showFiles && treeMode}
                       filter={treeMode ? search : ''}
                       preferences={prefs}
-                      selected={selected}
+                      selected={new Set([...selected, ...checks.checked])}
+                      mixed={checks.mixed}
+                      selecting={selectingFolders}
                       cutPaths={cutPaths}
                       onVisibleItemsChange={updateTreeItems}
                       onSelect={(item, options) => {
@@ -1592,6 +1685,27 @@ export function ExplorerHome({ editorTab }: Props) {
                       </button>
                     </div>
                   )}
+                  {treeMode &&
+                    search.trim() &&
+                    roots.length > 0 &&
+                    !rootsLoading &&
+                    !treeItems.some(
+                      (item) => item.kind === 'file' || directory(item.path)?.loading,
+                    ) && (
+                      <div className="nawa-filter-empty" role="status">
+                        <span>{t('noVisibleMatches')}</span>
+                        <button
+                          type="button"
+                          className="ex-secondary"
+                          onClick={() => {
+                            setSearch('')
+                            filterButton.current?.focus()
+                          }}
+                        >
+                          {t('clearSearch')}
+                        </button>
+                      </div>
+                    )}
                 </div>
                 <SidebarPattern />
               </div>
@@ -1690,27 +1804,13 @@ export function ExplorerHome({ editorTab }: Props) {
               )}
             </div>
 
-            <footer className="ex-status" title={t('fileInteractionHint')}>
-              <span>
-                {items.length.toLocaleString(dateLocale)} {t('items')}
-              </span>
-              <span className="ex-toolbar-spacer" />
-              {!treeMode && (
-                <>
-                  <ToolButton
-                    icon="list"
-                    label={t('details')}
-                    pressed={prefs.view === 'details'}
-                    onClick={() => changePrefs({ view: 'details' })}
-                  />
-                  <ToolButton
-                    icon="grid"
-                    label={t('tiles')}
-                    pressed={prefs.view === 'tiles'}
-                    onClick={() => changePrefs({ view: 'tiles' })}
-                  />
-                </>
-              )}
+            <footer
+              className="ex-status ex-selection-bar"
+              role="status"
+              aria-busy={selectingFolders.size > 0}
+              title={chatFiles.join('\n')}
+            >
+              {chatFiles.length.toLocaleString(dateLocale)} {t('selected')}
             </footer>
           </div>
         </aside>
@@ -1720,7 +1820,7 @@ export function ExplorerHome({ editorTab }: Props) {
             className="nawa-section-splitter"
             value={effectivePanelWidth}
             min={300}
-            max={Math.min(560, windowWidth - 420)}
+            max={maxPanelWidth}
             reverse={dir === 'rtl'}
             onChange={setPanelWidth}
           />
@@ -1829,13 +1929,39 @@ export function ExplorerHome({ editorTab }: Props) {
           />
         </main>
       </div>
-      {menu && (
-        <Menu
-          {...menu}
-          actions={menu.items ? fileActions(menu.items, menu.isRoot) : menu.actions}
-          onClose={closeMenu}
-        />
+      {filterOpen && showFiles && (
+        <div
+          className="nawa-file-filter-popup"
+          dir={dir}
+          ref={filterPopup}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'Escape' || event.key === 'Enter') {
+              event.preventDefault()
+              event.stopPropagation()
+              if (event.key === 'Escape') setSearch('')
+              setFilterOpen(false)
+              filterButton.current?.focus()
+            }
+          }}
+        >
+          <label className="nawa-file-filter" htmlFor="shell-file-filter">
+            <Icon name="search" size={16} />
+            <input
+              id="shell-file-filter"
+              ref={searchInput}
+              type="search"
+              aria-label={t('folderFilter')}
+              placeholder={`${t('folderFilter')}…`}
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value)
+              }}
+            />
+          </label>
+        </div>
       )}
+      {menu && <Menu {...menu} actions={menuRows()} onClose={closeMenu} />}
       {groupPaths && (
         <StarredGroupPicker
           paths={groupPaths}

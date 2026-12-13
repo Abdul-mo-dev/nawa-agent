@@ -6,6 +6,7 @@ import {
   closeAndSaveVideo,
   waitForPageWithUrl,
   screenshotPath,
+  closeSettingsPage,
   openSettingsPage,
 } from './helpers'
 
@@ -21,10 +22,7 @@ test('AI panel side persists across restart and updates an open Docs tab without
       settingsPage.getByRole('button', { name: 'AI sidebar position', exact: true }),
     ).toContainText('Right')
     await settingsPage.screenshot({ path: screenshotPath('ai-panel-side-settings') })
-    await Promise.all([
-      settingsPage.waitForEvent('close'),
-      settingsPage.locator('.set-close').click(),
-    ])
+    await closeSettingsPage(launched, settingsPage)
     const modelName = 'Local file-chat model profile with a deliberately long descriptive name'
     await page.evaluate(async (name) => {
       const settings = await window.aiOffice.getAiSettings()
@@ -53,7 +51,7 @@ test('AI panel side persists across restart and updates an open Docs tab without
     expect((await dock.boundingBox())!.x).toBeGreaterThan((await content.boundingBox())!.x)
     const draft = editor.locator('.ai-composer textarea')
     const model = editor
-      .locator('.ai-input-box .ai-input-footer')
+      .locator('.nawa-composer-toolbar')
       .getByRole('combobox', { name: 'Chat model', exact: true })
     await model.selectOption('file-composer-model')
     await expect(model).toHaveAttribute(
@@ -61,14 +59,16 @@ test('AI panel side persists across restart and updates an open Docs tab without
       `${modelName} · local-model-with-a-long-file-chat-server-name (custom)`,
     )
     await expect(model).toHaveCSS('text-overflow', 'ellipsis')
-    expect((await model.boundingBox())!.y).toBeGreaterThan((await draft.boundingBox())!.y)
+    expect((await model.boundingBox())!.y).toBeLessThan((await draft.boundingBox())!.y)
     await draft.fill('Keep this unsent draft when switching sides')
 
-    await editor.getByRole('button', { name: 'Move AI panel to the left', exact: true }).click()
+    await editor.locator('.nawa-chat-options-button').click()
+    await editor.getByRole('menuitem', { name: 'Move AI panel to the left', exact: true }).click()
     await expect(editor.locator('html')).toHaveAttribute('data-ai-panel-side', 'left')
     expect((await dock.boundingBox())!.x).toBeLessThan((await content.boundingBox())!.x)
     await expect(draft).toHaveValue('Keep this unsent draft when switching sides')
-    await editor.getByRole('button', { name: 'Move AI panel to the right', exact: true }).click()
+    await editor.locator('.nawa-chat-options-button').click()
+    await editor.getByRole('menuitem', { name: 'Move AI panel to the right', exact: true }).click()
     await expect(editor.locator('html')).toHaveAttribute('data-ai-panel-side', 'right')
     const before = (await dock.boundingBox())!.width
     const resizer = editor.locator('.ai-panel-resizer')

@@ -12,6 +12,7 @@ interface Position {
   top: number
   left: number
   width: number
+  height?: number
   maxHeight: number
 }
 
@@ -19,6 +20,7 @@ interface Position {
 export function historyPopupPosition({
   anchor,
   sidebar,
+  rail,
   placement,
   rtl,
   viewportWidth,
@@ -26,6 +28,7 @@ export function historyPopupPosition({
 }: {
   anchor: Rect
   sidebar?: Rect
+  rail?: Rect
   placement: HistoryPlacement
   rtl: boolean
   viewportWidth: number
@@ -33,24 +36,32 @@ export function historyPopupPosition({
 }): Position {
   const margin = 12
   const gap = 8
-  let width = Math.max(0, Math.min(420, viewportWidth - margin * 2))
-  const maxHeight = Math.max(0, Math.min(560, viewportHeight * 0.7, viewportHeight - margin * 2))
   const beside = placement === 'sidebar'
-  const edge = sidebar ?? anchor
+  const railBounds = beside ? rail : undefined
+  let width = Math.max(0, Math.min(railBounds ? 300 : 420, viewportWidth - margin * 2))
+  const edge = railBounds ?? sidebar ?? anchor
   if (beside) {
     const available = rtl ? edge.left - gap - margin : viewportWidth - edge.right - gap - margin
     // At narrow widths the popup may overlap navigation so its contents remain usable.
     if (available >= 240) width = Math.min(width, available)
   }
-  const left = beside
+  const desiredLeft = beside
     ? rtl
       ? edge.left - width - gap
       : edge.right + gap
     : rtl
       ? anchor.left
       : anchor.right - width
+  const left = Math.max(margin, Math.min(desiredLeft, viewportWidth - width - margin))
+  if (railBounds) {
+    // The rail shares the main panel's grid row, below the window title bar.
+    const top = Math.max(0, railBounds.top)
+    const height = Math.max(0, Math.min(railBounds.bottom, viewportHeight) - top)
+    return { left, top, width, height, maxHeight: height }
+  }
+  const maxHeight = Math.max(0, Math.min(560, viewportHeight * 0.7, viewportHeight - margin * 2))
   return {
-    left: Math.max(margin, Math.min(left, viewportWidth - width - margin)),
+    left,
     top: Math.max(
       margin,
       Math.min(beside ? anchor.top : anchor.bottom + gap, viewportHeight - maxHeight - margin),
@@ -95,9 +106,11 @@ export function useHistoryPopup({
       anchor.closest('.nawa-shell-rail') ??
       anchor.closest('.ex-navigation') ??
       anchor.closest('.ex-quick-nav')
+    const bounds = navigation?.getBoundingClientRect()
     const next = historyPopupPosition({
       anchor: anchor.getBoundingClientRect(),
-      sidebar: navigation?.getBoundingClientRect(),
+      sidebar: bounds,
+      rail: navigation?.classList.contains('nawa-shell-rail') ? bounds : undefined,
       placement,
       rtl,
       viewportWidth: window.innerWidth,
@@ -108,6 +121,7 @@ export function useHistoryPopup({
       old.top === next.top &&
       old.left === next.left &&
       old.width === next.width &&
+      old.height === next.height &&
       old.maxHeight === next.maxHeight
         ? old
         : next,

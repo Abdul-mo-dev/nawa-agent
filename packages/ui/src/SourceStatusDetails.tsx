@@ -97,12 +97,14 @@ export function SourceStatusDetails({
 
 export function SourceStatusMenu({
   lang,
+  compactSummary,
   summary,
   children,
   onOpen,
 }: {
   lang: Lang
   summary?: string
+  compactSummary?: string
   children: ReactNode | ((close: () => void) => ReactNode)
   onOpen?(): void
 }) {
@@ -112,6 +114,7 @@ export function SourceStatusMenu({
       lang={lang}
       label={labels.details}
       summary={summary ?? labels.sources}
+      compactSummary={compactSummary}
       className="chat-source-menu"
       buttonClassName="chat-source-menu-button"
       panelClassName="chat-source-status-body chat-source-status-menu"

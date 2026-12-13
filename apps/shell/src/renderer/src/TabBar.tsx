@@ -444,30 +444,37 @@ export function TabBar() {
   return (
     <div className="tab-bar">
       <div className="tab-bar-drag-spacer" />
-      <div className="tab-bar-brand" data-testid="shell-window-brand" role="img" aria-label="Nawa">
-        <NawaIcon size={26} />
-      </div>
-      {!IS_MAC && (
-        <button
-          className="tab-app-menu-btn"
-          title={t('appMenu')}
-          aria-label={t('appMenu')}
-          aria-haspopup="menu"
-          onClick={(event) => {
-            const rect = event.currentTarget.getBoundingClientRect()
-            void window.aiOfficeTabs.showAppMenu(Math.round(rect.left), Math.round(rect.bottom))
-          }}
+      <div className="tab-bar-identity">
+        <div
+          className="tab-bar-brand"
+          data-testid="shell-window-brand"
+          role="img"
+          aria-label="Nawa"
         >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path
-              d="M4 7h16M4 12h16M4 17h16"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-            />
-          </svg>
-        </button>
-      )}
+          <NawaIcon size={26} />
+        </div>
+        {!IS_MAC && (
+          <button
+            className="tab-app-menu-btn"
+            title={t('appMenu')}
+            aria-label={t('appMenu')}
+            aria-haspopup="menu"
+            onClick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect()
+              void window.aiOfficeTabs.showAppMenu(Math.round(rect.left), Math.round(rect.bottom))
+            }}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M4 7h16M4 12h16M4 17h16"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
+        )}
+      </div>
       <div
         className={`tab-strip ${dragVisual ? 'dragging' : ''} ${dockX !== null ? 'dock-target' : ''}`}
         ref={stripRef}

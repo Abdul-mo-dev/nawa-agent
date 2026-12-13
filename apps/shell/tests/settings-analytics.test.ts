@@ -89,8 +89,10 @@ describe('Settings analytics consent', () => {
     await click(consent!)
     expect(persist).toHaveBeenLastCalledWith(false)
     expect(consent?.getAttribute('aria-checked')).toBe('true')
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Could not save')
 
     await click(consent!)
+    expect(host.querySelector('[role="alert"]')).toBeNull()
     expect(consent?.getAttribute('aria-checked')).toBe('false')
   })
 })
@@ -142,7 +144,13 @@ describe('Settings AutoSave default', () => {
     )
     expect(toggle?.getAttribute('aria-checked')).toBe('true')
 
+    persist.mockRejectedValueOnce(new Error('Settings are read-only'))
     await click(toggle!)
+    expect(toggle?.getAttribute('aria-checked')).toBe('true')
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Could not save')
+
+    await click(toggle!)
+    expect(host.querySelector('[role="alert"]')).toBeNull()
     expect(persist).toHaveBeenLastCalledWith(false)
     expect(toggle?.getAttribute('aria-checked')).toBe('false')
   })

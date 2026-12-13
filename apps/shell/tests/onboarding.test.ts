@@ -17,6 +17,12 @@ let host: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+  }
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -45,8 +51,11 @@ async function click(selector: string): Promise<void> {
 }
 
 describe('analytics consent in onboarding', () => {
-  it('explains default-on analytics without an onboarding control', () => {
+  it('explains default-on analytics without an onboarding control', async () => {
     renderOnboarding(vi.fn(async () => true))
+    await click('.onb-next')
+    await click('.onb-next')
+    expect(host.querySelector('.onb-skip')).toBeNull()
     expect(host.querySelector('[role="switch"]')).toBeNull()
     expect(host.textContent).toContain('Enabled by default')
     expect(host.textContent).toContain('Settings → General')
@@ -61,10 +70,20 @@ describe('analytics consent in onboarding', () => {
 
     onDone.mockClear()
     await act(async () => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      host.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true }))
       await Promise.resolve()
     })
     expect(onDone).toHaveBeenLastCalledWith()
+  })
+
+  it('explains a failed save and lets the user retry', async () => {
+    const onDone = vi.fn(async () => true).mockResolvedValueOnce(false)
+    renderOnboarding(onDone)
+    await click('.onb-skip')
+    expect(host.querySelector('[role="alert"]')?.textContent).toMatch(/try again/)
+    await click('.onb-skip')
+    expect(onDone).toHaveBeenCalledTimes(2)
+    expect(host.querySelector('[role="alert"]')).toBeNull()
   })
 
   it('finishes the final slide without an analytics choice', async () => {

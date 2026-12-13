@@ -18,12 +18,14 @@ import { isSettingsWindowLocation } from '../../shared/settings-window-api'
 installScreenTips()
 
 // macOS shell window is created with vibrancy; a transparent body lets the
-// editor views' translucent regions (e.g. slides thumbnail pane) show it
+// editor views' translucent regions (e.g. slides thumbnail pane) show it.
+// The Settings window shares the main window's chrome (hidden title bar) but
+// paints its own surface, so it takes the platform class without 'vib'.
 const IS_MAC = navigator.platform.toLowerCase().includes('mac')
 const isSettings = isSettingsWindowLocation(location.hash)
 if (IS_MAC && !isSettings) document.body.classList.add('vib')
 // non-mac: the tab strip doubles as the title bar (caption buttons overlay it)
-if (!isSettings) document.body.classList.add(IS_MAC ? 'mac' : 'overlay-title-bar')
+document.body.classList.add(IS_MAC ? 'mac' : 'overlay-title-bar')
 
 // resolve the persisted language, first-run flag, and theme before first paint
 // so the UI never flashes (home showing briefly before the onboarding overlay)

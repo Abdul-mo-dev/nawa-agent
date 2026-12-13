@@ -48,6 +48,7 @@ export {
   aiPanelInitiallyOpen,
   rememberAiPanelOpen,
   useAiPanelPrefs,
+  useEditorChatOpen,
   aiPanelWidthAtPointer,
 } from './ai-panel-prefs-store'
 export { clampAiPanelWidth, useAiPanelWidth, type AiPanelWidth } from './use-ai-panel-width'

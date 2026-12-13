@@ -71,10 +71,10 @@ test('file context actions prepare exact tables, index only selected files and r
     await expect(page.locator('.ex-command-bar')).toHaveCount(0)
     await expect(page.locator('.ex-new-button')).toHaveCount(0)
     const fileOptions = page
-      .locator('.nawa-file-filter-row')
+      .locator('.nawa-files-header-actions')
       .getByRole('button', { name: 'More actions', exact: true })
     const sortOptions = page
-      .locator('.nawa-file-filter-row')
+      .locator('.nawa-files-header-actions')
       .getByRole('button', { name: 'Sort', exact: true })
     await sortOptions.click()
     await page.getByRole('menuitemcheckbox', { name: 'Sort: Size', exact: true }).click()

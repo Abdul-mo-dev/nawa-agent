@@ -21,8 +21,7 @@ import {
   Dropdown,
   DocumentTitle,
   ImageViewer,
-  aiPanelInitiallyOpen,
-  rememberAiPanelOpen,
+  useEditorChatOpen,
   createZoomWheelClassifier,
   useAutoSavePref,
 } from '@nawa/ui'
@@ -791,7 +790,7 @@ export function App() {
   } | null>(null)
   const [_recent, setRecent] = useState<string[]>([])
   const [settings, setSettings] = useState<AiSettings>(DEFAULT_SETTINGS)
-  const [showAi, setShowAi] = useState(() => aiPanelInitiallyOpen('aidocs.showAi'))
+  const [showAi, setShowAi] = useEditorChatOpen('aidocs.showAi')
   const [spellcheck, setSpellcheck] = useState(spellcheckEnabled)
   const [largeDocSpellOff, setLargeDocSpellOff] = useState(false)
   const spellcheckActive = spellcheck && !largeDocSpellOff
@@ -1549,10 +1548,6 @@ export function App() {
     loadSettings()
     return window.desktop.onAiSettingsChanged?.(loadSettings)
   }, [])
-
-  useEffect(() => {
-    rememberAiPanelOpen('aidocs.showAi', showAi)
-  }, [showAi])
 
   useEffect(() => {
     localStorage.setItem('aidocs.showNav', showNav ? '1' : '0')
@@ -5253,7 +5248,7 @@ export function App() {
     localStorage.setItem(AI_REWRITE_ACK_KEY, '1')
     setShowAi(true)
     setAiPreset({ text: t('ribbonEditorPrompt'), nonce: Date.now(), autoRun: true })
-  }, [])
+  }, [setShowAi])
 
   // "has unsaved changes" check shared by the close guard and autosave; refreshed on every
   // render (all edit paths forceRender), so the guard's query reads the latest value
@@ -5787,6 +5782,7 @@ export function App() {
       }
     })
   }, [
+    setShowAi,
     editor,
     doc,
     newFile,
@@ -7766,11 +7762,13 @@ export function App() {
                   </button>
                 </div>
               )}
-              <button className="zoom-btn" onClick={() => setZoom((z) => stepDocsZoom(z, -1))}>
+              <button className="zoom-btn" aria-label={t('ribbonZoomOut')} onClick={() => setZoom((z) => stepDocsZoom(z, -1))}>
                 −
               </button>
               <input
                 className="zoom-slider"
+                aria-label={t('ribbonGroupZoom')}
+                aria-valuetext={Math.round(zoom) + '%'}
                 type="range"
                 min={DOCS_ZOOM_MIN}
                 max={DOCS_ZOOM_MAX}
@@ -7778,7 +7776,7 @@ export function App() {
                 value={Math.round(zoom)}
                 onChange={(e) => setZoom(Number(e.target.value))}
               />
-              <button className="zoom-btn" onClick={() => setZoom((z) => stepDocsZoom(z, 1))}>
+              <button className="zoom-btn" aria-label={t('ribbonZoomIn')} onClick={() => setZoom((z) => stepDocsZoom(z, 1))}>
                 +
               </button>
               <button

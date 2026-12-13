@@ -2,7 +2,13 @@ import { expect, test } from '@playwright/test'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { closeAndSaveVideo, launchShell, openSettingsPage, waitForSettingsPage } from './helpers'
+import {
+  closeAndSaveVideo,
+  launchShell,
+  closeSettingsPage,
+  openSettingsPage,
+  waitForSettingsPage,
+} from './helpers'
 
 test('Settings uses one separate native window while Files, the active editor, and History retain their state', async () => {
   const scratch = await mkdtemp(join(tmpdir(), 'nawa-settings-window-'))
@@ -63,6 +69,8 @@ test('Settings uses one separate native window while Files, the active editor, a
     let settings = await openSettingsPage(launched)
     await expect(settings.locator('.set-nav [role="tab"]')).toHaveCount(7)
     await expect(settings.locator('.set-window-host')).toBeVisible()
+    await expect(settings.getByRole('tablist')).toHaveAttribute('aria-orientation', 'vertical')
+    await expect(settings.locator('.set-header, .set-close')).toHaveCount(0)
     await expect(page.locator('.set-window-host, .set-panel-host, .set-overlay')).toHaveCount(0)
     await expect(section).toBeHidden()
     await expect.poll(settingsWindows).toBe(1)
@@ -86,19 +94,23 @@ test('Settings uses one separate native window while Files, the active editor, a
       'true',
     )
     await expect.poll(nativeEditor).toEqual({ visible: true, bounds: initialBounds })
-    await settings.locator('.set-close').click()
-    await expect.poll(() => settings.isClosed()).toBe(true)
+    await closeSettingsPage(launched, settings)
     await expect.poll(settingsWindows).toBe(0)
 
     // Opening Settings never replaces the current Files panel or changes editor geometry.
     await page.getByTestId('shell-destination-files').click()
     await expect(section).toHaveAttribute('data-section', 'files')
-    const filter = section.locator('#shell-file-filter')
+    const filterButton = section.getByTestId('shell-files-filter')
+    const filter = page.locator('#shell-file-filter')
+    await filterButton.click()
     await filter.fill('settings')
+    await expect.poll(async () => (await nativeEditor())?.visible).toBe(false)
+    await filter.press('Enter')
+    await expect.poll(async () => (await nativeEditor())?.visible).toBe(true)
     const filesBounds = (await nativeEditor())!.bounds
     settings = await openSettingsPage(launched)
     await expect(section).toHaveAttribute('data-section', 'files')
-    await expect(filter).toHaveValue('settings')
+    await expect(filterButton).toHaveAttribute('aria-pressed', 'true')
     await expect.poll(nativeEditor).toEqual({ visible: true, bounds: filesBounds })
 
     const historyButton = page.getByTestId('shell-destination-history')
@@ -118,9 +130,11 @@ test('Settings uses one separate native window while Files, the active editor, a
     await expect(historyButton).toBeFocused()
     await expect.poll(nativeEditor).toEqual({ visible: true, bounds: filesBounds })
     await expect(settings.locator('.set-window-host')).toBeVisible()
-    await settings.locator('.set-close').click()
-    await expect.poll(() => settings.isClosed()).toBe(true)
+    await closeSettingsPage(launched, settings)
+    await filterButton.click()
     await expect(filter).toHaveValue('settings')
+    await filter.press('Escape')
+    await expect(filterButton).toBeFocused()
     await page.getByTestId('shell-destination-files').click()
     await expect(section).toBeHidden()
 
@@ -139,8 +153,7 @@ test('Settings uses one separate native window while Files, the active editor, a
     await expect.poll(nativeEditor).toEqual(compactEditor)
     await expect(documentTab).toHaveAttribute('aria-selected', 'true')
     await page.screenshot({ path: test.info().outputPath('compact-editor-preserved.png') })
-    await settings.locator('.set-close').click()
-    await expect.poll(() => settings.isClosed()).toBe(true)
+    await closeSettingsPage(launched, settings)
   } finally {
     await closeAndSaveVideo(launched, 'settings-window')
   }

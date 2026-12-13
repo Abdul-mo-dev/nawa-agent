@@ -58,6 +58,14 @@ try {
       await destination('history').click()
     await expect(history).toBeVisible()
     await expect(destination('history')).toHaveAttribute('aria-expanded', 'true')
+    const historyBounds = await history.boundingBox()
+    const mainBounds = await main.boundingBox()
+    assert.ok(Math.abs(historyBounds.y - mainBounds.y) < 1, 'History starts at the main panel top')
+    assert.ok(
+      Math.abs(historyBounds.height - mainBounds.height) < 1,
+      'History fills the main panel height',
+    )
+    assert.ok(historyBounds.width <= 300, 'History fits within 300px')
   }
   const closeHistory = async () => {
     await destination('history').click()
@@ -74,12 +82,22 @@ try {
       settingsPage.on('pageerror', (error) => errors.push(error.message))
     } else await destination('settings').click()
     await expect(settingsPage.locator('.set-window-host')).toBeVisible()
+    await expect(settingsPage.locator('.set-header')).toHaveCount(0)
     await expect(settingsPage.locator('.set-nav [role="tab"]')).toHaveCount(7)
     await expect(page.locator('.set-panel-host, .set-overlay')).toHaveCount(0)
     return settingsPage
   }
+  // The Settings window has no in-page close button: closing goes through
+  // the native window close, which the fixture triggers via beforeunload
+  // (the same busy/dirty guard the Electron close request drives).
+  const requestSettingsClose = async () =>
+    settingsPage.evaluate(() => window.dispatchEvent(new Event('beforeunload')))
   const closeSettings = async () => {
-    await settingsPage.locator('.set-close').click()
+    await requestSettingsClose()
+    await expect
+      .poll(() => settingsPage.isClosed(), { timeout: 1500 })
+      .toBe(true)
+      .catch(() => settingsPage.close())
     await expect.poll(() => settingsPage.isClosed()).toBe(true)
   }
   const selectSettings = (section) =>
@@ -191,12 +209,17 @@ try {
       'Nawa brand stays at the physical left of the window header',
     )
     assert.ok(bounds.y + bounds.height <= (await rail.boundingBox()).y + 1)
+    const menuBox = await page.locator('.tab-app-menu-btn').boundingBox()
+    assert.ok(Math.abs(menuBox.x - (bounds.x + bounds.width)) < 1, 'App menu stays beside logo')
     await expect(page.getByTestId('shell-show-chat').locator('[data-icon="chat"]')).toHaveCount(1)
     await expect(rail.locator('.nawa-icon')).toHaveCount(0)
   }
   const expectFilesHeader = async () => {
     const actions = panel.locator('.nawa-files-header-actions')
     const buttons = [
+      actions.getByTestId('shell-files-filter'),
+      actions.locator('[data-file-menu="sort"]'),
+      actions.locator('[data-file-menu="options"]'),
       actions.getByTestId('shell-files-add'),
       actions.locator('.nawa-index-selected'),
       actions.getByTestId('shell-files-recent'),
@@ -236,7 +259,7 @@ try {
   await expect(destination('agent')).toHaveCount(0)
   await expect(destination('home')).toHaveCount(0)
   await expect(page.locator('.tab-home')).toHaveCount(0)
-  await expect(page.locator('.tab-document .tab-title')).toBeVisible()
+  await expect(page.locator('.tab-document')).toHaveCount(0)
   await expect(destination('history')).toBeVisible()
   await expect(destination('search')).toHaveCount(0)
   await expect(page.locator('.ex-workspace-search')).toHaveCount(0)
@@ -286,7 +309,24 @@ try {
   )
   await expect(panel.getByText('Workspace folders', { exact: true })).toHaveCount(0)
   await expectFilesHeader()
-  const filesFilter = panel.locator('#shell-file-filter')
+  const filesFilter = page.locator('#shell-file-filter')
+  await expect(panel.locator('.nawa-file-filter-row')).toHaveCount(0)
+  await expect(filesFilter).toBeHidden()
+  const rootCheck = panel
+    .getByRole('treeitem', { name: 'Quarterly reports', exact: true })
+    .getByRole('checkbox')
+  await rootCheck.check()
+  await expect(panel.locator('.ex-selection-bar')).toHaveText('8 selected')
+  await expect(panel.locator('.ex-selection-bar button')).toHaveCount(0)
+  const childCheck = panel
+    .getByRole('treeitem', { name: 'notes.txt', exact: true })
+    .getByRole('checkbox')
+  await childCheck.uncheck()
+  await expect(rootCheck).toHaveJSProperty('indeterminate', true)
+  await childCheck.check()
+  await expect(rootCheck).toBeChecked()
+  await rootCheck.uncheck()
+  await expect(panel.locator('.ex-selection-bar')).toHaveText('0 selected')
   await expect(panel.getByTestId('shell-root-remove')).toHaveCount(2)
   for (const remove of await panel.getByTestId('shell-root-remove').all()) {
     assert.equal(await remove.locator('..').getAttribute('aria-level'), '1')
@@ -306,12 +346,35 @@ try {
   const note = panel.getByRole('treeitem', { name: 'notes.txt', exact: true })
   await note.getByRole('checkbox').check()
   await expect(note).toHaveAttribute('aria-selected', 'true')
+  await expect(rootCheck).toHaveJSProperty('indeterminate', true)
+  await panel.getByTestId('shell-files-filter').click()
+  await expect(filesFilter).toBeFocused()
+  const filterBox = await filesFilter.boundingBox()
+  const panelBox = await panel.boundingBox()
+  assert.ok(filterBox.x >= panelBox.x + panelBox.width)
   await filesFilter.fill('revenue')
+  for (const key of ['Enter', 'Escape']) {
+    await filesFilter.dispatchEvent('keydown', { key, isComposing: true })
+    await expect(filesFilter).toBeFocused()
+    await expect(filesFilter).toHaveValue('revenue')
+  }
+  await screenshot('desktop-filter')
   await expect(panel.locator('[role="treeitem"][data-kind="file"]')).toHaveCount(1)
   await expect(panel.getByRole('treeitem', { name: 'revenue.xlsx', exact: true })).toBeVisible()
-  await filesFilter.fill('')
+  await filesFilter.press('Escape')
+  await expect(filesFilter).toBeHidden()
   await note.getByRole('checkbox').check()
   const revenue = panel.getByRole('treeitem', { name: 'revenue.xlsx', exact: true })
+  const noteBadges = note.locator('.nawa-file-status')
+  const revenueBadges = revenue.locator('.nawa-file-status')
+  await expect(noteBadges).toHaveCount(1)
+  await expect(revenueBadges).toHaveCount(2)
+  const noteIndex = await noteBadges.boundingBox()
+  const revenueIndex = await revenueBadges.first().boundingBox()
+  assert.ok(
+    Math.abs(noteIndex.x - revenueIndex.x) < 1,
+    'The indexing icon stays in the same column when analysis is unavailable',
+  )
   await revenue.getByRole('checkbox').check()
   await panel.getByRole('button', { name: 'Index selected files', exact: true }).click()
   await expect
@@ -397,6 +460,16 @@ try {
   await panel.getByRole('treeitem', { name: 'Quarterly reports', exact: true }).click()
   await note.getByRole('checkbox').check()
   await expect(note).toHaveAttribute('aria-selected', 'true')
+  const locationButton = panel.locator('[data-file-menu="location"]')
+  await locationButton.click()
+  await expect(page.getByRole('menuitem', { name: 'Files', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.ex-menu')).toHaveCount(0)
+  const treeBounds = await panel.locator('.nawa-files-tree-view').boundingBox()
+  const selectionBounds = await panel.locator('.ex-selection-bar').boundingBox()
+  assert.ok(treeBounds.y + treeBounds.height <= selectionBounds.y + 1)
+  assert.ok(treeBounds.y - (await panel.boundingBox()).y < 100)
+  await screenshot('desktop-files-selected')
   await note.click({ button: 'right' })
   await expect(page.getByRole('menuitem', { name: 'Rename F2', exact: true })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'Copy Ctrl+C', exact: true })).toBeVisible()
@@ -452,6 +525,12 @@ try {
 
   const mainBeforeHistory = await main.boundingBox()
   await openHistory()
+  const historyBox = await history.boundingBox()
+  const rowsBox = await history.locator('.nawa-history-rows').boundingBox()
+  assert.ok(
+    Math.abs(rowsBox.x + rowsBox.width - historyBox.x - historyBox.width) <= 1,
+    'Scrollbar reaches history edge',
+  )
   await expect(history.locator('.nawa-history-open')).not.toHaveCount(0)
   await expect(panel).toBeHidden()
   assert.deepEqual(await main.boundingBox(), mainBeforeHistory)
@@ -570,12 +649,12 @@ try {
   await selectSettings('general')
   await selectSettings('aiModel')
   await expect(address).toHaveValue('http://127.0.0.1:8099/v1')
-  await settingsPage.locator('.set-close').click()
+  await requestSettingsClose()
   await expect(settings.getByText('Discard unsaved settings?', { exact: true })).toBeVisible()
   await settings.getByRole('button', { name: 'Keep editing', exact: true }).click()
   await expect(address).toHaveValue('http://127.0.0.1:8099/v1')
   await settingsPage.screenshot({ path: path.join(output, 'desktop-settings-draft.png') })
-  await settingsPage.locator('.set-close').click()
+  await requestSettingsClose()
   await settings.getByRole('button', { name: 'Discard and close', exact: true }).click()
   await expect.poll(() => settingsPage.isClosed()).toBe(true)
   await expectDraft()
@@ -601,15 +680,19 @@ try {
   await expect(
     savedModel.getByRole('button', { name: 'Testing Workspace…', exact: true }),
   ).toBeDisabled()
-  await expect(settingsPage.locator('.set-close')).toBeDisabled()
+  // While a model test runs, close attempts are blocked: Escape funnels into
+  // the same busy guard as the native window close. Wait for the modal's
+  // busy summary so the guard is committed before pressing Escape.
+  await expect(settingsPage.locator('.set-activity-summary')).toContainText('in progress')
   await settingsPage.keyboard.press('Escape')
   await expect(settings).toBeVisible()
   await settingsPage.evaluate(() => window.sidebarFixture.resolveWorkspaceModelTest())
   await expect(
     savedModel.getByRole('button', { name: 'Testing General Agent…', exact: true }),
   ).toBeDisabled()
-  await expect(settingsPage.locator('.set-close')).toBeDisabled()
+  await expect(settingsPage.locator('.set-activity-summary')).toContainText('in progress')
   await settingsPage.keyboard.press('Escape')
+  await expect(settings).toBeVisible()
   await expect(settings.getByText('Discard unsaved settings?', { exact: true })).toHaveCount(0)
   await selectSettings('general')
   await selectSettings('aiModel')
@@ -631,7 +714,7 @@ try {
     'General Agent: tool round trip passed.',
   )
   await settingsPage.screenshot({ path: path.join(output, 'desktop-model-readiness.png') })
-  await settingsPage.locator('.set-close').click()
+  await requestSettingsClose()
   await settings.getByRole('button', { name: 'Discard and close', exact: true }).click()
   await expect.poll(() => settingsPage.isClosed()).toBe(true)
   await closeSection('files')
@@ -652,6 +735,23 @@ try {
   await page.evaluate(() => window.sidebarFixture.openEditor())
   await expect(main.locator('.ex-editor-placeholder')).toBeVisible()
   await expectNativeLayout(false)
+  await openSection('files')
+  await page.evaluate(() => window.sidebarFixture.openEditor('second'))
+  await expect(page.locator('.tab-document .tab-title')).toHaveText(['notes.txt', 'handbook.md'])
+  const firstTab = page.getByRole('tab', { name: 'notes.txt', exact: true })
+  const secondTab = page.getByRole('tab', { name: 'handbook.md', exact: true })
+  await firstTab.click()
+  await screenshot('desktop-multiple-tabs')
+  await firstTab.locator('.tab-close').click()
+  await expect(secondTab).toHaveAttribute('aria-selected', 'true')
+  await page.evaluate(() => window.sidebarFixture.activateHome())
+  await expect(secondTab).toHaveAttribute('aria-selected', 'false')
+  await secondTab.click()
+  await secondTab.locator('.tab-close').click()
+  await expect(secondTab).toHaveCount(0)
+  assert.ok(Math.abs((await page.locator('.tab-bar').boundingBox()).x) <= 1)
+  await page.evaluate(() => window.sidebarFixture.openEditor())
+  await closeSection('files')
   const editorActivations = await page.evaluate(
     () => window.sidebarFixture.state.tabActivations.length,
   )
@@ -765,6 +865,12 @@ try {
         await expectFits('#shell-section-panel')
         await expectFits('.nawa-shell-rail')
         await expectFits('[data-testid="nawa-explorer"]')
+        assert.ok(
+          Math.abs(
+            (await panel.boundingBox()).y - (await page.locator('.tab-bar').boundingBox()).height,
+          ) <= 1,
+          'Compact sidebar overlay stays below the tab strip',
+        )
         if (name === 'files') {
           await expectFilesHeader()
           await expect(panel.locator('.ex-file-list')).toHaveCount(0)
@@ -857,6 +963,10 @@ try {
     }
   }
 
+  await page.setViewportSize({ width: 1280, height: 760 })
+  await openSection('files')
+  await screenshot('ar-desktop-tabs')
+  await closeSection('files')
   await page.setViewportSize({ width: 900, height: 760 })
   await page.evaluate(() => {
     localStorage.setItem('nawa.shell.panel-width.v1', '560')

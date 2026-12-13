@@ -1,6 +1,5 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { initializeHistory } from './history/initialize-history'
-import { AiPanelResizer } from '@nawa/ui'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AgentLoop, agentRunCompletion, type AgentRunOutcome } from '@nawa/agent-core'
 import {
@@ -11,6 +10,7 @@ import {
 } from '@nawa/ai-provider/browser'
 import {
   AiComposer,
+  AiPanelResizer,
   ChatComposerToolbar,
   AiTypingIndicator,
   ChatModelPicker,
@@ -388,6 +388,7 @@ function PreviewConversation({
       ref={asideRef}
       className={`preview-assistant ws-chat workspace-chat-main nawa-chat-panel${resizing ? ' ai-panel-resizing' : ''}`}
       aria-label={t.assistant}
+      aria-description={t.connected + ': ' + preview.path}
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
     >
       <AiPanelResizer panel={panelWidth} lang={lang} />
@@ -454,9 +455,6 @@ function PreviewConversation({
           </div>
         </div>
       </ChatPanelHeader>
-      <div className="preview-assistant-file" title={preview.path}>
-        {t.connected}: <bdi>{preview.name}</bdi>
-      </div>
       <div
         className="ws-chat-scroll nawa-pattern-surface nawa-chat-pattern-scroll"
         ref={scrollRef}
@@ -570,7 +568,6 @@ function PreviewConversation({
         </ChatComposerToolbar>
         <AiComposer
           layout="inline"
-
           value={data.draft}
           busy={busy}
           placeholder={t.ask}

@@ -546,7 +546,9 @@ export const sidebarArabic: Record<string, string> = {
   'Delete conversation': 'حذف المحادثة',
   'Load more conversations': 'تحميل مزيد من المحادثات',
   'Show database': 'عرض قاعدة البيانات',
-  'Saved locally in SQLite ·': 'محفوظ محليًا في SQLite ·',
+  Conversations: 'المحادثات',
+  'No matching conversations.': 'لا توجد محادثات مطابقة.',
+  'Open this conversation to recheck its sources.': 'افتح هذه المحادثة لإعادة التحقق من مصادرها.',
   conversations: 'محادثات',
   messages: 'رسائل',
   'History:': 'السجل:',
@@ -698,6 +700,12 @@ export const sidebarArabic: Record<string, string> = {
   'This response continues with {files} files and {folders} folders selected when sent. Your new selection applies to the next message.':
     'يستمر هذا الرد باستخدام {files} ملفات و{folders} مجلدات كانت محددة عند الإرسال. التحديد الجديد يطبق على الرسالة التالية.',
   'Ask Nawa': 'اسأل ناوا',
+  'Ask about your selection, summarize it, or find a specific detail.':
+    'اسأل عن الملفات المحددة أو لخّصها أو ابحث عن معلومة معيّنة.',
+  'Ask a question about this folder or check individual files to narrow your search.':
+    'اسأل عن هذا المجلد أو حدّد ملفات بعينها لتضييق نطاق البحث.',
+  'Choose files to ask questions, compare documents, or find a specific detail.':
+    'اختر ملفات لطرح أسئلة أو مقارنة مستندات أو البحث عن معلومة معيّنة.',
   'Message Nawa': 'رسالة إلى ناوا',
   'Enter to send': 'Enter للإرسال',
   'Esc to stop': 'Esc للإيقاف',
@@ -855,6 +863,12 @@ const workspaceChatStrings: Record<string, Record<string, string>> = {
     'Manage history': '会話履歴',
     'Add / open folder': 'フォルダーを追加・開く',
     'Ask Nawa': 'Nawa に質問',
+    'Ask about your selection, summarize it, or find a specific detail.':
+      '選択したファイルについて質問したり、要約したり、必要な情報を探したりできます。',
+    'Ask a question about this folder or check individual files to narrow your search.':
+      'このフォルダーについて質問できます。ファイルにチェックを入れると、検索対象を絞り込めます。',
+    'Choose files to ask questions, compare documents, or find a specific detail.':
+      'ファイルを選んで、内容を質問したり、文書を比較したり、必要な情報を探したりできます。',
     'Chat with {folder}': '{folder} についてチャット',
     'Saved locally': 'ローカルに保存済み',
     'Saving locally…': 'ローカルに保存中…',
@@ -874,6 +888,11 @@ const workspaceChatStrings: Record<string, Record<string, string>> = {
     'Save needs attention': '保存の確認が必要です',
     'Retry saving': '保存を再試行',
     'Conversation details': '会話の詳細',
+    Conversations: '会話',
+    'No matching conversations.': '一致する会話はありません。',
+    'No saved conversations here yet.': '保存済みの会話はまだありません。',
+    'Open this conversation to recheck its sources.':
+      'この会話を開いて参照元を再確認してください。',
     'Chat context': 'チャットの対象',
     'Choose files in workspace': 'ワークスペースでファイルを選択',
     'Choose files from the Files panel, then ask a question.':

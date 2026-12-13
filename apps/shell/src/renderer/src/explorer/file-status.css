@@ -22,6 +22,16 @@
 .nawa-file-status.is-attention {
   color: var(--ex-warning, var(--text-secondary));
 }
+.nawa-file-status.is-inline {
+  width: 24px;
+  height: 24px;
+}
+.nawa-file-status.is-inline.is-ready {
+  color: var(--text-primary);
+}
+.nawa-file-status.is-inline.is-waiting {
+  color: var(--text-muted);
+}
 .nawa-file-status:hover {
   background: var(--ex-hover, var(--surface-subtle));
 }
@@ -30,7 +40,9 @@
   outline-offset: 2px;
 }
 .nawa-file-status-spinner {
-  transform-origin: 10px 10px;
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: rotate(-90deg);
   animation: nawa-file-status-spin 1s linear infinite;
 }
 @keyframes nawa-file-status-spin {

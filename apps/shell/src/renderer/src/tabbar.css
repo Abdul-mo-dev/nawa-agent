@@ -6,11 +6,13 @@
 :root {
   --shell-titlebar-height: max(40px, env(titlebar-area-height, 0px));
 }
-.tab-bar {
+:is(.tab-bar, .set-window-caption) {
   --tabstrip-bg: #ebebeb;
   --tabstrip-text: #454746;
   --tabstrip-text-active: #1f1f1f;
   --tab-separator: rgba(0, 0, 0, 0.22);
+}
+.tab-bar {
   position: fixed;
   top: 0;
   left: 0;
@@ -41,6 +43,13 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   width: max(8px, env(titlebar-area-x, 0px));
 }
 
+/* The menu stays beside the logo, independent of document and sidebar state. */
+.tab-bar-identity {
+  display: flex;
+  direction: ltr;
+  flex: none;
+}
+
 /* Keep the product mark at the physical left, clear of native caption controls. */
 .tab-bar-brand {
   display: flex;
@@ -62,7 +71,7 @@ body.overlay-title-bar .tab-bar-drag-spacer {
 html[dir='rtl'] .tab-bar-drag-spacer {
   order: 4;
 }
-html[dir='rtl'] .tab-bar-brand {
+html[dir='rtl'] .tab-bar-identity {
   order: 3;
 }
 html[dir='rtl'] .tab-bar-caption-spacer {
@@ -356,7 +365,7 @@ html[dir='rtl'] .tab-bar-caption-spacer {
 
 /* ── Dark mode tab bar overrides ─────────────────────────── */
 
-[data-theme='dark'] .tab-bar {
+[data-theme='dark'] :is(.tab-bar, .set-window-caption) {
   --tabstrip-bg: #2a2a2a;
   --tabstrip-text: #b0b0b0;
   --tabstrip-text-active: #e4e4e4;
@@ -383,7 +392,7 @@ html[dir='rtl'] .tab-bar-caption-spacer {
 
 /* System dark: same overrides when following OS preference */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']):not([data-theme='dark']) .tab-bar {
+  :root:not([data-theme='light']):not([data-theme='dark']) :is(.tab-bar, .set-window-caption) {
     --tabstrip-bg: #2a2a2a;
     --tabstrip-text: #b0b0b0;
     --tabstrip-text-active: #e4e4e4;

@@ -45,7 +45,10 @@ test.describe('home folders panel', () => {
         .getByRole('button', { name: 'Expand folder · Clients' })
         .click()
       await tree.getByRole('treeitem', { name: 'Contracts' }).click()
-      await tree.getByRole('button', { name: 'Expand folder · Contracts', exact: true }).click()
+      await expect(tree.getByRole('treeitem', { name: 'Contracts', exact: true })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      )
       await expect(tree.getByRole('treeitem', { name: 'deal.md', exact: true })).toBeVisible()
       await expect(page.locator('.ex-file-list, .ex-new-button')).toHaveCount(0)
       await page.screenshot({ path: screenshotPath('home-folders-contracts') })
@@ -63,8 +66,16 @@ test.describe('home folders panel', () => {
       await tree.getByRole('treeitem', { name: 'Personal' }).click()
       await tree.getByRole('treeitem', { name: 'Personal', exact: true }).focus()
       await page.keyboard.press('ControlOrMeta+V')
-      await tree.getByRole('button', { name: 'Expand folder · Personal', exact: true }).click()
-      await expect(tree.getByRole('treeitem', { name: 'deal.md', exact: true })).toBeVisible()
+      await expect(tree.getByRole('treeitem', { name: 'Personal', exact: true })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      )
+      const moved = tree.getByRole('treeitem', { name: 'deal.md', exact: true })
+      // Both expanded folders refresh asynchronously. Wait for a single row at its new path.
+      await expect
+        .poll(() => moved.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-path'))))
+        .toEqual([join(root, 'Personal', 'deal.md')])
+      await expect(moved).toBeVisible()
       expect(existsSync(join(root, 'Personal', 'deal.md'))).toBe(true)
       expect(existsSync(join(root, 'Clients', 'Contracts', 'deal.md'))).toBe(false)
 
@@ -104,7 +115,7 @@ test.describe('home folders panel', () => {
     try {
       await page.getByTestId('shell-destination-files').click()
       await page.getByRole('treeitem', { name: 'Personal' }).click()
-      await expect(page.locator('.ex-breadcrumbs [aria-current="page"]')).toHaveText('Personal')
+      await expect(page.locator('.nawa-file-location')).toHaveText('Personal')
       await createNewFile(page, 'PDF')
       const hasFile = (dir: string, extension: string) =>
         existsSync(dir) && readdirSync(dir).some((file) => file.endsWith(extension))
@@ -114,7 +125,7 @@ test.describe('home folders panel', () => {
 
       await page.getByTestId('shell-show-chat').click()
       await page.getByTestId('shell-destination-files').click()
-      await expect(page.locator('.ex-breadcrumbs [aria-current="page"]')).toHaveText('Personal')
+      await expect(page.locator('.nawa-file-location')).toHaveText('Personal')
       await createNewFile(page, 'Spreadsheet')
       expect(hasFile(join(root, 'Personal'), '.xlsx')).toBe(false)
       expect(hasFile(root, '.xlsx')).toBe(false)

@@ -8,6 +8,8 @@ export const settingsCopy = {
     files: 'Files',
     privacy: 'Privacy',
     pattern: 'Background pattern',
+    saveError: 'Could not save this change. Try again.',
+    loadError: 'Some preferences could not be loaded. Reopen Settings to try again.',
     generalHint:
       'Personalize Nawa and choose defaults for new chats and documents. Changes apply automatically.',
     states: {
@@ -43,6 +45,8 @@ export const settingsCopy = {
     files: 'ファイル',
     privacy: 'プライバシー',
     pattern: '背景パターン',
+    saveError: '変更を保存できませんでした。もう一度お試しください。',
+    loadError: '一部の設定を読み込めませんでした。設定を開き直してください。',
     generalHint:
       'Nawa の表示と、新しいチャットや文書の初期設定を変更できます。変更は自動的に適用されます。',
     states: { busy: '処理中', attention: '要確認', error: '要確認', unsaved: '未保存' },
@@ -73,6 +77,8 @@ export const settingsCopy = {
     files: 'الملفات',
     privacy: 'الخصوصية',
     pattern: 'زخرفة الخلفية',
+    saveError: 'تعذّر حفظ التغيير. حاول مرة أخرى.',
+    loadError: 'تعذّر تحميل بعض التفضيلات. أعد فتح الإعدادات للمحاولة مرة أخرى.',
     generalHint:
       'خصّص Nawa واختر الإعدادات الافتراضية للمحادثات والمستندات الجديدة. تُطبّق التغييرات تلقائيًا.',
     states: {

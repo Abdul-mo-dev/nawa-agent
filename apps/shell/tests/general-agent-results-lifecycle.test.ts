@@ -19,6 +19,7 @@ vi.mock('electron', () => ({
 vi.mock('@nawa/electron-utils/desktop-ai-ipc', () => ({ readDesktopAiSettings: () => ({}) }))
 
 import * as artifacts from '../src/main/chat-artifacts'
+import { closeApplicationRunCoordinator } from '../src/main/agents/run-coordinator'
 import { registerGeneralAgentIpc } from '../src/main/general-agent/ipc'
 import { GeneralAgentResults } from '../src/main/general-agent/output-results'
 import { GeneralAgentStore } from '../src/main/general-agent/store'
@@ -57,6 +58,7 @@ afterEach(async () => {
   for (const release of releases) release()
   await Promise.allSettled(work)
   for (const store of stores) if (!closed.has(store)) store.close()
+  closeApplicationRunCoordinator()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   rmSync(directory, { recursive: true, force: true })

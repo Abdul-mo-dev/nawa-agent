@@ -291,7 +291,6 @@ export function LocalModelsSettings({
   return (
     <section className="lm-settings" aria-label={copy.title}>
       <h3 className="set-pane-title">{copy.title}</h3>
-      <p className="lm-intro">{copy.overviewIntro}</p>
       <div className="lm-connections">
         <section className="lm-connection-card" aria-labelledby={`${id}-chat-title`}>
           <div className="lm-card-label" id={`${id}-chat-title`}>
@@ -301,7 +300,11 @@ export function LocalModelsSettings({
             {currentChat?.model ? currentChat.name : copy.notConfigured}
           </strong>
           <span className="lm-card-detail">
-            <bdi>{currentChat?.baseUrl || currentChat?.model || copy.chatDescription}</bdi>
+            <bdi>
+              {currentChat?.model
+                ? currentChat.baseUrl || copy.chatDescription
+                : copy.chatDescription}
+            </bdi>
           </span>
           <button
             type="button"
@@ -323,9 +326,11 @@ export function LocalModelsSettings({
             <bdi>
               {currentEmbedding?.backend === 'myagent'
                 ? currentEmbedding.serverUrl
-                : currentEmbedding?.backend === 'native'
-                  ? copy.builtInModel
-                  : currentEmbedding?.baseUrl || copy.embeddingDescription}
+                : currentEmbedding?.backend !== 'native' &&
+                    currentEmbedding?.model &&
+                    currentEmbedding.baseUrl
+                  ? currentEmbedding.baseUrl
+                  : copy.embeddingDescription}
             </bdi>
           </span>
           <button

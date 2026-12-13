@@ -224,3 +224,8 @@ let coordinator: RunCoordinator | undefined
 export function applicationRunCoordinator(userData: string) {
   return (coordinator ??= new RunCoordinator(conversationDatabasePath(userData)))
 }
+
+export function closeApplicationRunCoordinator() {
+  coordinator?.close()
+  coordinator = undefined
+}

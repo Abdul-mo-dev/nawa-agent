@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { closeAndSaveVideo, launchShell, openSettingsPage } from './helpers'
+import { closeAndSaveVideo, launchShell, closeSettingsPage, openSettingsPage } from './helpers'
 
 test('workspace keeps file groups, recent controls and editors in the main layout', async () => {
   const scratch = await mkdtemp(join(tmpdir(), 'nawa-main-layout-'))
@@ -58,7 +58,8 @@ test('workspace keeps file groups, recent controls and editors in the main layou
     await filter.selectOption('Projects')
     await expect(rows).toHaveCount(2)
 
-    await page.getByRole('button', { name: 'Clear selection', exact: true }).click()
+    await page.locator('.ex-file-options').click()
+    await page.getByRole('menuitem', { name: 'Clear selection', exact: true }).click()
     await row('first.md').locator('input[type="checkbox"]').check()
     await openGroupDialog('first.md')
     await groupDialog.getByRole('textbox', { name: 'Group name' }).fill('Personal')
@@ -85,7 +86,8 @@ test('workspace keeps file groups, recent controls and editors in the main layou
     await expect(rows).toHaveCount(0)
     expect(existsSync(first) && existsSync(second)).toBe(true)
 
-    await page.getByRole('button', { name: 'Clear selection', exact: true }).click()
+    await page.locator('.ex-file-options').click()
+    await page.getByRole('menuitem', { name: 'Clear selection', exact: true }).click()
     await page.getByTestId('shell-files-recent').click()
     await expect(row('first.md')).toBeVisible()
     await row('first.md').click({ button: 'right' })
@@ -133,8 +135,7 @@ test('workspace keeps file groups, recent controls and editors in the main layou
       'true',
     )
     await expect(composer).toHaveValue('Retain this design review draft')
-    await settings.locator('.set-close').click()
-    await expect.poll(() => settings.isClosed()).toBe(true)
+    await closeSettingsPage(launched, settings)
     await history.click()
     const active = page.locator('.nawa-history-open[aria-current="true"]')
     await expect(active).toBeVisible()

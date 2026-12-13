@@ -1595,11 +1595,12 @@ export function AiPanel({
           <div className="ai-composer-tools">
             <button
               className={`ai-track-btn${trackChanges ? ' on' : ''}`}
+              aria-pressed={trackChanges}
               onClick={toggleTrackChanges}
               data-tip={trackChanges ? t('aiTrackOnTitle') : t('aiTrackOffTitle')}
             >
               <span className="ai-track-dot" aria-hidden />
-              {t('aiTrackChanges')}
+              <span className="ai-track-label">{t('aiTrackChanges')}</span>
             </button>
           </div>
           {chatManagement.sources}

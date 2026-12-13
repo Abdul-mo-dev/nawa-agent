@@ -105,6 +105,7 @@ import { installCliLinkBestEffort } from './cli-link'
 import { createDefaultAppService, execFileRunner } from './default-app'
 import { registerIntegrationsIpc } from './integrations-ipc'
 import { registerChatArtifactsIpc } from './chat-artifacts-ipc'
+import { closeApplicationRunCoordinator } from './agents/run-coordinator'
 import { registerGeneralAgentIpc } from './general-agent/ipc'
 import { registerConnectionsIpc } from './connections/ipc'
 import { registerSettingsWindow } from './settings-window'
@@ -2086,8 +2087,8 @@ function registerHomeIpc(): void {
 
   ipcMain.handle(HOME_CHANNELS.setUpdateChannel, (_event, channel: unknown) => {
     if (!isUpdateChannel(channel) || channel === currentUpdateChannel()) return
-    cachedUpdateChannel = channel
     writeAppSetting(APP_SETTINGS_PATH(), 'updateChannel', channel)
+    cachedUpdateChannel = channel
     applyUpdateChannel(channel)
   })
 
@@ -2112,8 +2113,8 @@ function registerHomeIpc(): void {
   ipcMain.handle(HOME_CHANNELS.setTheme, (_event, theme: unknown) => {
     if (theme !== 'light' && theme !== 'dark' && theme !== 'system') return
     if (theme === currentTheme()) return
-    cachedTheme = theme
     writeAppSetting(APP_SETTINGS_PATH(), 'theme', theme)
+    cachedTheme = theme
     nativeTheme.themeSource = theme
     refreshTitleBarOverlay()
     for (const wc of webContents.getAllWebContents()) wc.send('app:theme-changed', theme)
@@ -2126,8 +2127,8 @@ function registerHomeIpc(): void {
   ipcMain.handle(HOME_CHANNELS.setDocumentTheme, (_event, theme: unknown) => {
     if (theme !== 'light' && theme !== 'dark' && theme !== 'follow') return
     if (theme === currentDocTheme()) return
-    cachedDocTheme = theme
     writeAppSetting(APP_SETTINGS_PATH(), 'documentTheme', theme)
+    cachedDocTheme = theme
     // the native theme is untouched — only the editors' canvas/paper follows this
     for (const wc of webContents.getAllWebContents()) wc.send('app:document-theme-changed', theme)
   })
@@ -2139,11 +2140,11 @@ function registerHomeIpc(): void {
     if (typeof on !== 'boolean') return
     if (on === currentAutoSaveDefault().on) return
     const next: AutoSaveDefault = { on, updatedAt: Date.now() }
-    cachedAutoSaveDefault = next
     writeAppSettings(APP_SETTINGS_PATH(), {
       autoSaveDefault: next.on,
       autoSaveDefaultUpdatedAt: next.updatedAt,
     })
+    cachedAutoSaveDefault = next
     for (const wc of webContents.getAllWebContents()) wc.send('app:auto-save-default-changed', next)
   })
 
@@ -2218,7 +2219,6 @@ function registerHomeIpc(): void {
       openInNewDocs: 'openInNewDocs' in raw ? raw.openInNewDocs : prev.openInNewDocs,
     })
     if (sameAiPanelPrefs(next, prev)) return prev
-    cachedAiPanelPrefs = next
     writeAppSettings(APP_SETTINGS_PATH(), {
       aiPanelSide: next.side,
       aiPanelFontSize: next.fontSize,
@@ -2226,6 +2226,7 @@ function registerHomeIpc(): void {
       aiPanelSpellcheck: next.spellcheck,
       aiPanelOpenInNewDocs: next.openInNewDocs,
     })
+    cachedAiPanelPrefs = next
     for (const wc of webContents.getAllWebContents()) wc.send('app:ai-panel-prefs-changed', next)
     return next
   }
@@ -3974,6 +3975,7 @@ app.on('before-quit', (event) => {
 app.on('will-quit', () => {
   fileIndexer?.stop()
   fileIndexStore?.close()
+  closeApplicationRunCoordinator()
   for (const watcher of folderWatchers.values()) watcher.close()
   controlServer?.close()
   // a second instance that lost the lock quits too; it must not delete the running editor's list

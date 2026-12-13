@@ -2,7 +2,7 @@
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { applyAiPanelPrefs } from '../src/ai-panel-prefs-store'
+import { applyAiPanelPrefs, useEditorChatOpen } from '../src/ai-panel-prefs-store'
 import { clampAiPanelWidth, useAiPanelWidth } from '../src/use-ai-panel-width'
 import { AiPanelResizer } from '../src/AiPanelResizer'
 
@@ -332,3 +332,64 @@ it.each(['blur', 'close'] as const)(
     document.body.style.userSelect = ''
   },
 )
+
+it('keeps narrow-window folding separate from the user open preference', () => {
+  function Dock() {
+    const [open, setOpen] = useEditorChatOpen('example')
+    return createElement(
+      'button',
+      { onClick: () => setOpen((value) => !value) },
+      open ? 'open' : 'folded',
+    )
+  }
+  const resize = (width: number) =>
+    act(() => {
+      vi.stubGlobal('innerWidth', width)
+      window.dispatchEvent(new Event('resize'))
+    })
+  act(() => root.render(createElement(Dock)))
+  expect(dock.textContent).toBe('open')
+  resize(536)
+  expect(dock.textContent).toBe('folded')
+  expect(localStorage.getItem('example')).toBe('1')
+  resize(900)
+  expect(dock.textContent).toBe('open')
+  resize(536)
+  act(() => dock.querySelector('button')!.click())
+  resize(569)
+  expect(dock.textContent).toBe('open')
+  act(() => dock.querySelector('button')!.click())
+  resize(920)
+  expect(dock.textContent).toBe('folded')
+  expect(localStorage.getItem('example')).toBe('0')
+})
+
+it('measures a preview inside the shell when only the Files sidebar changes width', () => {
+  let width = 536
+  let changed!: ResizeObserverCallback
+  const disconnect = vi.fn()
+  vi.spyOn(dock, 'clientWidth', 'get').mockImplementation(() => width)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: ResizeObserverCallback) {
+        changed = callback
+      }
+      observe = vi.fn()
+      disconnect = disconnect
+    },
+  )
+  const host = { current: dock }
+  function Preview() {
+    const [open] = useEditorChatOpen('preview-chat', host)
+    return open ? 'open' : 'folded'
+  }
+  act(() => root.render(createElement(Preview)))
+  expect(dock.textContent).toBe('folded')
+  expect(localStorage.getItem('preview-chat')).toBe('1')
+  width = 850
+  act(() => changed([], {} as ResizeObserver))
+  expect(dock.textContent).toBe('open')
+  act(() => root.render(null))
+  expect(disconnect).toHaveBeenCalledOnce()
+})

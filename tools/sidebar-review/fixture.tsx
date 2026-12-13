@@ -56,7 +56,7 @@ const requestedLanguage = new URLSearchParams(location.search).get('lang')
 const fixtureLanguage =
   requestedLanguage === 'ar' || requestedLanguage === 'ja' ? requestedLanguage : 'en'
 const settingsWindowMode = isSettingsWindowLocation(location.hash)
-if (unifiedShellMode && !settingsWindowMode) document.body.classList.add('overlay-title-bar')
+if (unifiedShellMode) document.body.classList.add('overlay-title-bar')
 let registeredRoots = [
   { path: folder, name: 'Quarterly reports', usable: true },
   ...(unifiedShellMode ? [{ path: referenceFolder, name: 'Reference library', usable: true }] : []),
@@ -286,13 +286,21 @@ const fixtureEditorTab: TabSummary = {
   active: true,
   closable: true,
 }
+const openDocuments: TabSummary[] = []
 const fixtureTabs = (): TabSummary[] => [
   { id: 'home', kind: 'home', title: 'Nawa', active: !fixtureEditor, closable: false },
-  { ...fixtureEditorTab, active: !!fixtureEditor },
+  ...openDocuments.map((tab) => ({ ...tab, active: tab.id === fixtureEditor?.id })),
 ]
 const activateFixtureTab = (id: string) => {
   state.tabActivations.push(id)
-  fixtureEditor = id === 'home' ? undefined : { ...fixtureEditorTab }
+  if (id !== 'home' && !openDocuments.some((tab) => tab.id === id)) {
+    openDocuments.push(
+      id === fixtureEditorTab.id
+        ? fixtureEditorTab
+        : { ...fixtureEditorTab, id, title: 'handbook.md', filePath: folder + '\\handbook.md' },
+    )
+  }
+  fixtureEditor = openDocuments.find((tab) => tab.id === id)
   changeEditor?.(fixtureEditor)
   tabListeners.forEach((listener) => listener(fixtureTabs()))
 }
@@ -601,7 +609,7 @@ Object.assign(window, {
     state,
     settings: () => clone(settings),
     analyticsSettings: () => clone(analytics),
-    openEditor: () => activateFixtureTab('fixture-editor'),
+    openEditor: (id = 'fixture-editor') => activateFixtureTab(id),
     activateHome: () => activateFixtureTab('home'),
     externalModelChange: (model: string) => {
       settings = {
@@ -1491,7 +1499,16 @@ if (workspaceMode) {
         tabListeners.add(listener)
         return () => tabListeners.delete(listener)
       },
-      close: async () => activateFixtureTab('home'),
+      close: async (id: string) => {
+        const index = openDocuments.findIndex((tab) => tab.id === id)
+        if (index < 0) return
+        openDocuments.splice(index, 1)
+        activateFixtureTab(
+          fixtureEditor?.id === id
+            ? (openDocuments[Math.max(0, index - 1)]?.id ?? 'home')
+            : (fixtureEditor?.id ?? 'home'),
+        )
+      },
       showAppMenu: async () => {},
       showNewMenu: async () => {},
       showTabMenu: async () => {},

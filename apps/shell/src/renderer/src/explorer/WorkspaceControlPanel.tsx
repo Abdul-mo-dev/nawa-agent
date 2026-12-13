@@ -258,9 +258,9 @@ export function WorkspaceControlPanel(props: Props) {
           leadingControl={
             <>
               <span ref={setTitleTarget} className="nawa-workspace-chat-title">
-                {mode === 'agent' && <Icon name="sparkles" size={18} />}
+                <Icon name={mode === 'agent' ? 'sparkles' : 'folder'} size={17} />
                 <span className="nawa-chat-title-fallback">
-                  {mode === 'agent' ? labels.agent : labels.workspace}
+                  {primary ? s('New chat') : mode === 'agent' ? labels.agent : labels.workspace}
                 </span>
               </span>
               {!primary && <div ref={setNewChatTarget} className="nawa-workspace-chat-actions" />}

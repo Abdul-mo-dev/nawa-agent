@@ -690,9 +690,10 @@ it('opens searchable history and returns keyboard focus to its trigger on Escape
   const history = document.querySelector<HTMLElement>('.nawa-agent-history-panel')!
   expect(history).not.toBeNull()
   expect(history.contains(document.activeElement)).toBe(true)
-  expect(history.querySelector('[data-conversation-id="session"]')?.textContent).toContain(
-    '/project',
-  )
+  const row = history.querySelector<HTMLButtonElement>('[data-conversation-id="session"]')!
+  expect(row.title).toContain('/project')
+  expect(row.getAttribute('aria-description')).toContain('/project')
+  expect(row.textContent).not.toContain('/project')
   await act(async () =>
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
   )

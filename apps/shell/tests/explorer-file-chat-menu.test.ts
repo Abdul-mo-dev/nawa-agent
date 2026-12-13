@@ -476,10 +476,12 @@ it('opens documents without changing checked sources and offers an explicit clea
   expect(row(notes).querySelector<HTMLInputElement>('input')!.checked).toBe(false)
   const selection = host.querySelector('.ex-selection-bar')!
   expect(selection.textContent).toContain('1 selected')
-  await act(async () =>
-    selection.querySelector<HTMLButtonElement>('[aria-label="Clear selection"]')!.click(),
-  )
-  expect(host.querySelector('.ex-selection-bar')).toBeNull()
+  expect(selection.querySelector('button')).toBeNull()
+  await act(async () => host.querySelector<HTMLButtonElement>('.ex-file-options')!.click())
+  expect(action('Chat with this file')).toBeDefined()
+  expect(action('Refresh')).toBeDefined()
+  await click('Clear selection')
+  expect(host.querySelector('.ex-selection-bar')?.textContent).toContain('0 selected')
   expect(host.querySelector('[data-chat-paths]')?.getAttribute('data-chat-paths')).toBe('[]')
 })
 
@@ -526,11 +528,82 @@ it('preserves checked sources and the working folder when browsing Recent and op
   const chat = host.querySelector('[data-chat-paths]')!
   expect(chat.getAttribute('data-chat-folder')).toBe(folder)
   expect(chat.getAttribute('data-chat-paths')).toBe(JSON.stringify([notes.path]))
-  expect(host.querySelector('.ex-selection-bar')?.textContent).toContain('includes hidden items')
+  expect(host.querySelector('.ex-selection-bar')?.textContent).toContain('1 selected')
   await act(async () => host.querySelector<HTMLElement>('.ex-file-row')!.click())
   expect(window.aiOffice.openPath).toHaveBeenCalledExactlyOnceWith(other.path)
   expect(chat.getAttribute('data-chat-paths')).toBe(JSON.stringify([notes.path]))
   expect(localStorage.getItem('nawa.shell.chat-folder.v1')).toBe(folder)
+})
+
+async function selectWhileLoading() {
+  let finish!: () => void
+  const ready = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  const original = window.aiOffice.listWorkspaceFolder
+  Object.assign(window.aiOffice, {
+    listWorkspaceFolder: async (path: string) => {
+      if (path === folder) return original(path)
+      await ready
+      return { dir: path, folders: [], files: [] }
+    },
+  })
+  await render()
+  const check = host.querySelector<HTMLInputElement>(
+    '.ex-tree-row[aria-level="1"] .ex-tree-checkbox',
+  )!
+  await act(async () => check.click())
+  expect(check.getAttribute('aria-busy')).toBe('true')
+  expect(check.indeterminate).toBe(true)
+  return { check, finish }
+}
+
+it('respects later file choices while a recursive folder selection is loading', async () => {
+  const { check, finish } = await selectWhileLoading()
+  await select(notes, true)
+  await select(notes, true)
+  await act(async () => finish())
+  expect(check.hasAttribute('aria-busy')).toBe(false)
+  expect(check.indeterminate).toBe(true)
+  for (const item of [sales, other, notes]) {
+    expect(row(item).querySelector<HTMLInputElement>('.ex-tree-checkbox')!.checked).toBe(
+      item !== notes,
+    )
+  }
+  expect(host.querySelector('.ex-selection-bar')?.textContent).toBe('2 selected')
+})
+
+it('lets Clear selection cancel even a pending folder with no checked files yet', async () => {
+  const { check, finish } = await selectWhileLoading()
+  await act(async () => host.querySelector<HTMLButtonElement>('.ex-file-options')!.click())
+  await click('Clear selection')
+  await act(async () => finish())
+  expect(check.indeterminate).toBe(false)
+  expect(check.hasAttribute('aria-busy')).toBe(false)
+  expect(host.querySelectorAll('.ex-tree-checkbox:checked')).toHaveLength(0)
+})
+
+it('restores keyboard focus through Selection actions and back to Files More', async () => {
+  await render()
+  await select(sales)
+  const more = host.querySelector<HTMLButtonElement>('.ex-file-options')!
+  const press = (key: string) =>
+    act(async () => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+      )
+    })
+  await act(async () => more.click())
+  expect(document.activeElement).toBe(host.querySelector('.ex-menu button:not(:disabled)'))
+  await press('ArrowDown')
+  expect(document.activeElement).toBe(action('Selection actions'))
+  await press('ArrowRight')
+  expect(document.activeElement).toBe(host.querySelectorAll('.ex-menu button:not(:disabled)')[1])
+  await press('Escape')
+  expect(document.activeElement).toBe(action('Selection actions'))
+  await press('Escape')
+  expect(document.activeElement).toBe(more)
+  expect(row(sales).querySelector<HTMLInputElement>('.ex-tree-checkbox')!.checked).toBe(true)
 })
 
 it('keeps global settings and duplicate sorting choices out of Files More', async () => {

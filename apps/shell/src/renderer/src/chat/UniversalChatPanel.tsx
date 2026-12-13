@@ -293,12 +293,24 @@ export function UniversalChatComposer({
   )
 }
 
-export function ChatEmpty({ children }: { children?: ReactNode }) {
+export function ChatEmpty({
+  children,
+  onSelectFiles,
+}: {
+  children?: ReactNode
+  onSelectFiles?: (() => void) | undefined
+}) {
   const { s } = useSidebarText()
   return (
     <div className="ws-chat-empty">
       <h2>{s('Ask Nawa')}</h2>
       <p>{children ?? s('Choose files from the Files panel, then ask a question.')}</p>
+      {onSelectFiles && (
+        <button type="button" className="ws-chat-choose-files" onClick={onSelectFiles}>
+          <Icon name="folder" size={16} />
+          {s('Choose files in workspace')}
+        </button>
+      )}
     </div>
   )
 }

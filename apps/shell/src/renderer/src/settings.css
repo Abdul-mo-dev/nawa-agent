@@ -1,5 +1,5 @@
 /* Modified for Nawa: product branding and upgrade compatibility. */
-/* One settings surface with horizontal tabs and contextual form groups. */
+/* Settings uses a sidebar in the window and horizontal tabs in embedded dialogs. */
 
 .set-overlay {
   position: fixed;
@@ -61,7 +61,8 @@
     padding-inline: 12px;
   }
   :is(.set-panel, .set-window) .set-pane {
-    padding: 12px 16px 20px;
+    --pane-inset: 16px;
+    padding: 12px var(--pane-inset) 20px;
   }
 }
 
@@ -125,6 +126,93 @@
   scroll-padding-inline: 18px;
   scrollbar-width: thin;
   border-block-end: 1px solid var(--border-subtle);
+}
+
+/* Reserve just the native caption band. The panel below can use its full width
+   in both reading directions, including the scrollbar and first sidebar item. */
+.set-window-caption {
+  flex: none;
+  height: var(--shell-titlebar-height, 40px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 500;
+  user-select: none;
+  color: var(--tabstrip-text, var(--text-secondary));
+  background: var(--tabstrip-bg, var(--surface-subtle));
+  -webkit-app-region: drag;
+}
+.set-dialog.set-window .set-body,
+.set-dialog.set-panel .set-body {
+  flex-direction: row;
+}
+.set-dialog.set-window .set-nav,
+.set-dialog.set-panel .set-nav {
+  flex: none;
+  width: 208px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 10px 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-block-end: none;
+  border-inline-end: 1px solid var(--border-subtle);
+  background: var(--surface-subtle);
+}
+.set-dialog.set-window .set-nav-item,
+.set-dialog.set-panel .set-nav-item {
+  -webkit-app-region: no-drag;
+  position: relative;
+  border-block-end: none;
+  border-radius: 8px;
+}
+.set-dialog.set-window .set-nav-label,
+.set-dialog.set-panel .set-nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.set-dialog.set-window .set-nav-item.active,
+.set-dialog.set-panel .set-nav-item.active {
+  background: var(--surface);
+  border-block-end-color: transparent;
+}
+.set-dialog.set-window .set-nav-item.active::before,
+.set-dialog.set-panel .set-nav-item.active::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--ex-accent, var(--color-brand-secondary));
+}
+/* Narrow windows: the sidebar collapses to icons (labels stay available to
+ * assistive tech and as native tooltips) so the pane keeps usable width. */
+@container (max-width: 640px) {
+  .set-dialog.set-window .set-nav,
+  .set-dialog.set-panel .set-nav {
+    width: 56px;
+    padding: 10px 6px;
+  }
+  .set-dialog.set-window .set-nav-item,
+  .set-dialog.set-panel .set-nav-item {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .set-dialog.set-window .set-nav-label,
+  .set-dialog.set-panel .set-nav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
 }
 
 .set-nav::-webkit-scrollbar {
@@ -253,7 +341,8 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 16px 28px 24px;
+  --pane-inset: 28px;
+  padding: 16px var(--pane-inset) 24px;
   overflow-y: auto;
   /* height of the sticky title row, so focus/scroll-into-view lands below it */
   scroll-padding-top: 49px;
@@ -367,6 +456,28 @@
 .set-optional-integration > summary {
   margin-block-end: 12px;
 }
+.set-knowledge-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-block: 6px 18px;
+}
+.set-knowledge-heading .set-pane-title {
+  margin: 0;
+}
+.set-preference-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 20px;
+  background: var(--danger-bg);
+  border-block-start: 1px solid var(--danger-border);
+  color: var(--danger);
+  font-size: 13px;
+}
 .set-close-prompt {
   display: flex;
   align-items: center;
@@ -399,7 +510,8 @@
     padding-inline: 12px;
   }
   .set-pane {
-    padding: 12px 16px 20px;
+    --pane-inset: 16px;
+    padding: 12px var(--pane-inset) 20px;
   }
   .nawa-knowledge-settings :is(.nawa-rag-grid, .nawa-data-settings-grid) {
     grid-template-columns: minmax(0, 1fr);
@@ -415,8 +527,9 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  margin: 0 -28px 12px;
-  padding: 8px 28px 12px;
+  flex-wrap: wrap;
+  margin: 0 calc(-1 * var(--pane-inset)) 12px;
+  padding: 8px var(--pane-inset) 12px;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--surface);
 }
@@ -429,12 +542,13 @@
 }
 
 .set-pane-head .set-pane-title {
-  flex-shrink: 0;
+  flex-shrink: 1;
   margin: 0;
 }
 
 .set-pane-actions {
-  flex: 1;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
   min-width: 0;
   display: flex;
   align-items: center;

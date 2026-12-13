@@ -26,9 +26,12 @@ test.describe('chat and workspace navigation', () => {
       await expect(section.locator('.nawa-index-selected')).toBeVisible()
       await expect(section.getByTestId('shell-files-recent')).toBeVisible()
       await expect(section.getByTestId('shell-files-starred')).toBeVisible()
-      await expect(
-        section.getByRole('searchbox', { name: 'Filter files', exact: true }),
-      ).toBeVisible()
+      const filter = page.getByRole('searchbox', { name: 'Filter files', exact: true })
+      await expect(filter).toBeHidden()
+      await section.getByTestId('shell-files-filter').click()
+      await expect(filter).toBeFocused()
+      await filter.press('Escape')
+      await expect(filter).toBeHidden()
       await expect(section.locator('.ex-new-button, .ex-file-list')).toHaveCount(0)
       await page.screenshot({ path: screenshotPath('home-overview') })
       await filesButton.focus()

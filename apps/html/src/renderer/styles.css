@@ -604,6 +604,7 @@ html.nawa-popover-open .ribbon-tabs {
 /* ---- status bar ---- */
 
 .status-bar {
+  container: html-status / inline-size;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -625,7 +626,36 @@ html.nawa-popover-open .ribbon-tabs {
 }
 
 .status-right {
+  flex: 0 0 auto;
   margin-inline-start: auto;
+}
+
+@container html-status (max-width: 520px) {
+  .status-right {
+    gap: 4px;
+  }
+  .status-right .zoom-slider {
+    width: 52px;
+  }
+  .status-right .status-item {
+    display: none;
+  }
+  .status-left:has(.status-hint) {
+    display: none;
+  }
+}
+@container html-status (max-width: 340px) {
+  .status-right .zoom-slider {
+    display: none;
+  }
+  .status-right {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .status-left:empty {
+    display: none;
+  }
 }
 
 .status-hint {

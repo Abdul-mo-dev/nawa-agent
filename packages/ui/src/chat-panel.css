@@ -363,7 +363,7 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   grid-area: draft;
   min-width: 0;
   width: 100%;
-  min-height: 40px;
+  min-height: 52px;
   max-height: min(168px, 26vh);
   margin: 0;
   padding: 2px 4px;
@@ -494,7 +494,6 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   .nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .ai-input-box.ai-input-inline {
     gap: 6px;
     padding: 10px;
-    border-radius: 20px;
   }
 }
 @media (forced-colors: active) {
@@ -505,7 +504,7 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   }
 }
 
-/* All selectors stay on one row; overflowing tools remain reachable in narrow docks. */
+/* Keep the model and common actions visible as the available space changes. */
 .nawa-chat-panel .nawa-composer-toolbar {
   display: flex;
   flex-wrap: nowrap;
@@ -581,6 +580,7 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
 .nawa-chat-panel .nawa-composer-toolbar-main {
   display: flex;
   flex: 1 1 0;
+  container: composer-actions / inline-size;
   align-items: center;
   gap: 6px;
   min-inline-size: 0;
@@ -614,10 +614,65 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   .nawa-chat-panel .nawa-composer-toolbar-main {
     gap: 2px;
   }
-  .nawa-chat-panel .nawa-composer-toolbar-main .chat-composer-menu {
-    max-inline-size: 90px;
-  }
+
   .nawa-chat-panel .nawa-composer-toolbar-main .nawa-chat-mode {
     max-inline-size: 124px;
+  }
+}
+
+.chat-composer-menu-button > .chat-menu-count {
+  display: none;
+}
+/* Space depends on the mode, active model, editor and font zoom, not
+   just the window width. The full accessible name and tooltip stay put. */
+@container composer-actions (max-width: 328px) {
+  .nawa-composer-toolbar-main .chat-composer-menu-button {
+    gap: 4px;
+    padding-inline: 7px;
+    min-inline-size: 32px;
+    justify-content: center;
+  }
+  .nawa-composer-toolbar-main .chat-composer-menu-button > :last-child,
+  .nawa-composer-toolbar-main .chat-composer-menu-button > .chat-menu-summary {
+    display: none;
+  }
+  .nawa-composer-toolbar-main .chat-composer-menu-button > .chat-menu-count {
+    display: inline;
+    font-variant-numeric: tabular-nums;
+  }
+  .nawa-chat-panel .nawa-composer-toolbar-main .nawa-chat-mode {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+  }
+  .nawa-composer-toolbar-main .ai-composer-tools .ai-track-btn {
+    min-inline-size: 0;
+    flex-shrink: 1;
+    padding-inline: 6px;
+  }
+  .ai-track-btn .ai-track-label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+.nawa-composer-toolbar-main .chat-composer-menu-button:focus-visible {
+  outline-offset: -2px;
+}
+@container nawa-chat (max-width: 380px) {
+  .nawa-chat-panel .nawa-composer-toolbar-trailing {
+    min-inline-size: 76px;
+    flex-basis: 96px;
+  }
+  .nawa-chat-panel .ai-chat-empty {
+    margin-block-start: 0;
+    padding-inline: 0;
+  }
+}
+@media (max-height: 720px) {
+  .nawa-chat-panel .ai-chat:has(.ai-chat-empty) {
+    padding-block: 12px;
+  }
+  .nawa-chat-panel .ai-chat-empty {
+    margin-block-start: 0;
   }
 }

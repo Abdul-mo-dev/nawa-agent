@@ -192,6 +192,28 @@ it('orders both modes together, marks their active run, and normalizes duplicate
   expect(folders.some((option) => option.dataset.filterValue === 'D:\\AgentOnly')).toBe(true)
 })
 
+it('shows only the date in rows, with mode icon and directory kept to the tooltip', () => {
+  const workspaceRow = document.querySelector<HTMLButtonElement>('[data-conversation-id="w"]')!
+  const agentRow = document.querySelector<HTMLButtonElement>('[data-conversation-id="a1"]')!
+  for (const row of [workspaceRow, agentRow]) {
+    expect(row.textContent).not.toContain('messages')
+    expect(row.querySelector('.nawa-history-mode-icon')).not.toBeNull()
+  }
+  expect(workspaceRow.querySelector('.nawa-history-mode-icon [data-icon="folder"]')).not.toBeNull()
+  expect(workspaceRow.textContent).not.toContain('C:\\Work')
+  expect(agentRow.textContent).not.toContain('c:/work')
+  expect(workspaceRow.title).toContain('Workspace result')
+  expect(workspaceRow.title).toContain('C:\\Work')
+  expect(agentRow.title).toContain('Latest agent result')
+  expect(agentRow.title).toContain('c:/work/')
+  expect(workspaceRow.querySelector('.nawa-history-mode-icon')?.getAttribute('aria-label')).toBe(
+    'Workspace chat',
+  )
+  expect(agentRow.querySelector('.nawa-history-mode-icon')?.getAttribute('aria-label')).toBe(
+    'General agent',
+  )
+})
+
 it('routes agent management actions through its guarded backend API', async () => {
   await clickMenu('a1', 'Archive')
   expect(window.nawaGeneralAgent.archive).toHaveBeenCalledWith('a1', true)

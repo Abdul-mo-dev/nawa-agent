@@ -580,6 +580,15 @@ export class TabManager {
     return true
   }
 
+  // Home is pinned before the documents. Prefer a visible document on
+  // either side of the removed slot before returning to chat.
+  private activateNeighbour(index: number): void {
+    const available = (tab: TabRecord) => tab.id !== HOME_ID && !this.directoryStageIds.has(tab.id)
+    const next =
+      this.tabs.slice(0, index).reverse().find(available) ?? this.tabs.slice(index).find(available)
+    this.activateTab(next?.id ?? HOME_ID)
+  }
+
   /** detach + drop one tab and re-activate a neighbour (no guards, no prompts) */
   private removeTab(id: string): void {
     const idx = this.tabs.findIndex((t) => t.id === id)
@@ -587,12 +596,7 @@ export class TabManager {
     if (this.htmlFullScreenId === id) this.htmlFullScreenId = null
     const [removed] = this.tabs.splice(idx, 1)
     if (this.activeId === id) {
-      const fallback =
-        this.tabs
-          .slice(0, idx)
-          .reverse()
-          .find((tab) => !this.directoryStageIds.has(tab.id)) ?? this.tabs[0]
-      this.activateTab(fallback.id)
+      this.activateNeighbour(idx)
     } else {
       this.onChanged()
     }
@@ -620,12 +624,7 @@ export class TabManager {
     view.setVisible(false)
     this.shellWindow.contentView.removeChildView(view)
     if (this.activeId === id) {
-      const fallback =
-        this.tabs
-          .slice(0, idx)
-          .reverse()
-          .find((tab) => !this.directoryStageIds.has(tab.id)) ?? this.tabs[0]
-      this.activateTab(fallback.id)
+      this.activateNeighbour(idx)
     } else {
       this.onChanged()
     }

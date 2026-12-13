@@ -1,4 +1,12 @@
-import { useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+  type SetStateAction,
+} from 'react'
 import {
   DEFAULT_AI_PANEL_PREFS,
   aiPanelZoom,
@@ -67,4 +75,50 @@ export function useAiPanelPrefs(): AiPanelPrefs {
     () => current,
     () => DEFAULT_AI_PANEL_PREFS,
   )
+}
+
+// An editor can be much narrower than the window when Files is open. Yield
+// space to the document without persisting the temporary rail as a preference.
+const compactChatWidth = 640
+export function useEditorChatOpen(storageKey: string, hostRef?: RefObject<HTMLElement | null>) {
+  const [state, setState] = useState(() => {
+    const preferred = aiPanelInitiallyOpen(storageKey)
+    const compact = window.innerWidth < compactChatWidth
+    return { preferred, compact, open: preferred && !compact }
+  })
+  useLayoutEffect(() => {
+    const host = hostRef?.current
+    const resize = () => {
+      const compact = (host?.clientWidth ?? window.innerWidth) < compactChatWidth
+      setState((current) =>
+        current.compact === compact
+          ? current
+          : {
+              ...current,
+              compact,
+              open: current.preferred && !compact,
+            },
+      )
+    }
+    resize()
+    // Previews live within the shell. Resizing Files changes the preview's
+    // width without dispatching a window resize event.
+    if (host && typeof ResizeObserver === 'function') {
+      const observer = new ResizeObserver(resize)
+      observer.observe(host)
+      return () => observer.disconnect()
+    }
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [hostRef])
+  useEffect(() => {
+    rememberAiPanelOpen(storageKey, state.preferred)
+  }, [storageKey, state.preferred])
+  const setOpen = useCallback((action: SetStateAction<boolean>) => {
+    setState((current) => {
+      const open = typeof action === 'function' ? action(current.open) : action
+      return { ...current, open, preferred: open }
+    })
+  }, [])
+  return [state.open, setOpen] as const
 }

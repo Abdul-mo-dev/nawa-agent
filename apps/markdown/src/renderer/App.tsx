@@ -19,7 +19,7 @@ import {
   type MarkdownSourceSnapshot,
 } from './markdown/roundtripSerializer'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ImageViewer, aiPanelInitiallyOpen, rememberAiPanelOpen, useAutoSavePref } from '@nawa/ui'
+import { ImageViewer, useEditorChatOpen, useAutoSavePref } from '@nawa/ui'
 import { pollUntilReady, runHeadlessRendererExport } from '@nawa/electron-utils/headless-export'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { FindPanel, type FindFocusRequest, type FindPanelStrings } from '@nawa/ui'
@@ -167,7 +167,7 @@ export default function App() {
   const [fmOpen, setFmOpen] = useState(false)
   const [fmText, setFmText] = useState('')
   // Persisted so a closed AI panel stays closed on next launch (docs/slides parity)
-  const [aiOpen, setAiOpen] = useState(() => aiPanelInitiallyOpen('mdapp.showAi'))
+  const [aiOpen, setAiOpen] = useEditorChatOpen('mdapp.showAi')
   const [aiPreset, setAiPreset] = useState<AiPreset | null>(null)
   const [editQueue, setEditQueue] = useState<EditQueueItem[]>([])
   const editQueueRef = useRef(editQueue)
@@ -1068,10 +1068,6 @@ export default function App() {
     return () => window.removeEventListener('wheel', onWheel)
   }, [])
 
-  useEffect(() => {
-    rememberAiPanelOpen('mdapp.showAi', aiOpen)
-  }, [aiOpen])
-
   // autosave: every 30s and on window blur, silently persist pending changes
   // (same policy as the docs app; untitled documents are skipped — the first
   // save must go through the explicit save path that names the file)
@@ -1146,7 +1142,7 @@ export default function App() {
   const askSendNow = useCallback((text: string): void => {
     setAiOpen(true)
     setAiPreset((prev) => ({ text, nonce: (prev?.nonce ?? 0) + 1 }))
-  }, [])
+  }, [setAiOpen])
 
   const aiDeps: MarkdownAiDeps = {
     getEditor: () => (sourceMode ? null : editorRef.current),

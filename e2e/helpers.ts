@@ -55,6 +55,12 @@ export async function openSettingsPage(
   return waitForSettingsPage(launched.app)
 }
 
+/** Use the real native close path, including the dirty and busy guards. */
+export async function closeSettingsPage(launched: LaunchedApp, page: Page): Promise<void> {
+  const handle = await launched.app.browserWindow(page)
+  await Promise.all([page.waitForEvent('close'), handle.evaluate((window) => window.close())])
+}
+
 /** Also used after an editor's model-settings shortcut creates the native window. */
 export async function waitForSettingsPage(
   app: ElectronApplication,
@@ -82,10 +88,14 @@ export async function launchShell(options: LaunchOptions): Promise<LaunchedApp> 
     throw new Error(`Missing build output at ${SHELL_MAIN} — run \`npm run build:all\` first`)
   }
   const userDataDir = options.userDataDir ?? (await mkdtemp(join(tmpdir(), 'nawa-e2e-')))
-  if (options.onboardingSeen || options.settings) {
+  const settingsPath = join(userDataDir, 'app-settings.json')
+  if (options.onboardingSeen || options.settings || !existsSync(settingsPath)) {
     await writeFile(
-      join(userDataDir, 'app-settings.json'),
+      settingsPath,
       JSON.stringify({
+        // The desktop default points to Documents even with an isolated userData.
+        // Keep silently created documents in this test's scratch profile too.
+        defaultSaveDir: join(userDataDir, 'Nawa'),
         ...(options.onboardingSeen ? { onboardingSeen: true } : {}),
         ...options.settings,
       }),

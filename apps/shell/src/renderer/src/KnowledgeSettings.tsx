@@ -10,11 +10,12 @@ export function KnowledgeSettings({ onOpenModels }: { onOpenModels(): void }) {
     copy = localModelStrings[lang]
   return (
     <div className="nawa-knowledge-settings">
-      <h3 className="set-pane-title">{s('Knowledge')}</h3>
-      <p>{copy.modelSettingsHint}</p>
-      <button type="button" className="set-btn" onClick={onOpenModels}>
-        {copy.modelSettingsLink}
-      </button>
+      <div className="set-knowledge-heading">
+        <h3 className="set-pane-title">{s('Knowledge')}</h3>
+        <button type="button" className="set-btn" onClick={onOpenModels}>
+          {copy.modelSettingsLink}
+        </button>
+      </div>
       <AnalyticsSettings compact />
     </div>
   )

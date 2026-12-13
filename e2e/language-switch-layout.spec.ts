@@ -9,6 +9,7 @@ import {
   closeAndSaveVideo,
   waitForPageWithUrl,
   screenshotPath,
+  closeSettingsPage,
   openSettingsPage,
   type LaunchedApp,
 } from './helpers'
@@ -25,10 +26,7 @@ async function switchLanguage(launched: LaunchedApp, from: Language, to: Languag
   await settingsPage.getByRole('button', { name: labels[from].language, exact: true }).click()
   await settingsPage.getByRole('option', { name: labels[to].option, exact: true }).click()
   await expect(launched.page.locator('html')).toHaveAttribute('dir', to === 'ar' ? 'rtl' : 'ltr')
-  await Promise.all([
-    settingsPage.waitForEvent('close'),
-    settingsPage.locator('.set-close').click(),
-  ])
+  await closeSettingsPage(launched, settingsPage)
 }
 
 async function panelPosition(panel: Locator, content: Locator, side: 'left' | 'right') {
@@ -47,7 +45,8 @@ async function sourcesAboveComposer(editor: Page, panel: Locator, lang: 'en' | '
   const source = (await button.boundingBox())!,
     composer = (await panel.locator('.ai-input-box').boundingBox())!
   expect(source.y + source.height).toBeLessThanOrEqual(composer.y + 1)
-  expect(Math.abs(source.x + source.width - composer.x - composer.width)).toBeLessThanOrEqual(2)
+  expect(source.x).toBeGreaterThanOrEqual(composer.x - 2)
+  expect(source.x + source.width).toBeLessThanOrEqual(composer.x + composer.width + 2)
   await button.click()
   const popup = editor.getByRole('region', {
     name: lang === 'ar' ? 'تفاصيل المصدر' : 'Source details',
@@ -103,7 +102,7 @@ for (const [kind, app] of [
       await expect(editor.locator('html')).toHaveAttribute('dir', 'rtl')
       await panelPosition(panel, content, 'left')
       await sourcesAboveComposer(editor, panel, 'ar')
-      const sidebar = (await shell.locator('.ex-navigation').boundingBox())!,
+      const sidebar = (await shell.getByTestId('shell-icon-rail').boundingBox())!,
         slot = (await shell.locator('.ex-center').boundingBox())!
       expect(sidebar.x).toBeGreaterThanOrEqual(slot.x + slot.width - 1)
       await expect

@@ -67,11 +67,11 @@ it('retains below-trigger placement for non-sidebar callers', () => {
 })
 
 it.each([320, 360, 393])(
-  'keeps history beside the thin rail at %ipx in both directions',
+  'fits full-height history beside the rail at %ipx in both directions',
   (viewportWidth) => {
     const ltr = historyPopupPosition({
       anchor: { top: 180, bottom: 220, left: 10, right: 50 },
-      sidebar: { top: 48, bottom: 700, left: 0, right: 60 },
+      rail: { top: 48, bottom: 700, left: 0, right: 60 },
       placement: 'sidebar',
       rtl: false,
       viewportWidth,
@@ -79,17 +79,21 @@ it.each([320, 360, 393])(
     })
     const rtl = historyPopupPosition({
       anchor: { top: 180, bottom: 220, left: viewportWidth - 50, right: viewportWidth - 10 },
-      sidebar: { top: 48, bottom: 700, left: viewportWidth - 60, right: viewportWidth },
+      rail: { top: 48, bottom: 700, left: viewportWidth - 60, right: viewportWidth },
       placement: 'sidebar',
       rtl: true,
       viewportWidth,
       viewportHeight: 700,
     })
     expect(ltr.left).toBe(68)
-    expect(ltr.left + ltr.width).toBe(viewportWidth - 12)
-    expect(rtl.left).toBe(12)
+    expect(ltr.width).toBe(Math.min(300, viewportWidth - 80))
     expect(rtl.left + rtl.width).toBe(viewportWidth - 68)
     expect(rtl.width).toBe(ltr.width)
+    for (const popup of [ltr, rtl]) {
+      expect(popup.top).toBe(48)
+      expect(popup.height).toBe(652)
+      expect(popup.maxHeight).toBe(popup.height)
+    }
   },
 )
 
@@ -189,7 +193,7 @@ it('finishes the drawer focus handoff after its cleanup restores the previous co
   expect(document.activeElement).toBe(document.querySelector('.nawa-agent-history-panel input'))
 })
 
-it('anchors to the full rail edge rather than the inset icon button', async () => {
+it('fills the rail height with a narrow history panel', async () => {
   const trigger = host.querySelector<HTMLElement>('[data-testid="history-trigger"]')!
   const rail = host.querySelector<HTMLElement>('.nawa-shell-rail')!
   vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({
@@ -205,7 +209,11 @@ it('anchors to the full rail edge rather than the inset icon button', async () =
     right: 60,
   } as DOMRect)
   await act(async () => window.dispatchEvent(new Event('resize')))
-  expect(document.querySelector<HTMLElement>('.nawa-agent-history-panel')!.style.left).toBe('68px')
+  const panel = document.querySelector<HTMLElement>('.nawa-agent-history-panel')!
+  expect(panel.style.left).toBe('68px')
+  expect(panel.style.top).toBe('48px')
+  expect(panel.style.height).toBe('652px')
+  expect(panel.style.width).toBe('300px')
 })
 
 it('does not reclaim focus after the user has already moved it', async () => {

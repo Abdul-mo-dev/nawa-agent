@@ -640,6 +640,20 @@ describe('closing tabs', () => {
     expect(sheetsView.setVisible).toHaveBeenLastCalledWith(true)
   })
 
+  it.each(['close', 'detach'])(
+    'keeps the next document active after %s of the first tab',
+    async (action) => {
+      const first = manager.openSheetsTab()
+      const second = manager.openSlidesTab()
+      manager.activateTab(first)
+      if (action === 'close') await manager.closeTab(first)
+      else manager.detachTab(first)
+      expect(manager.list().find((tab) => tab.active)?.id).toBe(second)
+      await manager.closeTab(second)
+      expect(manager.list().find((tab) => tab.active)?.id).toBe('home')
+    },
+  )
+
   it('keeps the current tab active when closing a background tab', async () => {
     const sheetsId = manager.openSheetsTab()
     const slidesId = manager.openSlidesTab()

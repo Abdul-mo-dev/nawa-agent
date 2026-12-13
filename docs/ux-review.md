@@ -1,6 +1,6 @@
 # Nawa UX review and implemented redesign
 
-Reviewed: 12 December 2026. Baseline: `b765c4ac5f9d592fafecfd7765676aaa0a95f14f` (`main`, commit subject “UI”).
+The original review compared the interface with `b765c4a`. The December 13 follow-up covers the working changes on top of `10b3165`, including desktop editors, previews and the browser workspace.
 
 This review covers the Electron shell, Files, conversation history, Workspace Chat, General Agent, settings, the shared chat components, six editor assistants, and the image/email preview assistant. The implementation reorganizes these surfaces around the user's current task. It retains the existing document engines, Pi worker, provider configuration, conversation persistence, indexing services, and approval mechanisms.
 
@@ -17,7 +17,7 @@ The primary problem was overlapping ownership. The rail, Home panel, document ta
 | Files repeated sort controls and exposed unrelated global configuration.                                                               | Local actions competed with model and knowledge settings.                                                  | One Sort menu. More contains file/folder actions, source inspection, navigation, and file-view preferences.                                                                                                                                    |
 | Back, Forward, Up, Refresh, breadcrumbs, filters, and collection controls stacked continuously.                                        | The panel devoted too much space to controls before showing files.                                         | Breadcrumbs appear when useful; secondary navigation remains in More and keyboard shortcuts.                                                                                                                                                   |
 | Opening a file changed its chat selection; filtering or collection changes cleared it.                                                 | Reading a document or finding a filename silently changed the question's sources.                          | Open and select are separate. Checked sources persist across browsing, filtering, Recent, and Starred.                                                                                                                                         |
-| Selected sources could become invisible after browsing.                                                                                | Users could not easily tell what the next question would use.                                              | A conditional selection strip shows the count, hidden-selection notice, Chat, selection actions, and Clear.                                                                                                                                    |
+| Selected sources could become invisible after browsing.                                                                                | Users could not easily tell what the next question would use.                                              | The footer counts checked files across folders. More offers actions on the selection, including Clear.                                                                                                                                    |
 | Recent/Starred changed the current task's working-folder input.                                                                        | Browsing history could unexpectedly alter task context.                                                    | The working folder is maintained separately from the current collection and validated against registered roots. Root removal in another window also clears affected checked sources while retaining previously external collection selections. |
 | File indexing invoked the chat-selection transition.                                                                                   | A preparation action unexpectedly switched mode/view.                                                      | Indexing captures the requested files and keeps the current view and mode.                                                                                                                                                                     |
 | Clock/check/status glyphs did not consistently distinguish readiness from pending work.                                                | Ordinary unprepared files appeared queued, and non-tabular documents showed irrelevant analysis state.     | Library/table glyphs identify the capability; clocks identify actual queued work; spinners and failures retain their specific meanings. Irrelevant table badges are hidden.                                                                    |
@@ -26,7 +26,7 @@ The primary problem was overlapping ownership. The rail, Home panel, document ta
 | Main-chat More repeated rail History and included Hide chat for the central conversation.                                              | Users encountered duplicate navigation and an unclear disappearance action.                                | Removed those items in the main presentation; retained dismissal/history where they serve a separate document or drawer context.                                                                                                               |
 | Editor chat headers began with an unlabelled New action; preview had an attachment button that only listed the already-connected file. | Users had to infer the panel's scope and could mistake a read-only list for attachment support.            | Named File chat headers, grouped actions, and removal of the preview's nonfunctional attachment entry.                                                                                                                                         |
 | Saved conversation titles were not visible in the main header.                                                                         | The current conversation was hard to identify after restoring history.                                     | The active saved title is rendered in the main header; empty chats keep a mode label.                                                                                                                                                          |
-| Settings categories, model setup, integrations, and general preferences had uneven hierarchy.                                          | Frequent preferences were buried among installation/setup material.                                        | A separate resizable Settings window with General first, seven horizontal tabs, grouped General sections, current connections before setup, and collapsed external-assistant instructions.                                                     |
+| Settings categories, model setup, integrations, and general preferences had uneven hierarchy.                                          | Frequent preferences were buried among installation/setup material.                                        | A separate resizable Settings window with General first, seven sidebar tabs, grouped General sections, current connections before setup, and collapsed external-assistant instructions.                                                        |
 | Switching settings categories could lose integration state; asynchronous failures did not always remain actionable.                    | Users could lose progress or miss a failure after moving away.                                             | Retained visited settings state, per-tab scroll positions, busy/unsaved/attention indicators, native close protection, and retryable failures.                                                                                                 |
 | Menu focus restoration could override an action's new focus destination; some menus remained open after Tab.                           | Keyboard navigation jumped unexpectedly or left stale popups.                                              | Shared focus-safe dismissal, Tab-out behavior, controlled trigger state, and popup toggle regressions.                                                                                                                                         |
 | Read-only composer Enter and empty queued drafts bypassed visual send restrictions.                                                    | Keyboard behavior did not match the disabled controls.                                                     | Send/queue eligibility now checks read-only, empty, busy, and disabled conditions consistently.                                                                                                                                                |
@@ -41,13 +41,12 @@ These changes prioritize predictable actions over decorative restyling. Existing
 | Window header      | Open documents and application commands    | Visible document names, fixed New document, Open documents, application menu         |
 | Main rail          | Global destinations                        | Chat, Files, Conversation history; Settings and Help below                           |
 | Adjacent panel     | Browse files and choose sources            | Files; resizable on wider windows, overlay in compact windows                        |
-| Settings window    | App and service configuration              | One separate resizable window, seven horizontal tabs, guarded close                  |
+| Settings window    | App and service configuration              | One separate resizable window, seven sidebar tabs, guarded close                     |
 | History popover    | Find and restore conversations             | Search and the existing categorized Mode/Status/Folder filter                        |
 | Main chat header   | Current conversation                       | Saved title or empty-mode label, New chat, applicable conversation actions           |
 | Composer           | The next request                           | Mode, sources/resources, Tools when applicable, fixed model, message and attachments |
-| Files header       | Folder registration and source preparation | Add folder, Index selected files, Recent, Starred                                    |
-| Files filter row   | Find and arrange the current files         | Name filter, Sort, More                                                              |
-| Selection strip    | Actions on explicit checked items          | Count, hidden-selection notice, Chat, selection menu, Clear                          |
+| Files header | Find files and manage folders | Filter, Sort, More, Add folder, Index selected files, Recent and Starred |
+| Files footer | Selection count | Number of checked files, including hidden files |
 | Document assistant | The open document and its editing context  | File chat title, new/history/options/collapse, same model placement                  |
 
 The native application menu and keyboard shortcuts remain useful alternate access paths. Contextual links open the relevant Settings tab and requested subsection. Opening Settings again focuses the existing window and keeps its selected tab; it does not replace Files or chat in the main window. The removed duplication is the competing on-screen navigation and configuration surfaces that obscured which control owned the task.
@@ -58,7 +57,9 @@ The activity indicator is conditional: it points to a run or approval requiring 
 
 ### Ask about workspace files
 
-Open Files, add a folder if needed, and check the desired files. Click a filename to inspect it without changing those checks. Use Index selected files if preparation is needed. Choose Workspace Chat in the composer and review the source control before sending. Filtering filenames or browsing Recent and Starred retains the checked sources; the selection strip indicates selections outside the visible list.
+Open Files and add a folder if needed. Use its checkbox to select or clear files recursively. Changing a file updates the checkboxes of its ancestors. A partial check indicates a subset or a folder still being read. More → Clear selection cancels pending reads for that selection. Opening a file, filtering the tree, or browsing Recent and Starred keeps the checked files. Review Sources in Workspace Chat before sending.
+
+Filter opens a floating field beside Files. Enter keeps the filter and returns focus to the button. Escape clears it while the field is open. When a filter hides every visible file, Clear search restores the list.
 
 ### Run a general task
 
@@ -74,7 +75,7 @@ Open Conversation history from the rail. Search and filter in the existing popov
 
 ### Change configuration
 
-Open Settings in its own resizable window. Choose one of the seven horizontal tabs; the strip scrolls when the window is narrow. Choosing Settings again focuses the same window, while contextual links select the appropriate tab and subsection. Files, chat and open documents remain in the main window. General groups Display, Chat, Files, and Privacy. AI & Models prioritizes configured connections, with setup next to its related model controls. Returning to a tab restores its scroll position. Unsaved edits, in-progress operations, and errors remain visible through tab/footer indicators.
+Open Settings in its own resizable window. Choose one of the seven sidebar tabs. Choosing Settings again focuses the same window, while contextual links select the appropriate tab and subsection. Files, chat and open documents remain in the main window. General groups Display, Chat, Files, and Privacy. AI & Models prioritizes configured connections, with setup next to its related model controls. Returning to a tab restores its scroll position. Unsaved edits, in-progress operations, and errors remain visible through tab/footer indicators.
 
 ## 4. Settings hierarchy
 
@@ -92,7 +93,11 @@ General settings that previously saved automatically retain that behavior. Expli
 
 ## 5. Responsive, language, and keyboard behavior
 
-The implementation uses the same actual React components for desktop and narrow-layout checks. Files occupies the main window’s side region. Settings has its own resizable window, with one horizontal tab strip and no category dropdown or side navigation. The fixed model slot is shared by both primary chat modes, the six editor assistants, and preview. Long contextual labels can use the remaining toolbar space without pushing the model away.
+The application menu stays beside the logo. When the active tab closes, an adjacent document takes focus if available. The six editors and the image and email previews fold chat below 640 pixels of available width. Widening restores the preferred state. An explicit choice to close chat stays in effect. The draft remains mounted during resizing.
+
+Workspace history uses a folder icon. Full folder and time details are available on hover and keyboard focus. A single menu in the Files header groups selection and folder operations. Escape returns from Selection actions to More, then to the toolbar.
+
+The implementation uses the same actual React components for desktop and narrow-layout checks. Files occupies the main window’s side region. Settings has its own resizable window, with the seven categories in a sidebar and no category dropdown. The fixed model slot is shared by both primary chat modes, the six editor assistants, and preview. Long contextual labels can use the remaining toolbar space without pushing the model away.
 
 Settings exposes seven distinct tab/tabpanel pairs. Left/Right Arrow activates neighboring tabs according to the interface direction; Home/End selects the first/last tab. The selected tab remains visible as the strip scrolls. Visited content stays mounted, so keyboard navigation preserves drafts and pending operations.
 
@@ -117,9 +122,19 @@ Core Japanese composer/status labels and Japanese/Arabic model-picker defaults w
 
 No dependencies or lockfiles were changed. The removed Home component is not kept as a hidden competing product surface. The internal native Home tab remains an implementation detail because existing window, editor, and chat APIs use it. Legacy saved Home/Search/History destinations resolve to the central chat instead of producing a blank section.
 
-The browser service in `apps/browser` has its own workspace shell. This desktop rail redesign does not replace that shell. Changes in shared editor assistants are included when those editor bundles are built for the browser service.
+The browser workspace in `apps/browser` keeps New beside the folder filter. Tabs appear with the first document and the file actions follow the active tab. On phones, Files restores the folder strip. Encoding and line endings share the status bar with the save state.
 
 ## 7. Verification and practical limits
+
+### Windows follow-up on December 13
+
+The native build completed with `npm run build:all`. All 36 desktop scenarios passed, covering the Files tree, tab closing, menu position, keyboard navigation, onboarding, the separate Settings window and draft preservation in all six editors. The review also checked 31 desktop views in each of English, Japanese and Arabic, including all seven Settings tabs at narrow widths.
+
+The chat layout checks passed across 28 combinations of editor or preview, text direction and dock side. The 308 checks included compact preview folding, reopening chat at a constrained width and restoring the preferred size. Browser tests covered editing, save conflicts, keyboard navigation and a 390-pixel dark layout. The Files filter lets the input method handle Enter and Escape while composing text.
+
+The tests used temporary profiles, local files and test providers. Installer packaging and live provider sign-in were outside this review.
+
+### Previous renderer review
 
 The table below records the original UX review’s integrated validation snapshot. Follow-up Settings window checks are identified separately below; the original suite counts are not a new native-window certification. Browser fixtures use the production React components and editor styles with synthetic desktop API responses. They verify renderer interactions and measured layout; they do not substitute for Windows Electron, live provider, filesystem permission, or installer tests.
 
@@ -151,11 +166,7 @@ Repository ESLint completed with zero errors and 20 existing warnings; changed-f
 
 The initial combined file-chat browser run suffered a renderer crash while other heavy builds were running. The complete follow-up, run one editor at a time, passed every variant. The final bundle build also passed after the concurrent build was stopped by the environment. No reproduced product failure was hidden by those retries.
 
-The native Electron specs affected by the navigation change were updated and their Playwright discovery was checked, but the tests were not executed in Electron. The older E2E corpus also contains pre-existing drift: retired Search/Chat-context flows and old `.ex-navigation`/Agent-dialog selectors in `home-search`, `workspace-main-layout`, `preview-tabs`, `language-switch-layout`, `reliability`, and `chat-inline-response`. Those older specs are not evidence of a successful native release gate.
-
-The repository-wide `npm test` gate includes native spreadsheet tests and has not been certified here. The attempted `npm run build:all` built Docs and then stopped at the Sheets sidecar because `cargo` was unavailable. No installer was built.
-
-The full native build requires Rust/Cargo and the platform toolchain. The current environment lacks Cargo. A control-server test also attempts to create a Unix socket under `/tmp`, where this environment returns `EPERM`. These are reported separately from renderer/test assertions; neither is presented as a successful native release test.
+The earlier renderer review ran without Cargo and could not exercise native Electron windows. The Windows follow-up above supersedes those build and native test limitations for the listed scenarios. Older tests for retired navigation flows, including the former Search destination, remain outside this set.
 
 ## 8. Windows acceptance pass
 
@@ -166,6 +177,6 @@ After applying the patch and building with the project's documented toolchain, e
 3. Check files across folders, open some of them, filter the tree, visit Recent/Starred, and return. Confirm source selection stays explicit, indexing stays in place, and restoring Workspace history uses its recorded folder. Check sources before sending again; history restoration does not reconstruct the previous checked-file set.
 4. Send one Workspace request and one General Agent task with configured real providers. Check working-folder display, Tools choices, approval/stop behavior, output artifacts, and full-history export.
 5. Open Settings repeatedly and confirm the same window receives focus without changing its selected tab. Follow a model/media settings link and confirm its target tab and subsection open while Files/chat remain in the main window. Edit settings, switch tabs, return, save or discard, and simulate a failed operation. Check the OS close control and application quit while edits or operations are pending, including Keep editing and retry.
-6. Run the normal Windows installer build and installed-app smoke check. This review does not assert that packaging, native focus transfer, or real provider credentials were exercised in the Linux renderer environment.
+6. Run the normal Windows installer build and installed-app smoke check. Verify packaging and real provider sign-in separately.
 
 These checks target the remaining native integration boundary. The implementation and automated renderer verification are complete as recorded above.

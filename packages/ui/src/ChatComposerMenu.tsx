@@ -9,6 +9,7 @@ export function ChatComposerMenu({
   label,
   summary = label,
   description = summary,
+  compactSummary,
   icon,
   children,
   className = '',
@@ -21,6 +22,7 @@ export function ChatComposerMenu({
   lang: Lang
   label: string
   summary?: string
+  compactSummary?: string | undefined
   /** Full context for truncated or deliberately compact button summaries. */
   description?: string
   icon: ReactNode
@@ -58,7 +60,12 @@ export function ChatComposerMenu({
         }}
       >
         {icon}
-        <span>{summary}</span>
+        <span className="chat-menu-summary">{summary}</span>
+        {compactSummary && (
+          <span className="chat-menu-count" aria-hidden="true">
+            {compactSummary}
+          </span>
+        )}
         <svg
           width="12"
           height="12"

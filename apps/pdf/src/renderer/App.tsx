@@ -158,8 +158,7 @@ import { platformShortcuts } from '@nawa/i18n'
 import {
   Dropdown,
   DocumentTitle,
-  aiPanelInitiallyOpen,
-  rememberAiPanelOpen,
+  useEditorChatOpen,
   useDismissablePopover,
   useRibbonCollapse,
 } from '@nawa/ui'
@@ -441,10 +440,7 @@ export default function App() {
     window.addEventListener('pointerup', onUp)
   }
   // Persisted so a closed AI panel stays closed on next launch (docs/slides parity)
-  const [aiCollapsed, setAiCollapsed] = useState(() => !aiPanelInitiallyOpen('nawa-pdf-show-ai'))
-  useEffect(() => {
-    rememberAiPanelOpen('nawa-pdf-show-ai', !aiCollapsed)
-  }, [aiCollapsed])
+  const [aiOpen, setAiOpen] = useEditorChatOpen('nawa-pdf-show-ai')
   /** One-shot prompt pushed by the ribbon AI buttons; the panel auto-runs it (docs preset pattern) */
   const [aiPreset, setAiPreset] = useState<{ text: string; nonce: number } | null>(null)
   const [ribbonTab, setRibbonTab] = useState<RibbonTab>('home')
@@ -922,8 +918,8 @@ export default function App() {
   // the first AI turn should already know whether the file carries review
   // feedback, so an open panel starts the scan before the user sends anything
   useEffect(() => {
-    if (!aiCollapsed) startAiAnnotCountScan()
-  }, [aiCollapsed, startAiAnnotCountScan])
+    if (aiOpen) startAiAnnotCountScan()
+  }, [aiOpen, startAiAnnotCountScan])
   const [selected, setSelected] = useState<AnnotSelection | null>(null)
   /** Transparency presets fold-out inside the image selection popup */
   const [opacityMenu, setOpacityMenu] = useState(false)
@@ -6850,7 +6846,7 @@ export default function App() {
 
   /** Ribbon AI buttons: expand the dock and auto-run the prompt in the assistant */
   const runAiPreset = (text: string): void => {
-    setAiCollapsed(false)
+    setAiOpen(true)
     setAiPreset({ text, nonce: Date.now() })
   }
 
@@ -6942,6 +6938,8 @@ export default function App() {
           <div className="rb-row">
             <input
               className="tb-page-input"
+              aria-label={t('currentPageNumber')}
+              inputMode="numeric"
               value={pageInput}
               onChange={(e) => setPageInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && commitPageInput()}
@@ -7267,9 +7265,9 @@ export default function App() {
               <div className="ribbon-group">
                 <div className="ribbon-group-items">
                   <button
-                    className={`rb-big ai-entry${aiCollapsed ? '' : ' active'}`}
+                    className={`rb-big ai-entry${aiOpen ? ' active' : ''}`}
                     data-tip={t('aiOpenAssistant')}
-                    onClick={() => setAiCollapsed((v) => !v)}
+                    onClick={() => setAiOpen((v) => !v)}
                   >
                     <span className="rb-big-icon">
                       <NawaMark size={26} />
@@ -8076,23 +8074,23 @@ export default function App() {
       <div className="app-main">
         {/* dock wrapper animates the width between panel and rail (docs-style 180ms ease);
             the panel stays mounted while collapsed so the chat history survives */}
-        <div className={`ai-dock${aiCollapsed ? ' collapsed' : ''}`}>
-          {aiCollapsed && (
+        <div className={`ai-dock${aiOpen ? '' : ' collapsed'}`}>
+          {!aiOpen && (
             <button
               className="ai-rail"
               data-tip={t('aiOpenAssistant')}
               aria-label={t('aiOpenAssistant')}
-              onClick={() => setAiCollapsed(false)}
+              onClick={() => setAiOpen(true)}
             >
               <NawaMark size={22} />
             </button>
           )}
           <AiPanel
-            open={!aiCollapsed}
+            open={aiOpen}
             api={aiApi}
             filePath={filePath}
             preset={aiPreset}
-            onCollapse={() => setAiCollapsed(true)}
+            onCollapse={() => setAiOpen(false)}
             onRunDone={() => void autoSaveAfterAiRun()}
             onClearSelection={() => setAiSelection(null)}
           />
@@ -10522,6 +10520,8 @@ export default function App() {
               </button>
               <input
                 className="zoom-slider"
+                aria-label={t('zoomLevel')}
+                aria-valuetext={Math.round(scale * 100) + '%'}
                 type="range"
                 min={MIN_SCALE * 100}
                 max={MAX_SCALE * 100}

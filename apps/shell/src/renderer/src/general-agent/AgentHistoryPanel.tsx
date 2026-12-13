@@ -5,7 +5,7 @@ import type { AgentChatSummary } from '../../../shared/general-agent-api'
 import { Icon } from '../explorer/Icons'
 import { useSidebarText } from '../explorer/sidebar-i18n'
 import { useHistoryPopup, type HistoryPlacement } from '../history/history-popup'
-import { historyRunStatusLabel } from '../history/run-status'
+import { HistoryEntryButton } from '../history/HistoryEntryButton'
 import { useI18n } from '../locale'
 import { generalAgentLabels } from './labels'
 import '../history/history.css'
@@ -99,29 +99,27 @@ export function AgentHistoryPanel({
         )}
       </div>
       <div className="nawa-history-rows">
-        {!filtered.length && <p>{labels.empty}</p>}
+        {!filtered.length && (
+          <p role="status">{query.trim() ? s('No matching conversations.') : labels.empty}</p>
+        )}
         {filtered.map((session) => (
           <div
             key={session.id}
             className={`nawa-history-row${session.id === currentId ? ' is-active' : ''}`}
           >
-            <button
-              type="button"
-              className="nawa-history-open"
-              data-conversation-id={session.id}
-              aria-current={session.id === currentId ? 'true' : undefined}
-              onClick={() => {
+            <HistoryEntryButton
+              id={session.id}
+              title={session.title}
+              updatedAt={session.updatedAt}
+              folder={session.cwd}
+              mode="agent"
+              active={session.id === currentId}
+              status={session.runState}
+              onOpen={() => {
                 onOpen(session.id)
                 onClose()
               }}
-            >
-              <strong dir="auto">{session.title}</strong>
-              <span>{new Date(session.updatedAt).toLocaleString()}</span>
-              <span title={session.cwd}>
-                <bdi>{session.cwd}</bdi>
-              </span>
-              {session.runState && <span>{s(historyRunStatusLabel(session.runState)!)}</span>}
-            </button>
+            />
           </div>
         ))}
       </div>

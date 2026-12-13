@@ -13,10 +13,10 @@ export { aiLangDirective } from '../../application/ai/language'
 
 interface LocaleValue {
   lang: Lang
-  setLang: (lang: Lang) => void
+  setLang: (lang: Lang) => Promise<void>
 }
 
-const LocaleContext = createContext<LocaleValue>({ lang: 'en', setLang: () => {} })
+const LocaleContext = createContext<LocaleValue>({ lang: 'en', setLang: async () => {} })
 
 export function LocaleProvider({ initial, children }: { initial: Lang; children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(initial)
@@ -32,17 +32,11 @@ export function LocaleProvider({ initial, children }: { initial: Lang; children:
   const value = useMemo<LocaleValue>(
     () => ({
       lang,
-      setLang: (next) => {
-        // the main process rejects when app-settings.json is unwritable; a language
-        // committed here first would survive only until the next launch
-        window.aiOffice.setLanguage(next).then(
-          () => {
-            setLangState(next)
-            document.documentElement.lang = htmlLang(next)
-            document.documentElement.dir = htmlDir(next)
-          },
-          (err: unknown) => console.warn('language not saved', err),
-        )
+      setLang: async (next) => {
+        await window.aiOffice.setLanguage(next)
+        setLangState(next)
+        document.documentElement.lang = htmlLang(next)
+        document.documentElement.dir = htmlDir(next)
       },
     }),
     [lang],
@@ -52,7 +46,7 @@ export function LocaleProvider({ initial, children }: { initial: Lang; children:
 
 export interface I18n {
   lang: Lang
-  setLang: (lang: Lang) => void
+  setLang: (lang: Lang) => Promise<void>
   t: TFunc
   /** BCP-47 locale for date/number formatting */
   dateLocale: string

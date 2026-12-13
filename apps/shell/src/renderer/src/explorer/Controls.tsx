@@ -1,40 +1,10 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { Icon } from './Icons'
 import type { IconName } from './Icons'
 import { clamp } from './model'
 import { useI18n } from '../locale'
 import { explorerText } from './strings'
-export function ToolButton({
-  icon,
-  label,
-  onClick,
-  disabled = false,
-  pressed,
-  text = false,
-}: {
-  icon: IconName
-  label: string
-  onClick: () => void
-  disabled?: boolean
-  pressed?: boolean
-  text?: boolean
-}) {
-  return (
-    <button
-      type="button"
-      className={`ex-tool${text ? ' with-label' : ''}`}
-      aria-label={label}
-      title={label}
-      aria-pressed={pressed}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      <Icon name={icon} />
-      {text && <span>{label}</span>}
-    </button>
-  )
-}
 export function Splitter({
   label,
   value,
@@ -99,18 +69,17 @@ export function Splitter({
     />
   )
 }
-export interface MenuAction {
+export type MenuAction = {
   id?: string
   label: string
   hint?: string
   icon?: IconName
-  action: () => void
   disabled?: boolean
   checked?: boolean
   danger?: boolean
   divider?: boolean
   shortcut?: string
-}
+} & ({ action: () => void; children?: never } | { children: MenuAction[]; action?: never })
 export function Menu({
   x,
   y,
@@ -126,18 +95,49 @@ export function Menu({
 }) {
   const { lang } = useI18n()
   const ref = useRef<HTMLDivElement>(null)
+  const [branch, setBranch] = useState<number | null>(null)
+  const returnToGroup = useRef(false)
+  const leaveGroup = () => {
+    returnToGroup.current = true
+    setBranch(null)
+  }
+  const group = branch === null ? undefined : actions[branch]
+  const t = explorerText(lang)
+  const rows: MenuAction[] = group?.children
+    ? [{ label: t('back'), icon: 'left', action: leaveGroup }, ...group.children]
+    : actions
+  useLayoutEffect(() => {
+    const previous = anchor ?? document.activeElement
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected)
+        previous.focus({ preventScroll: true })
+    }
+  }, [anchor])
   useLayoutEffect(() => {
     const menu = ref.current
     if (!menu) return
-    const previous = document.activeElement as HTMLElement | null
-    const rect = menu.getBoundingClientRect()
-    menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - rect.width - 8))}px`
-    menu.style.top = `${Math.max(44, Math.min(y, window.innerHeight - rect.height - 8))}px`
-    menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
-    return () => {
-      if (previous?.isConnected) previous.focus({ preventScroll: true })
+    const position = () => {
+      const rect = menu.getBoundingClientRect()
+      const target = anchor?.getBoundingClientRect()
+      const left = target ? (lang === 'ar' ? target.right - rect.width : target.left) : x
+      menu.style.left = Math.max(8, Math.min(left, window.innerWidth - rect.width - 8)) + 'px'
+      menu.style.top =
+        Math.max(
+          44,
+          Math.min(target ? target.bottom + 6 : y, window.innerHeight - rect.height - 8),
+        ) + 'px'
     }
-  }, [x, y])
+    position()
+    menu.scrollTop = 0
+    const buttons = menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
+    const focusTarget = returnToGroup.current
+      ? menu.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')
+      : buttons[branch === null ? 0 : 1]
+    returnToGroup.current = false
+    ;(focusTarget ?? buttons[0])?.focus({ preventScroll: true })
+    window.addEventListener('resize', position)
+    return () => window.removeEventListener('resize', position)
+  }, [anchor, branch, lang, x, y])
   useEffect(() => {
     const close = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node) && !anchor?.contains(e.target as Node)) onClose()
@@ -149,7 +149,7 @@ export function Menu({
     <div
       ref={ref}
       role="menu"
-      aria-label={explorerText(lang)('explorerActions')}
+      aria-label={group?.label ?? t('explorerActions')}
       className="ex-menu"
       style={{ left: x, top: y }}
       onKeyDown={(e) => {
@@ -157,7 +157,15 @@ export function Menu({
           ...(ref.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []),
         ]
         const i = buttons.indexOf(document.activeElement as HTMLButtonElement)
-        if (e.key === 'Escape') {
+        const forward = lang === 'ar' ? 'ArrowLeft' : 'ArrowRight'
+        const back = lang === 'ar' ? 'ArrowRight' : 'ArrowLeft'
+        if (branch !== null && (e.key === 'Escape' || e.key === back)) {
+          e.preventDefault()
+          leaveGroup()
+        } else if (e.key === forward && buttons[i]?.hasAttribute('aria-haspopup')) {
+          e.preventDefault()
+          buttons[i].click()
+        } else if (e.key === 'Escape') {
           e.preventDefault()
           onClose()
         } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -169,18 +177,20 @@ export function Menu({
         } else if (e.key === 'Tab') onClose()
       }}
     >
-      {actions.map((a, i) => (
+      {rows.map((a, i) => (
         <div key={a.id ?? `${a.label}-${i}`} role="none">
           {a.divider && <div role="separator" className="ex-menu-separator" />}
           <button
             type="button"
             role={a.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'}
             aria-checked={a.checked}
+            aria-haspopup={a.children ? 'menu' : undefined}
             className={a.danger ? 'ex-danger' : ''}
             disabled={a.disabled}
             title={a.hint}
             onClick={() => {
-              onClose()
+              if (a.children) return setBranch(i)
+              if (branch === null || i !== 0) onClose()
               a.action()
             }}
           >
@@ -192,6 +202,7 @@ export function Menu({
               ) : null}
             </span>
             <span>{a.label}</span>
+            {a.children && <Icon name="chevron" size={14} className="ex-menu-forward" />}
             {a.shortcut && <kbd>{a.shortcut}</kbd>}
           </button>
         </div>

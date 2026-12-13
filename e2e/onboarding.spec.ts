@@ -14,11 +14,16 @@ test.describe('first-run onboarding', () => {
       await page.screenshot({ path: screenshotPath('onboarding-slide-1') })
 
       await page.locator('.onb-next').click()
-      await expect(page.locator('.onb-slide.active .onb-offer')).toBeVisible()
+      await expect(page.locator('.onb-slide.active .onb-title')).toHaveText(
+        'Choose what to share with chat',
+      )
+      await expect(page.locator('.onb-subtitle')).toContainText('whole folder')
       await page.screenshot({ path: screenshotPath('onboarding-slide-2') })
 
       await page.locator('.onb-next').click()
       await expect(page.locator('.onb-slide.active .onb-title')).toHaveText('Free for everyone')
+      await expect(page.locator('.onb-consent')).toContainText('Enabled by default')
+      await expect(page.locator('.onb-skip')).toHaveCount(0)
       await page.screenshot({ path: screenshotPath('onboarding-slide-3') })
 
       // last slide's primary button finishes the onboarding

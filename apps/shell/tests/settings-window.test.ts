@@ -52,6 +52,7 @@ class FakeBrowserWindow extends EventEmitter {
   show = vi.fn()
   focus = vi.fn()
   setMenu = vi.fn()
+  setTitleBarOverlay = vi.fn()
   restore = vi.fn(() => {
     this.minimized = false
   })
@@ -89,6 +90,7 @@ class FakeBrowserWindow extends EventEmitter {
 }
 
 const appEvents = new EventEmitter()
+const nativeTheme = Object.assign(new EventEmitter(), {shouldUseDarkColors:false})
 const quit = vi.fn()
 const handlers = new Map<string, (...args: any[]) => Promise<unknown>>()
 vi.mock('electron', () => ({
@@ -98,6 +100,7 @@ vi.mock('electron', () => ({
       appEvents.prependListener(event, listener),
   },
   BrowserWindow: FakeBrowserWindow,
+  nativeTheme,
   ipcMain: {
     handle: (channel: string, handler: (...args: any[]) => Promise<unknown>) =>
       handlers.set(channel, handler),
@@ -111,6 +114,7 @@ beforeEach(async () => {
   windows.length = 0
   deferLoading = false
   appEvents.removeAllListeners()
+  nativeTheme.shouldUseDarkColors = false
   handlers.clear()
   quit.mockClear()
   register = (await import('../src/main/settings-window')).registerSettingsWindow
@@ -148,6 +152,21 @@ const closeRequests = (window: FakeBrowserWindow): SettingsCloseRequest[] =>
 const lastRequest = (window: FakeBrowserWindow) => closeRequests(window).at(-1)!
 
 describe('native Settings window lifecycle', () => {
+  it('tracks caption theme changes until the native Settings window closes',async()=>{
+    Object.defineProperty(process, 'platform', {value:'win32', configurable:true})
+    const {controller} = fixture()
+    await controller.open()
+    const dialog = windows[0]
+    expect(dialog.options.titleBarStyle).toBe('hidden')
+    expect(dialog.options.titleBarOverlay).toMatchObject({height:40})
+    nativeTheme.shouldUseDarkColors = true
+    nativeTheme.emit('updated')
+    expect(dialog.setTitleBarOverlay).toHaveBeenCalledOnce()
+    expect(dialog.setTitleBarOverlay.mock.calls[0][0]).not.toEqual(dialog.options.titleBarOverlay)
+    dialog.destroy()
+    expect(nativeTheme.listenerCount('updated')).toBe(0)
+  })
+
   it('opens an independent sandboxed native window and reuses it without changing the selected tab', async () => {
     const { controller, invoke, update } = fixture()
     await controller.open({ section: 'knowledge' })

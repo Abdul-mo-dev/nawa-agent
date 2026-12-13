@@ -10,8 +10,7 @@ import {
   ShapePreview,
   useDismissablePopover,
   useRibbonCollapse,
-  aiPanelInitiallyOpen,
-  rememberAiPanelOpen,
+  useEditorChatOpen,
 } from '@nawa/ui'
 
 import {
@@ -576,12 +575,7 @@ export function ExcelShell({
     expand: t('appRibbonExpand'),
   })
   // Persisted so a closed AI panel stays closed on next launch (docs/slides parity)
-  const [isCopilotOpen, setIsCopilotOpen] = useState(() =>
-    aiPanelInitiallyOpen('ai-sheets-show-ai'),
-  )
-  useEffect(() => {
-    rememberAiPanelOpen('ai-sheets-show-ai', isCopilotOpen)
-  }, [isCopilotOpen])
+  const [isCopilotOpen, setIsCopilotOpen] = useEditorChatOpen('ai-sheets-show-ai')
   const [showFormatCells, setShowFormatCells] = useState(false)
   const [axisSizeTarget, setAxisSizeTarget] = useState<'row' | 'col' | null>(null)
   const [showLinkDialog, setShowLinkDialog] = useState(false)
@@ -1116,6 +1110,8 @@ export function ExcelShell({
               </button>
               <input
                 className="zoom-slider"
+                aria-label={t('appZoomLevel')}
+                aria-valuetext={clampZoomPercent(zoomPercent) + '%'}
                 type="range"
                 min={SHEET_ZOOM_MIN}
                 max={SHEET_ZOOM_MAX}

@@ -62,6 +62,16 @@ try {
         .locator('.ex-column-indexed [data-state="ready"] svg[data-icon="check"]')
         .count()) === 0,
   )
+  check(
+    'Ready indicators use the shared sidebar icons at 14px',
+    await page
+      .locator('.ex-file-row [data-state="ready"] > svg')
+      .evaluateAll((icons) =>
+        icons.every(
+          (icon) => icon.classList.contains('ex-icon') && icon.getBoundingClientRect().width === 14,
+        ),
+      ),
+  )
   await page.getByRole('img', { name: 'Search: Indexing…', exact: true }).hover()
   await page.getByRole('tooltip').waitFor()
   check(
@@ -69,12 +79,27 @@ try {
     (await page.getByRole('tooltip').innerText()).includes('4 of 10 passages embedded · 40%'),
   )
   check(
-    'Embedding icon spins',
+    'Embedding icon spins around the center of its track',
     await page
       .locator('.ex-column-indexed .nawa-file-status.is-busy .nawa-file-status-spinner')
-      .evaluate(
-        (node) => globalThis.getComputedStyle(node).animationName === 'nawa-file-status-spin',
-      ),
+      .evaluate((node) => {
+        const [animation] = node.getAnimations()
+        if (animation?.animationName !== 'nawa-file-status-spin') return false
+        const track = node.ownerSVGElement.getBoundingClientRect()
+        animation.pause()
+        try {
+          return [0, 250, 500, 750].every((time) => {
+            animation.currentTime = time
+            const arc = node.getBoundingClientRect()
+            return (
+              Math.abs(arc.left + arc.width / 2 - (track.left + track.width / 2)) < 1 &&
+              Math.abs(arc.top + arc.height / 2 - (track.top + track.height / 2)) < 1
+            )
+          })
+        } finally {
+          animation.play()
+        }
+      }),
   )
   await page.screenshot({ path: path.join(output, 'files-and-chat.png') })
   await page.mouse.move(10, 10)
@@ -98,10 +123,7 @@ try {
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'More chat options', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Knowledge settings', exact: true }).click()
-  await page
-    .locator('.set-dialog')
-    .getByRole('button', { name: 'AI & Models', exact: true })
-    .click()
+  await page.locator('.set-dialog').getByRole('tab', { name: 'AI & Models', exact: true }).click()
   await page.locator('.set-nav-item.active').filter({ hasText: 'AI & Models' }).waitFor()
   check('Model settings remain reachable', await page.locator('.set-dialog .set-pane').isVisible())
   await page.keyboard.press('Escape')

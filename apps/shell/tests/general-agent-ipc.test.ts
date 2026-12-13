@@ -22,6 +22,7 @@ vi.mock('../src/main/general-agent/model', () => ({
   generalAgentModel: () => ({ id: 'test', api: 'openai-completions', baseUrl: 'http://localhost' }),
 }))
 vi.mock('../src/main/general-agent/pi', () => ({ runPiTurn: mocks.run }))
+import { closeApplicationRunCoordinator } from '../src/main/agents/run-coordinator'
 import { registerGeneralAgentIpc } from '../src/main/general-agent/ipc'
 import { WorkspaceFolderStore } from '../src/main/workspace-folders'
 import { ChatSkillsStore } from '../src/main/chat-skills-store'
@@ -35,6 +36,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   for (const [event, fn] of mocks.app.once.mock.calls) if (event === 'will-quit') fn()
+  closeApplicationRunCoordinator()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   rmSync(directory, { force: true, recursive: true })

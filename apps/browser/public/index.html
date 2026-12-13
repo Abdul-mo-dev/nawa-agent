@@ -9,75 +9,92 @@
   <body>
     <header class="topbar">
       <div class="brand">
-        <span class="brand-icon" aria-hidden="true">N</span
-        ><span>Nawa<small>Browser workspace</small></span>
+        <svg width="32" height="32" viewBox="0 0 240 240" aria-hidden="true">
+          <rect x="8" y="8" width="224" height="224" rx="52" fill="#141414" />
+          <path d="M67 67h30v106H67zM157 67h30v106h-30z" fill="white" />
+          <path d="M67 67h30l90 85v30h-30L67 97Z" fill="#e8663f" />
+        </svg>
+        Nawa
       </div>
-      <div class="connection">
-        <span id="connection-dot"></span><span id="connection-status">Connecting…</span>
+      <nav class="toolbar" aria-label="Workspace actions" hidden>
+        <button id="home" aria-pressed="true">Files</button>
+        <div id="tabs" class="tabs" role="group" aria-label="Open files"></div>
+      </nav>
+      <div class="connection" role="status">
+        <span id="connection-dot" aria-hidden="true"></span>
+        <span id="connection-status">Connecting…</span>
       </div>
-      <button id="mount-top" class="primary">＋ Mount folder</button>
+      <button id="reconnect" hidden>Reconnect</button>
+      <button id="mount-top" class="primary" disabled>Mount folder</button>
     </header>
     <main class="layout">
-      <aside class="sidebar">
+      <aside class="sidebar" aria-label="Mounted folders">
         <div class="section-heading">
-          WORKSPACE
+          <span>Folders</span>
           <button
             id="refresh"
             class="icon-button"
             title="Refresh folders"
             aria-label="Refresh folders"
+            disabled
           >
-            ↻
+            <svg
+              viewBox="0 0 24 24"
+              width="17"
+              height="17"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M3 11a9 9 0 0 1 15-6l3 3M21 3v5h-5M21 13a9 9 0 0 1-15 6l-3-3M3 21v-5h5" />
+            </svg>
           </button>
         </div>
         <div id="mounts"></div>
-        <div class="sidebar-note">
-          <b>Your files stay on this computer.</b>
-          <p>
-            Only mounted folders are available. Saving writes back to the real file, not a
-            downloaded copy.
-          </p>
-        </div>
-        <div id="mode-note" class="mode-note"></div>
+        <p id="mode-note" class="sidebar-note" hidden></p>
       </aside>
-      <section class="workspace">
-        <nav class="toolbar" aria-label="Workspace actions">
-          <button id="home">▦ Files</button>
-          <div class="divider"></div>
-          <button id="new-file">＋ New</button>
-          <button id="save">Save <kbd>Ctrl S</kbd></button>
-          <button id="save-as">Save As</button>
+      <section class="workspace" aria-label="Workspace">
+        <div id="file-actions" class="file-actions" role="group" aria-label="File actions" hidden>
+          <button id="save" aria-keyshortcuts="Control+s Meta+s">Save <kbd>Ctrl S</kbd></button>
+          <button id="save-as" aria-keyshortcuts="Control+Shift+s Meta+Shift+s">Save As</button>
           <button id="reload">Reload</button>
-          <div class="spacer"></div>
-          <button id="download">Download</button>
-        </nav>
-        <div id="notice" class="notice" role="status" hidden></div>
-        <nav id="tabs" class="tabs" aria-label="Open files"></nav>
+          <button id="download" title="Download the last saved version">Download</button>
+        </div>
+        <div class="notice-bar" hidden>
+          <span id="notice" role="status"></span>
+          <button type="button" class="icon-button" aria-label="Dismiss notification">×</button>
+        </div>
         <div id="views" class="views">
-          <section id="files-view" class="files-view">
+          <section id="files-view" class="files-view" aria-labelledby="folder-title">
             <div class="file-heading">
               <div>
-                <div class="eyebrow">LOCAL FILES</div>
-                <h1 id="folder-title">A home for your work.</h1>
-                <div id="breadcrumbs" class="breadcrumbs"></div>
+                <nav id="breadcrumbs" class="breadcrumbs" aria-label="Parent folders"></nav>
+                <h1 id="folder-title" tabindex="-1">Files</h1>
               </div>
-              <input
-                id="filter"
-                type="search"
-                placeholder="Filter this folder"
-                aria-label="Filter files"
-              />
+              <div class="file-tools">
+                <input
+                  id="filter"
+                  type="search"
+                  placeholder="Filter this folder"
+                  aria-label="Filter files"
+                  hidden
+                />
+                <button id="new-file" disabled hidden>New</button>
+              </div>
             </div>
             <div id="file-list"></div>
           </section>
         </div>
         <footer class="statusbar">
-          <span id="status-left">Mount a folder to get started</span
-          ><span id="status-right">Local service · No Docker or WSL</span>
+          <span id="status-left" role="status"></span>
+          <span id="status-right"></span>
         </footer>
       </section>
     </main>
-    <dialog id="modal">
+    <dialog id="modal" aria-labelledby="modal-title">
       <form method="dialog" id="modal-form">
         <div class="modal-heading">
           <h2 id="modal-title"></h2>

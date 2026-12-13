@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { CHAT_LABELS, useEditorChatOpen } from '@nawa/ui'
 import type { FilePreview as Preview } from '../../shared/file-preview'
 import { useI18n } from './locale'
 import { previewText, type PreviewLabels } from './file-preview-labels'
 import { PreviewAssistant } from './PreviewAssistant'
-import { NawaIcon } from './explorer/Icons'
+import { Icon } from './explorer/Icons'
 import './file-preview.css'
 
 export function FilePreview({
@@ -19,7 +20,9 @@ export function FilePreview({
     t = previewText(lang)
   const [preview, setPreview] = useState<Preview | null>(null)
   const [revision, setRevision] = useState(0)
-  const [aiOpen, setAiOpen] = useState(true)
+  const pane = useRef<HTMLElement>(null)
+  const showChat = useRef<HTMLButtonElement>(null)
+  const [aiOpen, setAiOpen] = useEditorChatOpen('preview-ai-open', pane)
   const [sourceNotice, setSourceNotice] = useState('')
   useEffect(() => {
     if (!preview?.sourceHash) return
@@ -47,6 +50,7 @@ export function FilePreview({
   useEffect(() => {
     let live = true
     setPreview(null)
+    setSourceNotice('')
     void window.nawaFilePreview
       .read(path)
       .then((value) => {
@@ -61,28 +65,46 @@ export function FilePreview({
     }
   }, [path, revision])
   return (
-    <section className="file-preview-pane" aria-label={t.title}>
+    <section className="file-preview-pane" ref={pane} aria-label={t.title}>
       <header className="file-preview-toolbar">
         <strong dir="auto" title={path}>
           {preview?.name || path.split(/[\\/]/).pop()}
         </strong>
-        <button type="button" aria-pressed={aiOpen} onClick={() => setAiOpen((value) => !value)}>
-          <NawaIcon size={18} />
-          {t.assistant}
+        {preview && !preview.error && !aiOpen && (
+          <button
+            type="button"
+            ref={showChat}
+            className="file-preview-show-chat"
+            onClick={() => {
+              setAiOpen(true)
+              requestAnimationFrame(() => pane.current?.querySelector('textarea')?.focus())
+            }}
+          >
+            <Icon name="chat" size={16} />
+            {CHAT_LABELS[lang].fileChat}
+          </button>
+        )}
+        <button
+          type="button"
+          title={t.refresh}
+          aria-label={t.refresh}
+          disabled={!preview}
+          onClick={() => setRevision((value) => value + 1)}
+        >
+          <Icon name="refresh" size={16} />
         </button>
-        <button type="button" onClick={() => setRevision((value) => value + 1)}>
-          {t.refresh}
-        </button>
-        <button type="button" onClick={() => void window.aiOfficeTabs.close(tabId)}>
-          {t.close}
+        <button
+          type="button"
+          title={t.close}
+          aria-label={t.close}
+          onClick={() => void window.aiOfficeTabs.close(tabId)}
+        >
+          <Icon name="close" size={16} />
         </button>
       </header>
       {sourceNotice && (
         <p className="file-preview-warning" role="status">
-          {sourceNotice}{' '}
-          <button type="button" onClick={() => setRevision((value) => value + 1)}>
-            {t.refresh}
-          </button>
+          {sourceNotice}
         </p>
       )}
       <div className="file-preview-workspace">
@@ -134,7 +156,10 @@ export function FilePreview({
               onOpenModels={onOpenModels}
               key={`${path}:${preview.sourceHash}`}
               preview={preview}
-              onCollapse={() => setAiOpen(false)}
+              onCollapse={() => {
+                setAiOpen(false)
+                requestAnimationFrame(() => showChat.current?.focus())
+              }}
             />
           </div>
         )}

@@ -104,8 +104,7 @@ import {
   useAutoSavePref,
   type AiScopeQuoteData,
   type WordArtPreset,
-  aiPanelInitiallyOpen,
-  rememberAiPanelOpen,
+  useEditorChatOpen,
 } from '@nawa/ui'
 import type { ChartPresetDef, IconDef, SmartArtDef } from './insert-presets'
 import { NawaMark, IconAiBeautify, IconAiFactCheck, IconAiImage } from './components/icons'
@@ -479,7 +478,7 @@ export function App() {
   useEffect(() => {
     window.slidesApi.setAutoSavePref?.(autoSave)
   }, [autoSave])
-  const [showAi, setShowAi] = useState(() => aiPanelInitiallyOpen('ai-slides-show-ai'))
+  const [showAi, setShowAi] = useEditorChatOpen('ai-slides-show-ai')
   const [showFormat, setShowFormat] = useState(false)
   const [showBgFormat, setShowBgFormat] = useState(false)
   const [aiSettings, setAiSettings] = useState<AiSettings | null>(null)
@@ -1304,11 +1303,8 @@ export function App() {
   }, [slides.length])
 
   const toggleAi = useCallback(() => {
-    setShowAi((v) => {
-      rememberAiPanelOpen('ai-slides-show-ai', !v)
-      return !v
-    })
-  }, [])
+    setShowAi((v) => !v)
+  }, [setShowAi])
 
   const pushAiPreset = useCallback(
     (
@@ -1319,10 +1315,7 @@ export function App() {
       slideShot?: boolean,
       scope?: AiScopeQuoteData,
     ) => {
-      setShowAi(() => {
-        rememberAiPanelOpen('ai-slides-show-ai', true)
-        return true
-      })
+      setShowAi(true)
       setAiPreset({
         text,
         nonce: Date.now(),
@@ -1333,7 +1326,7 @@ export function App() {
         ...(scope ? { scope } : {}),
       })
     },
-    [],
+    [setShowAi],
   )
 
   // ── AI element edit queue ──────────────────────────────────────────────
@@ -1459,12 +1452,9 @@ export function App() {
         return [...prev, item]
       })
       // The queue lives in the panel; annotating with it collapsed would look like nothing happened
-      setShowAi(() => {
-        rememberAiPanelOpen('ai-slides-show-ai', true)
-        return true
-      })
+      setShowAi(true)
     },
-    [askState, askTargets, current],
+    [askState, askTargets, current, setShowAi],
   )
 
   const focusQueueItem = useCallback(
@@ -4681,11 +4671,13 @@ function ZoomControls({
   }
   return (
     <>
-      <button className="zoom-btn" onClick={() => step(-1)}>
+      <button className="zoom-btn" aria-label={t('ribbonZoomOut')} onClick={() => step(-1)}>
         −
       </button>
       <input
         className="zoom-slider"
+        aria-label={t('ribbonGroupZoom')}
+        aria-valuetext={live + '%'}
         type="range"
         min={ZOOM_MIN * 100}
         max={ZOOM_MAX * 100}
@@ -4702,7 +4694,7 @@ function ZoomControls({
           onPreview(v / 100)
         }}
       />
-      <button className="zoom-btn" onClick={() => step(1)}>
+      <button className="zoom-btn" aria-label={t('ribbonZoomIn')} onClick={() => step(1)}>
         +
       </button>
       <span className="zoom-value">{live}%</span>

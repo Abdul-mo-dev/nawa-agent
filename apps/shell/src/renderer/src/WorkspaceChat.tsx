@@ -1095,7 +1095,23 @@ function DirectoryChat({
           })}
         </button>
       )}
-      {!messages.length && <ChatEmpty />}
+      {!messages.length && !selectionIssue && (
+        <ChatEmpty
+          onSelectFiles={
+            !selection.files.length && !selection.directories.length && !selection.opened
+              ? onSelectFiles
+              : undefined
+          }
+        >
+          {selection.files.length || selection.directories.length
+            ? s('Ask about your selection, summarize it, or find a specific detail.')
+            : selection.opened
+              ? s(
+                  'Ask a question about this folder or check individual files to narrow your search.',
+                )
+              : s('Choose files to ask questions, compare documents, or find a specific detail.')}
+        </ChatEmpty>
+      )}
       {messages.slice(-visibleMessages).map((message, offset) => (
         <WorkspaceMessage
           key={message.id}

@@ -9,7 +9,8 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px 16px;
+  --history-inset: 16px;
+  padding: 12px var(--history-inset);
   width: min(420px, calc(100vw - 24px));
   min-height: 0;
   max-height: min(70vh, 560px);
@@ -26,6 +27,7 @@
   block-size: 100%;
   max-block-size: none;
   min-inline-size: 0;
+  --history-inset: 12px;
   padding: 12px;
   border: 0;
   border-radius: 0;
@@ -51,7 +53,6 @@
   font: inherit;
 }
 .nawa-history-panel.is-embedded .nawa-history-rows {
-  flex: 1 1 auto;
   min-block-size: 0;
 }
 .nawa-history-panel.is-embedded .nawa-history-row {
@@ -192,6 +193,9 @@
   outline-offset: 2px;
 }
 .nawa-history-rows {
+  flex: 1 1 auto;
+  margin-inline-end: calc(-1 * var(--history-inset));
+  padding-inline-end: 6px;
   overflow: auto;
   min-height: 60px;
 }
@@ -215,6 +219,7 @@
   border-color: var(--ex-selected-border, var(--accent));
 }
 .nawa-history-open {
+  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -228,11 +233,37 @@
   cursor: pointer;
   font: inherit;
 }
+/* Title truncates to one line (full text is in the row tooltip); the mode
+ * icon sits at the inline-end of the title row. */
+.nawa-history-open .nawa-history-row-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.nawa-history-open:focus-visible::after {
+  content: attr(aria-description);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: var(--ex-muted, var(--text-secondary));
+}
 .nawa-history-open strong {
   display: block;
-  overflow-wrap: anywhere;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.nawa-history-open span {
+.nawa-history-open .nawa-history-mode-icon {
+  display: inline-flex;
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--ex-muted, var(--text-secondary));
+}
+.nawa-history-open > span:not(.nawa-history-row-title) {
   display: block;
   max-width: 100%;
   color: var(--ex-muted, var(--text-secondary));

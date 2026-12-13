@@ -8,6 +8,7 @@ import {
   launchShell,
   screenshotPath,
   waitForPageWithUrl,
+  closeSettingsPage,
   openSettingsPage,
 } from './helpers'
 
@@ -34,23 +35,44 @@ test('Japanese, Arabic and English previews mirror chat placement and fit a narr
       const settingsPage = await openSettingsPage(launched, { section: 'general' })
       await settingsPage.getByRole('button', { name: language, exact: true }).click()
       await settingsPage.getByRole('option', { name: option, exact: true }).click()
-      await Promise.all([
-        settingsPage.waitForEvent('close'),
-        settingsPage.locator('.set-close').click(),
-      ])
+      await closeSettingsPage(launched, settingsPage)
       await expect(
         page.locator('.file-preview-toolbar').getByRole('button', { name: close, exact: true }),
       ).toBeVisible()
       await expect(page.locator('.file-preview-toolbar')).toHaveCSS('direction', direction)
       const next = (await page.locator('.file-preview-pane').boundingBox())!
       expect(next.width).toBe(bounds.width)
-      const sidebar = (await page.locator('.ex-navigation').boundingBox())!,
+      const sidebar = (await page.getByTestId('shell-icon-rail').boundingBox())!,
         chat = (await page.locator('.file-preview-ai').boundingBox())!,
         content = (await page.locator('.file-preview-content').boundingBox())!
       expect(direction === 'rtl' ? sidebar.x >= next.x + next.width : sidebar.x < next.x).toBe(true)
       expect(direction === 'rtl' ? chat.x < content.x : chat.x > content.x).toBe(true)
       await page.screenshot({ path: screenshotPath(`preview-language-${direction}`) })
     }
+    const draft = page.locator('.preview-assistant textarea')
+    await draft.fill('Keep this draft beside the preview')
+    const main = await launched.app.browserWindow(page)
+    await main.evaluate((win) => {
+      if (win.isMaximized()) win.unmaximize()
+      win.setContentSize(960, 680)
+    })
+    await page.getByTestId('shell-destination-files').click()
+    const showChat = page.getByRole('button', { name: 'File chat', exact: true })
+    await expect(showChat).toBeVisible()
+    await expect(draft).toBeHidden()
+    const preview = page.locator('.file-preview-pane')
+    await expect
+      .poll(async () => (await page.locator('.file-preview-content').boundingBox())!.width)
+      .toBeCloseTo((await preview.boundingBox())!.width, 0)
+    await showChat.click()
+    await expect(draft).toBeFocused()
+    await expect(draft).toHaveValue('Keep this draft beside the preview')
+    await page.getByRole('button', { name: 'Hide assistant', exact: true }).click()
+    await expect(showChat).toBeFocused()
+    await showChat.click()
+    await page.getByTestId('shell-destination-files').click()
+    await expect(draft).toBeVisible()
+    await expect(draft).toHaveValue('Keep this draft beside the preview')
     await page.evaluate(() => window.aiOffice.setTheme('dark'))
     await launched.app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setSize(760, 640),
@@ -184,11 +206,14 @@ test('preview tabs bind email and image chat to the displayed file and retain se
     await expect(assistant.locator('.nawa-chat-header .nawa-chat-conversation')).toHaveCount(0)
     await expect(assistant.locator('.nawa-chat-header .nawa-chat-brand')).toHaveCount(0)
     await expect(assistant.locator('.ai-input-inline')).toBeVisible()
-    const contextButton = assistant.locator('.nawa-composer-add')
+    const contextButton = assistant.locator('.chat-source-menu-button')
     await contextButton.click()
-    const contextMenu = assistant.getByRole('menu', { name: 'Open file', exact: true })
+    const contextMenu = page.getByRole('region', { name: 'Source details', exact: true })
     await expect(contextMenu).toBeVisible()
-    await expect(contextMenu).toContainText(first)
+    await expect(contextMenu.locator('.chat-source-status-file strong')).toHaveAttribute(
+      'title',
+      first,
+    )
     await page.keyboard.press('Escape')
     await expect(contextMenu).toHaveCount(0)
     await expect(contextButton).toBeFocused()

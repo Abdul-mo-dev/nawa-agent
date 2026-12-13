@@ -17,7 +17,7 @@
  * `RibbonExpandButton` instead (ribbon-collapse.css anchors the former to the
  * band's corner).
  */
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type RefCallback } from 'react'
 
 const IS_MAC = typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('mac')
 
@@ -99,7 +99,7 @@ export interface RibbonCollapse {
   readonly density: RibbonDensity
   /** true when the call site passed the compact labels */
   readonly compactEnabled: boolean
-  readonly rootRef: RefObject<HTMLDivElement | null>
+  readonly rootRef: RefCallback<HTMLElement>
   /** class list for the ribbon root (append to the app's own classes) */
   readonly rootClass: string
   readonly toggle: () => void
@@ -127,7 +127,27 @@ export function useRibbonCollapse(
         ? 'collapsed'
         : 'full',
   )
-  const rootRef = useRef<HTMLDivElement | null>(null)
+  // PDF mounts the ribbon only after the document has loaded. A ref callback
+  // also handles replacing that ribbon after a new file is opened.
+  const rootRef = useCallback<RefCallback<HTMLElement>>((root) => {
+    if (!root) return
+    const scrollRow = (event: WheelEvent) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.deltaX || !event.deltaY) return
+      const target = event.target
+      if (
+        !(target instanceof Element) ||
+        target.closest('input,select,[data-rb-panel],.file-menu,[role="menu"]')
+      )
+        return
+      const row = target.closest<HTMLElement>('.ribbon-tabs,[data-ribbon-body]')
+      if (!row || row.scrollWidth <= row.clientWidth) return
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? row.clientWidth : 1
+      row.scrollLeft += event.deltaY * unit * (getComputedStyle(row).direction === 'rtl' ? -1 : 1)
+      event.preventDefault()
+    }
+    root.addEventListener('wheel', scrollRow, { passive: false })
+    return () => root.removeEventListener('wheel', scrollRow)
+  }, [])
   const collapsed = density === 'collapsed'
   const densityRef = useRef(density)
   densityRef.current = density

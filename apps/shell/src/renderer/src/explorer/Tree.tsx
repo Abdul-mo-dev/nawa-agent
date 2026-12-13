@@ -28,24 +28,25 @@ const FileStatuses = createContext<{
 
 function TreeFileBadges({ item }: { item: Item }) {
   const statuses = useContext(FileStatuses)
+  if (!statuses?.paths.has(item.path)) return null
   return (
     <span className="ex-tree-file-statuses">
-      {statuses?.paths.has(item.path) && (
-        <>
-          <RagBadge
-            path={item.path}
-            value={statuses.search.statuses[item.path]}
-            error={statuses.search.error}
-            progress={statuses.search.progress}
-          />
-          <AnalyticsBadge
-            path={item.path}
-            value={statuses.tables.statuses[item.path]}
-            error={statuses.tables.error}
-            progress={statuses.tables.progress}
-          />
-        </>
-      )}
+      <span>
+        <RagBadge
+          path={item.path}
+          value={statuses.search.statuses[item.path]}
+          error={statuses.search.error}
+          progress={statuses.search.progress}
+        />
+      </span>
+      <span>
+        <AnalyticsBadge
+          path={item.path}
+          value={statuses.tables.statuses[item.path]}
+          error={statuses.tables.error}
+          progress={statuses.tables.progress}
+        />
+      </span>
     </span>
   )
 }
@@ -62,6 +63,8 @@ type Props = {
   filter?: string
   preferences?: Pick<Preferences, 'sort' | 'descending'>
   selected?: ReadonlySet<string>
+  mixed?: ReadonlySet<string>
+  selecting?: ReadonlySet<string>
   cutPaths?: ReadonlySet<string>
   onSelect?: (item: Item, options: SelectionOptions) => void
   onSelectAll?: () => void
@@ -87,6 +90,8 @@ export function DirectoryTree({
   filter = '',
   preferences,
   selected,
+  mixed,
+  selecting,
   cutPaths,
   onSelect,
   onSelectAll,
@@ -248,6 +253,11 @@ export function DirectoryTree({
         type="checkbox"
         tabIndex={-1}
         aria-label={`${t('checked')}: ${item.name}`}
+        aria-busy={selecting?.has(item.path) || undefined}
+        aria-description={selecting?.has(item.path) ? t('loading') : undefined}
+        ref={(input) => {
+          if (input) input.indeterminate = !!mixed?.has(item.path) || !!selecting?.has(item.path)
+        }}
         checked={selected?.has(item.path) ?? false}
         onClick={(event) => event.stopPropagation()}
         onChange={(event) => {

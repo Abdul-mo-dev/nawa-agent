@@ -127,13 +127,14 @@ describe('Settings window tab navigation', () => {
     async (lang) => {
       await render({}, lang)
       expect(host.querySelector('.set-window-host')).not.toBeNull()
+      expect(host.querySelector('.set-header, .set-title, .set-close')).toBeNull()
       expect(host.querySelector('.set-overlay')).toBeNull()
       expect(host.querySelector('[aria-modal]')).toBeNull()
       expect(host.querySelector('.set-category-picker, .set-category-select')).toBeNull()
       const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
       expect(tabs.map((element) => element.dataset.section)).toEqual(SETTINGS_SECTIONS)
       expect(host.querySelector('[role="tablist"]')?.getAttribute('aria-orientation')).toBe(
-        'horizontal',
+        'vertical',
       )
       expect(new Set(tabs.map((element) => element.id)).size).toBe(7)
       for (const section of SETTINGS_SECTIONS) {
@@ -152,26 +153,66 @@ describe('Settings window tab navigation', () => {
   )
 
   it.each(['en', 'ja', 'ar'] as const)(
-    'activates tabs with directional arrows, Home and End in %s',
+    'activates sidebar tabs with directional arrows, Home and End in %s',
     async (lang) => {
       await render({ initialSection: 'about' }, lang)
       await key('about', 'Home')
       expectSelected('general')
       expect(document.activeElement).toBe(tab('general'))
-      await key('general', lang === 'ar' ? 'ArrowLeft' : 'ArrowRight')
+      await key('general', 'ArrowDown')
       expectSelected('connections')
       expect(document.activeElement).toBe(tab('connections'))
-      await key('connections', lang === 'ar' ? 'ArrowRight' : 'ArrowLeft')
+      await key('connections', 'ArrowUp')
       expectSelected('general')
-      await key('general', lang === 'ar' ? 'ArrowRight' : 'ArrowLeft')
+      await key('general', 'ArrowUp')
       expectSelected('about')
-      await key('about', lang === 'ar' ? 'ArrowLeft' : 'ArrowRight')
+      await key('about', 'ArrowRight')
       expectSelected('general')
       await key('general', 'End')
       expectSelected('about')
       expect(document.activeElement).toBe(tab('about'))
-      expect((await key('about', 'ArrowDown')).defaultPrevented).toBe(false)
+      expect((await key('about', 'PageDown')).defaultPrevented).toBe(false)
       expectSelected('about')
+      await key('about', 'ArrowDown')
+      expectSelected('general')
+    },
+  )
+
+  it.each([true, false])(
+    'handles a native close during an automatic preference write (success=%s)',
+    async (success) => {
+      const closeRequestRef = createRef<() => void>()
+      let finish!: () => void
+      Object.assign(window.aiOffice, {
+        setAutoSaveDefault: () =>
+          new Promise<void>((resolve, reject) => {
+            finish = () => (success ? resolve() : reject(new Error('Read only')))
+          }),
+      })
+      await render({ initialSection: 'general', closeRequestRef })
+      await click(host.querySelector<HTMLButtonElement>('[aria-label="Auto-save all documents"]')!)
+      expect(onStateChange).toHaveBeenLastCalledWith({
+        busy: true,
+        dirty: false,
+        section: 'general',
+      })
+      await act(async () => closeRequestRef.current!())
+      expect(onClose).not.toHaveBeenCalled()
+      expect(onCloseCancelled).not.toHaveBeenCalled()
+      await act(async () => finish())
+      expect(onStateChange).toHaveBeenLastCalledWith({
+        busy: false,
+        dirty: false,
+        section: 'general',
+      })
+      if (success) {
+        expect(onClose).toHaveBeenCalledOnce()
+        expect(onCloseCancelled).not.toHaveBeenCalled()
+      } else {
+        expect(onClose).not.toHaveBeenCalled()
+        expect(onCloseCancelled).toHaveBeenCalledOnce()
+        expect(host.querySelector('[role="alert"]')?.textContent).toContain('Could not save')
+      }
     },
   )
 
@@ -184,10 +225,13 @@ describe('Settings window tab navigation', () => {
       dirty: true,
       section: 'connections',
     })
+    clientInput().focus()
     await act(async () => closeRequestRef.current!())
     expect(host.querySelector('.set-close-prompt')).not.toBeNull()
+    expect(document.activeElement).toBe(button('Keep editing'))
     expect(onClose).not.toHaveBeenCalled()
     await click(button('Keep editing'))
+    expect(document.activeElement).toBe(clientInput())
     expect(onCloseCancelled).toHaveBeenCalledOnce()
 
     let finish!: () => void

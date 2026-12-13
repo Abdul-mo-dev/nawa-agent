@@ -137,8 +137,10 @@ export function SettingsWindow() {
       event.preventDefault()
       event.returnValue = ''
       // Native close normally goes through the main-process guard. This also
-      // protects reloads and the brief interval before its state message arrives.
-      if (api) closeRequestRef.current?.()
+      // protects reloads, the brief interval before its state message
+      // arrives, and the browser fallback (no bridge): run the same
+      // busy/dirty guard the in-page close used to drive.
+      closeRequestRef.current?.()
     }
     window.addEventListener('beforeunload', beforeUnload)
     return () => window.removeEventListener('beforeunload', beforeUnload)

@@ -8,8 +8,7 @@ import {
   useAutoSavePref,
   type FindPanelStrings,
   type FindTarget,
-  aiPanelInitiallyOpen,
-  rememberAiPanelOpen,
+  useEditorChatOpen,
 } from '@nawa/ui'
 import { pollUntilReady, runHeadlessRendererExport } from '@nawa/electron-utils/headless-export'
 import { useI18n } from './i18n/locale'
@@ -146,7 +145,7 @@ export default function App() {
   const [previewNonce, setPreviewNonce] = useState(0)
   const [draftHtml, setDraftHtml] = useState<string | null>(null)
   const [historyState, setHistoryState] = useState({ undo: false, redo: false })
-  const [aiOpen, setAiOpen] = useState(() => aiPanelInitiallyOpen('htmlapp.showAi'))
+  const [aiOpen, setAiOpen] = useEditorChatOpen('htmlapp.showAi')
   const [aiPreset, setAiPreset] = useState<AiPreset | null>(null)
   const [editQueue, setEditQueue] = useState<EditQueueItem[]>([])
   const [askMode, setAskMode] = useState<AskMode | null>(null)
@@ -366,10 +365,6 @@ export default function App() {
     prevCanvasModeRef.current = canvasMode
     previewRef.current?.post({ type: 'gx:setMode', mode: frameMode(canvasMode) })
   }, [canvasMode])
-
-  useEffect(() => {
-    rememberAiPanelOpen('htmlapp.showAi', aiOpen)
-  }, [aiOpen])
 
   useEffect(() => {
     localStorage.setItem('htmlapp.device', device)

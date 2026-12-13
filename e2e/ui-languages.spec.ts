@@ -4,7 +4,13 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { strings } from '../apps/shell/src/renderer/src/strings'
-import { launchShell, closeAndSaveVideo, screenshotPath, openSettingsPage } from './helpers'
+import {
+  launchShell,
+  closeAndSaveVideo,
+  screenshotPath,
+  closeSettingsPage,
+  openSettingsPage,
+} from './helpers'
 
 test('offers shipped languages and mirrors Arabic interface layout when switching languages', async () => {
   const launched = await launchShell({
@@ -18,7 +24,7 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
     await expect(page.locator('html')).toHaveAttribute('lang', 'en-US')
     expect(await page.evaluate(() => window.aiOffice.getLanguage())).toBe('en')
     await page.getByTestId('shell-destination-files').click()
-    const fileSelectors = ['.ex-history', '.nawa-file-filter']
+    const fileSelectors = ['.nawa-files-header-actions', '.nawa-files-tree-view']
     const originalFileLayout = await Promise.all(
       fileSelectors.map((selector) => page.locator(selector).boundingBox()),
     )
@@ -28,7 +34,7 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
       ...['.tab-strip', '.nawa-shell-rail', '.nawa-shell-main', '#shell-section-panel'].map(
         (selector) => ({ selector, locator: page.locator(selector) }),
       ),
-      ...['.set-nav', '.set-pane', '.set-close'].map((selector) => ({
+      ...['.set-nav', '.set-pane', '.set-window-caption'].map((selector) => ({
         selector,
         locator: settingsPage.locator(selector),
       })),
@@ -72,13 +78,18 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
       const content = (await page.locator('.nawa-shell-main').boundingBox())!
       const settingsNav = (await settingsPage.locator('.set-nav').boundingBox())!
       const settingsPane = (await settingsPage.locator('.set-pane').boundingBox())!
-      const close = (await settingsPage.locator('.set-close').boundingBox())!
-      const title = (await settingsPage.locator('.set-title').boundingBox())!
+      const caption = (await settingsPage.locator('.set-window-caption').boundingBox())!
       expect(next === 'ar' ? nav.x > content.x : nav.x < content.x).toBe(true)
-      expect(settingsNav.y + settingsNav.height).toBeLessThanOrEqual(settingsPane.y + 1)
-      expect(next === 'ar' ? close.x < title.x : close.x > title.x).toBe(true)
+      expect(next === 'ar' ? settingsNav.x > settingsPane.x : settingsNav.x < settingsPane.x).toBe(
+        true,
+      )
+      expect(settingsNav.y).toBeCloseTo(settingsPane.y, 0)
+      expect(settingsNav.y).toBeGreaterThanOrEqual(caption.y + caption.height - 1)
       const textDirection = next === 'ar' ? 'rtl' : 'ltr'
-      await expect(settingsPage.locator('.set-title')).toHaveCSS('direction', textDirection)
+      await expect(settingsPage.locator('.set-window-caption')).toHaveCSS(
+        'direction',
+        textDirection,
+      )
       await expect(settingsPage.locator('.set-field-label').first()).toHaveCSS(
         'direction',
         textDirection,
@@ -97,10 +108,7 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
             JSON.parse(await readFile(join(userDataDir, 'app-settings.json'), 'utf8')).language,
         )
         .toBe(next)
-      await Promise.all([
-        settingsPage.waitForEvent('close'),
-        settingsPage.locator('.set-close').click(),
-      ])
+      await closeSettingsPage(launched, settingsPage)
       await expect(page.getByTestId('shell-destination-files')).toHaveAttribute(
         'aria-expanded',
         'true',
@@ -124,10 +132,18 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
           expect(box!.width).toBeCloseTo(originalFileLayout[index]!.width, 0)
         }
       }
-      await expect(page.locator('.ex-history .ex-icon').first()).toHaveCSS(
-        'transform',
-        next === 'ar' ? 'matrix(-1, 0, 0, 1, 0, 0)' : 'none',
-      )
+      const filterButton = page.getByTestId('shell-files-filter')
+      const filterBox = (await filterButton.boundingBox())!
+      expect(next === 'ar' ? filterBox.x > addButton.x : filterBox.x < addButton.x).toBe(true)
+      await filterButton.click()
+      const flyout = page.locator('.nawa-file-filter-popup')
+      const panel = (await page.locator('#shell-section-panel').boundingBox())!
+      const popup = (await flyout.boundingBox())!
+      expect(
+        next === 'ar' ? popup.x + popup.width <= panel.x : popup.x >= panel.x + panel.width,
+      ).toBe(true)
+      await page.keyboard.press('Escape')
+      await expect(filterButton).toBeFocused()
       if (next !== 'en') settingsPage = await openSettingsPage(launched, { section: 'general' })
       current = next
     }

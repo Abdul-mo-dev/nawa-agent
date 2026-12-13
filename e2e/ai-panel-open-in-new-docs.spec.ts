@@ -6,6 +6,7 @@ import {
   createNewFile,
   closeAndSaveVideo,
   waitForPageWithUrl,
+  closeSettingsPage,
   openSettingsPage,
   type LaunchedApp,
 } from './helpers'
@@ -30,7 +31,7 @@ async function turnOffOpenInNewDocs(launched: LaunchedApp): Promise<void> {
   const toggle = page.getByRole('switch', { name: 'Open the AI panel in new documents' })
   if ((await toggle.getAttribute('aria-checked')) === 'true') await toggle.click()
   await expect(toggle).toHaveAttribute('aria-checked', 'false')
-  await Promise.all([page.waitForEvent('close'), page.locator('.set-close').click()])
+  await closeSettingsPage(launched, page)
 }
 
 test.describe('#1589 the "open the AI panel in new documents" setting', () => {

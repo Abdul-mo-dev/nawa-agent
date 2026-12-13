@@ -43,7 +43,7 @@ try {
           setup(build) {
             build.initialOptions.loader['.ttf'] = 'dataurl'
             build.initialOptions.define.FILE_CHAT_REVIEW_APP = JSON.stringify(app)
-            build.onLoad({ filter: /tools\/sidebar-review\/fixture\.tsx$/ }, async () => ({
+            build.onLoad({ filter: /tools[\\/]sidebar-review[\\/]fixture\.tsx$/ }, async () => ({
               contents: await fs.readFile(
                 path.join(root, 'tools/sidebar-review/file-chat-sizing-fixture.tsx'),
                 'utf8',
@@ -96,6 +96,7 @@ try {
                   viewport: innerWidth,
                   host,
                   panel,
+                  panelHidden: dock.hidden,
                   document: file,
                   auxiliaries,
                   overlap: Math.max(
@@ -117,7 +118,10 @@ try {
                 if (document.width + 1 < Math.min(240, host.width))
                   problems.push('document reserve')
                 if (geometry.overlap > 1) problems.push('chat/document overlap')
+                // Hidden elements have a zero rectangle at the viewport origin,
+                // which can be outside a right-aligned host.
                 for (const bounds of [panel, document, ...auxiliaries]) {
+                  if (bounds === panel && geometry.panelHidden) continue
                   if (
                     bounds.width < 0 ||
                     bounds.left < host.left - 1 ||
@@ -178,6 +182,17 @@ try {
             }
             const resizeHost = async (width) =>
               page.evaluate((value) => window.fileChatReview.resizeHost(value), width)
+            // The real preview folds chat on entry to compact mode. Check the
+            // reclaimed space, then reopen it to exercise the 200px dock as well.
+            const reopenCompactPreview = async () => {
+              if (app !== 'preview') return
+              const show = page.locator('.file-preview-show-chat')
+              await show.waitFor()
+              const folded = await page.evaluate(() => window.fileChatReview.measure())
+              near(folded.panel.width, 0, 'Preview chat folds in compact mode')
+              near(folded.document.width, folded.host.width, 'Compact preview fills the host')
+              await show.click()
+            }
             let geometry = await measure('initial saved width')
             near(geometry.panel.width, 700, `${app} restored preference`)
             const physicalRight = (side === 'right') !== (dir === 'rtl')
@@ -187,6 +202,7 @@ try {
               `${app}: physical dock side`,
             )
             await resizeHost(440)
+            await reopenCompactPreview()
             geometry = await measure('container 440 without a window resize')
             near(geometry.panel.width, 200, `${app}: chat can be narrower than 280`)
             near(geometry.preferred, 700, `${app}: transient width is not saved`)
@@ -198,6 +214,7 @@ try {
             near(geometry.panel.width, 700, `${app}: saved width restored after hidden container`)
             await resizeHost(null)
             await page.setViewportSize({ width: 440, height: 800 })
+            await reopenCompactPreview()
             geometry = await measure('window restored to 440')
             near(geometry.panel.width, 200, `${app}: narrow window`)
             await page.setViewportSize({ width: 1200, height: 800 })
@@ -277,6 +294,7 @@ try {
             near(geometry.panel.width, 960, `${app}: drag retains 240 px for document`)
             near(geometry.preferred, 960, `${app}: deliberate drag saves the preferred width`)
             await page.setViewportSize({ width: 440, height: 800 })
+            await reopenCompactPreview()
             geometry = await measure('narrow window after a wide drag')
             near(geometry.panel.width, 200, `${app}: wide drag followed by narrow restore`)
             await handle.press('End')

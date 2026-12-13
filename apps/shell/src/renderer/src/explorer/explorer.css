@@ -1021,62 +1021,6 @@ html[data-ai-panel-side='right'] .ex-body > .nawa-workspace-control-panel {
   font-size: 10px;
   white-space: nowrap;
 }
-.ex-status > span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 35%;
-}
-.ex-status .ex-tool {
-  height: 24px;
-  min-width: 27px;
-  padding: 0 5px;
-}
-.ex-status .ex-tool .ex-icon {
-  width: 14px;
-  height: 14px;
-}
-.ex-status-divider {
-  height: 13px;
-  border-inline-start: 1px solid var(--ex-line);
-}
-.ex-selection-bar {
-  display: flex;
-  align-items: center;
-  flex: none;
-  gap: 4px;
-  padding: 6px 10px;
-  min-width: 0;
-  border-bottom: 1px solid var(--ex-line);
-  background: var(--ex-selected);
-}
-.ex-selection-summary {
-  flex: 1;
-  min-width: 0;
-  font-size: 11px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ex-selection-hidden {
-  color: var(--ex-muted);
-}
-.explorer .ex-selection-chat {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 0;
-  border-radius: 5px;
-  padding: 6px 8px;
-  background: var(--ex-accent);
-  color: var(--ex-mark);
-  white-space: nowrap;
-  font-size: 12px;
-}
-.ex-selection-bar .ex-tool {
-  flex: none;
-  min-width: 28px;
-  padding-inline: 5px;
-}
 .ex-files-empty {
   display: flex;
   flex-direction: column;
@@ -1201,10 +1145,11 @@ html[data-ai-panel-side='right'] .ex-body > .nawa-workspace-control-panel {
 .ex-menu {
   position: fixed;
   z-index: 5000;
-  width: 248px;
+  width: 268px;
   max-width: calc(100vw - 16px);
   max-height: calc(100vh - 60px);
   overflow: auto;
+  overscroll-behavior: contain;
   padding: 5px;
   border: 1px solid var(--ex-strong);
   background: var(--ex-surface);
@@ -1233,6 +1178,9 @@ html[data-ai-panel-side='right'] .ex-body > .nawa-workspace-control-panel {
   flex-shrink: 0;
   display: flex;
   justify-content: center;
+}
+.ex-menu-forward {
+  margin-inline-start: auto;
 }
 .ex-menu kbd {
   margin-inline-start: auto;

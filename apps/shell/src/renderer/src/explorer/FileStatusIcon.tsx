@@ -1,14 +1,10 @@
 import { useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Icon } from './Icons'
 import './file-status.css'
 
 export type FileStatusState = 'busy' | 'ready' | 'waiting' | 'failed' | 'attention' | 'unavailable'
 type StatusGlyph = 'check' | 'library' | 'table'
-const statusGlyphs: Record<StatusGlyph, string> = {
-  check: 'm4 10 4 4 8-9',
-  library: 'M2.5 3h3v13h-3ZM8.5 3h3v13h-3ZM13 4l2.8-.8 3.2 12-2.8.8ZM2 18h16',
-  table: 'M2 3h16v14H2ZM2 8h16M7 3v14M12 8v9',
-}
 
 /** File readiness stays in Explorer. Hover and keyboard focus expose the same details. */
 export function FileStatusIcon({
@@ -44,11 +40,12 @@ export function FileStatusIcon({
   }
   const progress = percent === undefined ? undefined : Math.max(0, Math.min(100, percent))
   const glyph = state === 'ready' ? readyIcon : state === 'waiting' ? idleIcon : undefined
+  const size = expanded ? 18 : 14
   return (
     <>
       <span
         ref={anchor}
-        className={`nawa-file-status is-${state}`}
+        className={`nawa-file-status is-${state}${expanded ? '' : ' is-inline'}`}
         role="img"
         tabIndex={0}
         title=""
@@ -66,60 +63,60 @@ export function FileStatusIcon({
           if (event.key === 'Escape') setPosition(null)
         }}
       >
-        <svg
-          data-icon={glyph}
-          width="18"
-          height="18"
-          viewBox="0 0 20 20"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          {state === 'busy' ? (
-            <>
-              <circle cx="10" cy="10" r="7" opacity=".2" />
-              {progress !== undefined && (
+        {glyph ? (
+          <Icon name={glyph} size={size} />
+        ) : (
+          <svg
+            width={size}
+            height={size}
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            {state === 'busy' ? (
+              <>
+                <circle cx="10" cy="10" r="7" opacity=".2" />
+                {progress !== undefined && (
+                  <circle
+                    cx="10"
+                    cy="10"
+                    r="8.5"
+                    strokeWidth="1"
+                    pathLength="100"
+                    strokeDasharray={`${progress} 100`}
+                    transform="rotate(-90 10 10)"
+                  />
+                )}
                 <circle
+                  className="nawa-file-status-spinner"
                   cx="10"
                   cy="10"
-                  r="8.5"
-                  strokeWidth="1"
+                  r={progress === undefined ? 7 : 5.5}
                   pathLength="100"
-                  strokeDasharray={`${progress} 100`}
-                  transform="rotate(-90 10 10)"
+                  strokeDasharray="28 100"
                 />
-              )}
-              <circle
-                className="nawa-file-status-spinner"
-                cx="10"
-                cy="10"
-                r={progress === undefined ? 7 : 5.5}
-                pathLength="100"
-                strokeDasharray="28 100"
-                transform="rotate(-90 10 10)"
-              />
-            </>
-          ) : glyph ? (
-            <path d={statusGlyphs[glyph]} />
-          ) : state === 'waiting' ? (
-            <>
-              <circle cx="10" cy="10" r="7" />
-              <path d="M10 6v4l3 2" />
-            </>
-          ) : state === 'failed' ? (
-            <path d="m5 5 10 10M15 5 5 15" />
-          ) : state === 'attention' ? (
-            <>
-              <path d="m10 3 8 14H2Z" />
-              <path d="M10 8v3M10 14h.01" />
-            </>
-          ) : (
-            <path d="M5 10h10" />
-          )}
-        </svg>
+              </>
+            ) : state === 'waiting' ? (
+              <>
+                <circle cx="10" cy="10" r="7" />
+                <path d="M10 6v4l3 2" />
+              </>
+            ) : state === 'failed' ? (
+              <path d="m5 5 10 10M15 5 5 15" />
+            ) : state === 'attention' ? (
+              <>
+                <path d="m10 3 8 14H2Z" />
+                <path d="M10 8v3M10 14h.01" />
+              </>
+            ) : (
+              <path d="M5 10h10" />
+            )}
+          </svg>
+        )}
       </span>
       {expanded && (
         <div className="nawa-file-status-details">

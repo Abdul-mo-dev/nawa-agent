@@ -1313,6 +1313,9 @@ function AiMediaPane({
         ? { kind: 'ok', text: t('setAiSaved') }
         : null
 
+  const providerLabel = (option: { id: string; label: string }) =>
+    option.id === 'auto' ? t('setAiSearchAuto') : option.id === 'disabled' ? t('setAiProviderDisabled') : option.label
+
   const providerRow = (
     label: string,
     value: string,
@@ -1329,11 +1332,11 @@ function AiMediaPane({
         ariaLabel={label}
         options={options.map((c) => ({
           value: c.id,
-          label: c.label,
+          label: providerLabel(c),
           render: (
             <>
               <ProviderLogo id={c.id} />
-              {c.label}
+              {providerLabel(c)}
             </>
           ),
         }))}
@@ -1776,7 +1779,20 @@ export function SettingsModal({
   const [myAgentVisited, setMyAgentVisited] = useState(false)
   const [embeddingRequest, setEmbeddingRequest] = useState(0)
   const [activities, setActivities] = useState<Record<string, PanelActivity>>({})
+  const [preferenceError, setPreferenceError] = useState<'saveError' | 'loadError' | null>(null)
+  const [savingPreferences, setSavingPreferences] = useState(0)
+  const [closeAfterSave, setCloseAfterSave] = useState<SettingsSection | null>(null)
   const [closePrompt, setClosePrompt] = useState(false)
+  const keepEditing = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    if (closePrompt) {
+      keepEditing.current?.focus()
+    } else if (returnFocus.current) {
+      returnFocus.current.focus()
+      returnFocus.current = null
+    }
+  }, [closePrompt])
   const closePromptRef = useRef(closePrompt)
   closePromptRef.current = closePrompt
   const closeCancelledRef = useRef(onCloseCancelled)
@@ -1817,21 +1833,39 @@ export function SettingsModal({
       return { ...previous, [source]: activity }
     })
   }, [])
-  const busy = Object.values(activities).some((activity) => activity.kind === 'busy')
+  const operationBusy = Object.values(activities).some((activity) => activity.kind === 'busy')
+  const busy = savingPreferences > 0 || operationBusy
   const dirty = Object.values(activities).some(
     (activity) => activity.dirty || activity.kind === 'unsaved',
   )
-  useEffect(() => {
+  // Publish in the same commit as the close handler. Otherwise a native close
+  // can see a settled renderer while the main process still sees a pending write.
+  useLayoutEffect(() => {
     onStateChange?.({ busy, dirty, section })
   }, [busy, dirty, section, onStateChange])
   const requestClose = useCallback(() => {
-    if (busy) {
+    if (operationBusy) {
       onCloseCancelled?.()
       return
     }
-    if (dirty) setClosePrompt(true)
-    else onClose()
-  }, [busy, dirty, onClose, onCloseCancelled])
+    if (savingPreferences) {
+      setCloseAfterSave(section)
+      return
+    }
+    if (dirty) {
+      if (!closePromptRef.current && document.activeElement instanceof HTMLElement)
+        returnFocus.current = document.activeElement
+      setClosePrompt(true)
+    } else onClose()
+  }, [operationBusy, savingPreferences, section, dirty, onClose, onCloseCancelled])
+  // A native close can arrive between picking a preference and its write
+  // completing. Publish the settled state before continuing that same close.
+  useEffect(() => {
+    if (!closeAfterSave || (savingPreferences && closeAfterSave === section)) return
+    setCloseAfterSave(null)
+    if (preferenceError || closeAfterSave !== section) onCloseCancelled?.()
+    else requestClose()
+  }, [closeAfterSave, savingPreferences, section, preferenceError, requestClose, onCloseCancelled])
   const closeRef = useRef(requestClose)
   closeRef.current = requestClose
   useImperativeHandle(closeRequestRef, () => requestClose, [requestClose])
@@ -1886,32 +1920,27 @@ export function SettingsModal({
 
   useEffect(() => {
     let alive = true
-    void window.aiOffice.getTheme?.().then((th) => {
-      if (alive) setTheme(th)
+    const load = <T,>(promise: Promise<T> | undefined, apply: (value: T) => void) => {
+      void promise
+        ?.then((value) => {
+          if (alive) apply(value)
+        })
+        .catch(() => {
+          if (alive) setPreferenceError('loadError')
+        })
+    }
+    load(window.aiOffice.getTheme?.(), setTheme)
+    load(window.aiOffice.getDocumentTheme?.(), setDocTheme)
+    load(window.aiOffice.getDefaultSaveDir?.(), (dir) => {
+      if (dir) setSaveDir(dir)
     })
-    void window.aiOffice.getDocumentTheme?.().then((th) => {
-      if (alive) setDocTheme(th)
-    })
-    void window.aiOffice.getDefaultSaveDir?.().then((dir) => {
-      if (alive && dir) setSaveDir(dir)
-    })
-    void window.aiOffice.getAnalyticsEnabled?.().then((on) => {
-      if (alive) setAnalyticsOn(on !== false)
-    })
-    void window.aiOffice.getAutoSaveDefault?.().then((v) => {
-      if (alive) setAutoSaveOn(v.on)
-    })
-    void window.aiOffice.getDefaultAppStatus?.().then((st) => {
-      if (alive) setDefaultApp(st)
-    })
-    void window.aiOffice.getAiPanelPrefs?.().then((prefs) => {
-      if (alive) setAiPrefs(prefs)
-    })
-    void window.aiOffice.getUpdateChannel?.().then((ch) => {
-      if (alive) setChannel(ch)
-    })
-    void window.aiOffice.getAppVersion?.().then((v) => {
-      if (alive && v) setAppVersion(v)
+    load(window.aiOffice.getAnalyticsEnabled?.(), (on) => setAnalyticsOn(on !== false))
+    load(window.aiOffice.getAutoSaveDefault?.(), (value) => setAutoSaveOn(value.on))
+    load(window.aiOffice.getDefaultAppStatus?.(), setDefaultApp)
+    load(window.aiOffice.getAiPanelPrefs?.(), setAiPrefs)
+    load(window.aiOffice.getUpdateChannel?.(), setChannel)
+    load(window.aiOffice.getAppVersion?.(), (version) => {
+      if (version) setAppVersion(version)
     })
     // a rejected invoke (main process not ready, a shell whose preload does
     // not expose the channel) must not surface as an unhandled rejection;
@@ -1974,14 +2003,20 @@ export function SettingsModal({
         )
           return
         e.preventDefault()
-        closeRef.current()
+        if (closePromptRef.current) {
+          setClosePrompt(false)
+          closeCancelledRef.current?.()
+        } else closeRef.current()
       }
-      if (e.key !== 'Tab' || presentation !== 'modal') return
+      if (e.key !== 'Tab' || (presentation !== 'modal' && !closePromptRef.current)) return
       const controls = [
         ...element.querySelectorAll<HTMLElement>(
           'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]',
         ),
-      ].filter((node) => node.tabIndex >= 0 && node.getClientRects().length > 0)
+      ].filter(
+        (node) =>
+          node.tabIndex >= 0 && !node.closest('[inert]') && node.getClientRects().length > 0,
+      )
       const first = controls[0],
         last = controls.at(-1)
       if (e.shiftKey && document.activeElement === first) {
@@ -2008,25 +2043,42 @@ export function SettingsModal({
     }
   }, [presentation, visible])
 
+  // A rejected write must leave both the displayed choice and its persisted value intact.
+  const savePreference = async (persist: () => Promise<void | boolean>) => {
+    setPreferenceError(null)
+    setSavingPreferences((count) => count + 1)
+    try {
+      if ((await persist()) === false) setPreferenceError('saveError')
+    } catch {
+      setPreferenceError('saveError')
+    } finally {
+      setSavingPreferences((count) => count - 1)
+    }
+  }
+
   const applyTheme = (next: UiTheme) => {
-    setTheme(next)
-    void window.aiOffice.setTheme(next)
-    if (next === 'system') document.documentElement.removeAttribute('data-theme')
-    else document.documentElement.setAttribute('data-theme', next)
+    void savePreference(async () => {
+      await window.aiOffice.setTheme(next)
+      setTheme(next)
+      if (next === 'system') document.documentElement.removeAttribute('data-theme')
+      else document.documentElement.setAttribute('data-theme', next)
+    })
   }
 
   const applyDocumentTheme = (next: DocTheme) => {
-    setDocTheme(next)
-    void window.aiOffice.setDocumentTheme(next)
+    void savePreference(async () => {
+      await window.aiOffice.setDocumentTheme(next)
+      setDocTheme(next)
+    })
   }
 
   const updateAiPrefs = (patch: Partial<AiPanelPrefs>) => {
-    setAiPrefs((prev) => ({ ...prev, ...patch }))
-    void window.aiOffice.setAiPanelPrefs(patch).then(setAiPrefs)
+    void savePreference(async () => setAiPrefs(await window.aiOffice.setAiPanelPrefs(patch)))
   }
 
   const changeSaveDir = () => {
-    void window.aiOffice.pickDefaultSaveDir?.().then((dir) => {
+    void savePreference(async () => {
+      const dir = await window.aiOffice.pickDefaultSaveDir()
       if (dir) setSaveDir(dir)
     })
   }
@@ -2086,31 +2138,35 @@ export function SettingsModal({
           aria-modal={presentation === 'modal' ? true : undefined}
           aria-label={t('settings')}
         >
-          <div className="set-header">
-            <h2 className="set-title">{t('settings')}</h2>
-            <button
-              className="set-close"
-              disabled={busy}
-              onClick={requestClose}
-              aria-label={copy.close}
-              title={busy ? copy.working : copy.close}
-            >
-              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                <path
-                  d="M2 2l10 10M12 2L2 12"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </button>
-          </div>
-          <div className="set-body">
+          {presentation === 'window' ? (
+            <div className="set-window-caption" aria-hidden="true">{t('settings')}</div>
+          ) : (
+            <div className="set-header" inert={closePrompt}>
+              <h2 className="set-title">{t('settings')}</h2>
+              <button
+                className="set-close"
+                disabled={operationBusy}
+                onClick={requestClose}
+                aria-label={copy.close}
+                title={busy ? copy.working : copy.close}
+              >
+                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                  <path
+                    d="M2 2l10 10M12 2L2 12"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </button>
+            </div>
+          )}
+          <div className="set-body" inert={closePrompt}>
             <div
               className="set-nav"
               role="tablist"
               aria-label={copy.categories}
-              aria-orientation="horizontal"
+              aria-orientation={presentation === 'modal' ? 'horizontal' : 'vertical'}
               onKeyDown={(event) => {
                 if (event.altKey || event.ctrlKey || event.metaKey) return
                 const controls = [
@@ -2118,8 +2174,15 @@ export function SettingsModal({
                 ]
                 const index = controls.indexOf(event.target as HTMLButtonElement)
                 if (index < 0) return
-                const forward = event.key === (dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight')
-                const backward = event.key === (dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft')
+                // Window/panel presentations run the tabs down a sidebar;
+                // the modal card keeps the horizontal strip.
+                const vertical = presentation !== 'modal'
+                const forward = vertical
+                  ? event.key === 'ArrowDown' || event.key === 'ArrowRight'
+                  : event.key === (dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight')
+                const backward = vertical
+                  ? event.key === 'ArrowUp' || event.key === 'ArrowLeft'
+                  : event.key === (dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft')
                 const next =
                   event.key === 'Home'
                     ? 0
@@ -2266,7 +2329,7 @@ export function SettingsModal({
                           value: opt.value,
                           label: opt.label,
                         }))}
-                        onPick={(v) => setLang(v as typeof lang)}
+                        onPick={(v) => void savePreference(() => setLang(v as typeof lang))}
                       />
                     </div>
                     <div className="set-field">
@@ -2430,8 +2493,10 @@ export function SettingsModal({
                         aria-label={t('setAutoSave')}
                         onClick={() => {
                           const next = !autoSaveOn
-                          setAutoSaveOn(next)
-                          void window.aiOffice.setAutoSaveDefault?.(next).catch(() => {})
+                          void savePreference(async () => {
+                            await window.aiOffice.setAutoSaveDefault(next)
+                            setAutoSaveOn(next)
+                          })
                         }}
                       />
                     </div>
@@ -2452,13 +2517,11 @@ export function SettingsModal({
                         onClick={() => {
                           const next = !analyticsOn
                           setAnalyticsSaving(true)
-                          void window.aiOffice
-                            .setAnalyticsEnabled(next)
-                            .then((persisted) => {
-                              if (persisted) setAnalyticsOn(next)
-                            })
-                            .catch(() => {})
-                            .finally(() => setAnalyticsSaving(false))
+                          void savePreference(async () => {
+                            const persisted = await window.aiOffice.setAnalyticsEnabled(next)
+                            if (persisted) setAnalyticsOn(next)
+                            return persisted
+                          }).finally(() => setAnalyticsSaving(false))
                         }}
                       />
                     </div>
@@ -2542,8 +2605,10 @@ export function SettingsModal({
                         }))}
                         onPick={(v) => {
                           const next = v === 'beta' ? 'beta' : 'stable'
-                          setChannel(next)
-                          void window.aiOffice.setUpdateChannel(next)
+                          void savePreference(async () => {
+                            await window.aiOffice.setUpdateChannel(next)
+                            setChannel(next)
+                          })
                         }}
                       />
                     </div>
@@ -2552,15 +2617,29 @@ export function SettingsModal({
               </div>
             </div>
           </div>
-          {!closePrompt && Object.keys(activities).length > 0 && (
+          {!closePrompt && preferenceError && (
+            <div className="set-preference-error" role="alert">
+              <span>{copy[preferenceError]}</span>
+              <button type="button" className="set-btn" onClick={() => setPreferenceError(null)}>
+                {s('Close')}
+              </button>
+            </div>
+          )}
+          {!closePrompt && (closeAfterSave || Object.keys(activities).length > 0) && (
             <div className="set-activity-summary" role="status" aria-live="polite">
               {busy ? copy.working : dirty ? copy.pending : copy.attention}
             </div>
           )}
           {closePrompt && (
-            <div className="set-close-prompt" role="alert">
+            <div
+              className="set-close-prompt"
+              role="alertdialog"
+              aria-modal="true"
+              aria-label={s('Discard unsaved settings?')}
+            >
               <span>{s('Discard unsaved settings?')}</span>
               <button
+                ref={keepEditing}
                 type="button"
                 className="set-btn"
                 onClick={() => {

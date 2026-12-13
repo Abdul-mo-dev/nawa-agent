@@ -53,9 +53,9 @@
   flex: none;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  min-height: 58px;
-  padding: 10px 14px 10px 18px;
+  gap: 4px;
+  min-height: 46px;
+  padding: 6px 10px 6px 14px;
 }
 .nawa-section-header h2 {
   min-width: 0;
@@ -159,20 +159,50 @@
   border-radius: 8px;
   background: transparent;
 }
-.nawa-file-filter-row {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 3px;
-  min-width: 0;
-  padding: 0 12px 10px;
+@container shell-section (max-width: 380px) {
+  .nawa-section-header {
+    padding-inline: 8px;
+    gap: 2px;
+  }
+  .nawa-files-header-actions {
+    gap: 0;
+  }
+  .nawa-files-header-actions .ex-tool,
+  .nawa-files-header-actions .nawa-index-selected,
+  .nawa-section-header .nawa-section-close {
+    width: 29px;
+    min-width: 29px;
+    padding-inline: 0;
+  }
 }
-.nawa-file-filter-row > .ex-tool {
-  flex: none;
-  width: 30px;
-  min-width: 30px;
-  height: 32px;
-  border-radius: 7px;
+@container shell-section (max-width: 315px) {
+  .nawa-files-header-actions .ex-tool,
+  .nawa-files-header-actions .nawa-index-selected,
+  .nawa-section-header .nawa-section-close {
+    width: 25px;
+    min-width: 25px;
+  }
+  .nawa-section-header h2 {
+    font-size: 12px;
+  }
+}
+.nawa-filter-empty {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 12px;
+  font-size: 13px;
+  color: var(--ex-muted);
+}
+.nawa-file-filter-popup {
+  position: fixed;
+  z-index: 5000;
+  width: min(280px, calc(100vw - 24px));
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 11px;
+  box-shadow: var(--ex-shadow);
 }
 .nawa-file-filter {
   display: flex;
@@ -217,6 +247,10 @@
 }
 .nawa-files-panel .ex-tree-name {
   flex: 1;
+  text-align: left;
+}
+.nawa-files-panel:dir(rtl) .ex-tree-name {
+  text-align: right;
 }
 .nawa-files-panel .ex-tree-row > svg {
   flex: none;
@@ -228,14 +262,29 @@
   margin: 0;
   accent-color: var(--ex-accent);
 }
+/* Keep the same clickable target while a folder is loading. */
+.nawa-files-panel .ex-tree-checkbox[aria-busy='true'] {
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .nawa-files-panel .ex-tree-checkbox[aria-busy='true'] {
+    appearance: none;
+    border: 2px solid var(--ex-line);
+    border-top-color: var(--ex-accent);
+    border-radius: 50%;
+    animation: ex-spin 0.8s linear infinite;
+  }
+}
 .nawa-files-panel .ex-tree-file-statuses {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
   align-items: center;
   flex: none;
   gap: 2px;
-  min-width: 40px;
   margin-inline-start: auto;
-  overflow: visible;
+}
+.nawa-files-panel .ex-tree-file-statuses > span {
+  display: flex;
 }
 .nawa-files-panel .ex-tree-row.is-cut {
   opacity: 0.55;
@@ -263,25 +312,50 @@
   background: var(--ex-hover);
   color: var(--ex-danger);
 }
-.nawa-files-panel .ex-address-row {
+.nawa-section-header .nawa-file-location {
   display: flex;
-  flex-wrap: wrap;
-  flex: none;
-  min-height: 0;
-  gap: 6px;
-  padding: 8px 12px;
-  border-block: 1px solid var(--border-subtle);
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
   background: transparent;
+  color: inherit;
+  font: inherit;
 }
-.nawa-files-panel .ex-history {
+.nawa-file-location span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nawa-file-location svg {
   flex: none;
 }
-.nawa-file-breadcrumbs {
-  flex: 1;
-  min-width: 0;
-  min-height: 30px;
-  overflow-x: auto;
-  scrollbar-width: thin;
+.nawa-section-header .nawa-file-location:is(:hover, [aria-expanded='true']) {
+  background: var(--ex-hover);
+}
+.nawa-files-panel .ex-tree-file.is-current {
+  background: var(--ex-selected);
+  font-weight: 600;
+  box-shadow: inset 3px 0 var(--ex-accent);
+}
+.nawa-files-panel:dir(rtl) .ex-tree-file.is-current {
+  box-shadow: inset -3px 0 var(--ex-accent);
+}
+.nawa-files-panel .ex-tree-row[aria-level='1'] {
+  font-weight: 600;
+}
+@media (hover: hover) and (pointer: fine) {
+  .nawa-files-panel .ex-tree-row:not(:hover, :focus-within) .ex-tree-remove {
+    opacity: 0.45;
+  }
+  .nawa-files-panel:not(:has(:checked, :indeterminate))
+    .ex-tree-row:not(:hover, :focus-within)
+    .ex-tree-checkbox {
+    opacity: 0.45;
+  }
 }
 .nawa-files-panel .ex-files-screen {
   flex: 1;

@@ -6,9 +6,15 @@ const test = require('node:test')
 const fs = require('node:fs')
 const { join } = require('node:path')
 const { tmpdir } = require('node:os')
-require.extensions['.ts'] = (module, filename) =>
+const { pathToFileURL } = require('node:url')
+require.extensions['.ts'] = (module, filename) => {
+  // TypeScript leaves import.meta.url in CommonJS output. Resolve it against
+  // the real source path before Node classifies the output as an ES module.
+  const source = fs
+    .readFileSync(filename, 'utf8')
+    .replaceAll('import.meta.url', JSON.stringify(pathToFileURL(filename).href))
   module._compile(
-    ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+    ts.transpileModule(source, {
       fileName: filename,
       compilerOptions: {
         module: ts.ModuleKind.CommonJS,
@@ -18,6 +24,7 @@ require.extensions['.ts'] = (module, filename) =>
     }).outputText,
     filename,
   )
+}
 const shell = '../../apps/shell/src/'
 const { decodeResourceSelection, snapshotSelection, resourceSelectionKey, resourcePaths } = require(
   shell + 'shared/resource-selection.ts',
@@ -145,7 +152,11 @@ test('accepted task atomically persists resources and cwd, and active task canno
     assert.deepEqual(entry.activity.resources, snapshot)
     assert.equal(entry.activity.cwd, folder)
     assert.equal(turn.cwd, folder)
-    assert.ok(turn.prompt.includes(selected))
+    // The prompt serializes the selection as JSON, including escaped Windows separators.
+    assert.deepEqual(JSON.parse(turn.prompt.split('\n').at(-1)), {
+      files: [selected],
+      directories: [next],
+    })
     assert.throws(() => service.setFolder(id, next), /finish or stop/)
     assert.throws(
       () => service.send(id, 'Second', 'test', { ...snapshot, opened: next }, next),

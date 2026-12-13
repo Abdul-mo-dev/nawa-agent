@@ -9,6 +9,7 @@ import {
   closeAndSaveVideo,
   waitForPageWithUrl,
   screenshotPath,
+  closeSettingsPage,
   openSettingsPage,
   type LaunchedApp,
 } from './helpers'
@@ -23,10 +24,7 @@ async function language(launched: LaunchedApp, from: 'en' | 'ar', to: 'en' | 'ar
     .click()
   await expect(settingsPage.locator('html')).toHaveAttribute('dir', to === 'ar' ? 'rtl' : 'ltr')
   await expect(launched.page.locator('html')).toHaveAttribute('dir', to === 'ar' ? 'rtl' : 'ltr')
-  await Promise.all([
-    settingsPage.waitForEvent('close'),
-    settingsPage.locator('.set-close').click(),
-  ])
+  await closeSettingsPage(launched, settingsPage)
 }
 
 async function workspacePosition(page: Page, panel: Locator) {
@@ -220,7 +218,7 @@ test('main chat and Files mirror with language while native file-chat placement 
   const fixture = join(__dirname, 'assets/justify-pagegap-fr.docx')
   let fileChatWidth: number
   try {
-    await page.evaluate(async (folder) => {
+    const conversationId = await page.evaluate(async (folder) => {
       const record = await window.nawaHistory.create({ folder, folderName: 'Documents' })
       await window.nawaHistory.save({
         ...record,
@@ -238,9 +236,14 @@ test('main chat and Files mirror with language while native file-chat placement 
         messageId: 'a2',
         kind: 'delete',
       })
-      localStorage.setItem(`nawa.history-active:${folder}`, record.id)
+      return record.id
     }, folder)
-    await page.getByTestId('shell-destination-files').click()
+    // Browsing Files keeps the active chat. Open the seeded chat through History.
+    await page.getByTestId('shell-destination-history').click()
+    await page.locator('.nawa-history-open[data-conversation-id="' + conversationId + '"]').click()
+    await expect(page.locator('.nawa-main-chat')).toContainText('Review sales.')
+    const files = page.getByTestId('shell-destination-files')
+    if ((await files.getAttribute('aria-expanded')) !== 'true') await files.click()
     await page.getByRole('treeitem', { name: 'Documents', exact: true }).click()
     const row = page.getByRole('treeitem', { name: 'sales.csv', exact: true })
     await row.getByRole('checkbox').check()

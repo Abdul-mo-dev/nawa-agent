@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { launchShell, closeAndSaveVideo, openSettingsPage } from './helpers'
+import { launchShell, closeAndSaveVideo, closeSettingsPage, openSettingsPage } from './helpers'
 
 for (const [lang, removedLabel] of [
   ['en', 'Ask AI'],
@@ -17,7 +17,7 @@ for (const [lang, removedLabel] of [
       const rail = page.getByTestId('shell-icon-rail')
       const panel = page.locator('#shell-section-panel')
       const main = page.locator('.nawa-shell-main')
-      const sections = ['files', 'settings']
+      const files = page.getByTestId('shell-destination-files')
       const historyButton = page.getByTestId('shell-destination-history')
       const historyPopup = page.locator('.nawa-history-panel')
       await expect(rail).toBeVisible()
@@ -46,22 +46,21 @@ for (const [lang, removedLabel] of [
         const composer = activeChat.locator('textarea')
         await composer.fill(drafts[value])
         const textarea = await composer.elementHandle()
-        for (const destination of sections) {
-          const button = page.getByTestId('shell-destination-' + destination)
-          await button.click()
-          await expect(panel).toBeVisible()
-          await expect(panel).toHaveAttribute('data-section', destination)
-          await expect(
-            rail.locator('[aria-controls="shell-section-panel"][aria-expanded="true"]'),
-          ).toHaveCount(1)
-          await expect(button).toHaveAttribute('aria-expanded', 'true')
-          await expect(composer).toHaveValue(drafts[value])
-          expect(await textarea!.evaluate((node) => node.isConnected)).toBe(true)
-          await button.click()
-          await expect(panel).toBeHidden()
-          await expect(composer).toHaveValue(drafts[value])
-        }
-        await page.getByTestId('shell-destination-files').click()
+        await files.click()
+        await expect(panel).toBeVisible()
+        await expect(panel).toHaveAttribute('data-section', 'files')
+        await expect(
+          rail.locator('[aria-controls="shell-section-panel"][aria-expanded="true"]'),
+        ).toHaveCount(1)
+        await expect(files).toHaveAttribute('aria-expanded', 'true')
+        await expect(composer).toHaveValue(drafts[value])
+        expect(await textarea!.evaluate((node) => node.isConnected)).toBe(true)
+        const separate = await openSettingsPage(launched)
+        await expect(separate.locator('.set-window-host')).toBeVisible()
+        await expect(panel).toHaveAttribute('data-section', 'files')
+        await closeSettingsPage(launched, separate)
+        await expect(composer).toHaveValue(drafts[value])
+        expect(await textarea!.evaluate((node) => node.isConnected)).toBe(true)
         const bounds = (await main.boundingBox())!
         await historyButton.click()
         await expect(historyPopup).toBeVisible()
@@ -101,17 +100,23 @@ for (const [lang, removedLabel] of [
         0,
       )
       await page.keyboard.press('Escape')
-      const filter = panel.locator('#shell-file-filter')
+      const filterButton = panel.getByTestId('shell-files-filter')
+      await filterButton.click()
+      const filter = page.locator('#shell-file-filter')
       await filter.fill('document')
+      await filter.press('Enter')
+      await expect(filterButton).toHaveAttribute('aria-pressed', 'true')
       const settings = await openSettingsPage(launched)
       await expect(panel).toHaveAttribute('data-section', 'files')
-      await settings.locator('.set-close').click()
-      await expect.poll(() => settings.isClosed()).toBe(true)
+      await closeSettingsPage(launched, settings)
+      await filterButton.click()
       await expect(filter).toHaveValue('document')
       await filter.press('Escape')
-      await expect(filter).toHaveValue('')
+      await expect(filter).toBeHidden()
+      await expect(filterButton).toHaveAttribute('aria-pressed', 'false')
+      await expect(filterButton).toBeFocused()
       await expect(panel).toBeVisible()
-      await filter.press('Escape')
+      await filterButton.press('Escape')
       await expect(panel).toBeHidden()
       await expect(page.getByTestId('shell-destination-files')).toBeFocused()
       await expect(main).toBeVisible()
