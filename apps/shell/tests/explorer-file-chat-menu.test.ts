@@ -11,6 +11,11 @@ import { fileCapabilities } from '../src/shared/file-capabilities'
 import type { SettingsTarget } from '../src/shared/settings-window-api'
 import type { TabSummary } from '../src/shared/tabs-api'
 
+vi.mock('../src/renderer/src/TabBar', () => ({
+  TabBar: ({ folderTabsRef }: { folderTabsRef: (element: HTMLDivElement | null) => void }) =>
+    createElement('header', { className: 'tab-bar' }, createElement('div', { ref: folderTabsRef })),
+}))
+
 vi.mock('../src/renderer/src/WorkspaceChat', () => ({
   WorkspaceChat: (props: {
     scopePaths: string[]
@@ -28,6 +33,30 @@ vi.mock('../src/renderer/src/WorkspaceChat', () => ({
     ),
 }))
 
+vi.mock('../src/renderer/src/SettingsModal', () => ({
+  SettingsModal: (props: { visible: boolean; target?: SettingsTarget | null; onClose(): void }) =>
+    createElement(
+      'div',
+      {
+        className: 'set-panel-host',
+        hidden: !props.visible,
+        'data-target': JSON.stringify(props.target),
+      },
+      createElement('button', { onClick: props.onClose }, 'Close Settings'),
+    ),
+}))
+vi.mock('../src/renderer/src/general-agent/GeneralAgentChat', () => ({
+  GeneralAgentChat: (props: { onSelectFiles(): void }) =>
+    createElement(
+      'div',
+      { 'data-agent-draft': true },
+      createElement('textarea', {
+        'aria-label': 'Fixture agent draft',
+        defaultValue: 'Retain the task',
+      }),
+      createElement('button', { onClick: props.onSelectFiles }, 'Choose agent sources'),
+    ),
+}))
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 const folder = 'C:\\Workspace'
 const file = (name: string): Item => ({
@@ -84,7 +113,11 @@ beforeEach(() => {
   changed = new Set()
   openSettings = vi.fn(async () => {})
   requestedSettings = undefined
-  vi.stubGlobal('nawaSettingsWindow', { open: openSettings })
+  vi.stubGlobal('nawaSettingsWindow', {
+    open: openSettings,
+    onCloseRequested: () => () => {},
+    updateState: vi.fn(async () => {}),
+  })
   const onChanged = (callback: () => void) => {
     changed.add(callback)
     return () => {
@@ -192,9 +225,10 @@ async function render(editorTab?: TabSummary) {
   )
 }
 const row = (item: Item) =>
-  [...host.querySelectorAll<HTMLElement>('.ex-tree-row')].find(
-    (node) => node.dataset.path === item.path,
-  )!
+  [
+    ...host.querySelectorAll<HTMLElement>('.ex-file-row'),
+    ...host.querySelectorAll<HTMLElement>('.ex-tree-row'),
+  ].find((node) => node.dataset.path === item.path)!
 const action = (name: string) =>
   [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
     (button) => button.children[1]?.textContent === name,
@@ -208,83 +242,149 @@ const rightClick = (item: Item) =>
 const select = (item: Item, additive = false) =>
   act(async () => {
     if (!additive)
-      for (const checked of host.querySelectorAll<HTMLInputElement>('.ex-tree-checkbox:checked'))
+      for (const checked of host.querySelectorAll<HTMLInputElement>('.ex-file-row input:checked'))
         checked.click()
-    row(item).querySelector<HTMLInputElement>('.ex-tree-checkbox')!.click()
+    row(item).querySelector<HTMLInputElement>('input[type="checkbox"]')!.click()
   })
 const click = (name: string) => act(async () => action(name).click())
 
-it.each(['chat', 'document'] as const)(
-  'opens Settings in its own window without replacing %s or Files selection',
-  async (surface) => {
-    localStorage.setItem('nawa.shell.panel.v1', 'files')
-    await render(
-      surface === 'document'
-        ? {
-            id: 'document-1',
-            kind: 'docs',
-            title: 'notes.docx',
-            filePath: notes.path,
-            closable: true,
-            active: true,
-          }
-        : undefined,
-    )
-    await select(notes)
-    const files = host.querySelector('#shell-section-panel')
-    const chat = host.querySelector<HTMLTextAreaElement>(
-      'textarea[aria-label="Fixture chat draft"]',
-    )!
-    chat.value = 'Keep this unfinished message'
-    const paths = host.querySelector('[data-chat-paths]')!.getAttribute('data-chat-paths')
-    await act(async () =>
-      host.querySelector<HTMLButtonElement>('[data-testid="shell-destination-settings"]')!.click(),
-    )
-    expect(openSettings).toHaveBeenCalledWith(undefined)
-    expect(host.querySelector('#shell-section-panel')).toBe(files)
-    expect(host.querySelector('[data-shell-panel]')!.getAttribute('data-shell-panel')).toBe('files')
-    expect(row(notes).querySelector<HTMLInputElement>('.ex-tree-checkbox')!.checked).toBe(true)
-    expect(host.querySelector('[data-chat-paths]')!.getAttribute('data-chat-paths')).toBe(paths)
-    expect(host.querySelector('textarea')).toBe(chat)
-    expect(chat.value).toBe('Keep this unfinished message')
-    expect(host.querySelector('.ex-editor-active') !== null).toBe(surface === 'document')
-    expect(window.aiOfficeTabs.activate).not.toHaveBeenCalled()
-    expect(host.querySelector('.set-panel-host, .set-overlay')).toBeNull()
-  },
-)
+it('reopens Workspace Chat from navigation while retaining its draft and sources', async () => {
+  await render()
+  await select(notes)
+  const chat = host.querySelector<HTMLTextAreaElement>('textarea')!
+  chat.value = 'Continue this conversation'
+  await act(async () => host.querySelector<HTMLButtonElement>('.ai-panel-collapse')!.click())
+  expect(host.querySelector<HTMLElement>('.nawa-workspace-control-panel')!.hidden).toBe(true)
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[data-testid="shell-show-chat"]')!.click(),
+  )
+  expect(host.querySelector<HTMLElement>('.nawa-workspace-control-panel')!.hidden).toBe(false)
+  expect(host.querySelector('textarea')).toBe(chat)
+  expect(chat.value).toBe('Continue this conversation')
+  expect(host.querySelector('[data-chat-paths]')!.getAttribute('data-chat-paths')).toBe(
+    JSON.stringify([notes.path]),
+  )
+  expect(window.aiOfficeTabs.activate).toHaveBeenCalledWith('home')
+})
 
-it('routes model and editor deep links to Settings without switching the Files panel', async () => {
-  localStorage.setItem('nawa.shell.panel.v1', 'files')
+it('keeps Add folder reachable when navigation automatically collapses in a narrow window', async () => {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 820 })
+  Object.assign(window.aiOffice, { pickWorkspaceFolder: vi.fn(async () => null) })
+  await render()
+  const add = host.querySelector<HTMLButtonElement>('[data-testid="shell-files-add"]')!
+  expect(add).not.toBeNull()
+  expect(add.closest('[hidden]')).toBeNull()
+  await act(async () => add.click())
+  expect(window.aiOffice.pickWorkspaceFolder).toHaveBeenCalledWith(folder)
+})
+
+it('can expand automatically collapsed navigation to reach workspace-folder controls', async () => {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 820 })
+  await render()
+  const folders = host.querySelector<HTMLElement>('.ex-navigation-folders')!
+  expect(folders.hidden).toBe(true)
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[aria-label="Expand navigation"]')!.click(),
+  )
+  expect(folders.hidden).toBe(false)
+  expect(folders.querySelector('input[type="checkbox"]')).not.toBeNull()
+  expect(
+    host.querySelector<HTMLElement>('.explorer')!.style.getPropertyValue('--navigation-width'),
+  ).toBe('200px')
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[aria-label="Collapse navigation"]')!.click(),
+  )
+  expect(folders.hidden).toBe(true)
+})
+
+it('restores recursive workspace-folder selection and its partial-check state in navigation', async () => {
+  await render()
+  await select(sales)
+  const check = host.querySelector<HTMLInputElement>('.ex-tree-row[aria-level="1"] input')!
+  expect(check.indeterminate).toBe(true)
+  await act(async () => check.click())
+  expect(
+    JSON.parse(host.querySelector('[data-chat-paths]')!.getAttribute('data-chat-paths')!),
+  ).toHaveLength(3)
+  expect(check.checked).toBe(true)
+  await act(async () => check.click())
+  expect(host.querySelector('[data-chat-paths]')!.getAttribute('data-chat-paths')).toBe('[]')
+  expect(check.indeterminate).toBe(false)
+})
+
+it.each([
+  ['waiting', 'Waiting for you'],
+  ['saving', 'Saving conversation'],
+  ['save-failed', 'Save needs attention'],
+  ['running', 'Running'],
+])('keeps the %s task state visible in navigation', async (status, label) => {
+  vi.stubGlobal('nawaWorkspaceRuns', {
+    list: async () => [{ id: 'workspace-run', status, updatedAt: 1 }],
+    onChanged: () => () => {},
+  })
+  await render()
+  const activity = host.querySelector<HTMLButtonElement>('[data-testid="shell-activity"]')!
+  expect(activity.getAttribute('aria-label')).toBe(label)
+  await act(async () => activity.click())
+  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('files')
+})
+
+it('resumes the saved agent mode and allows source selection without losing the agent draft', async () => {
+  vi.stubGlobal('nawaGeneralAgent', { list: async () => [], onChanged: () => () => {} })
+  localStorage.setItem('nawa.shell.chat-mode.v1', 'agent')
+  await render()
+  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('agent')
+  const draft = host.querySelector<HTMLTextAreaElement>('[aria-label="Fixture agent draft"]')!
+  await act(async () =>
+    [...host.querySelectorAll<HTMLButtonElement>('button')]
+      .find((button) => button.textContent === 'Choose agent sources')!
+      .click(),
+  )
+  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('files')
+  expect(host.querySelector<HTMLElement>('.nawa-workspace-control-panel')!.hidden).toBe(true)
+  expect(window.aiOfficeTabs.activate).toHaveBeenCalledWith('home')
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[data-testid="shell-destination-chat"]')!.click(),
+  )
+  expect(host.querySelector('[aria-label="Fixture agent draft"]')).toBe(draft)
+  expect(draft.value).toBe('Retain the task')
+})
+
+it('embeds Settings while preserving the conversation draft and checked file sources', async () => {
+  await render()
+  await select(notes)
+  const chat = host.querySelector<HTMLTextAreaElement>('textarea')!
+  chat.value = 'Keep this unfinished message'
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[data-testid="shell-destination-settings"]')!.click(),
+  )
+  expect(host.querySelector('.set-panel-host')).not.toBeNull()
+  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('settings')
+  expect(openSettings).not.toHaveBeenCalled()
+  expect(chat.value).toBe('Keep this unfinished message')
+  expect(host.querySelector('[data-chat-paths]')!.getAttribute('data-chat-paths')).toBe(
+    JSON.stringify([notes.path]),
+  )
+  await act(async () => host.querySelector<HTMLButtonElement>('.set-panel-host button')!.click())
+  expect(row(notes).querySelector<HTMLInputElement>('input')!.checked).toBe(true)
+  expect(host.querySelector('textarea')).toBe(chat)
+})
+
+it('routes model and editor deep links into the embedded Settings page', async () => {
   await render()
   await act(async () =>
     [...host.querySelectorAll<HTMLButtonElement>('button')]
       .find((button) => button.textContent === 'Manage models')!
       .click(),
   )
-  expect(openSettings).toHaveBeenLastCalledWith({ section: 'aiModel' })
-  await act(async () => requestedSettings!({ section: 'aiMedia', block: 'rerank' }))
-  expect(openSettings).toHaveBeenLastCalledWith({ section: 'aiMedia', block: 'rerank' })
-  expect(host.querySelector('[data-shell-panel]')!.getAttribute('data-shell-panel')).toBe('files')
-  expect(window.aiOfficeTabs.activate).not.toHaveBeenCalled()
-})
-
-it('shows a retryable Settings error without losing the current Files selection', async () => {
-  localStorage.setItem('nawa.shell.panel.v1', 'files')
-  openSettings.mockRejectedValueOnce(new Error('Window unavailable'))
-  await render()
-  await select(sales)
-  const trigger = host.querySelector<HTMLButtonElement>(
-    '[data-testid="shell-destination-settings"]',
-  )!
-  await act(async () => trigger.click())
-  expect(host.querySelector('[role="alert"]')!.textContent).toContain(
-    'Choose Settings again to retry',
+  expect(host.querySelector('.set-panel-host')!.getAttribute('data-target')).toBe(
+    JSON.stringify({ section: 'aiModel' }),
   )
-  expect(row(sales).querySelector<HTMLInputElement>('.ex-tree-checkbox')!.checked).toBe(true)
-  await act(async () => trigger.click())
-  expect(openSettings).toHaveBeenCalledTimes(2)
-  expect(host.querySelector('[role="alert"]')).toBeNull()
-  expect(host.querySelector('[data-shell-panel]')!.getAttribute('data-shell-panel')).toBe('files')
+  await act(async () => requestedSettings!({ section: 'aiMedia', block: 'rerank' }))
+  expect(host.querySelector('.set-panel-host')!.getAttribute('data-target')).toBe(
+    JSON.stringify({ section: 'aiMedia', block: 'rerank' }),
+  )
+  expect(window.aiOfficeTabs.activate).not.toHaveBeenCalled()
 })
 
 it('validates source-management handoffs and opens the selected sources from More actions', async () => {
@@ -359,20 +459,25 @@ it('indexes a checked file in another registered root with its own scope and blo
   })
   await render()
   await act(async () =>
-    host.querySelector<HTMLButtonElement>('[data-testid="shell-destination-files"]')!.click(),
+    [...host.querySelectorAll<HTMLElement>('.ex-tree-row')]
+      .find((element) => element.dataset.path === archive)!
+      .click(),
   )
   await select(archived)
-  const index = host.querySelector<HTMLButtonElement>(
-    '.nawa-files-header-actions .nawa-index-selected',
-  )!
+  const index = host.querySelector<HTMLButtonElement>('.ex-command-bar .nawa-index-selected')!
   expect(index.disabled).toBe(false)
   expect(JSON.parse(localStorage.getItem(LAST_LOCATION_KEY)!)).toEqual({
     kind: 'folder',
-    path: folder,
+    path: archive,
   })
   await act(async () => index.click())
   expect(indexSelected).toHaveBeenCalledExactlyOnceWith(archive, [archived.path], true)
   expect(prepareSelected).toHaveBeenCalledExactlyOnceWith(archive, [archived.path])
+  await act(async () =>
+    [...host.querySelectorAll<HTMLElement>('.ex-tree-row')]
+      .find((element) => element.dataset.path === folder)!
+      .click(),
+  )
   await select(sales, true)
   expect(index.disabled).toBe(true)
   expect(indexSelected).toHaveBeenCalledTimes(1)
@@ -474,14 +579,14 @@ it('opens documents without changing checked sources and offers an explicit clea
     JSON.stringify([sales.path]),
   )
   expect(row(notes).querySelector<HTMLInputElement>('input')!.checked).toBe(false)
-  const selection = host.querySelector('.ex-selection-bar')!
+  const selection = host.querySelector('.ex-selection-count')!
   expect(selection.textContent).toContain('1 selected')
   expect(selection.querySelector('button')).toBeNull()
   await act(async () => host.querySelector<HTMLButtonElement>('.ex-file-options')!.click())
   expect(action('Chat with this file')).toBeDefined()
   expect(action('Refresh')).toBeDefined()
   await click('Clear selection')
-  expect(host.querySelector('.ex-selection-bar')?.textContent).toContain('0 selected')
+  expect(host.querySelector('.ex-selection-count')?.textContent).toContain('0 selected')
   expect(host.querySelector('[data-chat-paths]')?.getAttribute('data-chat-paths')).toBe('[]')
 })
 
@@ -499,7 +604,7 @@ it('opens the right-clicked document while retaining the previously checked chat
   expect(host.querySelector('[data-chat-paths]')?.getAttribute('data-chat-paths')).toBe(
     JSON.stringify([sales.path]),
   )
-  expect(host.querySelector('.ex-selection-bar')?.textContent).toContain('1 selected')
+  expect(host.querySelector('.ex-selection-count')?.textContent).toContain('1 selected')
 })
 
 it('changes sources when Chat with this file is explicitly chosen from a context menu', async () => {
@@ -523,12 +628,12 @@ it('preserves checked sources and the working folder when browsing Recent and op
   await render()
   await select(notes)
   await act(async () =>
-    host.querySelector<HTMLButtonElement>('[data-testid="shell-files-recent"]')!.click(),
+    host.querySelector<HTMLButtonElement>('[data-testid="shell-destination-recent"]')!.click(),
   )
   const chat = host.querySelector('[data-chat-paths]')!
   expect(chat.getAttribute('data-chat-folder')).toBe(folder)
   expect(chat.getAttribute('data-chat-paths')).toBe(JSON.stringify([notes.path]))
-  expect(host.querySelector('.ex-selection-bar')?.textContent).toContain('1 selected')
+  expect(host.querySelector('.ex-selection-count')?.textContent).toContain('1 selected')
   await act(async () => host.querySelector<HTMLElement>('.ex-file-row')!.click())
   expect(window.aiOffice.openPath).toHaveBeenCalledExactlyOnceWith(other.path)
   expect(chat.getAttribute('data-chat-paths')).toBe(JSON.stringify([notes.path]))
@@ -540,37 +645,43 @@ async function selectWhileLoading() {
   const ready = new Promise<void>((resolve) => {
     finish = resolve
   })
+  const nested = folder + '\\Subfolder'
+  const files = [sales, notes, other].map((item) => ({ ...item, path: nested + '\\' + item.name }))
+  const pending = nested + '\\Pending'
   const original = window.aiOffice.listWorkspaceFolder
   Object.assign(window.aiOffice, {
     listWorkspaceFolder: async (path: string) => {
-      if (path === folder) return original(path)
-      await ready
-      return { dir: path, folders: [], files: [] }
+      if (path === nested)
+        return {
+          dir: path,
+          folders: [{ path: pending, name: 'Pending', mtimeMs: 1, hasSubfolders: false }],
+          files,
+        }
+      if (path === pending) {
+        await ready
+        return { dir: path, folders: [], files: [] }
+      }
+      return original(path)
     },
   })
   await render()
-  const check = host.querySelector<HTMLInputElement>(
-    '.ex-tree-row[aria-level="1"] .ex-tree-checkbox',
-  )!
+  const parent = row({ path: nested } as Item)
+  const check = parent.querySelector<HTMLInputElement>('input')!
   await act(async () => check.click())
   expect(check.getAttribute('aria-busy')).toBe('true')
   expect(check.indeterminate).toBe(true)
-  return { check, finish }
+  return { check, finish, files, parent }
 }
 
 it('respects later file choices while a recursive folder selection is loading', async () => {
-  const { check, finish } = await selectWhileLoading()
-  await select(notes, true)
-  await select(notes, true)
+  const { finish, files, parent } = await selectWhileLoading()
+  await act(async () => parent.click())
+  await select(files[1], true)
+  await select(files[1], true)
   await act(async () => finish())
-  expect(check.hasAttribute('aria-busy')).toBe(false)
-  expect(check.indeterminate).toBe(true)
-  for (const item of [sales, other, notes]) {
-    expect(row(item).querySelector<HTMLInputElement>('.ex-tree-checkbox')!.checked).toBe(
-      item !== notes,
-    )
-  }
-  expect(host.querySelector('.ex-selection-bar')?.textContent).toBe('2 selected')
+  for (const item of files)
+    expect(row(item).querySelector<HTMLInputElement>('input')!.checked).toBe(item !== files[1])
+  expect(host.querySelector('.ex-selection-count')?.textContent).toContain('2 selected')
 })
 
 it('lets Clear selection cancel even a pending folder with no checked files yet', async () => {
@@ -580,7 +691,7 @@ it('lets Clear selection cancel even a pending folder with no checked files yet'
   await act(async () => finish())
   expect(check.indeterminate).toBe(false)
   expect(check.hasAttribute('aria-busy')).toBe(false)
-  expect(host.querySelectorAll('.ex-tree-checkbox:checked')).toHaveLength(0)
+  expect(host.querySelectorAll('.ex-file-row input:checked')).toHaveLength(0)
 })
 
 it('restores keyboard focus through Selection actions and back to Files More', async () => {
@@ -603,7 +714,7 @@ it('restores keyboard focus through Selection actions and back to Files More', a
   expect(document.activeElement).toBe(action('Selection actions'))
   await press('Escape')
   expect(document.activeElement).toBe(more)
-  expect(row(sales).querySelector<HTMLInputElement>('.ex-tree-checkbox')!.checked).toBe(true)
+  expect(row(sales).querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true)
 })
 
 it('keeps global settings and duplicate sorting choices out of Files More', async () => {
@@ -645,7 +756,9 @@ it.each(['recent', 'starred'] as const)(
     })
     await render()
     await act(async () =>
-      host.querySelector<HTMLButtonElement>(`[data-testid="shell-files-${collection}"]`)!.click(),
+      host
+        .querySelector<HTMLButtonElement>(`[data-testid="shell-destination-${collection}"]`)!
+        .click(),
     )
     await act(async () => {
       for (const checkbox of host.querySelectorAll<HTMLInputElement>(
@@ -659,7 +772,7 @@ it.each(['recent', 'starred'] as const)(
     await act(async () => rootsChanged())
     expect(JSON.parse(chat.getAttribute('data-chat-paths')!)).toEqual([external.path])
     expect(chat.getAttribute('data-chat-folder')).toBe('')
-    expect(host.querySelector('.ex-selection-bar')?.textContent).toContain('1 selected')
+    expect(host.querySelector('.ex-selection-count')?.textContent).toContain('1 selected')
     const sourceRows = [...host.querySelectorAll<HTMLElement>('.ex-file-row')]
     expect(
       sourceRows

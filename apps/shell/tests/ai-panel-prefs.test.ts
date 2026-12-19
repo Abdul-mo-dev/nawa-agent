@@ -51,10 +51,10 @@ describe('aiPanelZoom', () => {
 })
 
 describe('AI panel side', () => {
-  it('keeps existing users on the left and accepts the right side', () => {
-    expect(normalizeAiPanelPrefs({}).side).toBe('left')
-    expect(normalizeAiPanelPrefs({ side: 'bottom' }).side).toBe('left')
-    expect(normalizeAiPanelPrefs({ side: 'right' }).side).toBe('right')
+  it('defaults to the right and preserves an explicitly saved side', () => {
+    expect(normalizeAiPanelPrefs({}).side).toBe('right')
+    expect(normalizeAiPanelPrefs({ side: 'bottom' }).side).toBe('right')
+    expect(normalizeAiPanelPrefs({ side: 'left' }).side).toBe('left')
   })
 
   it('does not discard a side-only preference change', () => {

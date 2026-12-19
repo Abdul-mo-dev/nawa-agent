@@ -43,20 +43,11 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   width: max(8px, env(titlebar-area-x, 0px));
 }
 
-/* The menu stays beside the logo, independent of document and sidebar state. */
+/* The application menu leads the document tabs in the content header. */
 .tab-bar-identity {
   display: flex;
   direction: ltr;
   flex: none;
-}
-
-/* Keep the product mark at the physical left, clear of native caption controls. */
-.tab-bar-brand {
-  display: flex;
-  flex: 0 0 36px;
-  align-items: center;
-  justify-content: center;
-  user-select: none;
 }
 
 /* Windows/Linux caption buttons are drawn over the strip's right end
@@ -360,7 +351,7 @@ html[dir='rtl'] .tab-bar-caption-spacer {
 }
 
 .app-frame-content {
-  padding-top: var(--shell-titlebar-height);
+  padding-top: 0;
 }
 
 /* ── Dark mode tab bar overrides ─────────────────────────── */

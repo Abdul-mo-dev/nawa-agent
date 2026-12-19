@@ -12,7 +12,7 @@ let root: ReturnType<typeof createRoot>
 beforeEach(() => {
   document.documentElement.dir = 'ltr'
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  applyAiPanelPrefs({})
+  applyAiPanelPrefs({ side: 'left' })
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)

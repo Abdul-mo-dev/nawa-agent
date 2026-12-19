@@ -90,7 +90,7 @@ class FakeBrowserWindow extends EventEmitter {
 }
 
 const appEvents = new EventEmitter()
-const nativeTheme = Object.assign(new EventEmitter(), {shouldUseDarkColors:false})
+const nativeTheme = Object.assign(new EventEmitter(), { shouldUseDarkColors: false })
 const quit = vi.fn()
 const handlers = new Map<string, (...args: any[]) => Promise<unknown>>()
 vi.mock('electron', () => ({
@@ -151,14 +151,68 @@ const closeRequests = (window: FakeBrowserWindow): SettingsCloseRequest[] =>
     .map(([, request]) => request)
 const lastRequest = (window: FakeBrowserWindow) => closeRequests(window).at(-1)!
 
+describe('embedded Settings lifecycle', () => {
+  it('allows quit after the embedded page has reported clean state and closed', async () => {
+    const host = new FakeBrowserWindow({})
+    host.webContents.mainFrame.url = rendererUrl
+    register({
+      rendererUrl,
+      preload: '/app/preload/index.js',
+      isOpener: (sender) => sender === host.webContents,
+      backgroundColor: () => '#ffffff',
+      host: () => host as never,
+    })
+    await handlers.get(SETTINGS_WINDOW_CHANNEL)!(
+      { sender: host.webContents, senderFrame: host.webContents.mainFrame },
+      'state',
+      { busy: false, dirty: false, section: 'general' },
+    )
+    const event = nativeEvent()
+    appEvents.emit('before-quit', event)
+    expect(event.defaultPrevented).toBe(false)
+    expect(closeRequests(host)).toHaveLength(0)
+  })
+  it('opens the shell page and guards dirty Settings before closing the main window', async () => {
+    const host = new FakeBrowserWindow({})
+    host.webContents.mainFrame.url = rendererUrl
+    const controller = register({
+      rendererUrl,
+      preload: '/app/preload/index.js',
+      isOpener: (sender) => sender === host.webContents,
+      backgroundColor: () => '#ffffff',
+      host: () => host as never,
+    })
+    controller.guardHost(host as never)
+    const invoke = (action: string, value?: unknown) =>
+      handlers.get(SETTINGS_WINDOW_CHANNEL)!(
+        { sender: host.webContents, senderFrame: host.webContents.mainFrame },
+        action,
+        value,
+      )
+    await controller.open({ section: 'aiModel' })
+    expect(windows).toHaveLength(1)
+    expect(host.webContents.send).toHaveBeenCalledWith('home:open-settings', { section: 'aiModel' })
+    await invoke('state', { busy: false, dirty: true, section: 'aiModel' })
+    host.close()
+    expect(host.destroyed).toBe(false)
+    const request = lastRequest(host)
+    expect(request.reason).toBe('close')
+    await invoke('cancel-close', request.id)
+    expect(host.destroyed).toBe(false)
+    host.close()
+    await invoke('close', lastRequest(host).id)
+    expect(host.destroyed).toBe(true)
+  })
+})
+
 describe('native Settings window lifecycle', () => {
-  it('tracks caption theme changes until the native Settings window closes',async()=>{
-    Object.defineProperty(process, 'platform', {value:'win32', configurable:true})
-    const {controller} = fixture()
+  it('tracks caption theme changes until the native Settings window closes', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    const { controller } = fixture()
     await controller.open()
     const dialog = windows[0]
     expect(dialog.options.titleBarStyle).toBe('hidden')
-    expect(dialog.options.titleBarOverlay).toMatchObject({height:40})
+    expect(dialog.options.titleBarOverlay).toMatchObject({ height: 40 })
     nativeTheme.shouldUseDarkColors = true
     nativeTheme.emit('updated')
     expect(dialog.setTitleBarOverlay).toHaveBeenCalledOnce()

@@ -13,6 +13,8 @@ interface Props {
   decorate?: boolean
   roots: readonly FolderRoot[]
   selected: Set<string>
+  mixed?: ReadonlySet<string>
+  selecting?: ReadonlySet<string>
   cutPaths: Set<string>
   preferences: Preferences
   locale: string
@@ -34,6 +36,8 @@ export function FileList({
   decorate = false,
   roots,
   selected,
+  mixed,
+  selecting,
   cutPaths,
   preferences: p,
   locale,
@@ -306,6 +310,11 @@ export function FileList({
                   tabIndex={-1}
                   aria-label={`${t('checked')}: ${item.name}`}
                   checked={selected.has(item.path)}
+                  aria-busy={selecting?.has(item.path) || undefined}
+                  ref={(element) => {
+                    if (element)
+                      element.indeterminate = !!mixed?.has(item.path) || !!selecting?.has(item.path)
+                  }}
                   onClick={(e) => e.stopPropagation()}
                   onChange={() => {
                     setFocused(item.path)

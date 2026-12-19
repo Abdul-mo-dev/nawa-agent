@@ -3,7 +3,7 @@ import { registerHistoryIpc } from './history/history-ipc'
 import { registerDirectoryActionsIpc } from './directory-actions/ipc'
 import { app, BrowserWindow, dialog, ipcMain, type WebContents } from 'electron'
 import { watch, type FSWatcher } from 'node:fs'
-import { join, extname } from 'node:path'
+import { join, extname, isAbsolute } from 'node:path'
 import { authorizePath } from './directory-actions/file-safety'
 import { readFile, stat } from 'node:fs/promises'
 import { PREVIEW_IMAGE_EXTENSIONS } from '@nawa/file-formats'
@@ -221,7 +221,7 @@ export function registerWorkspaceIpc(options: WorkspaceIpcOptions): {
     }
     return roots
   })
-  handle('home:workspace-pick-folder', async (sender) => {
+  handle('home:workspace-pick-folder', async (sender, initialPath) => {
     if (picking) return null
     picking = true
     try {
@@ -229,6 +229,9 @@ export function registerWorkspaceIpc(options: WorkspaceIpcOptions): {
       if (!parent || parent.isDestroyed()) throw new Error('The home window is not available.')
       const result = await dialog.showOpenDialog(parent, {
         title: 'Add folder to Nawa workspace',
+        ...(typeof initialPath === 'string' && isAbsolute(initialPath)
+          ? { defaultPath: initialPath }
+          : {}),
         buttonLabel: 'Add folder',
         properties: ['openDirectory'],
       })

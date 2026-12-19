@@ -9,7 +9,7 @@ import {
 } from '../../shared/tab-drag-geometry'
 import { notifyFilesChanged } from './file-events'
 import { useI18n } from './locale'
-import { DocumentIcon, NawaIcon } from './explorer/Icons'
+import { DocumentIcon } from './explorer/Icons'
 
 declare global {
   interface Window {
@@ -172,7 +172,11 @@ export function renamedFileName(currentPath: string, typedName: string): string 
   return ext ? `${typedName}.${ext}` : typedName
 }
 
-export function TabBar() {
+export function TabBar({
+  folderTabsRef,
+}: {
+  folderTabsRef?: (element: HTMLDivElement | null) => void
+}) {
   const { t, lang } = useI18n()
   const rtl = lang === 'ar'
   const rtlRef = useRef(rtl)
@@ -445,14 +449,6 @@ export function TabBar() {
     <div className="tab-bar">
       <div className="tab-bar-drag-spacer" />
       <div className="tab-bar-identity">
-        <div
-          className="tab-bar-brand"
-          data-testid="shell-window-brand"
-          role="img"
-          aria-label="Nawa"
-        >
-          <NawaIcon size={26} />
-        </div>
         {!IS_MAC && (
           <button
             className="tab-app-menu-btn"
@@ -475,6 +471,7 @@ export function TabBar() {
           </button>
         )}
       </div>
+      <div className="ex-folder-tabs" ref={folderTabsRef} />
       <div
         className={`tab-strip ${dragVisual ? 'dragging' : ''} ${dockX !== null ? 'dock-target' : ''}`}
         ref={stripRef}

@@ -1,7 +1,14 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { useSidebarText } from './sidebar-i18n'
 import { WorkspaceControlPanel } from './WorkspaceControlPanel'
+import { createPortal } from 'react-dom'
+import { useFolderTabs } from './useFolderTabs'
+import { SettingsModal } from '../SettingsModal'
+import { TabBar } from '../TabBar'
+import { HomeDashboard } from './HomeDashboard'
 import { initialChatMode, rememberChatMode, type ChatMode } from './chat-mode'
+import { useAiPanelPrefs } from '@nawa/ui'
+import { EmptySpacePattern, SidebarPattern } from '../appearance/EmptySpacePattern'
 import { StarredGroupFilter, StarredGroupPicker } from './StarredGroups'
 import { PanelDialog } from './PanelDialog'
 import { RagToolbar } from '../rag/RagToolbar'
@@ -10,39 +17,22 @@ import { RagBadge, useRagStatuses } from '../rag/RagStatus'
 import { AnalyticsBadge, useAnalyticsStatuses } from '../analytics/AnalyticsStatus'
 import type { SelectedFileActions } from './IndexSelectedButton'
 import { fileChatSelection, fileIndexAction } from './file-chat-actions'
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
-import { activeSession, ShellNavigation, useAgentSessions } from '../navigation/ShellNavigation'
-import {
-  initialShellPanel,
-  rememberShellPanel,
-  type ShellPanel,
-  type ShellPanelName,
-  SHELL_SECTION_PANEL_ID,
-} from '../navigation/shell-panel-state'
-import '../navigation/unified-shell.css'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { activeSession, useAgentSessions } from '../navigation/ShellNavigation'
 import { useWorkspaceRuns } from '../chat/useWorkspaceRuns'
-import { SidebarPattern } from '../appearance/EmptySpacePattern'
 import '../navigation/navigation.css'
-import type { CSSProperties, MouseEvent } from 'react'
-import type { FolderRoot, HomeApi, RecentPage } from '../../../shared/home-api'
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react'
+import type { FolderRoot, FolderListing, HomeApi, RecentPage } from '../../../shared/home-api'
 import type { TabSummary } from '../../../shared/tabs-api'
-import type { ExplorerLayout } from '../../../shared/explorer-layout'
+import type { ExplorerLayout, ExplorerLocations } from '../../../shared/explorer-layout'
 import { useI18n } from '../locale'
 import {
   parseSettingsTarget,
   type SettingsSection,
   type SettingsTarget,
+  type SettingsCloseRequest,
+  type SettingsWindowState,
 } from '../../../shared/settings-window-api'
-import { openSettingsWindow, settingsWindowError } from '../settings-opener'
 import { WorkspaceChat } from '../WorkspaceChat'
 import { generalAgentLabels } from '../general-agent/labels'
 import { SourceManagementPanel } from '../SourceStatus'
@@ -52,7 +42,7 @@ import { FilePreview } from '../FilePreview'
 import { collectFolderFiles, folderChecks } from './folder-selection'
 import { DirectoryTree } from './Tree'
 import { FileList } from './FileList'
-import { FolderGlyph, Icon } from './Icons'
+import { FolderGlyph, Icon, NawaIcon } from './Icons'
 import { Dialog, Menu, Splitter, useEditorSlot } from './Controls'
 import type { MenuAction } from './Controls'
 import { useDirectories } from './useDirectories'
@@ -70,16 +60,22 @@ import {
   samePath,
   selectRange,
   sortItems,
+  sizeLabel,
   validName,
   visit,
 } from './model'
-import type { Item, Location, Navigation, Preferences, SortKey } from './model'
+import type { Item, Location, Preferences, SortKey } from './model'
 import './explorer.css'
+import '../navigation/unified-shell.css'
 
 declare global {
   interface Window {
     aiOffice: HomeApi
-    nawaExplorer?: { setLayout: (layout: ExplorerLayout) => void }
+    nawaExplorer?: {
+      setLayout: (layout: ExplorerLayout) => void
+      locations?: () => Promise<ExplorerLocations>
+      listFolder?: (path: string) => Promise<FolderListing>
+    }
   }
 }
 interface Props {
@@ -103,16 +99,113 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 export function ExplorerHome({ editorTab }: Props) {
   const { lang, dateLocale, t: homeText } = useI18n()
   const { s, dir } = useSidebarText()
-  const [panel, setPanel] = useState<ShellPanel>(initialShellPanel)
-  const [panelWidth, setPanelWidth] = useState(() => {
+  const [pageView, setPageView] = useState<'files' | 'agent' | 'settings'>(() =>
+    initialChatMode() === 'agent' ? 'agent' : 'files',
+  )
+  const { side: chatSide } = useAiPanelPrefs()
+  const [navigationCollapsed, setNavigationCollapsed] = useState(() => {
     try {
-      const stored = Number(localStorage.getItem('nawa.shell.panel-width.v1'))
-      return stored >= 300 && stored <= 560 ? stored : 360
+      return localStorage.getItem('nawa.explorer.collapsed.v1') === 'true'
     } catch {
-      return 360
+      return false
     }
   })
-  const [chatMode, setChatMode] = useState<ChatMode>(initialChatMode)
+  const [compactNavigationExpanded, setCompactNavigationExpanded] = useState(false)
+  const [workspaceLanding, setWorkspaceLanding] = useState(true)
+  const [chatOpen, setChatOpen] = useState(() => {
+    try {
+      return localStorage.getItem('nawa.explorer.chat-open.v1') !== 'false'
+    } catch {
+      return true
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem('nawa.explorer.chat-open.v1', String(chatOpen))
+    } catch {
+      /* Optional display preference. */
+    }
+  }, [chatOpen])
+  const [settingsTarget, setSettingsTarget] = useState<SettingsTarget | null>(null)
+  const [settingsVisited, setSettingsVisited] = useState(false)
+  const settingsCloseRef = useRef<() => void>(null)
+  const pendingSettingsClose = useRef<SettingsCloseRequest | null>(null)
+  const settingsState = useRef<SettingsWindowState>({
+    busy: false,
+    dirty: false,
+    section: 'general',
+  })
+  const closingWindow = useRef(false)
+  const publishSettingsState = useCallback((state: SettingsWindowState) => {
+    settingsState.current = state
+    void window.nawaSettingsWindow?.updateState(state).catch(console.error)
+  }, [])
+  const cancelSettingsClose = useCallback(() => {
+    const pending = pendingSettingsClose.current
+    pendingSettingsClose.current = null
+    if (pending) void window.nawaSettingsWindow?.cancelClose(pending.id).catch(console.error)
+  }, [])
+  const closeSettings = () => {
+    const pending = pendingSettingsClose.current
+    pendingSettingsClose.current = null
+    publishSettingsState({ ...settingsState.current, busy: false, dirty: false })
+    setSettingsVisited(false)
+    setPageView('files')
+    if (pending && window.nawaSettingsWindow) {
+      closingWindow.current = true
+      void window.nawaSettingsWindow
+        .close(pending.id)
+        .catch(console.error)
+        .finally(() => {
+          closingWindow.current = false
+        })
+    }
+  }
+  useEffect(
+    () =>
+      window.nawaSettingsWindow?.onCloseRequested((request) => {
+        pendingSettingsClose.current = request
+        setPageView('settings')
+        settingsCloseRef.current?.()
+      }),
+    [],
+  )
+  useEffect(() => {
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (closingWindow.current || (!settingsState.current.busy && !settingsState.current.dirty))
+        return
+      event.preventDefault()
+      event.returnValue = ''
+      setPageView('settings')
+      settingsCloseRef.current?.()
+    }
+    window.addEventListener('beforeunload', beforeUnload)
+    return () => window.removeEventListener('beforeunload', beforeUnload)
+  }, [])
+  const [folderTabsTarget, setFolderTabsTarget] = useState<HTMLDivElement | null>(null)
+  const folderTabs = useFolderTabs(() => {
+    try {
+      return parsePreferences(localStorage.getItem(PREFERENCES_KEY))
+    } catch {
+      return { ...DEFAULT_PREFERENCES }
+    }
+  })
+  const { history, search, preferences: prefs } = folderTabs.active
+  const { setHistory, setSearch, setPreferences: setPrefs } = folderTabs
+  useEffect(() => {
+    folderTabsTarget
+      ?.querySelector<HTMLElement>(`[data-folder-tab="${folderTabs.active.id}"]`)
+      ?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
+  }, [folderTabs.active.id, folderTabsTarget])
+  const [historyPanel, setHistoryPanel] = useState<HTMLDivElement | null>(null)
+  const [addressEditing, setAddressEditing] = useState(false)
+  const [address, setAddress] = useState('')
+  const [chatMode, updateChatMode] = useState<ChatMode>(initialChatMode)
+  const chatModeRef = useRef(chatMode)
+  const setChatMode = useCallback((mode: ChatMode) => {
+    chatModeRef.current = mode
+    updateChatMode(mode)
+  }, [])
   const [agentOpened, setAgentOpened] = useState(chatMode === 'agent')
   const [agentRequest, setAgentRequest] = useState<{ key: number; id: string | null }>()
   const [workspaceRequest, setWorkspaceRequest] = useState<{ key: number; id: string }>()
@@ -133,29 +226,42 @@ export function ExplorerHome({ editorTab }: Props) {
     (!run || workspaceRun.status === 'waiting' || workspaceRun.status === 'save-failed')
   const activity = workspaceAttention ? { runState: workspaceRun.status } : run
   const agentLabels = generalAgentLabels(lang)
-  useEffect(() => rememberShellPanel(panel), [panel])
+  useEffect(() => rememberChatMode(chatMode), [chatMode])
   useEffect(() => {
     try {
-      localStorage.setItem('nawa.shell.panel-width.v1', String(panelWidth))
+      localStorage.setItem('nawa.explorer.collapsed.v1', String(navigationCollapsed))
     } catch {
-      /* Optional preference. */
+      /* Optional layout preference. */
     }
-  }, [panelWidth])
-  useEffect(() => rememberChatMode(chatMode), [chatMode])
+  }, [navigationCollapsed])
   const t = explorerText(lang)
-  const [prefs, setPrefs] = useState<Preferences>(() => {
-    try {
-      return parsePreferences(localStorage.getItem(PREFERENCES_KEY))
-    } catch {
-      return { ...DEFAULT_PREFERENCES }
-    }
-  })
+  const activityLabel = activity
+    ? activity.runState === 'save-failed'
+      ? s('Save needs attention')
+      : activity.runState === 'saving'
+        ? s('Saving conversation')
+        : t(activity.runState === 'waiting' ? 'awaitingReview' : 'taskRunning')
+    : ''
   const [roots, setRoots] = useState<FolderRoot[]>([])
+  const [localLocations, setLocalLocations] = useState<ExplorerLocations>({
+    drives: [],
+    folders: [],
+  })
+  useEffect(() => {
+    let alive = true
+    void window.nawaExplorer
+      ?.locations?.()
+      .then((locations) => {
+        if (alive) setLocalLocations(locations)
+      })
+      .catch(console.error)
+    return () => {
+      alive = false
+    }
+  }, [])
   const registeredRoots = useRef<FolderRoot[]>([])
   const [rootsLoading, setRootsLoading] = useState(true)
-  const [activeRoot, setActiveRoot] = useState<string | null>(null)
   const [chatFolder, setChatFolder] = useState<string | null>(null)
-  const [history, setHistory] = useState<Navigation>({ entries: [{ kind: 'home' }], index: 0 })
   const [revision, setRevision] = useState(0)
   const [selected, setSelected] = useState(new Set<string>())
   // Later checkbox choices take precedence over an in-flight recursive selection.
@@ -178,22 +284,10 @@ export function ExplorerHome({ editorTab }: Props) {
   }, [cancelFolderSelection])
   const selectedRef = useRef(selected)
   selectedRef.current = selected
-  const [treeItems, setTreeItems] = useState<Item[]>([])
   const knownTreeItems = useRef(new Map<string, Item>())
-  const updateTreeItems = useCallback((items: Item[]) => {
-    knownTreeItems.current = new Map([
-      ...[...knownTreeItems.current].filter(([path]) => selectedRef.current.has(path)),
-      ...items.map((item) => [item.path, item] as const),
-    ])
-    setTreeItems(items)
-  }, [])
   const [starredGroup, setStarredGroup] = useState<string | null>(null)
   const [groupPaths, setGroupPaths] = useState<string[] | null>(null)
   const anchor = useRef<string | null>(null)
-  const [search, setSearch] = useState('')
-  const [filterOpen, setFilterOpen] = useState(false)
-  const filterButton = useRef<HTMLButtonElement>(null)
-  const filterPopup = useRef<HTMLDivElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -215,16 +309,12 @@ export function ExplorerHome({ editorTab }: Props) {
   const [dialogError, setDialogError] = useState<string | null>(null)
   const [fileTools, setFileTools] = useState<'search' | 'tables' | 'sources' | null>(null)
   const [managedSources, setManagedSources] = useState<string[]>([])
-  const openSettings = useCallback(
-    (section?: SettingsSection | SettingsTarget) => {
-      const target = typeof section === 'string' ? { section } : section
-      setNotice(null)
-      void openSettingsWindow(target).catch((error: unknown) =>
-        setNotice({ text: settingsWindowError(error, lang), error: true }),
-      )
-    },
-    [lang],
-  )
+  const openSettings = useCallback((section?: SettingsSection | SettingsTarget) => {
+    setSettingsTarget(typeof section === 'string' ? { section } : (section ?? null))
+    setSettingsVisited(true)
+    setPageView('settings')
+    setHistoryOpen(false)
+  }, [])
   useEffect(
     () =>
       window.aiOffice.onOpenSettings?.((target) => {
@@ -248,32 +338,56 @@ export function ExplorerHome({ editorTab }: Props) {
   const location = history.entries[history.index]
   const folder = location.kind === 'folder' ? location.path : null
   const effectiveChatFolder = chatFolder && rootFor(chatFolder, roots) ? chatFolder : null
-  const treeMode = location.kind === 'home' || location.kind === 'folder'
-  const editorActive = !!editorTab && editorTab.kind !== 'home'
-  const currentRootPath = folder ? rootFor(folder, roots) : undefined
-  const currentFolderRoot = roots.find((root) => samePath(root.path, currentRootPath || ''))
-  // The Files panel owns its browsing location, even while a document stays open.
+  const editorActive = pageView === 'files' && !!editorTab && editorTab.kind !== 'home'
+  useEffect(() => {
+    if (editorTab?.id) setPageView('files')
+  }, [editorTab?.id])
+  const browsingRoots = [...roots, ...localLocations.folders, ...localLocations.drives]
+  const currentRootPath = folder ? rootFor(folder, browsingRoots) : undefined
+  useEffect(() => {
+    if (folder) setChatFolder(folder)
+  }, [folder, folderTabs.active.id])
+  useEffect(() => {
+    if (pageView !== 'files' || editorTab) return
+    const keyboard = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return
+      if (
+        ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'l') ||
+        (event.altKey && event.key.toLowerCase() === 'd')
+      ) {
+        event.preventDefault()
+        setAddress(folder ?? '')
+        setAddressEditing(true)
+      }
+    }
+    window.addEventListener('keydown', keyboard)
+    return () => window.removeEventListener('keydown', keyboard)
+  }, [folder, pageView, editorTab])
+  const currentFolderRoot = browsingRoots.find((root) => samePath(root.path, currentRootPath || ''))
+  // Folder tabs retain their browsing state while document tabs are active.
   const state = folder ? directory(folder) : undefined
-  const showFiles = panel === 'files'
-  const compactShell = windowWidth < 900
-  const inspectorVisible = !editorActive
-  // Reserve 280px for an explicitly opened file chat and 240px for the
-  // document. Keep the limit stable when switching back to workspace chat.
-  const maxPanelWidth = Math.min(560, windowWidth - 60 - (compactShell ? 0 : 4 + 520))
-  const effectivePanelWidth = Math.min(panelWidth, Math.max(0, maxPanelWidth))
-  const title = folder
-    ? basename(folder)
-    : t(location.kind === 'home' ? 'files' : (location.kind as 'recent' | 'starred'))
+  const showFiles = pageView === 'files' && !editorActive
+  const showHome = showFiles && location.kind === 'home' && workspaceLanding
+  const compactShell = windowWidth <= 1000
+  const navigationIsCollapsed = compactShell ? !compactNavigationExpanded : navigationCollapsed
+  const inspectorVisible =
+    pageView === 'agent' ||
+    (showFiles && chatOpen && (location.kind !== 'home' || !workspaceLanding))
+  const navigationWidth = navigationIsCollapsed
+    ? 52
+    : Math.min(prefs.navigationWidth, compactShell ? 200 : 360)
+  const maxChatWidth = Math.max(280, windowWidth - navigationWidth - 284)
+  const chatWidth = Math.min(prefs.inspectorWidth, maxChatWidth)
+  const title = folder ? basename(folder) : t(location.kind)
   const suspended =
-    filterOpen ||
+    !editorActive ||
     !!menu ||
     !!dialog ||
     !!groupPaths ||
     !!fileTools ||
     !!fileDetails ||
     fileOverlayOpen ||
-    historyOpen ||
-    (compactShell && panel !== null)
+    historyOpen
   const statusFiles = (fileDetails ?? menu?.items ?? [])
     .filter(
       (item) =>
@@ -300,28 +414,12 @@ export function ExplorerHome({ editorTab }: Props) {
   const changePrefs = (patch: Partial<Preferences>) => setPrefs((p) => ({ ...p, ...patch }))
   const showAssistant = () => {
     setHistoryOpen(false)
+    setWorkspaceLanding(false)
+    setPageView(chatModeRef.current === 'agent' ? 'agent' : 'files')
+    setChatOpen(true)
     void window.aiOfficeTabs.activate('home').catch(failure)
-    if (compactShell) setPanel(null)
   }
-  const closeAssistant = () => setPanel(null)
-  const closeSection = () => {
-    const previous = panel
-    setPanel(null)
-    requestAnimationFrame(() =>
-      explorer.current
-        ?.querySelector<HTMLElement>(`[data-testid="shell-destination-${previous}"]`)
-        ?.focus(),
-    )
-  }
-  const toggleSection = (next: ShellPanelName) => {
-    if (panel === next) {
-      closeSection()
-      return
-    }
-    setMenu(null)
-    setHistoryOpen(false)
-    setPanel(next)
-  }
+  const closeAssistant = () => setChatOpen(false)
   const handleHistoryOpenChange = useCallback((open: boolean) => {
     setHistoryOpen(open)
   }, [])
@@ -329,7 +427,9 @@ export function ExplorerHome({ editorTab }: Props) {
     if (id !== undefined) setAgentRequest((prev) => ({ key: (prev?.key ?? 0) + 1, id }))
     setChatMode('agent')
     setAgentOpened(true)
-    showAssistant()
+    setPageView('agent')
+    setHistoryOpen(false)
+    void window.aiOfficeTabs.activate('home').catch(failure)
   }
 
   const changeChatMode = (mode: ChatMode) => {
@@ -337,10 +437,13 @@ export function ExplorerHome({ editorTab }: Props) {
       setAgentComposerFocusRequest((value) => value + 1)
       setChatMode('agent')
       setAgentOpened(true)
-      showAssistant()
+      setPageView('agent')
+      void window.aiOfficeTabs.activate('home').catch(failure)
     } else {
       setChatMode('workspace')
-      showAssistant()
+      setPageView('files')
+      setChatOpen(true)
+      void window.aiOfficeTabs.activate('home').catch(failure)
     }
     requestAnimationFrame(() =>
       explorer.current
@@ -354,9 +457,12 @@ export function ExplorerHome({ editorTab }: Props) {
     openAgent(id)
   }
   const enterWorkspace = (id: string) => {
+    setWorkspaceLanding(false)
     setWorkspaceRequest((previous) => ({ key: (previous?.key ?? 0) + 1, id }))
     setChatMode('workspace')
-    showAssistant()
+    setPageView('files')
+    setChatOpen(true)
+    void window.aiOfficeTabs.activate('home').catch(failure)
   }
   const openActivity = () =>
     workspaceAttention ? enterWorkspace(workspaceRun.id) : enterAgent(run?.id)
@@ -378,10 +484,6 @@ export function ExplorerHome({ editorTab }: Props) {
       })
       setRoots(result)
       setChatFolder((current) => (current && rootFor(current, result) ? current : null))
-      setActiveRoot(
-        (old) =>
-          result.find((root) => old && samePath(root.path, old))?.path ?? result[0]?.path ?? null,
-      )
       if (!restored.current) {
         restored.current = true
         try {
@@ -414,14 +516,15 @@ export function ExplorerHome({ editorTab }: Props) {
     } finally {
       if (current === rootSequence.current) setRootsLoading(false)
     }
-  }, [failure])
+  }, [failure, setHistory])
   useEffect(() => {
     void loadRoots()
     const off = window.aiOffice.onWorkspaceRootsChanged(() => {
       void loadRoots()
     })
+    const sequence = rootSequence
     return () => {
-      rootSequence.current++
+      sequence.current++
       off()
     }
   }, [loadRoots])
@@ -471,13 +574,13 @@ export function ExplorerHome({ editorTab }: Props) {
   useEffect(() => {
     if (folder && (currentFolderRoot?.readable ?? currentFolderRoot?.usable)) {
       void loadDirectory(folder)
-      setActiveRoot(currentFolderRoot.path)
     }
   }, [folder, currentFolderRoot, loadDirectory, revision])
   useEffect(() => {
-    if (location.kind === 'folder') {
+    if (location.kind === 'folder' || location.kind === 'computer') {
       pageSequence.current++
       setPageLoading(false)
+      setPageError(null)
       return
     }
     const sequence = ++pageSequence.current
@@ -499,13 +602,15 @@ export function ExplorerHome({ editorTab }: Props) {
       .finally(() => {
         if (sequence === pageSequence.current) setPageLoading(false)
       })
+    const requestSequence = pageSequence
     return () => {
-      pageSequence.current++
+      requestSequence.current++
     }
   }, [location.kind, revision, starredGroup])
   const navigate = useCallback(
     (next: Location, options?: { preserveFilter?: boolean; clearSelection?: boolean }) => {
-      setPanel('files')
+      setPageView('files')
+      void window.aiOfficeTabs.activate('home').catch(failure)
       setHistory((old) => visit(old, next))
       if (next.kind === 'folder') setChatFolder(next.path)
       if (options?.clearSelection) clearSelection()
@@ -514,25 +619,14 @@ export function ExplorerHome({ editorTab }: Props) {
       setHistoryOpen(false)
       setNotice(null)
     },
-    [clearSelection],
+    [clearSelection, setHistory, setSearch, failure],
   )
-  const toggleCollection = (kind: 'recent' | 'starred') => {
-    const previousFolder = history.entries
-      .slice(0, history.index)
-      .reverse()
-      .find((entry) => entry.kind === 'folder' && rootFor(entry.path, roots))
-    navigate(
-      location.kind === kind
-        ? (previousFolder ?? (activeRoot ? { kind: 'folder', path: activeRoot } : { kind: 'home' }))
-        : { kind },
-    )
-  }
   const moveHistory = (delta: number) => {
     const next = history.index + delta
     if (next < 0 || next >= history.entries.length) return
     const target = history.entries[next]
     if (target.kind === 'folder') setChatFolder(target.path)
-    setPanel('files')
+    setPageView('files')
     setHistory((old) => ({ ...old, index: next }))
     anchor.current = null
     setSearch('')
@@ -597,10 +691,9 @@ export function ExplorerHome({ editorTab }: Props) {
     if (busy) return
     setBusy(true)
     try {
-      const picked = await window.aiOffice.pickWorkspaceFolder()
+      const picked = await window.aiOffice.pickWorkspaceFolder(folder ?? undefined)
       if (picked) {
-        const mounted = await loadRoots()
-        setActiveRoot(rootFor(picked.path, mounted) ?? null)
+        await loadRoots()
         navigate({ kind: 'folder', path: picked.path })
       }
     } catch (error) {
@@ -609,21 +702,35 @@ export function ExplorerHome({ editorTab }: Props) {
       setBusy(false)
     }
   }
-  const allItems = useMemo<Item[]>(() => {
-    return treeMode ? treeItems : page.entries.map((item) => ({ ...item, kind: 'file' as const }))
-  }, [treeMode, treeItems, page.entries])
-  const items = useMemo(() => {
-    if (treeMode) return allItems
-    const needle = search.trim().toLocaleLowerCase(dateLocale)
-    return sortItems(
-      needle
-        ? allItems.filter((item) => item.name.toLocaleLowerCase(dateLocale).includes(needle))
-        : allItems,
-      prefs.sort,
-      prefs.descending,
-      dateLocale,
-    )
-  }, [allItems, treeMode, search, prefs.sort, prefs.descending, dateLocale])
+  const allItems: Item[] =
+    location.kind === 'computer'
+      ? localLocations.drives.map((drive) => ({
+          path: drive.path,
+          name: drive.name,
+          kind: 'folder' as const,
+          ext: '',
+          mtimeMs: 0,
+          sizeBytes: 0,
+        }))
+      : folder
+        ? [
+            ...(state?.listing?.folders ?? []).map((item) => ({
+              ...item,
+              kind: 'folder' as const,
+              ext: '',
+              sizeBytes: 0,
+            })),
+            ...(state?.listing?.files ?? []).map((item) => ({ ...item, kind: 'file' as const })),
+          ]
+        : page.entries.map((item) => ({ ...item, kind: 'file' as const }))
+  const items = sortItems(
+    allItems.filter((item) =>
+      item.name.toLocaleLowerCase(dateLocale).includes(search.trim().toLocaleLowerCase(dateLocale)),
+    ),
+    prefs.sort,
+    prefs.descending,
+    dateLocale,
+  )
   // Checked sources stay explicit while users browse folders, collections and previews.
   const checks = folderChecks(roots, directory, selected)
   const toggleFolder = async (path: string) => {
@@ -814,7 +921,7 @@ export function ExplorerHome({ editorTab }: Props) {
   }
   const ask = (list: Item[]) => {
     setChatMode('workspace')
-    setPanel('files')
+    setPageView('files')
     if (!list.length) {
       showAssistant()
       return
@@ -1124,13 +1231,11 @@ export function ExplorerHome({ editorTab }: Props) {
       divider: true,
       action: () => changePrefs({ compact: !prefs.compact }),
     },
-    ...(!treeMode
-      ? (['details', 'tiles'] as const).map((view) => ({
-          label: t(view),
-          checked: prefs.view === view,
-          action: () => changePrefs({ view }),
-        }))
-      : []),
+    ...(['details', 'tiles'] as const).map((view) => ({
+      label: t(view),
+      checked: prefs.view === view,
+      action: () => changePrefs({ view }),
+    })),
     { label: t('resetFileView'), action: () => setPrefs({ ...DEFAULT_PREFERENCES }) },
   ]
   const menuRows = (): MenuAction[] => {
@@ -1221,48 +1326,21 @@ export function ExplorerHome({ editorTab }: Props) {
     }
   }
   const focusSearch = useCallback(() => {
-    setPanel('files')
+    setPageView('files')
     setHistoryOpen(false)
-    setFilterOpen(true)
     requestAnimationFrame(() => {
       searchInput.current?.focus()
       searchInput.current?.select()
     })
   }, [])
-  useLayoutEffect(() => {
-    if (!filterOpen) return
-    const popup = filterPopup.current
-    const panel = filterButton.current?.closest('aside')
-    if (!showFiles || !popup || !panel) {
-      setFilterOpen(false)
-      return
-    }
-    const position = () => {
-      const rect = panel.getBoundingClientRect()
-      const width = popup.offsetWidth
-      const right = rect.right + 8
-      const left = rect.left - width - 8
-      const beside = right + width <= window.innerWidth - 8 ? right : left >= 8 ? left : null
-      popup.style.left = (beside ?? Math.max(8, rect.right - width - 8)) + 'px'
-      popup.style.top = rect.top + (beside === null ? 46 : 6) + 'px'
-    }
-    position()
-    searchInput.current?.focus()
-    const dismiss = (event: Event) => {
-      const target = event.target as Node
-      if (!popup.contains(target) && !filterButton.current?.contains(target)) setFilterOpen(false)
-    }
-    document.addEventListener('pointerdown', dismiss, true)
-    document.addEventListener('focusin', dismiss, true)
-    window.addEventListener('resize', position)
-    return () => {
-      document.removeEventListener('pointerdown', dismiss, true)
-      document.removeEventListener('focusin', dismiss, true)
-      window.removeEventListener('resize', position)
-    }
-  }, [filterOpen, showFiles, effectivePanelWidth, dir])
+  const parentFolder = folder ? parentPath(folder) : null
   const upPath =
-    folder && currentRootPath && !samePath(folder, currentRootPath) ? parentPath(folder) : null
+    parentFolder &&
+    folder &&
+    !samePath(parentFolder, folder) &&
+    (window.nawaExplorer?.listFolder || (currentRootPath && !samePath(folder, currentRootPath)))
+      ? parentFolder
+      : null
   const keyboardRef = useRef({
     moveHistory,
     refresh,
@@ -1272,7 +1350,7 @@ export function ExplorerHome({ editorTab }: Props) {
     beginCopy,
     copyPaths,
     up: () => {
-      if (upPath && rootFor(upPath, roots)) navigate({ kind: 'folder', path: upPath })
+      if (upPath && rootFor(upPath, browsingRoots)) navigate({ kind: 'folder', path: upPath })
     },
     newFolder: () => {
       if (folder && !busy) beginDialog({ kind: 'newFolder', parent: folder })
@@ -1287,7 +1365,7 @@ export function ExplorerHome({ editorTab }: Props) {
     beginCopy,
     copyPaths,
     up: () => {
-      if (upPath && rootFor(upPath, roots)) navigate({ kind: 'folder', path: upPath })
+      if (upPath && rootFor(upPath, browsingRoots)) navigate({ kind: 'folder', path: upPath })
     },
     newFolder: () => {
       if (folder && !busy) beginDialog({ kind: 'newFolder', parent: folder })
@@ -1307,7 +1385,7 @@ export function ExplorerHome({ editorTab }: Props) {
       // File commands belong to the focused Files panel, including beside an open editor.
       if (
         !(e.target instanceof Element) ||
-        !e.target.closest('.nawa-files-panel, .nawa-files-header-actions')
+        !e.target.closest('.nawa-files-panel, .ex-address-row, .ex-command-bar')
       )
         return
       const input =
@@ -1379,147 +1457,385 @@ export function ExplorerHome({ editorTab }: Props) {
     .filter((item) => item.kind === 'folder')
     .map((item) => item.path)
   const selectChatFiles = () => {
-    setPanel('files')
-    setTimeout(
-      () =>
-        explorer.current
-          ?.querySelector<HTMLElement>(treeMode ? '.ex-tree-row[tabindex="0"]' : '.ex-file-list')
-          ?.focus(),
-      0,
-    )
+    setPageView('files')
+    if (chatModeRef.current === 'agent') setChatOpen(false)
+    void window.aiOfficeTabs.activate('home').catch(failure)
+    setTimeout(() => explorer.current?.querySelector<HTMLElement>('.ex-file-list')?.focus(), 0)
   }
-  const sectionTitle = t('files')
+
+  const openWorkspaceChat = () => {
+    if (location.kind === 'home' && roots[0])
+      navigate({ kind: 'folder', path: effectiveChatFolder ?? roots[0].path })
+    changeChatMode('workspace')
+    setWorkspaceLanding(false)
+  }
+  const openFiles = () => {
+    setPageView('files')
+    setHistoryOpen(false)
+    void window.aiOfficeTabs.activate('home').catch(failure)
+  }
+
+  const showLocation = (next: Location) => {
+    setChatMode('workspace')
+    setWorkspaceLanding(next.kind === 'home')
+    navigate(next)
+  }
+  const selectFolderTab = (id: string) => {
+    const tab = folderTabs.tabs.find((entry) => entry.id === id)
+    if (tab) setWorkspaceLanding(tab.history.entries[tab.history.index].kind === 'home')
+    folderTabs.select(id)
+    setPageView('files')
+    setChatMode('workspace')
+    setHistoryOpen(false)
+    void window.aiOfficeTabs.activate('home').catch(failure)
+  }
+  const submitAddress = () => {
+    const path = address.trim()
+    if (!rootFor(path, browsingRoots)) {
+      notify(t('notMounted'), true)
+      return
+    }
+    showLocation({ kind: 'folder', path })
+    setAddressEditing(false)
+  }
+
+  const focusNavigation = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
+    if (!(event.target instanceof Element) || !event.target.closest('.ex-nav-destination')) return
+    const buttons = [
+      ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
+        '.ex-nav-destination:not(:disabled)',
+      ),
+    ].filter((button) => button.getClientRects().length > 0)
+    const current = buttons.indexOf(document.activeElement as HTMLButtonElement)
+    if (current < 0) return
+    const next =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? buttons.length - 1
+          : (current + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
+    event.preventDefault()
+    buttons[next]?.focus()
+  }
 
   return (
     <div
       ref={explorer}
-      className={`explorer nawa-shell${prefs.compact ? ' ex-compact' : ''}${editorActive ? ' ex-editor-active' : ''}${panel ? ' has-section' : ''}${compactShell ? ' is-compact-shell' : ''}`}
+      className={`explorer nawa-shell explorer-layout${prefs.compact ? ' ex-compact' : ''}${editorActive ? ' ex-editor-active' : ''}${navigationIsCollapsed ? ' navigation-collapsed' : ''}`}
       data-testid="nawa-explorer"
-      data-shell-panel={panel ?? 'none'}
-      style={{ '--shell-panel-width': `${effectivePanelWidth}px` } as CSSProperties}
-      onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing) return
-        if (event.key !== 'Escape' || event.defaultPrevented || panel === null || historyOpen)
-          return
-        if (
-          !(event.target instanceof Element) ||
-          !event.target.closest('.nawa-shell-section, .nawa-shell-rail') ||
-          event.target.closest('[role="menu"], [popover], dialog') ||
-          document.querySelector(
-            'dialog[open], .ex-dialog-backdrop, .nawa-panel-backdrop, .ex-menu',
-          )
-        )
-          return
-        event.preventDefault()
-        event.stopPropagation()
-        closeSection()
-      }}
+      data-shell-page={pageView}
+      data-chat-side={chatSide}
+      dir={dir}
+      style={
+        {
+          '--navigation-width': `${navigationWidth}px`,
+          '--chat-width': `${chatWidth}px`,
+        } as CSSProperties
+      }
     >
-      <div className="ex-body nawa-shell-body">
-        <ShellNavigation
-          panel={panel}
-          chatActive={!editorActive}
-          historyOpen={historyOpen}
-          historyAnchor={historyButtonRef}
-          activity={activity}
-          onTogglePanel={toggleSection}
-          onShowChat={() => {
-            setHistoryOpen(false)
-            setPanel(null)
-            void window.aiOfficeTabs.activate('home').catch(failure)
-          }}
-          onToggleHistory={() => setHistoryOpen((open) => !open)}
-          onOpenSettings={() => openSettings()}
-          onOpenActivity={openActivity}
-          onHelp={() => void act(() => window.aiOffice.openHelp())}
-        />
-        {compactShell && panel && (
-          <button
-            type="button"
-            className="nawa-section-backdrop"
-            tabIndex={-1}
-            aria-label={t('close')}
-            onClick={closeSection}
-          />
+      {folderTabsTarget &&
+        createPortal(
+          <>
+            <div role="tablist" aria-label={t('rootTabs')} className="ex-folder-tab-list">
+              {folderTabs.tabs.map((tab) => {
+                const entry = tab.history.entries[tab.history.index]
+                const label = entry.kind === 'folder' ? basename(entry.path) : t(entry.kind)
+                const active =
+                  tab.id === folderTabs.active.id && !editorActive && pageView === 'files'
+                return (
+                  <div key={tab.id} className={`ex-folder-tab${active ? ' active' : ''}`}>
+                    <button
+                      type="button"
+                      role="tab"
+                      data-folder-tab={tab.id}
+                      aria-selected={active}
+                      title={entry.kind === 'folder' ? entry.path : label}
+                      onClick={() => selectFolderTab(tab.id)}
+                      onKeyDown={(event) => {
+                        const step =
+                          event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+                        if (!step) return
+                        event.preventDefault()
+                        const index = folderTabs.tabs.indexOf(tab)
+                        const next =
+                          folderTabs.tabs[
+                            (index + step * (dir === 'rtl' ? -1 : 1) + folderTabs.tabs.length) %
+                              folderTabs.tabs.length
+                          ]
+                        selectFolderTab(next.id)
+                        const buttons =
+                          event.currentTarget.parentElement?.parentElement?.querySelectorAll<HTMLButtonElement>(
+                            '[role="tab"]',
+                          )
+                        buttons?.[folderTabs.tabs.indexOf(next)]?.focus()
+                      }}
+                    >
+                      <Icon name={entry.kind === 'folder' ? 'folder' : 'home'} size={16} />
+                      <span>{label}</span>
+                    </button>
+                    {folderTabs.tabs.length > 1 && (
+                      <button
+                        type="button"
+                        className="ex-folder-tab-close"
+                        aria-label={`${t('close')} ${label}`}
+                        onClick={() => folderTabs.close(tab.id)}
+                      >
+                        <Icon name="close" size={12} />
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+            <button
+              type="button"
+              className="ex-tool ex-folder-tab-add"
+              title={t('newFolderTab')}
+              aria-label={t('newFolderTab')}
+              onClick={() => {
+                folderTabs.add()
+                setPageView('files')
+                setChatMode('workspace')
+                void window.aiOfficeTabs.activate('home').catch(failure)
+              }}
+            >
+              <Icon name="plus" size={16} />
+            </button>
+          </>,
+          folderTabsTarget,
         )}
-        <aside
-          id={SHELL_SECTION_PANEL_ID}
-          className="nawa-shell-section"
-          data-section={panel ?? 'none'}
-          hidden={panel === null}
-          aria-label={sectionTitle}
-          dir={dir}
-        >
-          <header className="nawa-section-header">
-            <h2 id="shell-section-title">
-              {location.kind === 'home' ? (
-                sectionTitle
-              ) : (
+      <div
+        className={`ex-body ex-desktop-body${pageView === 'agent' ? ' showing-agent' : ''}${showFiles && chatOpen && (location.kind !== 'home' || !workspaceLanding) ? ' showing-chat' : ''}`}
+      >
+        <TabBar folderTabsRef={setFolderTabsTarget} />
+        {!editorActive && (
+          <>
+            <div className="ex-address-row" hidden={pageView !== 'files'}>
+              <div className="ex-travel-buttons">
                 <button
-                  type="button"
-                  className="nawa-file-location"
-                  aria-label={`${t('breadcrumb')}: ${title}`}
-                  title={folder ?? title}
-                  aria-haspopup="menu"
-                  data-file-menu="location"
-                  aria-expanded={menu?.anchor?.dataset.fileMenu === 'location'}
-                  onClick={(event) =>
-                    toolbarMenu(event, [
-                      { label: sectionTitle, action: () => navigate({ kind: 'home' }) },
-                      ...crumbs.map((crumb) => ({
-                        label: crumb.name,
-                        checked: crumb.path === folder,
-                        action: () => navigate({ kind: 'folder', path: crumb.path }),
-                      })),
-                    ])
-                  }
+                  className="ex-tool"
+                  aria-label={t('back')}
+                  title={t('back')}
+                  disabled={history.index === 0}
+                  onClick={() => moveHistory(-1)}
                 >
-                  <span dir="auto">{title}</span>
+                  <Icon name="left" />
+                </button>
+                <button
+                  className="ex-tool"
+                  aria-label={t('forward')}
+                  title={t('forward')}
+                  disabled={history.index >= history.entries.length - 1}
+                  onClick={() => moveHistory(1)}
+                >
+                  <Icon name="right" />
+                </button>
+                <button
+                  className="ex-tool"
+                  aria-label={t('up')}
+                  title={t('up')}
+                  disabled={!upPath}
+                  onClick={() => upPath && navigate({ kind: 'folder', path: upPath })}
+                >
+                  <Icon name="up" />
+                </button>
+                <button
+                  className="ex-tool"
+                  aria-label={t('refresh')}
+                  title={t('refresh')}
+                  onClick={refresh}
+                >
+                  <Icon name="refresh" />
+                </button>
+              </div>
+              <div
+                className="ex-explorer-address"
+                onDoubleClick={() => {
+                  setAddress(folder ?? '')
+                  setAddressEditing(true)
+                }}
+              >
+                <Icon name={folder ? 'folder' : 'home'} size={17} />
+                {addressEditing ? (
+                  <input
+                    autoFocus
+                    aria-label={t('address')}
+                    value={address}
+                    onChange={(event) => setAddress(event.target.value)}
+                    onBlur={() => setAddressEditing(false)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') submitAddress()
+                      if (event.key === 'Escape') setAddressEditing(false)
+                    }}
+                  />
+                ) : (
+                  <nav aria-label={t('breadcrumb')} className="ex-explorer-crumbs">
+                    <button onClick={() => showLocation({ kind: 'home' })}>{t('home')}</button>
+                    {crumbs.map((crumb) => (
+                      <span key={crumb.path}>
+                        <Icon name="chevron" size={12} />
+                        <button
+                          title={crumb.path}
+                          onClick={() => showLocation({ kind: 'folder', path: crumb.path })}
+                        >
+                          {crumb.name}
+                        </button>
+                      </span>
+                    ))}
+                    {!folder && location.kind !== 'home' && (
+                      <span>
+                        <Icon name="chevron" size={12} />
+                        {title}
+                      </span>
+                    )}
+                  </nav>
+                )}
+                <button
+                  className="ex-tool"
+                  aria-label={t('address')}
+                  title={t('address')}
+                  onClick={() => {
+                    setAddress(folder ?? '')
+                    setAddressEditing(true)
+                  }}
+                >
                   <Icon name="down" size={14} />
                 </button>
-              )}
-            </h2>
+              </div>
+              <label className="ex-explorer-search">
+                <Icon name="search" size={17} />
+                <input
+                  ref={searchInput}
+                  type="search"
+                  aria-label={t('searchFiles')}
+                  placeholder={folder ? `${t('search')} · ${title}` : t('searchFiles')}
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </label>
+            </div>
             <div
-              className="nawa-files-header-actions"
-              role="group"
-              aria-label={t('files')}
-              hidden={!showFiles}
+              className="ex-command-bar"
+              hidden={pageView !== 'files'}
+              role="toolbar"
+              aria-label={t('explorerActions')}
             >
               <button
-                type="button"
-                ref={filterButton}
-                className="ex-tool"
-                data-testid="shell-files-filter"
-                title={search ? t('folderFilter') + ' · ' + search : t('folderFilter')}
-                aria-label={t('folderFilter')}
-                aria-expanded={filterOpen}
-                aria-controls={filterOpen ? 'shell-file-filter' : undefined}
-                aria-description={search || undefined}
-                aria-pressed={!!search}
-                onClick={() => (filterOpen ? setFilterOpen(false) : focusSearch())}
+                className="ex-command"
+                aria-haspopup="menu"
+                onClick={(event) => {
+                  const anchor = event.currentTarget
+                  toolbarMenu(event, [
+                    {
+                      label: t('newDocument'),
+                      icon: 'files',
+                      action: () => {
+                        const rect = anchor.getBoundingClientRect()
+                        void window.aiOfficeTabs.showNewMenu(
+                          Math.round(rect.left),
+                          Math.round(rect.bottom),
+                        )
+                      },
+                    },
+                    {
+                      label: t('newFolder'),
+                      icon: 'folderAdd',
+                      disabled: !folder || busy,
+                      action: () => {
+                        if (folder) beginDialog({ kind: 'newFolder', parent: folder })
+                      },
+                    },
+                  ])
+                }}
               >
-                <Icon name="search" size={16} />
+                <Icon name="plus" />
+                {t('new')}
+                <Icon name="down" size={12} />
+              </button>
+              <span className="ex-command-divider" />
+              <button
+                className="ex-tool"
+                aria-label={t('cut')}
+                title={t('cut')}
+                disabled={!selectedItems.length || busy}
+                onClick={() => beginCut(selectedItems)}
+              >
+                <Icon name="cut" />
               </button>
               <button
-                type="button"
                 className="ex-tool"
-                aria-label={t('sort')}
-                title={t('sort')}
+                aria-label={t('copy')}
+                title={t('copy')}
+                disabled={!selectedItems.length || busy}
+                onClick={() => beginCopy(selectedItems)}
+              >
+                <Icon name="copy" />
+              </button>
+              <button
+                className="ex-tool"
+                aria-label={t('paste')}
+                title={t('paste')}
+                disabled={!folder || !cutItems.length || busy}
+                onClick={() => void paste()}
+              >
+                <Icon name="paste" />
+              </button>
+              <button
+                className="ex-tool"
+                aria-label={t('rename')}
+                title={t('rename')}
+                disabled={selectedItems.length !== 1 || busy}
+                onClick={() => requestRename()}
+              >
+                <Icon name="rename" />
+              </button>
+              <button
+                className="ex-tool"
+                aria-label={t('trash')}
+                title={t('trash')}
+                disabled={!selectedItems.length || busy}
+                onClick={() => requestDelete()}
+              >
+                <Icon name="trash" />
+              </button>
+              <span className="ex-command-divider" />
+              <button
+                className="ex-command"
                 aria-haspopup="menu"
-                data-file-menu="sort"
-                aria-expanded={menu?.anchor?.dataset.fileMenu === 'sort'}
                 onClick={(event) => toolbarMenu(event, sortActions())}
               >
                 <Icon name="sort" />
+                {t('sort')}
+                <Icon name="down" size={12} />
               </button>
               <button
-                type="button"
+                className="ex-command"
+                aria-haspopup="menu"
+                onClick={(event) =>
+                  toolbarMenu(
+                    event,
+                    (['details', 'tiles'] as const).map((view) => ({
+                      label: t(view),
+                      checked: prefs.view === view,
+                      action: () => changePrefs({ view }),
+                    })),
+                  )
+                }
+              >
+                <Icon name="list" />
+                {t('view')}
+                <Icon name="down" size={12} />
+              </button>
+              <div className="nawa-files-index-target" ref={setIndexTarget} />
+              <button
                 className="ex-tool ex-file-options"
+                aria-expanded={menu?.anchor?.dataset.fileMenu === 'options'}
                 aria-label={homeText('moreActions')}
                 title={homeText('moreActions')}
                 aria-haspopup="menu"
                 data-file-menu="options"
-                aria-expanded={menu?.anchor?.dataset.fileMenu === 'options'}
                 onClick={(event) =>
                   toolbarMenu(
                     event,
@@ -1530,197 +1846,317 @@ export function ExplorerHome({ editorTab }: Props) {
               >
                 <Icon name="more" />
               </button>
-
+              <span className="ex-command-spacer" />
               <button
-                type="button"
-                className="ex-tool"
-                data-testid="shell-files-add"
-                aria-label={t('add')}
-                title={t('add')}
-                disabled={busy || rootsLoading}
-                onClick={() => void addRoot()}
+                className="ex-command"
+                aria-pressed={folderTabs.active.detailsVisible}
+                onClick={folderTabs.toggleDetails}
               >
-                <Icon name="folderAdd" size={17} />
-              </button>
-              <div className="nawa-files-index-target" ref={setIndexTarget} />
-              <button
-                type="button"
-                className="ex-tool"
-                data-testid="shell-files-recent"
-                aria-label={t('recent')}
-                title={t('recent')}
-                aria-pressed={location.kind === 'recent'}
-                onClick={() => toggleCollection('recent')}
-              >
-                <Icon name="recent" size={17} />
+                <Icon name="info" />
+                {t('details')}
               </button>
               <button
-                type="button"
-                className="ex-tool"
-                data-testid="shell-files-starred"
-                aria-label={t('starred')}
-                title={t('starred')}
-                aria-pressed={location.kind === 'starred'}
-                onClick={() => toggleCollection('starred')}
+                className="ex-command"
+                aria-pressed={chatOpen}
+                onClick={() => {
+                  setChatMode('workspace')
+                  setChatOpen((value) => !value)
+                }}
               >
-                <Icon name="star" size={17} />
+                <Icon name="chat" />
+                {s('Chat')}
               </button>
             </div>
+          </>
+        )}
+        {notice && (
+          <div
+            className={`ex-notice${notice.error ? ' is-error' : ''}`}
+            role={notice.error ? 'alert' : 'status'}
+          >
+            <span>{notice.text}</span>
+            <button aria-label={t('close')} onClick={() => setNotice(null)}>
+              <Icon name="close" size={14} />
+            </button>
+          </div>
+        )}
+        <nav
+          className="ex-navigation nawa-shell-rail ex-explorer-navigation"
+          aria-label={t('navigation')}
+          onKeyDown={focusNavigation}
+        >
+          <div className="ex-sidebar-brand">
             <button
               type="button"
-              className="ex-tool nawa-section-close"
-              aria-label={t('close')}
-              title={t('close')}
-              onClick={closeSection}
+              className="ex-sidebar-home"
+              data-testid="shell-home"
+              title={t('home')}
+              aria-label={t('home')}
+              onClick={() => showLocation({ kind: 'home' })}
             >
-              <Icon name="close" size={17} />
+              <span
+                className="ex-sidebar-logo"
+                data-testid="shell-window-brand"
+                role="img"
+                aria-label="Nawa"
+              >
+                <NawaIcon size={28} />
+              </span>
+              <span className="ex-sidebar-wordmark">Nawa</span>
             </button>
-          </header>
-          <div
-            className="nawa-section-view nawa-files-panel"
-            hidden={!showFiles}
-            onContextMenu={(event) => {
-              if (event.defaultPrevented) return
-              event.preventDefault()
-              setMenu({
-                x: event.clientX,
-                y: event.clientY,
-                actions: [
-                  {
-                    label: t('paste'),
-                    icon: 'paste',
-                    shortcut: 'Ctrl+V',
-                    disabled: !folder || !cutItems.length || busy,
-                    action: () => {
-                      void paste()
-                    },
-                  },
-                  {
-                    label: t('newFolderTitle'),
-                    icon: 'folderAdd',
-                    disabled: !folder,
-                    action: () => {
-                      if (folder) beginDialog({ kind: 'newFolder', parent: folder })
-                    },
-                  },
-                  { label: t('refresh'), icon: 'refresh', action: refresh },
-                ],
-              })
-            }}
-          >
-            {notice && (
-              <div
-                className={`ex-notice${notice.error ? ' is-error' : ''}`}
-                role={notice.error ? 'alert' : 'status'}
-              >
-                <span>{notice.text}</span>
-                <button aria-label={t('close')} onClick={() => setNotice(null)}>
-                  <Icon name="close" size={14} />
-                </button>
-              </div>
-            )}
-            <div
-              className="ex-files-screen nawa-files-body"
-              data-view={treeMode ? 'tree' : location.kind}
+            <button
+              type="button"
+              className="ex-sidebar-toggle"
+              aria-label={navigationIsCollapsed ? t('expandNavigation') : t('collapseNavigation')}
+              title={navigationIsCollapsed ? t('expandNavigation') : t('collapseNavigation')}
+              aria-expanded={!navigationIsCollapsed}
+              onClick={() =>
+                compactShell
+                  ? setCompactNavigationExpanded((value) => !value)
+                  : setNavigationCollapsed((value) => !value)
+              }
             >
-              <div
-                className="ex-tree-scroll nawa-pattern-tree-scroll nawa-files-tree-view"
-                hidden={!treeMode}
+              <Icon name="pane" size={20} />
+            </button>
+          </div>
+          <div className="ex-navigation-scroll">
+            <div className="ex-navigation-items">
+              <button
+                type="button"
+                className="ex-nav-destination"
+                title={t('home')}
+                aria-label={t('home')}
+                data-testid="shell-destination-home"
+                aria-current={showHome ? 'page' : undefined}
+                onClick={() => showLocation({ kind: 'home' })}
               >
-                <div className="nawa-pattern-tree-content">
-                  {rootsLoading && !roots.length ? (
-                    <p className="ex-nav-help" role="status">
-                      {t('loading')}
-                    </p>
-                  ) : roots.length ? (
-                    <DirectoryTree
-                      roots={roots}
-                      revision={revision}
-                      active={showFiles && treeMode}
-                      filter={treeMode ? search : ''}
-                      preferences={prefs}
-                      selected={new Set([...selected, ...checks.checked])}
-                      mixed={checks.mixed}
-                      selecting={selectingFolders}
-                      cutPaths={cutPaths}
-                      onVisibleItemsChange={updateTreeItems}
-                      onSelect={(item, options) => {
-                        knownTreeItems.current.set(item.path, item)
-                        choose(item.path, options)
-                      }}
-                      onSelectAll={selectAll}
-                      onRename={(item) =>
-                        requestRename(selected.has(item.path) ? selectedItems : [item])
-                      }
-                      onDelete={(item) =>
-                        requestDelete(selected.has(item.path) ? selectedItems : [item])
-                      }
-                      onRemoveRoot={(root) => beginDialog({ kind: 'remove', root })}
-                      busy={busy}
-                      selectedPath={editorTab?.filePath ?? folder ?? undefined}
-                      get={directory}
-                      load={loadDirectory}
-                      navigate={(path) => navigate({ kind: 'folder', path })}
-                      onOpenFile={(path) => {
-                        navigate(
-                          { kind: 'folder', path: parentPath(path) },
-                          { preserveFilter: true },
-                        )
-                        openFile(path)
-                      }}
-                      onContext={(event, item, isRoot) => showItemMenu(event, item, isRoot)}
-                    />
-                  ) : (
-                    <div className="ex-files-empty">
-                      <FolderGlyph size={44} />
-                      <h3>{t('chooseFolder')}</h3>
-                      <p>{t('welcomeHelp')}</p>
-                      <button
-                        type="button"
-                        className="ex-primary"
-                        disabled={busy}
-                        onClick={() => void addRoot()}
-                      >
-                        <Icon name="folderAdd" size={16} /> {t('add')}
-                      </button>
-                    </div>
-                  )}
-                  {treeMode &&
-                    search.trim() &&
-                    roots.length > 0 &&
-                    !rootsLoading &&
-                    !treeItems.some(
-                      (item) => item.kind === 'file' || directory(item.path)?.loading,
-                    ) && (
-                      <div className="nawa-filter-empty" role="status">
-                        <span>{t('noVisibleMatches')}</span>
-                        <button
-                          type="button"
-                          className="ex-secondary"
-                          onClick={() => {
-                            setSearch('')
-                            filterButton.current?.focus()
-                          }}
-                        >
-                          {t('clearSearch')}
-                        </button>
-                      </div>
-                    )}
+                <Icon name="home" />
+                <span>{t('home')}</span>
+              </button>
+              <button
+                type="button"
+                className="ex-nav-destination"
+                title={agentLabels.workspace}
+                aria-label={agentLabels.workspace}
+                data-testid="shell-show-chat"
+                aria-current={
+                  showFiles && inspectorVisible && chatMode === 'workspace' ? 'page' : undefined
+                }
+                onClick={openWorkspaceChat}
+              >
+                <Icon name="chat" />
+                <span>{agentLabels.workspace}</span>
+              </button>
+              <button
+                type="button"
+                className="ex-nav-destination"
+                title={t('files')}
+                aria-label={t('files')}
+                data-testid="shell-destination-files"
+                aria-current={showFiles && !showHome ? 'page' : undefined}
+                onClick={openFiles}
+              >
+                <Icon name="files" />
+                <span>{t('files')}</span>
+              </button>
+              {navigationIsCollapsed && (
+                <button
+                  className="ex-nav-destination"
+                  aria-label={t('add')}
+                  title={t('add')}
+                  data-testid="shell-files-add"
+                  disabled={busy || rootsLoading}
+                  onClick={() => void addRoot()}
+                >
+                  <Icon name="folderAdd" />
+                </button>
+              )}
+              {(['recent', 'starred'] as const).map((kind) => (
+                <button
+                  key={kind}
+                  className="ex-nav-destination"
+                  title={t(kind)}
+                  aria-current={showFiles && location.kind === kind ? 'page' : undefined}
+                  data-testid={`shell-destination-${kind}`}
+                  onClick={() => showLocation({ kind })}
+                >
+                  <Icon name={kind === 'starred' ? 'star' : kind} />
+                  <span>{t(kind)}</span>
+                </button>
+              ))}
+              <div className="ex-navigation-divider" />
+              <div className="ex-navigation-folders" hidden={navigationIsCollapsed}>
+                <div className="ex-nav-folder-heading">
+                  <span>{t('folders')}</span>
+                  <button
+                    className="ex-tool"
+                    aria-label={t('add')}
+                    title={t('add')}
+                    disabled={busy}
+                    onClick={() => void addRoot()}
+                  >
+                    <Icon name="folderAdd" size={16} />
+                  </button>
                 </div>
-                <SidebarPattern />
+                <DirectoryTree
+                  roots={roots}
+                  revision={revision}
+                  selectedPath={folder ?? undefined}
+                  selected={new Set([...selected, ...checks.checked])}
+                  mixed={checks.mixed}
+                  selecting={selectingFolders}
+                  onSelect={(item, options) => {
+                    knownTreeItems.current.set(item.path, item)
+                    choose(item.path, options)
+                  }}
+                  get={directory}
+                  load={loadDirectory}
+                  navigate={(path) => showLocation({ kind: 'folder', path })}
+                  onContext={(event, item, isRoot) => showItemMenu(event, item, isRoot)}
+                  onRemoveRoot={(root) => beginDialog({ kind: 'remove', root })}
+                  busy={busy}
+                />
               </div>
-              {!treeMode && (
-                <div className="nawa-files-collection-view">
-                  {location.kind === 'starred' && (
-                    <StarredGroupFilter
-                      revision={revision}
-                      group={starredGroup}
-                      onChange={(group) => {
-                        setStarredGroup(group)
-                        anchor.current = null
-                      }}
-                    />
-                  )}
+              <div className="ex-navigation-divider" />
+              <button
+                className="ex-nav-destination"
+                title={agentLabels.agent}
+                aria-current={pageView === 'agent' ? 'page' : undefined}
+                data-testid="shell-destination-chat"
+                onClick={() => openAgent()}
+              >
+                <Icon name="sparkles" />
+                <span>{agentLabels.agent}</span>
+              </button>
+              <button
+                ref={historyButtonRef}
+                className="ex-nav-destination"
+                title={s('Conversation history')}
+                aria-expanded={historyOpen}
+                data-testid="shell-destination-history"
+                onClick={() => setHistoryOpen((value) => !value)}
+              >
+                <Icon name="recent" />
+                <span>{s('Conversation history')}</span>
+              </button>
+              {activity && (
+                <button
+                  className={`ex-nav-destination${activity.runState === 'waiting' || activity.runState === 'save-failed' ? ' is-waiting' : ''}`}
+                  data-testid="shell-activity"
+                  onClick={openActivity}
+                  title={activityLabel}
+                  aria-label={activityLabel}
+                >
+                  <Icon name="activity" />
+                  <span>{activityLabel}</span>
+                </button>
+              )}
+            </div>
+            <SidebarPattern />
+          </div>
+          <button
+            className="ex-nav-destination"
+            title={t('settings')}
+            aria-current={pageView === 'settings' ? 'page' : undefined}
+            data-testid="shell-destination-settings"
+            onClick={() => openSettings()}
+          >
+            <Icon name="settings" />
+            <span>{t('settings')}</span>
+          </button>
+          <button
+            className="ex-nav-destination"
+            title={homeText('navUserGuide')}
+            onClick={() => void act(() => window.aiOffice.openHelp())}
+          >
+            <Icon name="help" />
+            <span>{homeText('navUserGuide')}</span>
+          </button>
+        </nav>
+        {!navigationIsCollapsed && !compactShell && (
+          <Splitter
+            label={t('navigation')}
+            className="ex-navigation-splitter"
+            value={navigationWidth}
+            min={180}
+            max={360}
+            reverse={dir === 'rtl'}
+            onChange={(navigationWidth) => changePrefs({ navigationWidth })}
+          />
+        )}
+        <main
+          ref={center}
+          className="ex-center ex-desktop-center"
+          hidden={pageView !== 'files'}
+          aria-label={editorActive ? t('editor') : t('files')}
+        >
+          {editorTab?.kind === 'preview' && editorTab.filePath ? (
+            <FilePreview
+              key={editorTab.id}
+              path={editorTab.filePath}
+              tabId={editorTab.id}
+              onOpenModels={() => openSettings('aiModel')}
+            />
+          ) : editorActive ? (
+            <div className="ex-editor-placeholder" aria-hidden="true">
+              <Icon name="open" size={28} />
+              <span>{editorTab?.title}</span>
+            </div>
+          ) : (
+            <div
+              id="shell-section-panel"
+              className={`nawa-files-panel ex-browser${location.kind === 'home' ? ' is-home-dashboard' : ''}`}
+              onContextMenu={(event) => {
+                if (event.defaultPrevented) return
+                event.preventDefault()
+                setMenu({
+                  x: event.clientX,
+                  y: event.clientY,
+                  actions: [
+                    {
+                      label: t('paste'),
+                      icon: 'paste',
+                      disabled: !folder || !cutItems.length || busy,
+                      action: () => void paste(),
+                    },
+                    { label: t('refresh'), icon: 'refresh', action: refresh },
+                  ],
+                })
+              }}
+            >
+              {location.kind === 'home' && (
+                <HomeDashboard
+                  active={showFiles}
+                  revision={revision}
+                  onWorkspace={openWorkspaceChat}
+                  onAgent={() => openAgent()}
+                  onOpenWorkspace={enterWorkspace}
+                  onOpenAgent={enterAgent}
+                />
+              )}
+              {location.kind === 'starred' && (
+                <StarredGroupFilter
+                  revision={revision}
+                  group={starredGroup}
+                  onChange={(group) => {
+                    setStarredGroup(group)
+                    anchor.current = null
+                  }}
+                />
+              )}
+              {folder && !rootFor(folder, roots) && (
+                <div className="ex-browse-registration">
+                  <span>{t('addForWorkspace')}</span>
+                  <button className="ex-secondary" disabled={busy} onClick={() => void addRoot()}>
+                    {t('add')}
+                  </button>
+                </div>
+              )}
+              {location.kind === 'home' && (
+                <h2 className="ex-home-files-heading">{t('recentFiles')}</h2>
+              )}
+              <div className="ex-file-area">
+                <div className="ex-file-area-list">
                   {listError ? (
                     <div className="ex-empty">
                       <Icon name="info" size={40} />
@@ -1737,40 +2173,43 @@ export function ExplorerHome({ editorTab }: Props) {
                     </div>
                   ) : !items.length ? (
                     <div className="ex-empty nawa-pattern-surface">
-                      <FolderGlyph size={86} />
+                      <EmptySpacePattern placement="directory" />
+                      <FolderGlyph size={64} />
                       <h2>
                         {search
                           ? t('noResults')
-                          : t(location.kind === 'starred' ? 'starredEmpty' : 'recentEmpty')}
+                          : folder
+                            ? t('empty')
+                            : t(
+                                location.kind === 'computer'
+                                  ? 'computer'
+                                  : location.kind === 'starred'
+                                    ? 'starredEmpty'
+                                    : 'recentEmpty',
+                              )}
                       </h2>
                       <p>
                         {search
                           ? t('noResultsHelp')
-                          : t(location.kind === 'starred' ? 'starredEmptyHelp' : 'recentEmptyHelp')}
+                          : folder
+                            ? t('emptyHelp')
+                            : t('recentEmptyHelp')}
                       </p>
-                      {search ? (
+                      {search && (
                         <button className="ex-secondary" onClick={() => setSearch('')}>
                           {t('clearSearch')}
                         </button>
-                      ) : (
-                        <div className="ex-empty-actions">
-                          <button
-                            className="ex-secondary"
-                            onClick={() => {
-                              void act(() => window.aiOffice.browse())
-                            }}
-                          >
-                            {t('openFile')}
-                          </button>
-                        </div>
                       )}
                     </div>
                   ) : (
                     <FileList
+                      decorate
                       key={folder ?? location.kind}
                       items={items}
                       roots={roots}
-                      selected={selected}
+                      selected={new Set([...selected, ...checks.checked])}
+                      mixed={checks.mixed}
+                      selecting={selectingFolders}
                       cutPaths={cutPaths}
                       preferences={prefs}
                       locale={dateLocale}
@@ -1784,183 +2223,218 @@ export function ExplorerHome({ editorTab }: Props) {
                       onSort={sort}
                     />
                   )}
-                  {page.entries.length < page.total && (
+                  {location.kind !== 'computer' && !folder && page.entries.length < page.total && (
                     <div className="ex-pagination">
-                      <span>
-                        {page.entries.length.toLocaleString(dateLocale)} /{' '}
-                        {page.total.toLocaleString(dateLocale)}
-                      </span>
-                      <button
-                        disabled={pageLoading}
-                        onClick={() => {
-                          void loadMore()
-                        }}
-                      >
+                      <button disabled={pageLoading} onClick={() => void loadMore()}>
                         {pageLoading ? t('loading') : t('loadMore')}
                       </button>
                     </div>
                   )}
                 </div>
-              )}
-            </div>
-
-            <footer
-              className="ex-status ex-selection-bar"
-              role="status"
-              aria-busy={selectingFolders.size > 0}
-              title={chatFiles.join('\n')}
-            >
-              {chatFiles.length.toLocaleString(dateLocale)} {t('selected')}
-            </footer>
-          </div>
-        </aside>
-        {panel && !compactShell && (
-          <Splitter
-            label={sectionTitle}
-            className="nawa-section-splitter"
-            value={effectivePanelWidth}
-            min={300}
-            max={maxPanelWidth}
-            reverse={dir === 'rtl'}
-            onChange={setPanelWidth}
-          />
-        )}
-        <main
-          ref={center}
-          className="ex-center nawa-shell-main"
-          aria-label={editorActive ? t('editor') : s('Chat')}
-          inert={compactShell && panel !== null}
-        >
-          {notice && !showFiles && (
-            <div className="ex-notice" role={notice.error ? 'alert' : 'status'}>
-              {notice.text}
+                {folderTabs.active.detailsVisible && (
+                  <aside className="ex-file-details" aria-label={t('details')}>
+                    <header>
+                      <h2>{t('details')}</h2>
+                      <button
+                        className="ex-tool"
+                        aria-label={t('close')}
+                        onClick={folderTabs.toggleDetails}
+                      >
+                        <Icon name="close" size={16} />
+                      </button>
+                    </header>
+                    {selectedItems.length ? (
+                      <>
+                        <h3 dir="auto">
+                          {selectedItems.length === 1
+                            ? selectedItems[0].name
+                            : `${selectedItems.length} ${t('selected')}`}
+                        </h3>
+                        <dl>
+                          <dt>{t('path')}</dt>
+                          <dd dir="auto">{selectedItems[0].path}</dd>
+                          <dt>{t('totalSize')}</dt>
+                          <dd>
+                            {sizeLabel(
+                              selectedItems.reduce((total, item) => total + item.sizeBytes, 0),
+                              dateLocale,
+                            )}
+                          </dd>
+                          <dt>{t('modified')}</dt>
+                          <dd>{new Date(selectedItems[0].mtimeMs).toLocaleString(dateLocale)}</dd>
+                        </dl>
+                      </>
+                    ) : (
+                      <p>{t('selectDetails')}</p>
+                    )}
+                  </aside>
+                )}
+              </div>
             </div>
           )}
-          {editorTab?.kind === 'preview' && editorTab.filePath ? (
-            <FilePreview
-              key={editorTab.id}
-              path={editorTab.filePath}
-              tabId={editorTab.id}
-              onOpenModels={() => openSettings('aiModel')}
-            />
-          ) : editorActive ? (
-            <div className="ex-editor-placeholder" aria-hidden="true">
-              <Icon name="open" size={28} />
-              <span>{editorTab?.title}</span>
-            </div>
-          ) : null}
-          <WorkspaceControlPanel
-            presentation="main"
-            mode={chatMode}
-            onModeChange={changeChatMode}
-            historyAnchor={historyButtonRef}
-            historyOpen={historyOpen}
-            onHistoryOpenChange={handleHistoryOpenChange}
-            onShowChat={showAssistant}
-            agent={
-              agentOpened && !!window.nawaGeneralAgent ? (
-                <Suspense fallback={<p role="status">{agentLabels.loading}</p>}>
-                  <GeneralAgentChat
-                    visible={inspectorVisible && chatMode === 'agent'}
-                    workspaceFolder={effectiveChatFolder}
-                    scopePaths={chatFiles}
-                    scopeDirs={chatDirectories}
-                    onSelectFiles={selectChatFiles}
-                    focusTitleRequest={agentFocusRequest}
-                    focusComposerRequest={agentComposerFocusRequest}
-                    request={agentRequest}
-                    onSessionsChange={setSessions}
-                    onSessionChange={setCurrentAgentId}
-                    onOpenModels={() => openSettings('aiModel')}
-                    onAddFolder={() => void addRoot()}
-                  />
-                </Suspense>
-              ) : undefined
-            }
-            visible={inspectorVisible}
-            filesVisible={showFiles}
-            onFileOverlayChange={setFileOverlayOpen}
-            closeLabel={t('close')}
-            folder={selectedFileScope}
-            fileActionsRef={fileActionsRef}
-            indexTarget={indexTarget}
-            onIndexBusyChange={setIndexBusy}
-            selectedFiles={selectedItems
-              .filter((item) => item.kind === 'file')
-              .map((item) => item.path)}
-            onOpenSettings={() => openSettings('knowledge')}
-            onClose={closeAssistant}
-            assistant={
-              <WorkspaceChat
-                navigationReady={!rootsLoading}
-                request={workspaceRequest}
-                currentAgentId={currentAgentId}
-                folder={effectiveChatFolder}
-                folderName={
-                  effectiveChatFolder ? basename(effectiveChatFolder) : s('Workspace selection')
-                }
-                registeredRoots={roots.map((root) => root.path)}
-                onOpenAgentHistory={window.nawaGeneralAgent ? enterAgent : undefined}
-                onActivateWorkspaceMode={() => setChatMode('workspace')}
-                onSelectFiles={selectChatFiles}
-                onNavigateToFolder={(path) => {
-                  if (path === null) {
-                    setChatFolder(null)
-                    navigate({ kind: 'home' }, { clearSelection: true })
-                    return true
-                  }
-                  if (!rootFor(path, roots)) {
-                    notify(s('This folder is not in a registered workspace.'), true)
-                    return false
-                  }
-                  navigate({ kind: 'folder', path }, { clearSelection: true })
-                  return true
-                }}
-                onAddFolder={() => {
-                  void addRoot()
-                }}
-                scopePaths={chatFiles}
-                scopeDirs={chatDirectories}
-                onOpenFile={openFile}
-                onOpenModels={() => openSettings('aiModel')}
-                onClose={closeAssistant}
-              />
-            }
-          />
         </main>
-      </div>
-      {filterOpen && showFiles && (
+        {settingsVisited && (
+          <div className="ex-settings-page" hidden={pageView !== 'settings'}>
+            <SettingsModal
+              presentation="panel"
+              visible={pageView === 'settings'}
+              target={settingsTarget}
+              closeRequestRef={settingsCloseRef}
+              onStateChange={publishSettingsState}
+              onCloseCancelled={cancelSettingsClose}
+              onClose={closeSettings}
+            />
+          </div>
+        )}
+        {showFiles && chatOpen && (location.kind !== 'home' || !workspaceLanding) && (
+          <Splitter
+            label={t('assistant')}
+            className="ex-chat-splitter"
+            value={chatWidth}
+            min={280}
+            max={maxChatWidth}
+            reverse={(chatSide === 'right') !== (dir === 'rtl')}
+            onChange={(inspectorWidth) => changePrefs({ inspectorWidth })}
+          />
+        )}
+        <WorkspaceControlPanel
+          presentation={pageView === 'agent' ? 'main' : 'inspector'}
+          historyPanel={historyPanel}
+          mode={pageView === 'agent' ? 'agent' : 'workspace'}
+          onModeChange={changeChatMode}
+          historyAnchor={historyButtonRef}
+          historyOpen={historyOpen}
+          onHistoryOpenChange={handleHistoryOpenChange}
+          onShowChat={showAssistant}
+          agent={
+            agentOpened && !!window.nawaGeneralAgent ? (
+              <Suspense fallback={<p role="status">{agentLabels.loading}</p>}>
+                <GeneralAgentChat
+                  visible={pageView === 'agent' && chatMode === 'agent'}
+                  workspaceFolder={effectiveChatFolder}
+                  scopePaths={chatFiles}
+                  scopeDirs={chatDirectories}
+                  onSelectFiles={selectChatFiles}
+                  focusTitleRequest={agentFocusRequest}
+                  focusComposerRequest={agentComposerFocusRequest}
+                  request={agentRequest}
+                  onSessionsChange={setSessions}
+                  onSessionChange={setCurrentAgentId}
+                  onOpenModels={() => openSettings('aiModel')}
+                  onAddFolder={() => void addRoot()}
+                />
+              </Suspense>
+            ) : undefined
+          }
+          visible={inspectorVisible}
+          filesVisible={showFiles}
+          onFileOverlayChange={setFileOverlayOpen}
+          closeLabel={t('close')}
+          folder={selectedFileScope}
+          fileActionsRef={fileActionsRef}
+          indexTarget={indexTarget}
+          onIndexBusyChange={setIndexBusy}
+          selectedFiles={selectedItems
+            .filter((item) => item.kind === 'file')
+            .map((item) => item.path)}
+          onOpenSettings={() => openSettings('knowledge')}
+          onClose={closeAssistant}
+          assistant={
+            <WorkspaceChat
+              navigationReady={!rootsLoading}
+              request={workspaceRequest}
+              currentAgentId={currentAgentId}
+              folder={effectiveChatFolder}
+              folderName={
+                effectiveChatFolder ? basename(effectiveChatFolder) : s('Workspace selection')
+              }
+              registeredRoots={roots.map((root) => root.path)}
+              onOpenAgentHistory={window.nawaGeneralAgent ? enterAgent : undefined}
+              onActivateWorkspaceMode={() => setChatMode('workspace')}
+              onSelectFiles={selectChatFiles}
+              onNavigateToFolder={(path) => {
+                if (path === null) {
+                  setChatFolder(null)
+                  navigate({ kind: 'home' }, { clearSelection: true })
+                  return true
+                }
+                if (!rootFor(path, roots)) {
+                  notify(s('This folder is not in a registered workspace.'), true)
+                  return false
+                }
+                navigate({ kind: 'folder', path }, { clearSelection: true })
+                return true
+              }}
+              onAddFolder={() => {
+                void addRoot()
+              }}
+              scopePaths={chatFiles}
+              scopeDirs={chatDirectories}
+              onOpenFile={openFile}
+              onOpenModels={() => openSettings('aiModel')}
+              onClose={closeAssistant}
+            />
+          }
+        />
         <div
-          className="nawa-file-filter-popup"
-          dir={dir}
-          ref={filterPopup}
+          className="ex-history-page"
+          hidden={!historyOpen}
           onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) return
-            if (event.key === 'Escape' || event.key === 'Enter') {
+            if (event.key === 'Escape') {
               event.preventDefault()
-              event.stopPropagation()
-              if (event.key === 'Escape') setSearch('')
-              setFilterOpen(false)
-              filterButton.current?.focus()
+              setHistoryOpen(false)
+              historyButtonRef.current?.focus()
             }
           }}
         >
-          <label className="nawa-file-filter" htmlFor="shell-file-filter">
-            <Icon name="search" size={16} />
-            <input
-              id="shell-file-filter"
-              ref={searchInput}
-              type="search"
-              aria-label={t('folderFilter')}
-              placeholder={`${t('folderFilter')}…`}
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value)
-              }}
-            />
-          </label>
+          <header>
+            <h2>{s('Conversation history')}</h2>
+            <button
+              className="ex-tool"
+              aria-label={s('Close history')}
+              onClick={() => setHistoryOpen(false)}
+            >
+              <Icon name="close" size={16} />
+            </button>
+          </header>
+          <div ref={setHistoryPanel} className="ex-history-content" />
         </div>
-      )}
+        <footer className="ex-desktop-status" role="status" aria-busy={selectingFolders.size > 0}>
+          <span>
+            {editorActive
+              ? (editorTab?.filePath ?? editorTab?.title)
+              : pageView === 'settings'
+                ? t('settings')
+                : pageView === 'agent'
+                  ? agentLabels.agent
+                  : `${items.length.toLocaleString(dateLocale)} ${t('items')}`}
+          </span>
+          {showFiles && (
+            <>
+              <span className="ex-selection-count">
+                {chatFiles.length.toLocaleString(dateLocale)} {t('selected')}
+              </span>
+              <span className="ex-command-spacer" />
+              <button
+                title={t('details')}
+                aria-label={t('details')}
+                aria-pressed={prefs.view === 'details'}
+                onClick={() => changePrefs({ view: 'details' })}
+              >
+                <Icon name="list" size={15} />
+              </button>
+              <button
+                title={t('tiles')}
+                aria-label={t('tiles')}
+                aria-pressed={prefs.view === 'tiles'}
+                onClick={() => changePrefs({ view: 'tiles' })}
+              >
+                <Icon name="grid" size={15} />
+              </button>
+            </>
+          )}
+        </footer>
+      </div>
       {menu && <Menu {...menu} actions={menuRows()} onClose={closeMenu} />}
       {groupPaths && (
         <StarredGroupPicker

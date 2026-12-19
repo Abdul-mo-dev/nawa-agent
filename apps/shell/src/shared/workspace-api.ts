@@ -34,7 +34,7 @@ export interface WorkspaceScope {
 export interface WorkspaceApi {
   workspaceRoots(): Promise<FolderRoot[]>
   /** Native directory picker. Canceling never adds a root or changes the active chat. */
-  pickWorkspaceFolder(): Promise<FolderRoot | null>
+  pickWorkspaceFolder(initialPath?: string): Promise<FolderRoot | null>
   /** Detach only: neither documents nor chat history are deleted. */
   removeWorkspaceFolder(path: string): Promise<void>
   listWorkspaceFolder(dir: string): Promise<FolderListing>
@@ -43,6 +43,11 @@ export interface WorkspaceApi {
   listWorkspaceDirectories(folder: string): Promise<WorkspaceScopeDirectory[]>
   searchWorkspaceFiles(folder: string, query: string, limit?: number): Promise<WorkspaceScopeFile[]>
   /** Validates both the registered root and the currently selected chat directory. */
-  readFolderChatFile(folder: string, path: string, maxChars: number, offset?: number): Promise<WorkspaceFileText>
+  readFolderChatFile(
+    folder: string,
+    path: string,
+    maxChars: number,
+    offset?: number,
+  ): Promise<WorkspaceFileText>
   onWorkspaceRootsChanged(handler: () => void): () => void
 }

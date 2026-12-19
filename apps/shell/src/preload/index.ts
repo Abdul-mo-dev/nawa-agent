@@ -108,8 +108,11 @@ const homeApi: HomeApi = {
   async workspaceRoots() {
     return (await ipcRenderer.invoke('home:workspace-roots')) as FolderRoot[]
   },
-  async pickWorkspaceFolder() {
-    return (await ipcRenderer.invoke('home:workspace-pick-folder')) as FolderRoot | null
+  async pickWorkspaceFolder(initialPath) {
+    return (await ipcRenderer.invoke(
+      'home:workspace-pick-folder',
+      initialPath,
+    )) as FolderRoot | null
   },
   async removeWorkspaceFolder(path) {
     if (typeof path !== 'string' || !path) throw new Error('Invalid folder.')
@@ -750,6 +753,8 @@ installDropOpenBridge()
 // Narrow shell-only layout bridge; main validates sender, frame, and dimensions.
 contextBridge.exposeInMainWorld('nawaExplorer', {
   setLayout: (layout: unknown) => ipcRenderer.send('nawa:explorer-layout', layout),
+  locations: () => ipcRenderer.invoke('nawa:explorer-locations'),
+  listFolder: (path: string) => ipcRenderer.invoke('nawa:explorer-list-folder', path),
 })
 
 exposeChatSkills(contextBridge, ipcRenderer)

@@ -1454,10 +1454,10 @@ html[data-ai-panel-side='right'] .ex-body > .nawa-workspace-control-panel {
   inset-block-start: -3px;
   inset-inline-end: 1px;
 }
-/* The existing shell tab bar is fixed at y=0, not a flex child. */
+/* The shared shell grid places the full-height sidebar beside its header and editor rows. */
 .app-frame-content.ex-frame-content {
   height: 100vh;
-  padding-top: var(--shell-titlebar-height, 40px);
+  padding-top: 0;
   box-sizing: border-box;
 }
 .app-frame:has(.explorer) .tab-bar {

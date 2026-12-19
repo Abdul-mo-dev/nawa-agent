@@ -7,6 +7,7 @@ import {
   type WebContents,
 } from 'electron'
 import { tabStripOverlay } from './title-bar-overlay'
+import { HOME_CHANNELS } from '../shared/home-api'
 import {
   SETTINGS_WINDOW_CHANNEL,
   SETTINGS_WINDOW_CLOSE,
@@ -24,9 +25,10 @@ interface Options {
   preload: string
   isOpener: (sender: WebContents) => boolean
   backgroundColor: () => string
+  host?: () => BrowserWindow | null
 }
 
-/** Owns one independent window; it never activates a document or changes the shell panel. */
+/** Routes Settings targets and close guards to the shell, with a standalone-window fallback. */
 export function registerSettingsWindow(options: Options) {
   const source = new URL(options.rendererUrl)
   source.hash = ''
@@ -44,7 +46,7 @@ export function registerSettingsWindow(options: Options) {
 
   const getWindow = () => (window && !window.isDestroyed() ? window : null)
   const isSender = (sender: WebContents) => {
-    const current = getWindow()
+    const current = options.host?.() ?? getWindow()
     try {
       return (
         !!current &&
@@ -62,7 +64,7 @@ export function registerSettingsWindow(options: Options) {
     current.focus()
   }
   const requestClose = (reason: SettingsCloseRequest['reason']) => {
-    const current = getWindow()
+    const current = options.host?.() ?? getWindow()
     if (!current) return
     focus(current)
     if (closeRequest?.reason === reason) return
@@ -89,6 +91,12 @@ export function registerSettingsWindow(options: Options) {
     if (next) {
       target = next
       pendingSection = next.section
+    }
+    const host = options.host?.()
+    if (host && !host.isDestroyed()) {
+      host.webContents.send(HOME_CHANNELS.openSettings, { ...target })
+      focus(host)
+      return
     }
     const current = getWindow()
     if (current) {
@@ -260,6 +268,7 @@ export function registerSettingsWindow(options: Options) {
           dirty: input.dirty,
           section: input.section as SettingsSection,
         }
+        if (state.busy || state.dirty) confirmed = false
         stateReady = true
         if (state.section === pendingSection) pendingSection = undefined
         if (!pendingSection && state.section !== target.section) target = { section: state.section }
@@ -278,7 +287,7 @@ export function registerSettingsWindow(options: Options) {
         confirmed = true
         // The renderer has already run its unsaved-change confirmation.
         state = { ...state, busy: false, dirty: false }
-        getWindow()?.close()
+        ;(options.host?.() ?? getWindow())?.close()
         if (quitting) app.quit()
         return
       }
@@ -289,12 +298,27 @@ export function registerSettingsWindow(options: Options) {
   // Run before teardown listeners, so a cancelled quit keeps services available.
   app.prependListener('before-quit', (event) => {
     if (event.defaultPrevented) return
-    // Once the UI is ready, let its guard check even a last-known-clean state.
-    // The latest dirty/busy IPC can still be queued when OS Quit reaches main.
-    if (getWindow() && !confirmed && stateReady) {
+    const host = options.host?.()
+    // A standalone renderer always answers its close guard. Embedded Settings can
+    // be unmounted after Discard, so only pending work needs that page's response.
+    const needsReview = host ? state.busy || state.dirty : stateReady
+    if ((host ?? getWindow()) && !confirmed && needsReview) {
       event.preventDefault()
       requestClose('quit')
     }
   })
-  return { open, getWindow, isSender }
+  const guardHost = (host: BrowserWindow) => {
+    state = { busy: false, dirty: false, section: target.section }
+    stateReady = false
+    confirmed = false
+    closeRequest = undefined
+    host.prependListener('close', (event) => {
+      if (!confirmed && (state.busy || state.dirty)) {
+        event.preventDefault()
+        requestClose('close')
+      }
+    })
+    host.webContents.on('will-prevent-unload', () => requestClose('close'))
+  }
+  return { open, getWindow, isSender, guardHost }
 }

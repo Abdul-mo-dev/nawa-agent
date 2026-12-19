@@ -27,7 +27,7 @@ describe('AI panel side in the renderer', () => {
     applyAiPanelPrefs({})
     delete document.documentElement.dataset.aiPanelSide
     applyAiPanelPrefs({})
-    expect(document.documentElement.dataset.aiPanelSide).toBe('left')
+    expect(document.documentElement.dataset.aiPanelSide).toBe('right')
   })
 
   it('moves the layout on a side-only update and restores the default', () => {

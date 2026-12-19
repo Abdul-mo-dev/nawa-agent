@@ -2,6 +2,7 @@ import nawaLogo from '../assets/nawa-logo.svg'
 import type { CSSProperties } from 'react'
 
 const paths = {
+  computer: 'M3 3h18v13H3ZM8 21h8M12 16v5',
   home: 'M3 10 12 3l9 7M5 9v11h5v-6h4v6h5V9',
   recent: 'M3 11a9 9 0 1 1 2.4 7M3 4v7h7M12 7v5l3 2',
   star: 'm12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9Z',

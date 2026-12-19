@@ -1,5 +1,18 @@
 # Nawa UX review and implemented redesign
 
+## Current Explorer layout
+
+The main sidebar spans the full window height. Home remains a sidebar destination, and the Nawa name also opens it. The expanded sidebar keeps the logo visible and shows its collapse button at the trailing edge beside the branding. When collapsed, hover or keyboard focus reveals the expand control over the logo. The application menu and document/folder tabs share a header beside navigation. File commands and native editor ribbons use the same sidebar boundary. Home presents Workspace Chat and General Agent cards in the main panel, followed by recent conversations and recent files. System-folder shortcuts have been removed.
+
+Folder tabs retain independent navigation history, filters, sort/view preferences and details-pane visibility. The Details pane shows selected-file metadata. Local folders can be opened through the address bar. Agent access and scoped workspace operations use explicitly added workspace folders. Native document engines and editor chat controls are integrated through the measured editor slot. Workspace Chat retains its placement and expansion controls.
+
+`e2e/explorer-layout.spec.ts` exercises the Home cards and recent-chat links, logo hover behavior, header/sidebar alignment, folder tabs, file operations, Settings reuse, native editor and ribbon bounds, narrow windows, dark theme and Arabic layout. Source-selection and settings-close tests cover the related state transitions.
+
+The Explorer navigation also retains explicit Workspace Chat and Files destinations, recursive workspace-folder source checkboxes, accurate task activity labels and keyboard navigation. Add folder remains reachable when the window automatically collapses navigation. Workspace Chat retains its placement and expansion controls, and directory/sidebar appearance preferences apply to the available empty space. Agent source selection keeps the active task draft available.
+
+## Earlier chat layout review
+
+
 The original review compared the interface with `b765c4a`. The December 13 follow-up covers the working changes on top of `10b3165`, including desktop editors, previews and the browser workspace.
 
 This review covers the Electron shell, Files, conversation history, Workspace Chat, General Agent, settings, the shared chat components, six editor assistants, and the image/email preview assistant. The implementation reorganizes these surfaces around the user's current task. It retains the existing document engines, Pi worker, provider configuration, conversation persistence, indexing services, and approval mechanisms.

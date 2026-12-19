@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { TabSummary } from '../../shared/tabs-api'
 import { Onboarding } from './Onboarding'
-import { TabBar } from './TabBar'
 import { ExplorerHome } from './explorer/ExplorerHome'
 import { RuntimeSetupWelcome } from './local-models/RuntimeSetupPanel'
 
@@ -36,7 +35,6 @@ export function AppFrame({ initialOnboardingSeen }: AppFrameProps) {
   }
   return (
     <div className="app-frame">
-      <TabBar />
       <div className="app-frame-content ex-frame-content">
         <ExplorerHome editorTab={homeActive ? undefined : active} />
       </div>

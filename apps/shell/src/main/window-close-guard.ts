@@ -19,6 +19,7 @@ export function installShellCloseGuard(win: BrowserWindow, manager: TabManager):
   let closePromptInFlight = false
 
   win.on('close', (event) => {
+    if (event.defaultPrevented) return
     if (closeConfirmed) return
     if (closePromptInFlight) {
       event.preventDefault()

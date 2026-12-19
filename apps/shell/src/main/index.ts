@@ -1,4 +1,5 @@
 import { registerChatSkillsIpc } from './chat-skills-ipc'
+import { registerExplorerBrowser } from './explorer-browser'
 import { nawaEnv } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
 import {
@@ -680,6 +681,7 @@ const settingsWindow = registerSettingsWindow({
     pathToFileURL(join(__dirname, '../renderer/index.html')).href,
   preload: join(__dirname, '../preload/index.js'),
   isOpener: isShellSender,
+  host: () => shellWindow,
   backgroundColor: () => (nativeTheme.shouldUseDarkColors ? '#171717' : '#ffffff'),
 })
 const isSettingsOrShellSender = (sender: WebContents) =>
@@ -1227,6 +1229,7 @@ function createShellWindow(): void {
   // the same save/don't-save/cancel prompt; any cancel aborts the close. An
   // all-clean close is left untouched, so ⌘Q keeps quitting the app.
   installShellCloseGuard(win, manager)
+  settingsWindow.guardHost(win)
 
   win.on('closed', () => {
     if (shellWindow === win) shellWindow = null
@@ -3624,6 +3627,7 @@ registerProjectIpc()
 registerChatSkillsIpc()
 registerDocsIpc()
 registerHomeIpc()
+registerExplorerBrowser(isShellSender, () => new Set(readStarredFiles()))
 registerIntegrationsIpc({
   settingsPath: APP_SETTINGS_PATH,
   window: () => shellWindow,

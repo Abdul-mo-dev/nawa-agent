@@ -31,7 +31,7 @@ export interface AiPanelPrefs {
 }
 
 export const DEFAULT_AI_PANEL_PREFS: AiPanelPrefs = {
-  side: 'left',
+  side: 'right',
   fontSize: 'default',
   customFontSize: AI_FONT_BASE_PX,
   spellcheck: true,
@@ -76,7 +76,7 @@ export function sameAiPanelPrefs(a: AiPanelPrefs, b: AiPanelPrefs): boolean {
 export function normalizeAiPanelPrefs(raw: unknown): AiPanelPrefs {
   const obj = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
   return {
-    side: obj.side === 'right' ? 'right' : 'left',
+    side: obj.side === 'left' || obj.side === 'right' ? obj.side : DEFAULT_AI_PANEL_PREFS.side,
     fontSize: isAiFontSize(obj.fontSize) ? obj.fontSize : DEFAULT_AI_PANEL_PREFS.fontSize,
     customFontSize:
       clampAiCustomFontSize(obj.customFontSize) ?? DEFAULT_AI_PANEL_PREFS.customFontSize,

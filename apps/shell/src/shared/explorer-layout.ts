@@ -1,3 +1,10 @@
+import type { FolderRoot } from './home-api'
+
+export interface ExplorerLocations {
+  drives: FolderRoot[]
+  folders: FolderRoot[]
+}
+
 /** CSS-pixel measurements supplied only by the trusted shell renderer. */
 export interface ExplorerLayout {
   left: number

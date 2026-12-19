@@ -310,7 +310,8 @@ export function WorkspaceControlPanel(props: Props) {
                   headerTarget && {
                     ...headerTarget,
                     active: mode === 'workspace',
-                    sharedHistory: props.historyTarget || primary ? 'owner' : undefined,
+                    sharedHistory:
+                      props.historyTarget || props.historyPanel || primary ? 'owner' : undefined,
                   }
                 }
               >
@@ -331,7 +332,10 @@ export function WorkspaceControlPanel(props: Props) {
                     headerTarget && {
                       ...headerTarget,
                       active: mode === 'agent',
-                      sharedHistory: props.historyTarget || primary ? 'consumer' : undefined,
+                      sharedHistory:
+                        props.historyTarget || props.historyPanel || primary
+                          ? 'consumer'
+                          : undefined,
                     }
                   }
                 >

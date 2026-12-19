@@ -9,7 +9,8 @@ export {
 } from '../../../shared/resource-paths'
 
 /** Pure Explorer state helpers. File-system authorization always stays in main. */
-export type Location = { kind: 'home' | 'recent' | 'starred' } | { kind: 'folder'; path: string }
+export type Location =
+  { kind: 'home' | 'computer' | 'recent' | 'starred' } | { kind: 'folder'; path: string }
 export type ViewMode = 'details' | 'tiles'
 export type SortKey = 'name' | 'modified' | 'type' | 'size'
 export interface Item {

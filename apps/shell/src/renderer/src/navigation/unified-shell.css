@@ -1,5 +1,5 @@
-/* One shell owns navigation and section placement. Editors keep their document themes. */
-.explorer.nawa-shell {
+/* Shared Explorer chrome. Native document canvases retain their own styling. */
+.explorer.explorer-layout {
   --ex-bg: var(--surface);
   --ex-chrome: var(--surface-subtle);
   --ex-nav: var(--surface-subtle);
@@ -10,447 +10,849 @@
   --ex-strong: var(--color-border-strong);
   --ex-hover: var(--bg-hover);
   --ex-selected: var(--active-bg);
-  --ex-selected-border: var(--border-strong);
-  --shell-rail-width: 60px;
+  --ex-selected-border: var(--color-border-strong);
   min-width: 0;
-  background: var(--surface);
 }
-.nawa-shell .nawa-shell-body {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  grid-template-columns: var(--shell-rail-width) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-}
-.nawa-shell.has-section:not(.is-compact-shell) .nawa-shell-body {
-  grid-template-columns: var(--shell-rail-width) var(--shell-panel-width) 4px minmax(0, 1fr);
-}
-.nawa-shell-body > .nawa-shell-rail {
-  grid-area: 1 / 1;
-  z-index: 30;
-  height: 100%;
-}
-.nawa-shell-section {
-  grid-area: 1 / 2;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  overflow: hidden;
-  background: var(--surface-subtle);
-  color: var(--text-primary);
-  container: shell-section / inline-size;
-}
-.nawa-shell-section[hidden],
-.nawa-section-view[hidden] {
+.explorer-layout [hidden] {
   display: none !important;
 }
-.nawa-section-header {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  min-height: 46px;
-  padding: 6px 10px 6px 14px;
-}
-.nawa-section-header h2 {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.5;
-}
-.nawa-section-header .nawa-section-close {
-  flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-}
-.nawa-section-view {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  overflow: hidden;
-}
-.nawa-shell-body > .nawa-section-splitter {
-  grid-area: 1 / 3;
-  width: 4px;
-  min-width: 4px;
-  background: var(--surface-subtle);
-  border-inline-end: 1px solid var(--border-subtle);
-}
-.nawa-shell-body > .nawa-section-splitter:hover,
-.nawa-shell-body > .nawa-section-splitter:focus-visible {
-  background: var(--border-strong);
-}
-.nawa-shell .nawa-shell-main {
-  grid-area: 1 / 2;
-  min-width: 0;
-  min-height: 0;
-  width: 100%;
-  background: var(--surface);
-}
-.nawa-shell.has-section:not(.is-compact-shell) .nawa-shell-main {
-  grid-area: 1 / 4;
-}
-.nawa-shell-main .nawa-main-chat {
-  flex: 1 1 auto;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-  background: var(--ex-bg);
-}
-.nawa-main-chat > .nawa-workspace-chat-header {
-  min-height: 58px;
-  padding: 10px 22px;
-  border-bottom: 0;
-  background: var(--ex-bg);
-}
-.nawa-main-chat .nawa-workspace-chat-title {
-  font-size: 15px;
-  font-weight: 500;
-}
-.nawa-main-chat .nawa-workspace-chat-header .ai-header-btn {
-  width: 34px;
-  height: 34px;
-  flex-basis: 34px;
-  border-radius: 9px;
-}
-
-/* Folder navigation and file content share one section instead of separate sidebars. */
-.nawa-files-header-actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  margin-inline-start: auto;
-}
-.nawa-files-header-actions .ex-tool {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-}
-.nawa-files-header-actions[hidden],
-.nawa-files-panel .nawa-files-tree-view[hidden] {
-  display: none;
-}
-.nawa-files-index-target,
-.nawa-files-header-actions .nawa-workspace-index {
+.ex-address-row,
+.ex-command-bar {
   display: flex;
   align-items: center;
   flex: none;
-}
-.nawa-files-header-actions .nawa-index-selected {
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-}
-@container shell-section (max-width: 380px) {
-  .nawa-section-header {
-    padding-inline: 8px;
-    gap: 2px;
-  }
-  .nawa-files-header-actions {
-    gap: 0;
-  }
-  .nawa-files-header-actions .ex-tool,
-  .nawa-files-header-actions .nawa-index-selected,
-  .nawa-section-header .nawa-section-close {
-    width: 29px;
-    min-width: 29px;
-    padding-inline: 0;
-  }
-}
-@container shell-section (max-width: 315px) {
-  .nawa-files-header-actions .ex-tool,
-  .nawa-files-header-actions .nawa-index-selected,
-  .nawa-section-header .nawa-section-close {
-    width: 25px;
-    min-width: 25px;
-  }
-  .nawa-section-header h2 {
-    font-size: 12px;
-  }
-}
-.nawa-filter-empty {
-  display: grid;
-  justify-items: start;
   gap: 8px;
-  padding: 12px;
-  font-size: 13px;
-  color: var(--ex-muted);
+  min-height: 48px;
+  padding: 6px 12px;
+  background: var(--ex-chrome);
 }
-.nawa-file-filter-popup {
-  position: fixed;
-  z-index: 5000;
-  width: min(280px, calc(100vw - 24px));
-  padding: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: 11px;
-  box-shadow: var(--ex-shadow);
+.ex-command-bar {
+  gap: 4px;
+  border-bottom: 1px solid var(--ex-line);
 }
-.nawa-file-filter {
+.ex-travel-buttons {
   display: flex;
-  flex: 1;
+  gap: 2px;
+}
+.ex-explorer-address,
+.ex-explorer-search {
+  display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  height: 34px;
   min-width: 0;
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text-secondary);
+  padding-inline: 10px;
+  background: var(--ex-surface);
+  border: 1px solid var(--ex-line);
+  border-radius: 6px;
 }
-.nawa-file-filter:focus-within {
-  outline: 2px solid var(--ex-accent);
-  outline-offset: 1px;
-}
-.nawa-file-filter input {
+.ex-explorer-address {
   flex: 1;
+}
+.ex-explorer-search {
+  width: clamp(160px, 22vw, 300px);
+}
+.ex-explorer-address input,
+.ex-explorer-search input {
   width: 100%;
   min-width: 0;
-  padding: 0;
   border: 0;
   outline: 0;
   background: transparent;
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 12px;
+  color: var(--ex-text);
 }
-.nawa-files-panel .ex-tree-scroll {
-  flex: 1 1 0;
-  min-height: 0;
-  max-height: none;
-  padding: 0 9px 9px;
-}
-.nawa-files-panel .ex-tree-row {
-  min-height: 32px;
-  border-radius: 7px;
-  gap: 5px;
-  padding-inline-end: 3px;
-}
-.nawa-files-panel .ex-tree-name {
-  flex: 1;
-  text-align: left;
-}
-.nawa-files-panel:dir(rtl) .ex-tree-name {
-  text-align: right;
-}
-.nawa-files-panel .ex-tree-row > svg {
+.ex-explorer-address > svg,
+.ex-explorer-search > svg {
   flex: none;
 }
-.nawa-files-panel .ex-tree-checkbox {
+.ex-explorer-address > .ex-tool {
+  margin-inline-start: auto;
+  flex: none;
+}
+.ex-explorer-crumbs {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: auto;
+  white-space: nowrap;
+}
+.ex-explorer-crumbs span {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.ex-explorer-crumbs button {
+  padding: 5px 7px;
+  border: 0;
+  background: transparent;
+  border-radius: 4px;
+}
+.ex-explorer-crumbs button:hover {
+  background: var(--ex-hover);
+}
+.ex-command {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  white-space: nowrap;
+}
+.ex-command:hover {
+  background: var(--ex-hover);
+}
+.ex-command[aria-pressed='true'] {
+  background: var(--ex-selected);
+}
+.ex-command-divider {
+  width: 1px;
+  height: 22px;
+  margin-inline: 6px;
+  background: var(--ex-line);
+  flex: none;
+}
+.ex-command-spacer {
+  flex: 1;
+}
+.nawa-files-index-target {
+  display: flex;
+  align-items: center;
+}
+.ex-command-bar .nawa-index-selected {
+  width: 34px;
+  min-width: 34px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.explorer-layout .ex-desktop-body {
+  position: relative;
+  display: grid;
+  isolation: isolate;
+  grid-template-columns: var(--navigation-width) 4px minmax(0, 1fr) 0 0;
+  grid-template-rows: var(--shell-titlebar-height) auto auto auto minmax(0, 1fr) 26px;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.explorer-layout .ex-desktop-body.showing-chat {
+  grid-template-columns: var(--navigation-width) 4px minmax(0, 1fr) 4px var(--chat-width);
+}
+.explorer-layout .ex-desktop-body > .ex-explorer-navigation {
+  grid-area: 1 / 1 / 7 / 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 5px 6px;
+  background: var(--ex-nav);
+  border: 0;
+}
+.ex-navigation-scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.ex-navigation-items {
+  flex: none;
+}
+.ex-navigation-scroll > .nawa-sidebar-pattern-space {
+  margin-top: auto;
+}
+.navigation-collapsed .ex-navigation-scroll > .nawa-sidebar-pattern-space {
+  display: none;
+}
+.ex-navigation-folders .ex-tree-checkbox {
   flex: none;
   width: 14px;
   height: 14px;
-  margin: 0;
-  accent-color: var(--ex-accent);
 }
-/* Keep the same clickable target while a folder is loading. */
-.nawa-files-panel .ex-tree-checkbox[aria-busy='true'] {
-  cursor: pointer;
+.ex-nav-destination.is-waiting {
+  color: var(--ex-warning);
+  background: var(--ex-accent-soft);
 }
-@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  .nawa-files-panel .ex-tree-checkbox[aria-busy='true'] {
-    appearance: none;
-    border: 2px solid var(--ex-line);
-    border-top-color: var(--ex-accent);
-    border-radius: 50%;
-    animation: ex-spin 0.8s linear infinite;
-  }
-}
-.nawa-files-panel .ex-tree-file-statuses {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
+.ex-nav-destination {
+  display: flex;
   align-items: center;
-  flex: none;
-  gap: 2px;
-  margin-inline-start: auto;
+  gap: 12px;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 11px;
+  border: 0;
+  border-radius: 5px;
+  text-align: start;
+  background: transparent;
+  color: var(--ex-text);
 }
-.nawa-files-panel .ex-tree-file-statuses > span {
+.ex-nav-destination svg {
+  flex: none;
+}
+.ex-nav-destination span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ex-nav-destination:hover {
+  background: var(--ex-hover);
+}
+.ex-nav-destination[aria-current='page'],
+.ex-nav-destination[data-testid='shell-destination-history'][aria-expanded='true'] {
+  background: var(--ex-selected);
+}
+.ex-navigation-divider {
+  height: 1px;
+  margin: 10px 8px;
+  background: var(--ex-line);
+}
+.ex-nav-folder-heading {
+  display: flex;
+  align-items: center;
+  padding-inline: 10px 2px;
+  font-size: 12px;
+  color: var(--ex-muted);
+}
+.ex-nav-folder-heading span {
+  flex: 1;
+}
+.ex-navigation-folders .ex-tree-row {
+  min-height: 32px;
+  border-radius: 5px;
+}
+.ex-navigation-folders .ex-tree-name {
+  min-width: 0;
+  text-align: start;
+}
+.ex-navigation-folders .ex-tree-remove {
+  margin-inline-start: auto;
+  border: 0;
+  background: transparent;
+  padding: 4px;
+  color: var(--ex-muted);
+}
+.navigation-collapsed .ex-nav-destination {
+  justify-content: center;
+  padding-inline: 6px;
+}
+.navigation-collapsed .ex-nav-destination span {
+  display: none;
+}
+.explorer-layout .ex-desktop-body > .ex-navigation-splitter {
+  grid-area: 1 / 2 / 7 / 3;
+  width: 4px;
+}
+.explorer-layout .ex-desktop-body > .ex-desktop-center,
+.explorer-layout .ex-desktop-body > .ex-settings-page {
+  grid-area: 5 / 3;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.explorer-layout .ex-desktop-center {
+  display: flex;
+  flex-direction: column;
+  container: file-content / inline-size;
+}
+.explorer-layout .ex-desktop-body > .ex-chat-splitter {
+  grid-area: 5 / 4;
+  width: 4px;
+}
+.explorer-layout .ex-desktop-body > .nawa-workspace-control-panel {
+  grid-area: 5 / 5;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  border-inline-start: 1px solid var(--ex-line);
+}
+.explorer-layout .ex-desktop-body.showing-agent > .nawa-workspace-control-panel {
+  grid-area: 5 / 3 / 6 / 6;
+  border: 0;
+}
+.explorer-layout .ex-desktop-body > .nawa-workspace-control-panel.is-expanded {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  z-index: 80;
+}
+.ex-browser {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.ex-browser .ex-file-list {
+  flex: 1;
+  min-height: 0;
+  padding-inline: 16px;
+}
+.ex-browser .ex-empty {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.ex-home-folders {
+  flex: none;
+  padding: 20px 24px 8px;
+  max-height: 45%;
+  overflow: auto;
+}
+.ex-home-folders h2 {
+  margin: 0 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ex-pinned-folders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+  margin-bottom: 24px;
+}
+.ex-pinned-folders > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  text-align: start;
+  border: 1px solid var(--ex-line);
+  border-radius: 6px;
+  background: var(--ex-surface);
+}
+.ex-pinned-folders > button:hover {
+  background: var(--ex-hover);
+}
+.ex-pinned-folders > button > svg {
+  flex: none;
+}
+.ex-pinned-folders span,
+.ex-pinned-folders small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ex-pinned-folders small {
+  margin-top: 3px;
+  color: var(--ex-muted);
+  font-size: 11px;
+}
+.ex-desktop-status {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex: none;
+  height: 26px;
+  padding-inline: 12px;
+  border-top: 1px solid var(--ex-line);
+  background: var(--ex-chrome);
+  font-size: 11px;
+}
+.ex-desktop-status > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ex-desktop-status button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 25px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+}
+.ex-desktop-status button[aria-pressed='true'] {
+  background: var(--ex-selected);
+}
+.ex-settings-page {
   display: flex;
 }
-.nawa-files-panel .ex-tree-row.is-cut {
-  opacity: 0.55;
+.ex-history-page {
+  position: absolute;
+  inset-block: 0;
+  grid-area: 2 / 3 / 6 / 6;
+  inset-inline-start: 0;
+  width: min(420px, 100%);
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  background: var(--ex-surface);
+  border-inline-end: 1px solid var(--ex-line);
+  box-shadow: var(--ex-shadow);
 }
-.nawa-files-panel .ex-tree-row:focus-visible,
-.nawa-files-panel .ex-tree-remove:focus-visible {
-  outline: 2px solid var(--ex-accent);
-  outline-offset: -2px;
+.ex-history-page .nawa-history-panel {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-height: none;
+  border-radius: 0;
 }
-.nawa-files-panel .ex-tree-remove {
-  display: inline-flex;
+.ex-folder-tabs {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  -webkit-app-region: no-drag;
+}
+.ex-folder-tab-list {
+  display: flex;
+  gap: 3px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.ex-folder-tab {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 34px;
+  width: 175px;
+  border-radius: 7px 7px 0 0;
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+}
+.ex-folder-tab.active {
+  background: var(--surface);
+  box-shadow: inset 0 2px var(--accent);
+}
+.ex-folder-tab > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding-inline: 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.ex-folder-tab > button span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+.ex-folder-tab > button.ex-folder-tab-close {
+  flex: none;
+  width: 26px;
+  padding-inline: 6px;
+}
+.ex-folder-tab-add {
+  flex: none;
+  color: var(--text-primary);
+}
+@media (max-width: 1000px) {
+  .explorer-layout .ex-desktop-body,
+  .explorer-layout .ex-desktop-body.showing-chat {
+    grid-template-columns: var(--navigation-width) 0 minmax(0, 1fr) 0 0;
+  }
+  .navigation-collapsed .ex-explorer-navigation .ex-nav-destination {
+    justify-content: center;
+    padding-inline: 6px;
+  }
+  .navigation-collapsed .ex-explorer-navigation .ex-nav-destination span {
+    display: none;
+  }
+  .explorer-layout .ex-desktop-body.showing-chat > .nawa-workspace-control-panel {
+    grid-area: auto;
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: min(var(--chat-width), calc(100% - var(--navigation-width)));
+    z-index: 50;
+    box-shadow: var(--ex-shadow);
+  }
+  .explorer-layout[data-chat-side='left']
+    .ex-desktop-body.showing-chat
+    > .nawa-workspace-control-panel {
+    inset-inline-start: var(--navigation-width);
+    inset-inline-end: auto;
+  }
+  .ex-chat-splitter {
+    display: none;
+  }
+  .ex-command {
+    padding-inline: 6px;
+  }
+}
+@media (min-width: 1001px) {
+  .explorer-layout[data-chat-side='left'] .ex-desktop-body.showing-chat {
+    grid-template-columns: var(--navigation-width) 4px var(--chat-width) 4px minmax(0, 1fr);
+  }
+  .explorer-layout[data-chat-side='left'] .ex-desktop-body.showing-chat > .ex-desktop-center {
+    grid-area: 5 / 5;
+  }
+  .explorer-layout[data-chat-side='left']
+    .ex-desktop-body.showing-chat
+    > .nawa-workspace-control-panel {
+    grid-area: 5 / 3;
+    border-inline-start: 0;
+    border-inline-end: 1px solid var(--ex-line);
+  }
+}
+@media (max-width: 640px) {
+  .ex-address-row {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  .ex-explorer-search {
+    width: 100%;
+  }
+  .ex-command-bar {
+    overflow-x: auto;
+    padding-inline: 6px;
+  }
+  .ex-folder-tabs {
+    max-width: 50%;
+  }
+  .ex-folder-tab {
+    width: 120px;
+  }
+}
+.ex-file-area {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.ex-file-area-list {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.ex-file-details {
+  width: 240px;
+  flex: none;
+  overflow: auto;
+  padding: 14px;
+  border-inline-start: 1px solid var(--ex-line);
+}
+.ex-file-details header,
+.ex-history-page > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ex-file-details h2,
+.ex-history-page h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ex-file-details h3 {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ex-file-details dt {
+  margin-top: 16px;
+  color: var(--ex-muted);
+  font-size: 11px;
+}
+.ex-file-details dd {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.ex-history-page > header {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--ex-line);
+}
+.ex-history-content {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+@container file-content (max-width: 620px) {
+  .ex-file-details {
+    width: 190px;
+  }
+}
+.ex-browse-registration {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--ex-line);
+  color: var(--ex-muted);
+  font-size: 12px;
+}
+.ex-browse-registration span {
+  flex: 1;
+}
+.ex-folder-tab-list {
+  scrollbar-width: none;
+}
+.ex-folder-tab-list::-webkit-scrollbar {
+  display: none;
+}
+.explorer-layout .ex-desktop-body.showing-chat > .nawa-workspace-control-panel.is-expanded {
+  grid-area: auto;
+  position: fixed;
+  inset: calc(var(--shell-titlebar-height, 40px) + 12px) 12px 12px;
+  width: calc(100vw - 24px);
+  max-width: calc(100vw - 24px);
+  z-index: 6101;
+}
+
+/* Navigation and content share the full window, including the title and ribbon rows. */
+.app-frame-content.ex-frame-content {
+  padding-top: 0;
+}
+.explorer-layout .tab-bar {
+  position: relative;
+  inset: auto;
+  grid-area: 1 / 3 / 2 / 6;
+  min-width: 0;
+  width: auto;
+}
+.explorer-layout .ex-address-row {
+  grid-area: 2 / 3 / 3 / 6;
+  min-width: 0;
+}
+.explorer-layout .ex-command-bar {
+  grid-area: 3 / 3 / 4 / 6;
+  min-width: 0;
+}
+.explorer-layout .ex-desktop-body > .ex-notice {
+  grid-area: 4 / 3 / 5 / 6;
+}
+.explorer-layout .ex-desktop-status {
+  grid-area: 6 / 3 / 7 / 6;
+  min-width: 0;
+}
+.explorer-layout .ex-desktop-body > .ex-settings-page {
+  grid-area: 5 / 3 / 6 / 6;
+}
+.ex-sidebar-brand {
+  position: relative;
+  flex: none;
+  height: var(--shell-titlebar-height);
+  display: flex;
+  align-items: center;
+  -webkit-app-region: drag;
+}
+.ex-sidebar-home {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 10px;
+  height: 100%;
+  min-width: 0;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  -webkit-app-region: no-drag;
+}
+.ex-sidebar-logo {
+  display: flex;
   align-items: center;
   justify-content: center;
   flex: none;
   width: 28px;
-  height: 28px;
-  margin-inline-start: auto;
+  transition: opacity 120ms;
+}
+.ex-sidebar-wordmark {
+  font-size: 17px;
+  font-weight: 650;
+}
+.ex-sidebar-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 32px;
   padding: 0;
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--ex-muted);
+  -webkit-app-region: no-drag;
+  transition: opacity 120ms;
 }
-.nawa-files-panel .ex-tree-remove:hover:not(:disabled) {
+.ex-sidebar-toggle:hover {
   background: var(--ex-hover);
-  color: var(--ex-danger);
 }
-.nawa-section-header .nawa-file-location {
+.navigation-collapsed .ex-sidebar-toggle {
+  position: absolute;
+  inset-inline-start: 2px;
+  inset-block-start: 4px;
+  background: var(--ex-hover);
+  opacity: 0;
+}
+.navigation-collapsed .ex-sidebar-brand:has(
+    .ex-sidebar-toggle:hover,
+    .ex-sidebar-toggle:focus-visible,
+    .ex-sidebar-home:focus-visible
+  )
+  .ex-sidebar-logo {
+  opacity: 0;
+}
+.navigation-collapsed .ex-sidebar-brand:has(
+    .ex-sidebar-toggle:hover,
+    .ex-sidebar-toggle:focus-visible,
+    .ex-sidebar-home:focus-visible
+  )
+  .ex-sidebar-toggle {
+  opacity: 1;
+}
+.navigation-collapsed .ex-sidebar-wordmark {
+  display: none;
+}
+body.mac .ex-sidebar-brand {
+  margin-top: 28px;
+}
+.is-home-dashboard {
+  overflow-y: auto;
+}
+.ex-home-dashboard {
+  flex: none;
+  padding: 28px 28px 0;
+}
+.ex-home-agent-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.ex-home-agent-card {
   display: flex;
   align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  min-height: 32px;
-  padding: 0 4px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
+  gap: 16px;
+  min-width: 0;
+  padding: 24px 20px;
+  border: 1px solid var(--ex-line);
+  border-radius: 12px;
+  background: var(--ex-chrome);
+  text-align: start;
 }
-.nawa-file-location span {
+.ex-home-agent-card:hover {
+  border-color: var(--ex-accent);
+  background: var(--ex-hover);
+}
+.ex-home-agent-card > svg {
+  color: var(--ex-accent);
+  flex: none;
+}
+.ex-home-agent-card > span {
+  flex: 1;
+  min-width: 0;
+}
+.ex-home-agent-card strong {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+}
+.ex-home-agent-card small {
+  display: block;
+  margin-top: 6px;
+  color: var(--ex-muted);
+  font-size: 12px;
+}
+.ex-home-recent-chats {
+  margin-top: 28px;
+}
+.ex-home-recent-chats h2,
+.ex-home-files-heading {
+  margin: 0 0 14px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ex-home-recent-chats > p {
+  color: var(--ex-muted);
+  font-size: 13px;
+}
+.ex-home-chat-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 16px;
+}
+.ex-home-chat {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--ex-line);
+  border-radius: 8px;
+  background: var(--ex-surface);
+  text-align: start;
+}
+.ex-home-chat:hover {
+  background: var(--ex-hover);
+}
+.ex-home-chat > svg {
+  flex: none;
+  color: var(--ex-muted);
+}
+.ex-home-chat > span {
+  flex: 1;
+  min-width: 0;
+}
+.ex-home-chat strong {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
 }
-.nawa-file-location svg {
+.ex-home-chat small,
+.ex-home-chat time {
+  display: block;
+  margin-top: 3px;
+  color: var(--ex-muted);
+  font-size: 11px;
+}
+.ex-home-history-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--ex-danger);
+}
+.ex-home-files-heading {
+  margin: 28px 28px 12px;
   flex: none;
 }
-.nawa-section-header .nawa-file-location:is(:hover, [aria-expanded='true']) {
-  background: var(--ex-hover);
+.is-home-dashboard > .ex-file-area {
+  flex: none;
+  height: 360px;
+  min-height: 200px;
+  padding: 0 12px 12px;
 }
-.nawa-files-panel .ex-tree-file.is-current {
-  background: var(--ex-selected);
-  font-weight: 600;
-  box-shadow: inset 3px 0 var(--ex-accent);
-}
-.nawa-files-panel:dir(rtl) .ex-tree-file.is-current {
-  box-shadow: inset -3px 0 var(--ex-accent);
-}
-.nawa-files-panel .ex-tree-row[aria-level='1'] {
-  font-weight: 600;
-}
-@media (hover: hover) and (pointer: fine) {
-  .nawa-files-panel .ex-tree-row:not(:hover, :focus-within) .ex-tree-remove {
-    opacity: 0.45;
+@container file-content (max-width: 600px) {
+  .ex-home-dashboard {
+    padding: 20px 16px 0;
   }
-  .nawa-files-panel:not(:has(:checked, :indeterminate))
-    .ex-tree-row:not(:hover, :focus-within)
-    .ex-tree-checkbox {
-    opacity: 0.45;
+  .ex-home-agent-cards,
+  .ex-home-chat-list {
+    grid-template-columns: minmax(0, 1fr);
   }
-}
-.nawa-files-panel .ex-files-screen {
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-}
-.nawa-files-body,
-.nawa-files-collection-view {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-}
-.nawa-files-panel .ex-content-heading {
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 10px 12px;
-}
-.nawa-files-panel .ex-content-heading h1 {
-  font-size: 13px;
-}
-.nawa-files-panel .ex-heading-icon {
-  display: none;
-}
-.nawa-files-panel .ex-file-controls {
-  gap: 1px;
-  margin-inline-start: auto;
-}
-.nawa-files-panel .ex-file-list {
-  padding-inline: 9px;
-}
-.nawa-files-panel .ex-row-layout {
-  grid-template-columns: 22px minmax(0, 1fr) 28px 28px;
-  column-gap: 4px;
-  min-width: 0;
-}
-.nawa-files-panel :is(.ex-column-modified, .ex-column-type, .ex-column-size) {
-  display: none;
-}
-.nawa-files-panel .ex-file-row {
-  border-radius: 7px;
-}
-.nawa-files-panel .ex-file-label {
-  font-size: 12px;
-}
-.nawa-files-panel .ex-empty {
-  padding: 18px 14px;
-  gap: 9px;
-  min-height: 0;
-  overflow: auto;
-}
-.nawa-files-panel .ex-empty > .ex-folder-glyph {
-  width: 44px;
-  height: 44px;
-}
-.nawa-files-panel .ex-empty h2 {
-  font-size: 15px;
-}
-.nawa-files-panel .ex-empty p {
-  font-size: 12px;
-}
-.nawa-files-panel .ex-empty-actions {
-  flex-wrap: wrap;
-  justify-content: center;
-}
-.nawa-files-panel .ex-status {
-  padding-inline: 12px;
-  background: transparent;
-  font-size: 11px;
-  gap: 5px;
-}
-
-/* Compact windows use the same section as an overlay, leaving the rail reachable. */
-.nawa-shell.is-compact-shell .nawa-shell-section {
-  grid-area: 1 / 1 / -1 / -1;
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: var(--shell-rail-width);
-  width: min(var(--shell-panel-width), calc(100% - var(--shell-rail-width)));
-  z-index: 25;
-  border-inline-end: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-modal-strong);
-}
-.nawa-section-backdrop {
-  position: absolute;
-  inset-block: 0;
-  inset-inline: var(--shell-rail-width) 0;
-  z-index: 20;
-  padding: 0;
-  border: 0;
-  background: var(--color-bg-overlay);
-}
-@media (max-width: 540px) {
-  .nawa-main-chat > .nawa-workspace-chat-header {
-    padding-inline: 12px;
+  .ex-home-agent-card {
+    padding: 18px;
+  }
+  .ex-home-files-heading {
+    margin-inline: 16px;
   }
 }

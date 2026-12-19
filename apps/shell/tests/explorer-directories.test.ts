@@ -8,6 +8,7 @@ import { EXPANDED_KEY } from '../src/renderer/src/explorer/model'
 import { useDirectories } from '../src/renderer/src/explorer/useDirectories'
 
 vi.mock('../src/renderer/src/WorkspaceChat', () => ({ WorkspaceChat: () => null }))
+vi.mock('../src/renderer/src/TabBar', () => ({ TabBar: () => null }))
 vi.mock('../src/renderer/src/explorer/WorkspaceControlPanel', () => ({
   WorkspaceControlPanel: () => null,
 }))
