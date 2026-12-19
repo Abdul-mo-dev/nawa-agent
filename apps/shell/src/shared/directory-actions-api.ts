@@ -24,6 +24,8 @@ export interface DirectoryConversion {
 export interface DirectoryQuality {
   checked: boolean
   summary: string
+  /** SHA-256 of the selected source at validation, when checking a saved file. */
+  sourceHash?: string
   detail?: string
   warnings: string[]
   images: { page: number; dataUrl: string }[]

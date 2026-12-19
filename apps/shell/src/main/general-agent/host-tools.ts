@@ -8,6 +8,12 @@ import { ToolRegistry } from '../tools/registry'
 import { lstat } from 'node:fs/promises'
 import { authorizedArtifact } from '../chat-artifacts'
 import { CONNECTION_AGENT_TOOL_NAMES } from '../connections/agent-tools'
+import {
+  artifactSourceStamp,
+  checkArtifactFormat,
+  readArtifactSnapshot,
+  type ArtifactCheckOptions,
+} from './output-checks'
 
 function parameters(properties: Record<string, object>, required: string[] = []) {
   return { type: 'object', properties, required, additionalProperties: false }
@@ -19,6 +25,12 @@ const definitions = [
     name: 'record_output',
     description:
       'Record and fingerprint an existing local output file in this task’s Results section. Use after a script or command produces a deliverable. Supply a path inside this task’s working folder. Recording checks readability; it does not create files or prove that the task succeeded. Native write, edit and create Office tools record their outputs automatically.',
+    parameters: parameters({ path: { type: 'string', minLength: 1, maxLength: 4096 } }, ['path']),
+  },
+  {
+    name: 'check_output',
+    description:
+      'Independently check a local output inside the task working folder. Returns the exact file fingerprint and JSON syntax, Word, Excel or PowerPoint layout audit findings when supported. Use the findings to correct output and check again. Requires normal approval. A passing check covers only the reported checks.',
     parameters: parameters({ path: { type: 'string', minLength: 1, maxLength: 4096 } }, ['path']),
   },
   {
@@ -100,6 +112,7 @@ const definitions = [
 /** Names only: checking a skill requirement never initializes a connection or executes a tool. */
 export const GENERAL_AGENT_HOST_TOOL_NAMES: readonly string[] = Object.freeze([
   ...definitions.map(({ name }) => name),
+  'delegate_task',
   ...CONNECTION_AGENT_TOOL_NAMES,
 ])
 
@@ -110,7 +123,11 @@ export function createGeneralAgentHostTools(
   loadSettings: () => AiSettings,
   supportsImages = false,
   native?: PiTurn['hostTools'],
-  options: { resultDirectory?: string; servers?: readonly AgentMcpServer[] } = {},
+  options: {
+    resultDirectory?: string
+    servers?: readonly AgentMcpServer[]
+    artifactChecks?: ArtifactCheckOptions
+  } = {},
 ): NonNullable<PiTurn['hostTools']> & { close(): Promise<void> } {
   let client: GeneralAgentMcpClient | undefined
   let pendingClient: Promise<GeneralAgentMcpClient> | undefined
@@ -142,6 +159,24 @@ export function createGeneralAgentHostTools(
       registry.get(name)
       if (nativeNames.has(name)) return native!.execute({ id, name, input }, signal)
       switch (name) {
+        case 'check_output': {
+          const path = await authorizedArtifact({ base: cwd, roots: [cwd] }, input.path)
+          const checkSignal = AbortSignal.any([signal, AbortSignal.timeout(45_000)])
+          const snapshot = await readArtifactSnapshot(cwd, path, true, checkSignal)
+          const format = await checkArtifactFormat(path, snapshot, {
+            ...options.artifactChecks,
+            signal: checkSignal,
+          })
+          await authorizedArtifact({ base: cwd, roots: [cwd] }, path)
+          if (artifactSourceStamp(await lstat(path)) !== snapshot.sourceStamp)
+            throw new Error('Output changed during the check. Check its current version again.')
+          checkSignal.throwIfAborted()
+          return JSON.stringify({
+            path,
+            fingerprint: snapshot.fingerprint,
+            checks: [{ kind: 'readable', status: 'passed' }, ...(format ? [format] : [])],
+          })
+        }
         case 'record_output': {
           const path = await authorizedArtifact({ base: cwd, roots: [cwd] }, input.path)
           const info = await lstat(path)

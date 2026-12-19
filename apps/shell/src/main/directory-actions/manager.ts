@@ -1458,7 +1458,11 @@ export class DirectoryActionManager {
       await regularFile(await this.deps.roots(), path)
       if ((await hashFile(path)) !== hash)
         throw new Error('File changed during validation; results discarded.')
-      return result
+      const previous = [...run.evidence].find(([source]) => samePath(source, path))
+      if (previous && previous[1] !== hash)
+        throw new Error('Evidence revisions changed. Start a new request.')
+      run.evidence.set(path, hash)
+      return { ...result, sourceHash: hash }
     } finally {
       clearInterval(timer)
       abort.abort()

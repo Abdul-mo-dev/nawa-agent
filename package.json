@@ -56,6 +56,7 @@
     "validate:browser-files": "playwright test --config e2e/playwright.browser.config.ts",
     "validate:credentials": "npm run test:e2e -- credential-restart",
     "benchmark:files": "node tools/validation/profile-file-handling.mjs --check",
+    "benchmark:agents": "node tools/validation/agent-quality.mjs",
     "test:architecture": "node --test tools/validation/architecture-offline.test.cjs tools/validation/workspace-backend-offline.cjs"
   },
   "dependencies": {

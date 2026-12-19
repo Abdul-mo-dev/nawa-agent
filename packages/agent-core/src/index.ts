@@ -40,6 +40,7 @@ export {
 export type {
   AgentLoopEvents,
   AgentLoopOptions,
+  AgentLoopPolicy,
   AgentRunResult,
   CompactionOptions,
   ToolExecutedEvent,
@@ -47,6 +48,7 @@ export type {
 export { createIpcTransport, IPC_STREAM_SILENCE_TIMEOUT_MS } from './electron-transport'
 export { streamText } from './stream-text'
 export { boundedToolEvidence } from './evidence-preview'
+export { toolInputKey } from './tool-input-key'
 export type { StreamTextOptions, StreamTextOutcome } from './stream-text'
 export type { IpcStreamChunk, IpcStreamStart, IpcTransportOptions } from './electron-transport'
 

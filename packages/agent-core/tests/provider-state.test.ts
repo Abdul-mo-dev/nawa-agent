@@ -25,7 +25,12 @@ it('preserves active opaque tool state and removes it when a new request begins'
   const execute = vi.fn(() => ({ output: 'saved contents', summary: 'read' }))
   const loop = new AgentLoop({
     transport,
-    skill: { id: 'files', systemPrompt: '', tools: [], executeTool: execute },
+    skill: {
+      id: 'files',
+      systemPrompt: '',
+      tools: [{ name: 'read', description: 'Read a file', inputSchema: { type: 'object' } }],
+      executeTool: execute,
+    },
   })
   loop.run('read')
   await new Promise((resolve) => setTimeout(resolve, 10))

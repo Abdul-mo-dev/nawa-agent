@@ -6,7 +6,11 @@ import { CHAT_LABELS, ChatPanelHeader, ChatNewButton } from '@nawa/ui'
 import { useEditorConversations } from '@nawa/ui'
 import { registerDirectoryEditor, directoryModelSettings } from '@nawa/agent-core'
 import { ChatModelPicker } from '@nawa/ui'
-import { setRendererChatModel, getRendererChatModel } from '@nawa/ai-provider/browser'
+import {
+  setRendererChatModel,
+  getRendererChatModel,
+  rendererAgentPolicyOf,
+} from '@nawa/ai-provider/browser'
 import '@nawa/ui/chat-model-picker.css'
 import { AiPanelSideButton, useAiPanelWidth } from '@nawa/ui'
 import { useEffect, useRef, useState } from 'react'
@@ -400,6 +404,7 @@ export function AiPanel({
     }
     loopRef.current = new AgentLoop({
       transport: createElectronTransport(() => settingsRef.current!),
+      runPolicy: () => rendererAgentPolicyOf(settingsRef.current),
       skill: createPdfSkill(deps),
       systemSuffix: () => aiLangDirective(langRef.current),
       events: {

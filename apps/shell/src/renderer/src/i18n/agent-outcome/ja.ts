@@ -28,6 +28,8 @@ export const ja = {
   writeFile: 'ファイルを書き込み',
   editFile: 'ファイルを編集',
   recordOutput: '出力ファイルを記録',
+  checkOutput: '出力ファイルを検証',
+  delegateTask: '専門エージェントに委任',
   createDocument: '文書を作成',
   readDocument: '文書を読み取り',
   editDocument: '文書を編集',

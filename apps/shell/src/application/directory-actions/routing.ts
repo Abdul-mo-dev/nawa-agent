@@ -1,5 +1,5 @@
 // Modified for Nawa: product branding and upgrade compatibility.
-import { composeSkills, type AgentSkill, type AgentToolDef } from '@nawa/agent-core'
+import { composeSkills, toolInputKey, type AgentSkill, type AgentToolDef } from '@nawa/agent-core'
 import type { DirectorySelection } from '../ai/directory-selection'
 import { worksheetCounts } from './worksheet-counts'
 import { fileReferences, closeSpelling } from './file-references'
@@ -549,14 +549,6 @@ export function routedDirectorySkill(
     }
     return null
   }
-  const stableKey = (value: unknown): string => {
-    if (value === null || typeof value !== 'object') return JSON.stringify(value)
-    if (Array.isArray(value)) return `[${value.map(stableKey).join(',')}]`
-    return `{${Object.keys(value as Record<string, unknown>)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${stableKey((value as Record<string, unknown>)[k])}`)
-      .join(',')}}`
-  }
   return {
     id: 'directory',
     get systemPrompt() {
@@ -652,7 +644,7 @@ export function routedDirectorySkill(
         ].includes(call.name) ||
         call.name.startsWith('spreadsheet_')
       ) {
-        const key = `${call.name}:${stableKey(call.input)}`,
+        const key = `${call.name}:${toolInputKey(call.input)}`,
           count = (repetitions.get(key) ?? 0) + 1
         repetitions.set(key, count)
         if (count > 3)

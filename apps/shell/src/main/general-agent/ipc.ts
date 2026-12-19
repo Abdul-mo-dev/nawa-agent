@@ -85,6 +85,7 @@ export function registerGeneralAgentIpc(
       async (turn) => {
         const { runPiTurn } = await import('./pi')
         const { createGeneralAgentHostTools } = await import('./host-tools')
+        const { createDelegationTools } = await import('./delegation')
         const { createConnectionAgentTools } = await import('../connections/agent-tools')
         const { createAgentNativeTools } = await import('../mcp/app-mcp')
         turn.signal.throwIfAborted()
@@ -115,10 +116,13 @@ export function registerGeneralAgentIpc(
               reads,
               connected,
             ]),
-            { resultDirectory: turn.sessionDir, servers: turn.mcpServers },
+            { resultDirectory: turn.sessionDir, servers: turn.mcpServers, artifactChecks },
           )
           try {
-            await runPiTurn({ ...turn, hostTools })
+            await runPiTurn({
+              ...turn,
+              hostTools: combineHostTools([hostTools, createDelegationTools(turn, hostTools)]),
+            })
           } finally {
             await hostTools.close()
           }
@@ -139,6 +143,7 @@ export function registerGeneralAgentIpc(
         }
       },
       applicationRunCoordinator(app.getPath('userData')),
+      artifactChecks,
     ))
   ipcMain.handle(GENERAL_AGENT_CHANNEL, async (event, action: unknown, ...args: unknown[]) => {
     const window = getWindow()

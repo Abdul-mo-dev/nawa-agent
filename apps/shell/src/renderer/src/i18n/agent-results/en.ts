@@ -39,5 +39,5 @@ export const en = {
   json: 'JSON syntax',
   docx: 'Document structure',
   xlsx: 'Workbook structure',
-  pptx: 'Presentation structure',
+  pptx: 'Presentation structure and layout',
 }

@@ -6,6 +6,7 @@ import {
 } from './attached-skills'
 import type { AgentSkill, ExecutedToolCall } from './skill'
 import { boundedToolEvidence } from './evidence-preview'
+import { toolInputKey } from './tool-input-key'
 import { REFERENCE_DATA_GUIDANCE, TASK_EXECUTION_GUIDANCE } from './prompt-policy'
 import type {
   AgentImage,
@@ -61,6 +62,12 @@ export interface CompactionOptions {
   disableLlmSummary?: boolean
 }
 
+export interface AgentLoopPolicy {
+  maxTurns?: number
+  maxHistory?: number
+  compaction?: CompactionOptions | false
+}
+
 export interface AgentLoopOptions<TSnapshot = unknown> {
   transport: AgentTransport
   skill: AgentSkill
@@ -71,6 +78,8 @@ export interface AgentLoopOptions<TSnapshot = unknown> {
   maxHistory?: number
   /** Context compaction; false disables it (enabled by default with default thresholds) */
   compaction?: CompactionOptions | false
+  /** Capture the selected model's limits once for each new request. */
+  runPolicy?(): AgentLoopPolicy | undefined
   /** capture rollback state; invoked right before tools run (see snapshotBefore) */
   captureSnapshot?(): TSnapshot
   /** Optional remote verifier for delegated native skills. Failures abort the run. */
@@ -601,6 +610,10 @@ export class AgentLoop<TSnapshot = unknown> {
         : []
   }
   private readonly options: AgentLoopOptions<TSnapshot>
+  private activePolicy: AgentLoopPolicy | undefined
+  private get policy(): AgentLoopPolicy {
+    return this.running && this.activePolicy ? this.activePolicy : this.options
+  }
   private history: AgentMessage[] = []
   private handle: AgentStreamHandle | null = null
   private running = false
@@ -804,6 +817,14 @@ export class AgentLoop<TSnapshot = unknown> {
     // pushed, so the rollback in failRun() is a no-op and only the report matters.
     try {
       if (options?.preflightError) throw new Error(options.preflightError)
+      const policy = this.options.runPolicy?.()
+      this.activePolicy = policy
+        ? structuredClone({
+            maxTurns: policy.maxTurns ?? this.options.maxTurns ?? DEFAULT_MAX_TURNS,
+            maxHistory: policy.maxHistory ?? this.options.maxHistory ?? 40,
+            compaction: policy.compaction ?? this.options.compaction ?? {},
+          })
+        : undefined
       this.attachedSkills = snapshotAttachedSkills(options?.skills ?? [])
       this.runEditorHash = this.sourceGuard ? this.editorHash() : null
       void this.runEditorHash?.catch(() => undefined)
@@ -930,11 +951,11 @@ export class AgentLoop<TSnapshot = unknown> {
   // ── Context compaction: fold old conversation into a summary, keep recent messages verbatim ──
 
   private compactionEnabled(): boolean {
-    return this.options.compaction !== false
+    return this.policy.compaction !== false
   }
 
   private compactBudget(): { maxBytes: number; keepRecentBytes: number } {
-    const opt = this.options.compaction === false ? undefined : this.options.compaction
+    const opt = this.policy.compaction === false ? undefined : this.policy.compaction
     return {
       maxBytes: opt?.maxBytes ?? COMPACT_MAX_BYTES,
       keepRecentBytes: opt?.keepRecentBytes ?? COMPACT_KEEP_RECENT_BYTES,
@@ -972,7 +993,7 @@ export class AgentLoop<TSnapshot = unknown> {
     if (cut <= 0) return // no foldable prefix
     const generation = this.generation
     const dropped = this.history.slice(0, cut)
-    const opt = this.options.compaction === false ? undefined : this.options.compaction
+    const opt = this.policy.compaction === false ? undefined : this.policy.compaction
     let summary: string | null = null
     if (!opt?.disableLlmSummary) summary = await this.summarizeViaLlm(dropped)
     // A reset may have cleared history or started a new conversation while
@@ -1188,7 +1209,7 @@ export class AgentLoop<TSnapshot = unknown> {
 
   /** Runs at run boundaries only (restore / before a new user message): a long run's tail is all assistant/tool messages, and cutting mid-run would empty the request. */
   private trimHistory(): void {
-    const max = this.options.maxHistory ?? 40
+    const max = this.policy.maxHistory ?? 40
     if (this.history.length <= max) return
     // cut only at a user message so tool_use/tool_result pairs stay intact
     let i = this.history.length - max
@@ -1525,6 +1546,15 @@ export class AgentLoop<TSnapshot = unknown> {
         }
         return
       }
+      // A direct skill can have a broader executor than its current catalog.
+      // Check the catalog at dispatch so revoked or undiscovered capabilities
+      // never reach the executor, even when a model invents a tool name.
+      if (!tool) {
+        const output = `Tool ${call.name} is not currently available. Use an advertised tool or discover the needed capability before retrying.`
+        results[index] = { id: call.id, name: call.name, output, isError: true }
+        events?.onToolExecuted?.({ call, execution: { output, isError: true, summary: call.name } })
+        return
+      }
       // Unusable input (truncated by the token limit, or JSON that failed to parse):
       // don't execute; feed a targeted error back so the model retries correctly
       const unreadable = call.truncated || call.inputError
@@ -1589,7 +1619,7 @@ export class AgentLoop<TSnapshot = unknown> {
         this.mutationSeen = true
         turnMutated = true
       } else {
-        const inSig = `${call.name}\0${JSON.stringify(call.input)}`
+        const inSig = `${call.name}\0${toolInputKey(call.input)}`
         const outHash = hashString(execution.output)
         const outSig = `${call.name}\0${outHash}`
         const seen = this.readInputCounts.get(inSig) ?? 0
@@ -1710,7 +1740,7 @@ export class AgentLoop<TSnapshot = unknown> {
     // progressing. Turns that mutated the artifact are exempt (repeating an
     // identical edit is legitimate progress), and changing outputs break the
     // streak (so poll-style tools survive).
-    const turnSig = JSON.stringify([
+    const turnSig = toolInputKey([
       this.turnText,
       toolCalls.map(({ name, input }) => [name, input]),
       results.map((r) => r.output),
@@ -1730,7 +1760,7 @@ export class AgentLoop<TSnapshot = unknown> {
     }
 
     this.turns++
-    if (this.turns >= (this.options.maxTurns ?? DEFAULT_MAX_TURNS)) {
+    if (this.turns >= (this.policy.maxTurns ?? DEFAULT_MAX_TURNS)) {
       // Don't throw away the context already gathered: append one no-tools turn for a partial answer
       this.finalizing = true
       this.history.push({ role: 'user', text: TURN_LIMIT_NOTE, continuation: true })

@@ -24,7 +24,11 @@ import {
 } from '@nawa/agent-core'
 import { focusWorksheet } from './sheet-focus'
 import { useEditorConversations, useChatSkills } from '@nawa/ui'
-import { getRendererChatModel, setRendererChatModel } from '@nawa/ai-provider/browser'
+import {
+  getRendererChatModel,
+  setRendererChatModel,
+  rendererAgentPolicyOf,
+} from '@nawa/ai-provider/browser'
 import {
   activateFormulaClosure,
   applyDefinedNames,
@@ -1416,6 +1420,7 @@ export function App({
   if (!agentLoopRef.current) {
     agentLoopRef.current = new AgentLoop({
       transport: createElectronTransport(() => aiSettingsRef.current!),
+      runPolicy: () => rendererAgentPolicyOf(aiSettingsRef.current),
       systemSuffix: aiLangDirective,
       skill: composeSkills('sheets+files', '', [
         createWorkbookSkill(sheetsSkillDeps()),

@@ -22,6 +22,8 @@ export interface AgentActionDescriptor {
     | 'writeFile'
     | 'editFile'
     | 'recordOutput'
+    | 'checkOutput'
+    | 'delegateTask'
     | 'createDocument'
     | 'readDocument'
     | 'editDocument'

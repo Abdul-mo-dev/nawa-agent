@@ -17,7 +17,8 @@ import { scopedReadApproval } from './approval-policy'
 import { describeAgentAction } from './action-description'
 import type { ChatArtifactReceipt } from '../../shared/chat-artifacts'
 import { agentOutputReceipt, prepareAgentOutput, type AgentOutputCandidate } from './output-files'
-import { observeAgentOutput } from './output-checks'
+import { artifactFormat, observeAgentOutput, type ArtifactCheckOptions } from './output-checks'
+import { GeneralAgentResults, latestArtifactReceipts } from './output-results'
 
 type RunTurn = typeof runPiTurn
 type Turn = Parameters<RunTurn>[0]
@@ -70,6 +71,7 @@ export class GeneralAgentService {
     private readonly resolveModel: (profileId: string, chatId: string) => Turn['model'],
     private readonly notify: (id: string) => void,
     private readonly coordinator?: RunCoordinator,
+    private readonly artifactChecks: ArtifactCheckOptions = {},
   ) {}
 
   list(): AgentChatSummary[] {
@@ -481,8 +483,9 @@ export class GeneralAgentService {
             storageFailed(error)
           }
         },
-        approve: async (request) => {
-          if (signal.aborted) return Promise.resolve(false)
+        approve: async (request, requestSignal) => {
+          const approvalSignal = requestSignal ? AbortSignal.any([signal, requestSignal]) : signal
+          if (approvalSignal.aborted) return Promise.resolve(false)
           try {
             endSegment()
             const receipt = toolReceipt(request.id, request.name, true)
@@ -511,7 +514,7 @@ export class GeneralAgentService {
               context?.snapshot.approvalMode === 'scoped-read' && context.readScope
                 ? await scopedReadApproval(context.readScope, request)
                 : undefined
-            if (signal.aborted) return false
+            if (approvalSignal.aborted) return false
             if (policy) {
               // A policy decision is durable before the guarded host tool may read anything.
               this.store.updateTool(
@@ -537,18 +540,41 @@ export class GeneralAgentService {
             )
             run.lease?.event('approval-requested', 'waiting', receipt.id)
             const allowed = await new Promise<boolean>((resolve) => {
+              const cancel = () => {
+                if (!run.reviews.delete(approvalId)) return
+                try {
+                  this.store.updateTool(receipt.id, {
+                    status: 'cancelled',
+                    decision: 'cancelled',
+                    finishedAt: Date.now(),
+                  })
+                  receipt.decision = 'cancelled'
+                  run.lease?.event('approval-resolved', 'running', receipt.id)
+                } catch (error) {
+                  storageFailed(error)
+                } finally {
+                  finish(false)
+                  this.notify(id)
+                }
+              }
+              const finish = (allow: boolean) => {
+                approvalSignal.removeEventListener('abort', cancel)
+                resolve(allow)
+              }
               run.reviews.set(approvalId, {
                 id: approvalId,
                 tool: request.name,
                 details,
                 receipt,
-                resolve,
+                resolve: finish,
               })
+              approvalSignal.addEventListener('abort', cancel, { once: true })
+              if (approvalSignal.aborted) cancel()
               this.notify(id)
             })
-            if (!allowed || signal.aborted) return false
+            if (!allowed || approvalSignal.aborted) return false
             receipt.outputCandidate = await prepareAgentOutput(cwd, request.name, receipt.input)
-            return !signal.aborted
+            return !approvalSignal.aborted
           } catch (error) {
             storageFailed(error)
             return Promise.resolve(false)
@@ -563,6 +589,34 @@ export class GeneralAgentService {
       this.cancelReviews(run)
       clearTimeout(timer)
       await Promise.allSettled(pendingOutputTasks)
+      // Verify a bounded number of the final, known output versions. Reuse the same
+      // checker as the Results panel, so the persisted evidence has identical semantics.
+      if (!signal.aborted && !outcome && !run.fault) {
+        const checkSignal = AbortSignal.any([signal, AbortSignal.timeout(30_000)])
+        const results = new GeneralAgentResults(this.store, {
+          ...this.artifactChecks,
+          signal: checkSignal,
+        })
+        try {
+          const outputs = latestArtifactReceipts(this.store.artifactReceipts(id, run.userEntryId!))
+            .filter(
+              (receipt) =>
+                receipt.fingerprint &&
+                artifactFormat(receipt.reference) &&
+                receipt.checks.some(
+                  (check) => check.kind !== 'readable' && check.status === 'not-checked',
+                ),
+            )
+            .slice(0, 8)
+          for (const receipt of outputs) {
+            if (checkSignal.aborted) break
+            await results.check(id, run.userEntryId!, receipt.id, true)
+            this.notify(id)
+          }
+        } catch (error) {
+          if (!checkSignal.aborted) storageFailed(error)
+        }
+      }
       let transcriptSaved = false
       const stopped = signal.aborted
       const terminalMessage = stopped ? 'Turn stopped.' : outcome

@@ -28,6 +28,10 @@ export function describeAgentAction(
     case 'read':
     case 'read_in_scope':
       return { kind: 'readFile', target: path }
+    case 'check_output':
+      return { kind: 'checkOutput', target: path }
+    case 'delegate_task':
+      return { kind: 'delegateTask', target: target(input.role) }
     case 'ls':
     case 'list_in_scope':
       return { kind: 'listFolder', target: path }

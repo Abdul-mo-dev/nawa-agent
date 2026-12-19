@@ -16,7 +16,11 @@ import {
   directoryPartial,
 } from '@nawa/agent-core'
 import { ChatModelPicker } from '@nawa/ui'
-import { setRendererChatModel, getRendererChatModel } from '@nawa/ai-provider/browser'
+import {
+  setRendererChatModel,
+  getRendererChatModel,
+  rendererAgentPolicyOf,
+} from '@nawa/ai-provider/browser'
 import '@nawa/ui/chat-model-picker.css'
 import { AiPanelSideButton, useAiPanelWidth } from '@nawa/ui'
 import { AiQueueStrip, AI_QUEUE_LABELS, useChatRunQueue } from '@nawa/ui'
@@ -778,6 +782,7 @@ export function AiPanel({
     })
     loopRef.current = new AgentLoop<PmNode>({
       transport: transportRef.current,
+      runPolicy: () => rendererAgentPolicyOf(settingsRef.current),
       systemSuffix: aiLangDirective,
       skill: composeSkills('docs+files', '', [
         // the reader's starred files; empty while the user stars nothing —

@@ -37,7 +37,7 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-async function output(name: string, bytes = 'hello', tool = 'write') {
+async function output(name: string, bytes: string | Buffer = 'hello', tool = 'write') {
   const path = join(cwd, name)
   const input = { path, content: bytes }
   const prepared = await prepareAgentOutput(cwd, tool, input)
@@ -105,7 +105,11 @@ it('discovers linkless outputs and keeps them across a completed task and restar
   expect(results[1].checks).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ kind: 'readable', status: 'passed' }),
-      expect.objectContaining({ kind: 'json', status: 'not-checked' }),
+      expect.objectContaining({
+        kind: 'json',
+        status: 'passed',
+        fingerprint: hash('{"answer":42}'),
+      }),
     ]),
   )
   expect(
@@ -474,7 +478,7 @@ it('coalesces checks for the same output and caps simultaneous Office work', asy
   expect(run).toHaveBeenCalledTimes(2)
 })
 
-it('keeps PowerPoint layout explicitly unverified and rejects invalid UTF-8 JSON', async () => {
+it('rejects malformed PowerPoint packages and invalid UTF-8 JSON', async () => {
   const slides = await output('slides.pptx', 'not a presentation')
   const json = await output('invalid.json')
   await writeFile(json.reference, Buffer.from([0x22, 0xff, 0x22]))
@@ -482,9 +486,112 @@ it('keeps PowerPoint layout explicitly unverified and rejects invalid UTF-8 JSON
   expect(
     (await results.check(chatId, turnId, slides.id)).checks.find((check) => check.kind === 'pptx')
       ?.status,
-  ).toBe('not-checked')
+  ).toBe('failed')
   expect(
     (await results.check(chatId, turnId, json.id)).checks.find((check) => check.kind === 'json')
       ?.status,
   ).toBe('failed')
+})
+
+it('automatically checks invalid output and lets the model check a corrected version before completion', async () => {
+  store.finish(chatId, undefined, 'completed')
+  const path = join(cwd, 'report.json')
+  const host = createGeneralAgentHostTools(directory, cwd, defaultAiSettings)
+  try {
+    const agent = autoApprovedAgent(async (turn) => {
+      await writeThroughTurn(turn, 'first', path, '{invalid')
+      const bad = JSON.parse(
+        String(
+          await host.execute({ id: 'check', name: 'check_output', input: { path } }, turn.signal),
+        ),
+      )
+      expect(bad.checks).toContainEqual(expect.objectContaining({ kind: 'json', status: 'failed' }))
+      await writeThroughTurn(turn, 'second', path, '{"fixed":true}')
+      const good = JSON.parse(
+        String(
+          await host.execute({ id: 'verify', name: 'check_output', input: { path } }, turn.signal),
+        ),
+      )
+      expect(good.checks).toContainEqual(
+        expect.objectContaining({ kind: 'json', status: 'passed' }),
+      )
+      await expect(
+        host.execute(
+          { id: 'outside', name: 'check_output', input: { path: join(directory, 'outside.json') } },
+          turn.signal,
+        ),
+      ).rejects.toThrow()
+      turn.onText('Checked the corrected output.')
+    })
+    agent.send(chatId, 'Create valid JSON', '')
+    await vi.waitFor(() => expect(agent.get(chatId).running).toBe(false))
+    const user = store
+      .history(chatId)
+      .entries.filter((entry) => entry.role === 'user')
+      .at(-1)!
+    expect(user.activity?.status).toBe('completed')
+    const [result] = await new GeneralAgentResults(store).list(chatId, user.id)
+    expect(result?.checks).toContainEqual(
+      expect.objectContaining({
+        kind: 'json',
+        status: 'passed',
+        fingerprint: hash('{"fixed":true}'),
+      }),
+    )
+  } finally {
+    await host.close()
+  }
+})
+
+it('keeps a newer explicit Office check when a background original-version check finishes later', async () => {
+  const receipt = await output('current.xlsx', await workbookBytes())
+  let release!: () => void
+  const waiting = new Promise<void>((resolve) => (release = resolve))
+  let entered!: () => void
+  const started = new Promise<void>((resolve) => (entered = resolve))
+  const background = new GeneralAgentResults(store, {
+    cli: {
+      run: async () => {
+        entered()
+        await waiting
+        return officeOk()
+      },
+    },
+  })
+  const explicit = new GeneralAgentResults(store, {
+    cli: {
+      run: async () =>
+        officeOk([{ level: 'warning', path: 'Data!A1', message: 'Placeholder left' }], {
+          error: 0,
+          warning: 1,
+          info: 0,
+        }),
+    },
+  })
+  const checking = background.check(chatId, turnId, receipt.id, true)
+  await started
+  const checked = await explicit.check(chatId, turnId, receipt.id)
+  expect(checked.checks.find((check) => check.kind === 'xlsx')).toMatchObject({
+    status: 'failed',
+    details: ['warning: Data!A1: Placeholder left'],
+  })
+  release()
+  await checking
+  const [stored] = await new GeneralAgentResults(store).list(chatId, turnId)
+  expect(stored.checks.find((check) => check.kind === 'xlsx')).toMatchObject({
+    status: 'failed',
+    details: ['warning: Data!A1: Placeholder left'],
+  })
+})
+
+it('does not attach a background original-version check to a changed file', async () => {
+  const receipt = await output('current.xlsx', await workbookBytes())
+  await writeFile(receipt.reference, 'changed after observation')
+  const run = vi.fn(async () => officeOk())
+  const results = new GeneralAgentResults(store, { cli: { run } })
+  const checked = await results.check(chatId, turnId, receipt.id, true)
+  expect(checked.availability).toBe('changed')
+  expect(run).not.toHaveBeenCalled()
+  const [stored] = await new GeneralAgentResults(store).list(chatId, turnId)
+  expect(stored.checks.find((check) => check.kind === 'xlsx')?.status).toBe('not-checked')
 })

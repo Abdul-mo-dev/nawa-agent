@@ -7,6 +7,7 @@ export {
   getRendererChatModel,
   rememberChatModels,
   resolveRendererChatSettings,
+  rendererAgentPolicyOf,
   chatModelSessionKey,
 } from './chat-models'
 export { REDACTED_AI_KEY, redactAiSettings, restoreRedactedAiKeys } from './credentials'

@@ -15,7 +15,11 @@ import {
   directoryWorkflowNetwork,
 } from '@nawa/agent-core'
 import { ChatModelPicker } from '@nawa/ui'
-import { setRendererChatModel, getRendererChatModel } from '@nawa/ai-provider/browser'
+import {
+  setRendererChatModel,
+  getRendererChatModel,
+  rendererAgentPolicyOf,
+} from '@nawa/ai-provider/browser'
 import '@nawa/ui/chat-model-picker.css'
 import { AiPanelSideButton, useAiPanelWidth } from '@nawa/ui'
 import React, { useEffect, useRef, useState } from 'react'
@@ -1320,6 +1324,7 @@ export function AiPanel({
     accessRef.current = access
     loopRef.current = new AgentLoop({
       transport: createElectronTransport(() => settingsRef.current),
+      runPolicy: () => rendererAgentPolicyOf(settingsRef.current),
       systemSuffix: aiLangDirective,
       skill: composeSkills('slides+files', '', [
         createSlidesSkill(access),

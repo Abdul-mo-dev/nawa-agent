@@ -16,7 +16,11 @@ import {
   directoryPartial,
 } from '@nawa/agent-core'
 import { ChatModelPicker } from '@nawa/ui'
-import { setRendererChatModel, getRendererChatModel } from '@nawa/ai-provider/browser'
+import {
+  setRendererChatModel,
+  getRendererChatModel,
+  rendererAgentPolicyOf,
+} from '@nawa/ai-provider/browser'
 import '@nawa/ui/chat-model-picker.css'
 import { AiPanelSideButton, useAiPanelWidth } from '@nawa/ui'
 import { useEffect, useRef, useState } from 'react'
@@ -410,6 +414,7 @@ export function AiPanel({
     }
     loopRef.current = new AgentLoop<DocSnapshot>({
       transport: transportRef.current,
+      runPolicy: () => rendererAgentPolicyOf(settingsRef.current),
       skill: composeSkills('markdown+search', '', [documentSkill, createSearchSkill()]),
       captureSnapshot: () => depsRef.current.getSnapshot(),
       systemSuffix: () => aiLangDirective(langRef.current),

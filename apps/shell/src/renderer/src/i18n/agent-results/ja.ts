@@ -41,5 +41,5 @@ export const ja: Record<keyof typeof en, string> = {
   json: 'JSON構文',
   docx: '文書の構造',
   xlsx: 'ブックの構造',
-  pptx: 'プレゼンテーションの構造',
+  pptx: 'プレゼンテーションの構造とレイアウト',
 }

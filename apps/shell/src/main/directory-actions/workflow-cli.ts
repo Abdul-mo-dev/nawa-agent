@@ -10,6 +10,7 @@ import { regularFile, within } from './file-safety'
 import { assertConversionResources } from './assets'
 import { SOURCE_TEXT_EXTENSIONS } from '@nawa/file-formats'
 import { decodeSource } from '@nawa/file-parse'
+import { officeCheckReport, SLIDE_AUDIT_LIMITATION } from '../tools/office-check-report'
 export function directoryCliEntry(): string {
   if (app.isPackaged) {
     const path = join(process.resourcesPath, 'cli', 'nawa.cjs')
@@ -102,9 +103,20 @@ export async function reviewWorkflowFile(
   const command = qualityCommand(file)
   if (command) {
     const outcome = await cli.run(command, { signal, cwd: dirname(file), timeoutMs: 180000 })
-    if (!outcome.ok) result.warnings.push(cliErrorMessage(outcome))
+    if (!outcome.ok || outcome.json?.status !== 'ok') result.warnings.push(cliErrorMessage(outcome))
     else {
-      result.checked = true
+      const slides = command[0] === 'slides'
+      const findings = officeCheckReport(outcome.json.detail, slides)
+      if ('error' in findings) result.warnings.push(findings.error)
+      else {
+        result.checked = true
+        result.warnings.push(...findings.warnings)
+        if (findings.errors + findings.warningCount > findings.warnings.length)
+          result.warnings.push(
+            `${findings.errors} error(s), ${findings.warningCount} warning(s); additional findings may be omitted.`,
+          )
+      }
+      if (slides) result.warnings.push(SLIDE_AUDIT_LIMITATION)
       result.summary =
         outcome.json && 'summary' in outcome.json ? outcome.json.summary : 'Native check completed.'
       result.detail = JSON.stringify(outcome.json?.detail ?? {}, null, 2).slice(0, 24000)

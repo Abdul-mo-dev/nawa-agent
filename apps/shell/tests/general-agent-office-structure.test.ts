@@ -56,6 +56,66 @@ async function inspect(kind: 'docx' | 'xlsx', changes: Record<string, string | n
 }
 
 describe('Office output package admission', () => {
+  it('checks every declared presentation slide and rejects missing targets or incomplete audit coverage', async () => {
+    const presentation = 'http://schemas.openxmlformats.org/presentationml/2006/main'
+    const zip = new JSZip()
+    zip.file(
+      '[Content_Types].xml',
+      `<Types xmlns="${contentTypes}"><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slides/slide1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/></Types>`,
+    )
+    zip.file(
+      '_rels/.rels',
+      `<Relationships xmlns="${relationships}"><Relationship Id="rId1" Type="${office}/officeDocument" Target="ppt/presentation.xml"/></Relationships>`,
+    )
+    zip.file(
+      'ppt/presentation.xml',
+      `<p:presentation xmlns:p="${presentation}" xmlns:r="${office}"><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>`,
+    )
+    zip.file(
+      'ppt/_rels/presentation.xml.rels',
+      `<Relationships xmlns="${relationships}"><Relationship Id="rId1" Type="${office}/slide" Target="slides/slide1.xml"/></Relationships>`,
+    )
+    zip.file(
+      'ppt/slides/slide1.xml',
+      `<p:sld xmlns:p="${presentation}"><p:cSld><p:spTree/></p:cSld></p:sld>`,
+    )
+    const report = {
+      issues: [],
+      counts: { error: 0, warning: 0 },
+      slides: [{ slide: 0, id: 's1', issues: [] }],
+    }
+    const cli: CliRunner = {
+      run: vi.fn(async () => ({
+        ok: true,
+        code: 0,
+        stdout: '',
+        stderr: '',
+        json: { status: 'ok' as const, command: 'slides audit', summary: 'Audit', detail: report },
+      })),
+    }
+    const check = async () => {
+      const bytes = await zip.generateAsync({ type: 'nodebuffer' })
+      return checkArtifactFormat(
+        'output.pptx',
+        {
+          bytes,
+          fingerprint: createHash('sha256').update(bytes).digest('hex'),
+          sourceStamp: 'fixture',
+        },
+        { cli },
+      )
+    }
+    expect(await check()).toMatchObject({ status: 'passed', kind: 'pptx' })
+    expect(cli.run).toHaveBeenCalledWith(
+      expect.arrayContaining(['slides', 'audit']),
+      expect.anything(),
+    )
+    report.slides = []
+    expect(await check()).toMatchObject({ status: 'not-checked' })
+    zip.remove('ppt/slides/slide1.xml')
+    expect(await check()).toMatchObject({ status: 'failed' })
+    expect(cli.run).toHaveBeenCalledTimes(2)
+  })
   it.each(['xlsx', 'docx'] as const)(
     'checks a valid %s package after structural admission',
     async (kind) => {

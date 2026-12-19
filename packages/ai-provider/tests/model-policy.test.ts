@@ -1,7 +1,7 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defaultAiSettings, activeProvider } from '../src/providers'
-import { applyChatModel } from '../src/chat-models'
+import { applyChatModel, rendererAgentPolicyOf, setRendererChatModel } from '../src/chat-models'
 import {
   agentPolicyOf,
   modelCapabilityIdentity,
@@ -228,6 +228,14 @@ it('keeps independent local, LAN and cloud limits when switching profiles', () =
     maxTurns: 60,
     maxHistory: 40,
   })
+  try {
+    setRendererChatModel('lan')
+    expect(rendererAgentPolicyOf(settings)).toMatchObject({ maxTurns: 24, maxHistory: 20 })
+    setRendererChatModel('cloud')
+    expect(rendererAgentPolicyOf(settings)).toMatchObject({ maxTurns: 60, maxHistory: 40 })
+  } finally {
+    setRendererChatModel('')
+  }
   expect(settings.maxOutputTokens).toBe(32768)
 })
 

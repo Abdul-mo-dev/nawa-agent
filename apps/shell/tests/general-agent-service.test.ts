@@ -28,6 +28,32 @@ function service(run: typeof runPiTurn) {
   return new GeneralAgentService(store, run, () => model, vi.fn())
 }
 
+it('cancels only an expired specialist approval while leaving the parent task able to continue', async () => {
+  const specialist = new AbortController()
+  const agent = service(async (turn) => {
+    const allowed = await turn.approve(
+      { id: 'specialist-read', name: 'read_in_scope', input: { path: 'file.txt' } },
+      specialist.signal,
+    )
+    expect(allowed).toBe(false)
+    expect(turn.signal.aborted).toBe(false)
+    turn.onText('The specialist expired; parent continued.')
+  })
+  const id = store.create()
+  agent.send(id, 'Task', '')
+  await vi.waitFor(() => expect(agent.get(id).approvals).toHaveLength(1))
+  specialist.abort()
+  await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
+  expect(agent.get(id).approvals).toHaveLength(0)
+  expect(store.history(id).entries.find((entry) => entry.role === 'tool')?.activity).toMatchObject({
+    status: 'cancelled',
+    decision: 'cancelled',
+  })
+  expect(store.history(id).entries.find((entry) => entry.role === 'assistant')?.text).toContain(
+    'parent continued',
+  )
+})
+
 it('persists unverified outcomes and known model retry relationships with lazy, redacted attempt receipts', async () => {
   const agent = service(async (turn) => {
     turn.onModel?.({ id: 'first', phase: 'start' })

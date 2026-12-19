@@ -83,7 +83,12 @@ export class GeneralAgentResults {
     return results
   }
 
-  check(chatId: string, userEntryId: string, resultId: string): Promise<ChatArtifactResult> {
+  check(
+    chatId: string,
+    userEntryId: string,
+    resultId: string,
+    originalVersion = false,
+  ): Promise<ChatArtifactResult> {
     if (this.signal.aborted) return Promise.reject(this.signal.reason)
     if (!/^[\da-f-]{36}$/i.test(resultId))
       return Promise.reject(new Error('Invalid task result ID.'))
@@ -94,7 +99,7 @@ export class GeneralAgentResults {
       return Promise.reject(
         new Error('Two file checks are already running. Try again when one finishes.'),
       )
-    const work = this.runCheck(chatId, userEntryId, resultId)
+    const work = this.runCheck(chatId, userEntryId, resultId, originalVersion)
     this.pending.set(key, work)
     void work.finally(() => this.pending.delete(key)).catch(() => undefined)
     return work
@@ -104,6 +109,7 @@ export class GeneralAgentResults {
     chatId: string,
     userEntryId: string,
     resultId: string,
+    originalVersion: boolean,
   ): Promise<ChatArtifactResult> {
     this.signal.throwIfAborted()
     const receipt = latestArtifactReceipts(this.store.artifactReceipts(chatId, userEntryId)).find(
@@ -114,6 +120,12 @@ export class GeneralAgentResults {
     let checked: ChatArtifactReceipt
     try {
       const snapshot = await readArtifactSnapshot(cwd, receipt.reference, true, this.signal)
+      if (
+        originalVersion &&
+        (snapshot.fingerprint !== receipt.fingerprint ||
+          snapshot.sourceStamp !== receipt.sourceStamp)
+      )
+        return this.current(cwd, receipt)
       const format = await checkArtifactFormat(receipt.reference, snapshot, {
         ...this.options,
         signal: this.signal,
@@ -134,6 +146,7 @@ export class GeneralAgentResults {
       }
     } catch (error) {
       this.signal.throwIfAborted()
+      if (originalVersion) return this.current(cwd, receipt)
       checked = {
         ...receipt,
         checks: [
@@ -149,7 +162,13 @@ export class GeneralAgentResults {
     const result = await this.current(cwd, checked)
     this.signal.throwIfAborted()
     // Do not resurrect a purged turn or attach checks to a subsequently replaced receipt.
-    this.store.updateArtifactReceipt(chatId, userEntryId, checked)
+    this.store.updateArtifactReceipt(
+      chatId,
+      userEntryId,
+      checked,
+      false,
+      originalVersion ? receipt : undefined,
+    )
     return result
   }
 

@@ -331,6 +331,7 @@ export class GeneralAgentStore {
     userEntryId: string,
     receipt: ChatArtifactReceipt,
     initialObservation = false,
+    expected?: ChatArtifactReceipt,
   ): void {
     this.transaction(() => {
       const outputs = this.artifactReceipts(chatId, userEntryId)
@@ -340,6 +341,14 @@ export class GeneralAgentStore {
       if (!found || found.reference !== receipt.reference)
         throw new Error('Task result is no longer available.')
       if (initialObservation && found.checks.length) return
+      // Background verification must not replace a newer explicit check.
+      if (
+        expected &&
+        (found.fingerprint !== expected.fingerprint ||
+          found.sourceStamp !== expected.sourceStamp ||
+          JSON.stringify(found.checks) !== JSON.stringify(expected.checks))
+      )
+        return
       if (
         !initialObservation &&
         outputs

@@ -44,6 +44,8 @@ Filesystem actions have a dedicated one-step review rather than a native editing
 
 ## Validation
 
+Saved-file validation retains the SHA-256 of the exact selected source and participates in final source verification. Office checks use the same native finding-report contract as General Agent, and errors or warnings appear in the staged review. An inconsistent or incomplete native checker report is flagged instead of being treated as a completed check.
+
 ```powershell
 npm run test -w @nawa/shell -- tests/directory-activity.test.ts tests/directory-activity-history.test.ts tests/history-cancellation.test.ts tests/myagent-directory.test.ts tests/myagent-skill.test.ts
 npm run test -w @nawa/shell -- tests/directory-review-fixes.test.ts tests/myagent-rag.test.ts tests/directory-inspection-evidence.test.ts

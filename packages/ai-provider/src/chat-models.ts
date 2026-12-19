@@ -1,5 +1,5 @@
 import type { AiProviderId, AiProviderConfig, AiSettings } from './types'
-import { normalizeModelPolicy, validateModelPolicy } from './model-policy'
+import { agentPolicyOf, normalizeModelPolicy, validateModelPolicy } from './model-policy'
 
 export interface AiChatModel {
   id: string
@@ -125,6 +125,12 @@ export function resolveRendererChatSettings(settings: AiSettings): AiSettings {
     rendererModels ? { ...settings, ...rendererModels } : settings,
     rendererModelId,
   )
+}
+/** Match the resolved profile used by editor transports, including per-chat model selection. */
+export function rendererAgentPolicyOf(settings: AiSettings | null | undefined) {
+  if (!settings) return undefined
+  const resolved = resolveRendererChatSettings(settings)
+  return resolved.providers?.[resolved.provider] ? agentPolicyOf(resolved) : undefined
 }
 /** Compared only in memory; never sent as a session ID or written to logs. */
 export function chatModelSessionKey(settings: AiSettings): string {

@@ -26,6 +26,8 @@ export const en = {
   writeFile: 'Write file',
   editFile: 'Edit file',
   recordOutput: 'Record output file',
+  checkOutput: 'Check output file',
+  delegateTask: 'Delegate specialist task',
   createDocument: 'Create document',
   readDocument: 'Read document',
   editDocument: 'Edit document',

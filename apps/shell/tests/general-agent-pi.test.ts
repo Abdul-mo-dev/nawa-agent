@@ -11,6 +11,7 @@ import { GeneralAgentService } from '../src/main/general-agent/service'
 import { runPiTurn, type PiTurn } from '../src/main/general-agent/pi'
 import type { AgentRuntimeContext } from '../src/shared/general-agent-context'
 import { createConnectionAgentTools } from '../src/main/connections/agent-tools'
+import { createDelegationTools } from '../src/main/general-agent/delegation'
 
 vi.mock('../src/main/general-agent/pi-worker.mjs?asset', () => ({
   default: fileURLToPath(new URL('../src/main/general-agent/pi-worker.mjs', import.meta.url)),
@@ -112,6 +113,210 @@ async function fixture(
 
 const shell = process.platform === 'win32' ? 'powershell' : 'bash'
 describe('Pi general agent with a local streaming model fixture', () => {
+  it('keeps a specialist without granted host read tools free of native tools', async () => {
+    const { settings, requests } = await fixture(() => 'Draft based on supplied context.')
+    const parent = { definitions: [], execute: vi.fn(async () => 'unexpected') }
+    const delegation = createDelegationTools(settings, parent)
+    await delegation.execute(
+      {
+        id: 'delegate',
+        name: 'delegate_task',
+        input: { role: 'documents', task: 'Draft a title', context: 'Quarterly report' },
+      },
+      settings.signal,
+    )
+    expect(requests).toHaveLength(1)
+    expect(requests[0].tools ?? []).toEqual([])
+    expect(settings.approve).not.toHaveBeenCalled()
+    expect(parent.execute).not.toHaveBeenCalled()
+  })
+  it('delegates to a real specialist with a restricted tool catalog and separate receipts', async () => {
+    let requestNumber = 0
+    const { settings, requests } = await fixture(() => {
+      switch (++requestNumber) {
+        case 1:
+          return { name: 'delegate_task', args: { role: 'analysis', task: 'Review the figures' } }
+        case 2:
+          return { name: 'read_in_scope', args: { path: 'figures.json' } }
+        case 3:
+          return 'The figures need a source check.'
+        default:
+          return 'The specialist recommends checking the source.'
+      }
+    })
+    settings.onModel = vi.fn()
+    const parentTools = {
+      definitions: [
+        {
+          name: 'read_in_scope',
+          description: 'Read selected text',
+          parameters: {
+            type: 'object',
+            properties: { path: { type: 'string' } },
+            required: ['path'],
+          },
+        },
+        { name: 'unsafe_mutation', description: 'Mutation', parameters: { type: 'object' } },
+      ],
+      execute: vi.fn(async () => '{"total":42}'),
+    }
+    await runPiTurn({ ...settings, hostTools: createDelegationTools(settings, parentTools) })
+    expect(requests).toHaveLength(4)
+    expect(requests[1].tools.map((tool) => tool.function.name)).toEqual(['read_in_scope'])
+    expect(parentTools.execute).toHaveBeenCalledOnce()
+    expect(parentTools.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'read_in_scope', id: expect.stringMatching(/^specialist-/) }),
+      expect.anything(),
+    )
+    expect(settings.approve).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'delegate_task' }),
+    )
+    expect(settings.approve).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'read_in_scope', id: expect.stringMatching(/^specialist-/) }),
+      expect.anything(),
+    )
+    expect(settings.onModel).toHaveBeenCalledWith(
+      expect.objectContaining({ id: expect.stringMatching(/^specialist-/) }),
+    )
+    expect(JSON.stringify(requests[3].messages)).toContain('The figures need a source check.')
+  })
+  it('hides built-in, recursive and ungranted tools from a specialist', async () => {
+    const { settings, requests } = await fixture(() => 'Specialist findings.')
+    const parent = {
+      definitions: [
+        {
+          name: 'read_in_scope',
+          description: 'Read selected text',
+          parameters: { type: 'object' },
+        },
+        { name: 'run_command', description: 'Run a command', parameters: { type: 'object' } },
+        { name: 'delegate_task', description: 'Nested delegation', parameters: { type: 'object' } },
+      ],
+      execute: vi.fn(async () => 'unexpected'),
+    }
+    const delegation = createDelegationTools(settings, parent)
+    await delegation.execute(
+      {
+        id: 'delegate',
+        name: 'delegate_task',
+        input: { role: 'analysis', task: 'Check the summary' },
+      },
+      settings.signal,
+    )
+    expect(requests).toHaveLength(1)
+    expect(requests[0].tools.map((tool) => tool.function.name)).toEqual(['read_in_scope'])
+    expect(parent.execute).not.toHaveBeenCalled()
+  })
+  it('namespaces separate specialist approval and execution IDs with distinct prefixes', async () => {
+    let modelCalls = 0
+    const { settings, requests } = await fixture(() =>
+      ++modelCalls % 2 === 1
+        ? { name: 'read_in_scope', args: { path: 'figures.txt' } }
+        : 'Findings.',
+    )
+    const approvals: string[] = []
+    settings.approve = vi.fn(async (call: { id: string }) => {
+      approvals.push(call.id)
+      return true
+    })
+    const parent = {
+      definitions: [
+        {
+          name: 'read_in_scope',
+          description: 'Read selected text',
+          parameters: {
+            type: 'object',
+            properties: { path: { type: 'string' } },
+            required: ['path'],
+          },
+        },
+      ],
+      execute: vi.fn(async () => '{"ok":true}'),
+    }
+    const delegation = createDelegationTools(settings, parent)
+    for (const task of ['First subtask', 'Second subtask'])
+      await delegation.execute(
+        { id: `delegate-${task}`, name: 'delegate_task', input: { role: 'analysis', task } },
+        settings.signal,
+      )
+    expect(requests).toHaveLength(4)
+    expect(approvals).toHaveLength(2)
+    const prefixes = approvals.map((id) => id.slice(0, id.lastIndexOf(':')))
+    expect(prefixes.every((prefix) => /^specialist-[0-9a-f-]{36}$/.test(prefix))).toBe(true)
+    expect(new Set(prefixes).size).toBe(2)
+    const executed = parent.execute.mock.calls.map(
+      ([call]) => (call as { id: string }).id,
+    )
+    expect(executed).toHaveLength(2)
+    expect(executed.every((id, index) => id.startsWith(`${prefixes[index]}:`))).toBe(true)
+  })
+  it('drains a delegated specialist worker and its host call when the parent stops', async () => {
+    let modelCalls = 0
+    const { settings } = await fixture(() =>
+      ++modelCalls === 1
+        ? { name: 'delegate_task', args: { role: 'analysis', task: 'Inspect the file' } }
+        : { name: 'read_in_scope', args: { path: 'figures.txt' } },
+    )
+    let started!: () => void
+    const hostStarted = new Promise<void>((resolve) => (started = resolve))
+    let aborted!: () => void
+    const hostAborted = new Promise<void>((resolve) => (aborted = resolve))
+    let release!: () => void
+    const hostReleased = new Promise<void>((resolve) => (release = resolve))
+    const controller = new AbortController()
+    const parent = {
+      definitions: [
+        {
+          name: 'read_in_scope',
+          description: 'Read selected text',
+          parameters: {
+            type: 'object',
+            properties: { path: { type: 'string' } },
+            required: ['path'],
+          },
+        },
+      ],
+      execute: vi.fn(async (_call: unknown, signal: AbortSignal) => {
+        started()
+        await new Promise<void>((resolve) => {
+          if (signal.aborted) resolve()
+          else signal.addEventListener('abort', () => resolve(), { once: true })
+        })
+        aborted()
+        await hostReleased
+        return 'delegated read result'
+      }),
+    }
+    const turn: PiTurn = { ...settings, signal: controller.signal }
+    let settled = false
+    const running = runPiTurn({
+      ...turn,
+      hostTools: createDelegationTools(turn, parent),
+    })
+    running.then(
+      () => (settled = true),
+      () => (settled = true),
+    )
+    try {
+      await hostStarted
+      controller.abort()
+      await hostAborted
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      expect(settled).toBe(false)
+    } finally {
+      release()
+    }
+    await expect(running).rejects.toThrow()
+    expect(parent.execute).toHaveBeenCalledOnce()
+  })
+  it('stops a model that keeps requesting tools at the host request limit', async () => {
+    const { settings, requests } = await fixture(() => ({ name: 'ls', args: { path: '.' } }))
+    await expect(
+      runPiTurn({ ...settings, model: { ...settings.model, requestLimit: 2 } }),
+    ).rejects.toThrow(/2-request model limit/)
+    expect(requests).toHaveLength(2)
+    expect(settings.approve).toHaveBeenCalledTimes(2)
+  })
   it('reports explicit overflow retry relationships from the real SDK without grouping normal later requests', async () => {
     const { SessionManager } = await import('@earendil-works/pi-coding-agent')
     let calls = 0

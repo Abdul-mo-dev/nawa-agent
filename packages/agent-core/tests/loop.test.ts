@@ -74,6 +74,57 @@ describe('runtimePreamble', () => {
 })
 
 describe('AgentLoop', () => {
+  it('captures the model policy for a run and applies changed limits only to the next request', async () => {
+    let maxTurns = 1
+    const policy = vi.fn(() => ({ maxTurns, compaction: false as const }))
+    const tool = (cb: AgentStreamCallbacks) => {
+      maxTurns = 2
+      cb.onToolCall({ id: 'edit', name: 'do_thing', input: {} })
+      cb.onDone()
+    }
+    const final = (cb: AgentStreamCallbacks) => {
+      cb.onDelta('Partial result')
+      cb.onDone()
+    }
+    const transport = scriptedTransport([tool, final, tool, tool, final])
+    const done = vi.fn()
+    const loop = new AgentLoop({
+      transport,
+      skill: makeSkill(),
+      runPolicy: policy,
+      events: { onDone: done },
+    })
+    loop.run('First request')
+    await vi.waitFor(() => expect(done).toHaveBeenCalledOnce())
+    loop.run('Second request')
+    await vi.waitFor(() => expect(done).toHaveBeenCalledTimes(2))
+    expect(policy).toHaveBeenCalledTimes(2)
+    expect(transport.requests.map((request) => request.toolCount)).toEqual([1, 0, 1, 1, 0])
+  })
+  it('rejects a hallucinated tool without dispatching it to a permissive skill', async () => {
+    const execute = vi.fn(() => ({ output: 'changed', summary: 'changed', mutated: true }))
+    const transport = scriptedTransport([
+      (cb) => {
+        cb.onToolCall({ id: 'hidden', name: 'unadvertised', input: {} })
+        cb.onDone()
+      },
+      (cb) => {
+        cb.onDelta('Tool unavailable')
+        cb.onDone()
+      },
+    ])
+    const done = vi.fn()
+    const loop = new AgentLoop({ transport, skill: makeSkill(execute), events: { onDone: done } })
+    loop.run('Perform a task')
+    await vi.waitFor(() => expect(done).toHaveBeenCalledOnce())
+    expect(execute).not.toHaveBeenCalled()
+    expect(loop.messages).toContainEqual(
+      expect.objectContaining({
+        role: 'tool',
+        results: [expect.objectContaining({ id: 'hidden', isError: true })],
+      }),
+    )
+  })
   it('regenerates an answer without advertising or executing tools, including unsolicited calls', async () => {
     const execute = vi.fn(() => ({ output: 'changed', summary: 'changed', mutated: true }))
     const transport = scriptedTransport([
@@ -2532,10 +2583,14 @@ describe('cancel during retry backoff and per-turn stream budget', () => {
     expect(onDone).not.toHaveBeenCalled()
   })
 
-  it('the same query repeated with churning results is a loop from the third call on', async () => {
+  it('the same query repeated with churning results is a loop even when argument order changes', async () => {
     let n = 0
     const sameQuery = (cb: AgentStreamCallbacks) => {
-      cb.onToolCall({ id: 'x', name: 'do_thing', input: { query: 'nurses tv review' } })
+      const input =
+        n % 2 === 0
+          ? { query: 'nurses tv review', options: { limit: 4, sort: 'date' } }
+          : { options: { sort: 'date', limit: 4 }, query: 'nurses tv review' }
+      cb.onToolCall({ id: 'x', name: 'do_thing', input })
       cb.onDone()
     }
     const transport = scriptedTransport(Array.from({ length: 24 }, () => sameQuery))

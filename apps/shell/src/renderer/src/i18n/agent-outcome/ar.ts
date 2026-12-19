@@ -27,6 +27,8 @@ export const ar = {
   writeFile: 'كتابة ملف',
   editFile: 'تحرير ملف',
   recordOutput: 'تسجيل ملف ناتج',
+  checkOutput: 'التحقق من ملف ناتج',
+  delegateTask: 'تفويض مهمة إلى وكيل متخصص',
   createDocument: 'إنشاء مستند',
   readDocument: 'قراءة مستند',
   editDocument: 'تحرير مستند',

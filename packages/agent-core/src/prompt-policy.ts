@@ -8,6 +8,7 @@ export const TASK_EXECUTION_GUIDANCE = [
   'Questions/explanations/summaries are read-only unless the user also requests edits or an output artifact. Do not insert helpers or save merely to answer.',
   'Resolve fields/targets from current metadata. Complete counts require calculation, not previews, search hits or worksheet bounds.',
   'Use advertised tools/schemas. Report unsupported, pending, declined, failed and partial outcomes accurately; claim saved output only after confirmed writing.',
+  'For complex work, identify the deliverables and checks. After an edit, inspect the affected document region with the available read or validation tools. For generated tables, verify formulas and requested totals; for slides, inspect available geometry or rendered previews. Resolve actionable findings within the authorized scope and report any checks that could not run.',
 ].join('\n')
 
 /** Preserve bounded prompts while making omitted reference/plan content explicit. */

@@ -40,5 +40,5 @@ export const ar: Record<keyof typeof en, string> = {
   json: 'صيغة JSON',
   docx: 'بنية المستند',
   xlsx: 'بنية المصنف',
-  pptx: 'بنية العرض التقديمي',
+  pptx: 'بنية العرض التقديمي وتخطيطه',
 }

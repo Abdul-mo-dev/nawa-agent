@@ -121,6 +121,16 @@ it('updates a selected XLSM through the Sheets editor after review and keeps a b
   expect(deps.blank).not.toHaveBeenCalled()
 })
 
+it('retains validation evidence and rejects a changed source at final answer validation', async () => {
+  const quality = await manager.validateFile(1, run, file)
+  expect(quality.sourceHash).toMatch(/^[a-f0-9]{64}$/)
+  expect((await manager.validateEvidence(1, run)).evidence).toContainEqual(
+    expect.objectContaining({ path: file, hash: quality.sourceHash }),
+  )
+  await writeFile(file, 'changed after validation')
+  await expect(manager.validateEvidence(1, run)).rejects.toThrow(/changed/)
+})
+
 it('requires a selected existing XLSM and rejects creation without a source', async () => {
   await expect(
     manager.propose(1, run, {

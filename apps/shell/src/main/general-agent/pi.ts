@@ -15,6 +15,8 @@ export interface PiModel {
   apiKey?: string
   contextWindow?: number
   maxTokens?: number
+  /** Host-owned ceiling on model requests in one accepted turn. */
+  requestLimit?: number
   maxTokensField?: 'max_tokens' | 'max_completion_tokens'
   vision?: boolean
   local?: boolean
@@ -57,7 +59,7 @@ export interface PiTurn {
   sessionDir: string
   model: PiModel
   signal: AbortSignal
-  approve: (request: PiApproval) => Promise<boolean>
+  approve: (request: PiApproval, signal?: AbortSignal) => Promise<boolean>
   onText: (delta: string) => void
   onTool: (event: PiToolEvent) => void
   onModel?: (event: PiModelEvent) => void
@@ -65,6 +67,8 @@ export interface PiTurn {
   context?: AgentRuntimeContext
   /** Captured in main; MCP credentials are not transferred to the model worker. */
   mcpServers?: AgentMcpServer[]
+  /** A delegated specialist has only its explicitly supplied host tools. */
+  specialist?: 'research' | 'coding' | 'analysis' | 'documents'
   hostTools?: {
     definitions: { name: string; description: string; parameters: object }[]
     execute: (request: PiApproval, signal: AbortSignal) => Promise<string | HostResult>

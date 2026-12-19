@@ -14,6 +14,12 @@ import type { ChatArtifactCheck, ChatArtifactReceipt } from '../../shared/chat-a
 import { authorizedArtifact } from '../chat-artifacts'
 import { authorizePath } from '../directory-actions/file-safety'
 import type { CliRunner } from '../mcp/cli-runner'
+import {
+  checkMessage,
+  officeCheckReport,
+  SLIDE_AUDIT_LIMITATION,
+} from '../tools/office-check-report'
+export { checkMessage } from '../tools/office-check-report'
 
 export const MAX_OUTPUT_BYTES = 64 * 1024 * 1024
 export const MAX_FORMAT_CHECK_BYTES = 16 * 1024 * 1024
@@ -89,11 +95,6 @@ export function artifactFormat(
     : undefined
 }
 
-export function checkMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
-  return message.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, ' ').slice(0, 1000)
-}
-
 export async function observeAgentOutput(
   cwd: string,
   receipt: ChatArtifactReceipt,
@@ -131,6 +132,7 @@ const CONTENT_TYPES = 'http://schemas.openxmlformats.org/package/2006/content-ty
 const OFFICE_RELS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 const SPREADSHEET = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 const WORD = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+const PRESENTATION = 'http://schemas.openxmlformats.org/presentationml/2006/main'
 const XMLNS = 'http://www.w3.org/2000/xmlns/'
 const MAX_CHECKED_SHEETS = 256
 
@@ -240,10 +242,14 @@ function requireCheckerSyntax(
   }
 }
 
-async function admitOfficePackage(zip: JSZip, kind: 'docx' | 'xlsx') {
+async function admitOfficePackage(zip: JSZip, kind: 'docx' | 'xlsx' | 'pptx') {
   const contentTypes = await checkedXmlPart(zip, '[Content_Types].xml')
   requireXmlRoot(contentTypes, 'Types', CONTENT_TYPES, '[Content_Types].xml')
-  const main = kind === 'docx' ? 'word/document.xml' : 'xl/workbook.xml'
+  const main = {
+    docx: 'word/document.xml',
+    xlsx: 'xl/workbook.xml',
+    pptx: 'ppt/presentation.xml',
+  }[kind]
   const contentTypeOf = (part: string) => {
     const overrides = xmlChildren(contentTypes, 'Override', CONTENT_TYPES).filter(
       (node) => xmlAttribute(node, 'PartName') === `/${part}`,
@@ -259,7 +265,13 @@ async function admitOfficePackage(zip: JSZip, kind: 'docx' | 'xlsx') {
       throw new Error('The package contains duplicate content type declarations.')
     return defaults.length ? xmlAttribute(defaults[0]!, 'ContentType') : undefined
   }
-  const mainType = `application/vnd.openxmlformats-officedocument.${kind === 'docx' ? 'wordprocessingml.document' : 'spreadsheetml.sheet'}.main+xml`
+  const mainType = `application/vnd.openxmlformats-officedocument.${
+    {
+      docx: 'wordprocessingml.document',
+      xlsx: 'spreadsheetml.sheet',
+      pptx: 'presentationml.presentation',
+    }[kind]
+  }.main+xml`
   if (contentTypeOf(main) !== mainType)
     throw new Error(`The package has no valid content type for ${main}.`)
   const packageRelationships = xmlRelationships(
@@ -282,6 +294,46 @@ async function admitOfficePackage(zip: JSZip, kind: 'docx' | 'xlsx') {
       throw new Error('The Word document must contain exactly one body element.')
     requireCheckerSyntax(document, WORD, 'w:', main)
     return
+  }
+  if (kind === 'pptx') {
+    requireXmlRoot(document, 'presentation', PRESENTATION, main)
+    const containers = xmlChildren(document, 'sldIdLst', PRESENTATION)
+    const slides = containers.length === 1 ? xmlChildren(containers[0]!, 'sldId', PRESENTATION) : []
+    if (!slides.length) throw new Error('The presentation has no readable slides.')
+    if (slides.length > 256)
+      throw new OutputCheckLimitError('The presentation exceeds the 256-slide checking limit.')
+    const relsPart = 'ppt/_rels/presentation.xml.rels'
+    const relationships = xmlRelationships(await checkedXmlPart(zip, relsPart), relsPart)
+    const seen = new Set<string>()
+    const targets = new Set<string>()
+    for (const slide of slides) {
+      const id = xmlAttribute(slide, 'id', OFFICE_RELS)
+      const relation = id ? relationships.get(id) : undefined
+      if (!id || seen.has(id) || !relation)
+        throw new Error('A presentation slide has a missing or duplicate relationship.')
+      seen.add(id)
+      if (
+        xmlAttribute(relation, 'TargetMode') &&
+        xmlAttribute(relation, 'TargetMode') !== 'Internal'
+      )
+        throw new Error('A presentation slide must have an internal relationship.')
+      if (xmlAttribute(relation, 'Type') !== `${OFFICE_RELS}/slide`)
+        throw new Error('A presentation relationship does not identify a slide.')
+      const part = relationshipTarget(main, xmlAttribute(relation, 'Target')!)
+      if (targets.has(part)) throw new Error('Multiple presentation slides point to the same part.')
+      targets.add(part)
+      if (
+        contentTypeOf(part) !==
+        'application/vnd.openxmlformats-officedocument.presentationml.slide+xml'
+      )
+        throw new Error(`The package has no valid slide content type for ${part}.`)
+      const root = await checkedXmlPart(zip, part)
+      requireXmlRoot(root, 'sld', PRESENTATION, part)
+      const content = xmlChildren(root, 'cSld', PRESENTATION)
+      if (content.length !== 1 || xmlChildren(content[0]!, 'spTree', PRESENTATION).length !== 1)
+        throw new Error(`${part} must contain exactly one slide shape tree.`)
+    }
+    return slides.length
   }
   requireXmlRoot(document, 'workbook', SPREADSHEET, main)
   const containers = xmlChildren(document, 'sheets', SPREADSHEET)
@@ -364,14 +416,6 @@ export async function checkArtifactFormat(
       return { ...check, status: 'failed', details: ['The file is not valid UTF-8 JSON.'] }
     }
   }
-  if (kind === 'pptx') {
-    return {
-      ...check,
-      details: [
-        'Slide layout and content are not automatically checked. Open the presentation to review them.',
-      ],
-    }
-  }
   let temporary: string | undefined
   try {
     // checkWorkbook uses JSZip. Gate actual inflated bytes before handing a
@@ -384,7 +428,7 @@ export async function checkArtifactFormat(
     options.signal?.throwIfAborted()
     const zip = await JSZip.loadAsync(snapshot.bytes)
     options.signal?.throwIfAborted()
-    await admitOfficePackage(zip, kind)
+    const slideCount = await admitOfficePackage(zip, kind)
     options.signal?.throwIfAborted()
     if (!options.cli)
       return { ...check, details: ['The bundled Office checker is unavailable in this build.'] }
@@ -393,7 +437,9 @@ export async function checkArtifactFormat(
     const path = join(temporary, `output.${kind}`)
     await writeFile(path, snapshot.bytes, { mode: 0o600, flag: 'wx', signal: options.signal })
     options.signal?.throwIfAborted()
-    const outcome = await options.cli.run([kind === 'docx' ? 'docs' : 'sheet', 'check', path], {
+    const command =
+      kind === 'pptx' ? ['slides', 'audit'] : [kind === 'docx' ? 'docs' : 'sheet', 'check']
+    const outcome = await options.cli.run([...command, path], {
       cwd: temporary,
       timeoutMs: 45_000,
       maxOutputBytes: 256 * 1024,
@@ -412,41 +458,28 @@ export async function checkArtifactFormat(
       }
     }
     const detail = outcome.json.detail
+    const report = officeCheckReport(detail, kind === 'pptx')
+    if ('error' in report) return { ...check, details: [report.error] }
     if (
-      !detail ||
-      !Array.isArray(detail.issues) ||
-      !detail.counts ||
-      typeof detail.counts !== 'object'
-    )
-      return { ...check, details: ['The Office checker returned an incomplete report.'] }
-    const counts = detail.counts as Record<string, unknown>
-    if (
-      !['error', 'warning', 'info'].every(
-        (level) => Number.isSafeInteger(counts[level]) && Number(counts[level]) >= 0,
-      )
-    )
-      return { ...check, details: ['The Office checker returned an invalid report.'] }
-    const issues = detail.issues.slice(0, 20).flatMap((value: unknown) => {
-      if (
-        !value ||
-        typeof value !== 'object' ||
-        !('message' in value) ||
-        typeof value.message !== 'string'
-      )
-        return []
-      const issue = value as { level?: unknown; path?: unknown; message: string }
-      return [
-        checkMessage(
-          [issue.level, issue.path, issue.message]
-            .filter((part) => typeof part === 'string')
-            .join(': '),
-        ),
-      ]
-    })
+      kind === 'pptx' &&
+      (!Array.isArray(detail?.slides) ||
+        detail.slides.length !== slideCount ||
+        new Set(detail.slides.map((slide) => slide?.slide)).size !== slideCount ||
+        !detail.slides.every(
+          (slide) =>
+            Number.isSafeInteger(slide?.slide) && slide.slide >= 0 && slide.slide < slideCount!,
+        ))
+    ) {
+      return { ...check, details: ['The presentation audit did not cover every declared slide.'] }
+    }
     return {
       ...check,
-      status: Number(counts.error) || Number(counts.warning) ? 'failed' : 'passed',
-      ...(issues.length ? { details: issues } : {}),
+      status: report.passed ? 'passed' : 'failed',
+      ...(kind === 'pptx'
+        ? { details: [SLIDE_AUDIT_LIMITATION, ...report.issues] }
+        : report.issues.length
+          ? { details: report.issues }
+          : {}),
     }
   } catch (error) {
     options.signal?.throwIfAborted()

@@ -72,3 +72,7 @@ npm test -w @nawa/shell -- general-agent-evaluation.test.ts
 ```
 
 These deterministic tests use loopback scripted responses with the installed Pi SDK. They verify fixture isolation, endpoint restriction, report semantics, actual file outputs, decline/cancellation behavior and persisted session continuity. Passing them establishes that the evaluation harness behaves as tested; it does not establish that a selected real model passes the live tasks.
+
+## Cross-agent regression baseline
+
+Run `npm run benchmark:agents` from the repository root to exercise the shared agent loop, Workspace, General Agent and the six editor assistants through their existing deterministic regression suites. The command writes `.task/agent-quality/report.json` with passed, failed and skipped tests and elapsed time by group. It disables opt-in live model requests in its child processes. Use the explicitly configured Pi live evaluation above and `analytics-live.test.ts` separately when measuring model quality. Regression-suite pass counts and elapsed time describe software checks, not real-model task success rates.
