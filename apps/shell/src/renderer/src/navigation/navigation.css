@@ -30,7 +30,7 @@
   min-height: 42px;
   padding: 0;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -91,7 +91,7 @@
   width: 6px;
   height: 6px;
   border: 2px solid var(--surface-subtle);
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: currentColor;
   box-sizing: content-box;
 }
@@ -195,7 +195,7 @@
   background: transparent;
   border: none;
   color: inherit;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
 .ex-agent-sessions button:hover {
   background: var(--ex-hover);

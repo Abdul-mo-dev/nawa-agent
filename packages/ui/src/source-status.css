@@ -39,7 +39,7 @@
   color: inherit;
   background: transparent;
   border: 1px solid currentColor;
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   padding: 3px 8px;
   cursor: pointer;
 }
@@ -84,7 +84,7 @@
   min-width: 0;
   padding: 4px 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: transparent;
   color: var(--text-secondary);
   font: 12px/1.5 var(--gs-font-sans);
@@ -116,7 +116,7 @@
   width: min(360px, calc(100vw - 16px));
   padding: 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--text) 16%, transparent);
@@ -134,7 +134,7 @@
   width: 100%;
   padding: 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: transparent;
   color: inherit;
   font: inherit;

@@ -43,7 +43,7 @@
   justify-content: center;
   flex: none;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   color: var(--ex-accent);
   background: transparent;
   font: inherit;
@@ -105,7 +105,7 @@
   padding: 8px 12px;
   border: 1px solid var(--ex-line);
   border-inline-start: 3px solid var(--ex-warning);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--ex-surface);
   font-size: 13px;
 }

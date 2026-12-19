@@ -185,7 +185,7 @@ html.nawa-popover-open .ribbon-tabs {
   padding: 0;
   border: none;
   background: none;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   cursor: pointer;
   color: var(--text-primary);
 }
@@ -226,7 +226,7 @@ html.nawa-popover-open .ribbon-tabs {
 .autosave-knob {
   width: 26px;
   height: 14px;
-  border-radius: 7px;
+  border-radius: var(--radius-8);
   background: var(--border-strong, var(--border));
   position: relative;
   transition: background 0.15s;
@@ -239,7 +239,7 @@ html.nawa-popover-open .ribbon-tabs {
   left: 2px;
   width: 10px;
   height: 10px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: var(--surface);
   transition: left 0.15s;
 }
@@ -268,7 +268,7 @@ html.nawa-popover-open .ribbon-tabs {
   padding: 0 4px;
   white-space: nowrap;
   border: none;
-  border-radius: 3px;
+  border-radius: var(--radius-4);
   font-size: 15px;
   background: transparent;
   color: var(--text-primary);
@@ -325,7 +325,7 @@ html.nawa-popover-open .ribbon-tabs {
   gap: 4px;
   border: none;
   background: none;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   padding: 4px 7px 6px;
   font-size: 12px;
   white-space: nowrap;
@@ -341,7 +341,7 @@ html.nawa-popover-open .ribbon-tabs {
   justify-content: center;
   color: var(--text-primary);
   align-self: stretch;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   padding: 3px 4px;
   margin: 0 -4px;
 }
@@ -483,7 +483,7 @@ html.nawa-popover-open .ribbon-tabs {
   width: 100%;
   padding: 6px 10px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -578,7 +578,7 @@ html.nawa-popover-open .ribbon-tabs {
 .redact-dialog-btn {
   padding: 6px 14px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -672,7 +672,7 @@ html.nawa-popover-open .ribbon-tabs {
   width: 20px;
   height: 20px;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
@@ -914,7 +914,7 @@ html.nawa-popover-open .ribbon-tabs {
 
 .ai-starter {
   padding: 8px 16px;
-  border-radius: var(--radius-30);
+  border-radius: var(--radius-pill);
   border: 1px solid var(--color-border-default);
   background: var(--color-bg-page);
   font-size: 13px;
@@ -951,7 +951,7 @@ html.nawa-popover-open .ribbon-tabs {
   color: var(--text-primary);
   background: var(--color-bg-subtle);
   padding: 8px 16px;
-  border-radius: 14px;
+  border-radius: var(--radius-16);
   max-width: 80%;
   line-height: 1.5;
 }
@@ -1009,7 +1009,7 @@ html.nawa-popover-open .ribbon-tabs {
 
 /* inline code: neutral gray chip (deliberately not red), 2px below body size */
 .ai-md code {
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   padding: 1px 6px;
   background: var(--color-bg-subtle);
   color: var(--color-text-secondary);
@@ -1054,7 +1054,7 @@ html.nawa-popover-open .ribbon-tabs {
 .ai-work-group-summary:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px var(--hx-focus-ring);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
 
 .ai-work-group-summary.running {
@@ -1167,7 +1167,7 @@ html.nawa-popover-open .ribbon-tabs {
 .ai-step-title.clickable:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px var(--hx-focus-ring);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
 
 /* Step detail opens instantly, no animation */
@@ -1200,7 +1200,7 @@ html.nawa-popover-open .ribbon-tabs {
   content: '';
   width: 12px;
   height: 12px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: var(--color-brand-secondary);
 }
 
@@ -1243,7 +1243,7 @@ html.nawa-popover-open .ribbon-tabs {
 .ai-tool-output {
   background: var(--color-bg-subtle);
   border: none;
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   font-family:
     ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   font-size: 14px;
@@ -1312,7 +1312,7 @@ html.nawa-popover-open .ribbon-tabs {
 .ai-typing-dot-grow,
 .ai-typing-dot-shrink {
   background: var(--color-brand-secondary);
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
 }
 
 .ai-typing-dot-grow {
@@ -1330,7 +1330,7 @@ html.nawa-popover-open .ribbon-tabs {
   width: 6px;
   height: 1em;
   margin-left: 2px;
-  border-radius: 1px;
+  border-radius: var(--radius-2);
   background: var(--color-text-secondary);
   vertical-align: text-bottom;
   animation: ai-caret-blink 900ms steps(1, end) infinite;
@@ -1467,7 +1467,7 @@ html.nawa-popover-open .ribbon-tabs {
   min-width: 30px;
   padding: 5px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: transparent;
   color: var(--color-text-secondary);
   font-size: 13px;
@@ -1520,7 +1520,7 @@ html.nawa-popover-open .ribbon-tabs {
   font-size: 12px;
   padding: 4px 8px;
   margin: 0 -8px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
 }
 
 .ai-version-row:hover {
@@ -1556,7 +1556,7 @@ html.nawa-popover-open .ribbon-tabs {
   color: var(--word-blue);
   font-size: 12px;
   padding: 2px 8px;
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   cursor: pointer;
 }
 
@@ -1598,7 +1598,7 @@ html.nawa-popover-open .ribbon-tabs {
   gap: 8px;
   padding: 7px 10px;
   border: 1px solid var(--color-border-default);
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   background: var(--color-bg-page);
   text-align: start;
   cursor: pointer;
@@ -1622,7 +1622,7 @@ html.nawa-popover-open .ribbon-tabs {
   justify-content: center;
   width: 26px;
   height: 26px;
-  border-radius: 7px;
+  border-radius: var(--radius-8);
   background: var(--accent-soft);
   color: var(--accent);
   flex: none;
@@ -1654,7 +1654,7 @@ html.nawa-popover-open .ribbon-tabs {
   justify-content: center;
   width: 16px;
   height: 16px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: var(--color-text-primary);
   color: var(--color-bg-page);
 }
@@ -1711,7 +1711,7 @@ html.nawa-popover-open .ribbon-tabs {
   width: 56px;
   height: 56px;
   object-fit: cover;
-  border-radius: 12px;
+  border-radius: var(--radius-12);
 }
 
 .ai-attachment-thumb-remove {
@@ -1725,7 +1725,7 @@ html.nawa-popover-open .ribbon-tabs {
   height: 18px;
   padding: 0;
   border: none;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: var(--text-primary);
   color: var(--surface);
   cursor: pointer;
@@ -1741,7 +1741,7 @@ html.nawa-popover-open .ribbon-tabs {
   justify-content: center;
   width: 56px;
   height: 56px;
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   background: var(--bg-content);
 }
 
@@ -1759,7 +1759,7 @@ html.nawa-popover-open .ribbon-tabs {
   height: 56px;
   padding: 0 14px 0 8px;
   border: 1px solid var(--color-border-default);
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   background: var(--bg-content);
 }
 
@@ -1770,7 +1770,7 @@ html.nawa-popover-open .ribbon-tabs {
   justify-content: center;
   width: 40px;
   height: 40px;
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   background: var(--surface);
 }
 
@@ -1813,7 +1813,7 @@ html.nawa-popover-open .ribbon-tabs {
 .ai-msg-attachments .ai-attachment-thumb img {
   width: 44px;
   height: 44px;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
 }
 
 .ai-msg-attachments .ai-attachment-card {
@@ -1913,7 +1913,7 @@ html.nawa-popover-open .ribbon-tabs {
   margin-left: auto;
   flex-shrink: 0;
   border: none;
-  border-radius: 35%;
+  border-radius: var(--radius-12);
   background: transparent;
   cursor: pointer;
   transition: all var(--transition-fast);
@@ -1958,7 +1958,7 @@ html.nawa-popover-open .ribbon-tabs {
 
 .ai-retry-btn {
   border: 1px solid var(--hx-error-border);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   background: none;
   padding: 1px 8px;
   font-size: 12px;
@@ -1982,7 +1982,7 @@ html.nawa-popover-open .ribbon-tabs {
 
 .doc-editor .ai-changed {
   background: var(--hx-ai-changed);
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   transition: background 300ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -1997,7 +1997,7 @@ html.nawa-popover-open .ribbon-tabs {
   align-items: center;
   gap: 5px;
   padding: 3px 10px;
-  border-radius: var(--radius-30);
+  border-radius: var(--radius-pill);
   background: var(--accent-soft);
   font-size: 11.5px;
   color: var(--accent-dark);
@@ -2008,7 +2008,7 @@ html.nawa-popover-open .ribbon-tabs {
   content: '';
   width: 5px;
   height: 5px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: currentColor;
 }
 
@@ -2091,7 +2091,7 @@ html.nawa-popover-open .ribbon-tabs {
   height: 20px;
   padding: 0;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: transparent;
   color: var(--text-dim);
   cursor: pointer;
@@ -2149,7 +2149,7 @@ html.nawa-popover-open .ribbon-tabs {
 .ai-ask-chip {
   padding: 3px 9px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--color-text-secondary);
   font-size: 11.5px;
@@ -2431,7 +2431,7 @@ html.nawa-popover-open .ribbon-tabs {
   color: var(--text-muted);
   font: inherit;
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   cursor: pointer;
 }
 
@@ -2448,7 +2448,7 @@ html.nawa-popover-open .ribbon-tabs {
 .crumb-state {
   margin-left: 8px;
   padding: 1px 6px;
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   font-family: inherit;
   font-size: 11px;
   background: var(--hover);
@@ -2478,7 +2478,7 @@ html.nawa-popover-open .ribbon-tabs {
   color: var(--color-text-primary);
   background: var(--color-bg-page);
   border: 1px solid var(--color-border-default);
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   animation: ai-clarify-rise 220ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -2492,7 +2492,7 @@ html.nawa-popover-open .ribbon-tabs {
   padding: 12px 16px;
   background: var(--color-bg-subtle);
   border-bottom: 1px solid var(--color-border-default);
-  border-radius: 12px 12px 0 0;
+  border-radius: var(--radius-12) var(--radius-12) 0 0;
 }
 
 .ai-clarify-head-label {
@@ -2529,7 +2529,7 @@ html.nawa-popover-open .ribbon-tabs {
   padding: 0;
   background: transparent;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   color: var(--color-text-tertiary);
   font-size: 17px;
   line-height: 1;
@@ -2594,7 +2594,7 @@ html.nawa-popover-open .ribbon-tabs {
   color: var(--color-text-secondary);
   background: var(--color-bg-subtle);
   border: 1px solid var(--color-border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 10px;
   font-weight: 600;
   line-height: 1.4;
@@ -2624,7 +2624,7 @@ html.nawa-popover-open .ribbon-tabs {
   padding: 8px 12px;
   background: transparent;
   border: 1px solid var(--color-border-default);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   cursor: pointer;
   font-family: inherit;
   text-align: left;
@@ -2662,13 +2662,13 @@ html.nawa-popover-open .ribbon-tabs {
   width: 16px;
   height: 16px;
   border: 2px solid var(--color-border-strong);
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: var(--color-bg-page);
   transition: all 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .ai-clarify-opt.multi .ai-clarify-opt-box {
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
 
 .ai-clarify-opt:not(.multi) .ai-clarify-opt-box {
@@ -2720,7 +2720,7 @@ html.nawa-popover-open .ribbon-tabs {
   color: var(--color-text-primary);
   background: var(--color-bg-page);
   border: 1px solid var(--color-border-default);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   box-sizing: border-box;
   transition: border-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -2777,7 +2777,7 @@ html.nawa-popover-open .ribbon-tabs {
   background: var(--color-btn-primary);
   color: var(--color-btn-primary-text);
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
@@ -2814,7 +2814,7 @@ html.nawa-popover-open .ribbon-tabs {
   color: var(--color-text-secondary);
   background: transparent;
   border: 1px solid var(--color-border-default);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   white-space: nowrap;
   cursor: pointer;
   transition:
@@ -2836,7 +2836,7 @@ html.nawa-popover-open .ribbon-tabs {
   color: var(--color-btn-primary-text);
   background: var(--color-btn-primary);
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   white-space: nowrap;
   cursor: pointer;
   transition: filter 150ms cubic-bezier(0.4, 0, 0.2, 1);
@@ -2869,7 +2869,7 @@ html.nawa-popover-open .ribbon-tabs {
   padding: 12px 16px;
   background: var(--color-bg-subtle);
   border: none;
-  border-radius: 12px;
+  border-radius: var(--radius-12);
 }
 
 .ai-clarify-answered-row {
@@ -2903,7 +2903,7 @@ html.nawa-popover-open .ribbon-tabs {
   padding: 6px 12px;
   background: var(--color-bg-subtle);
   border: 1px solid var(--color-border-default);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 14px;
   color: var(--color-text-secondary);
   max-width: 100%;
@@ -2971,7 +2971,7 @@ html.nawa-popover-open .ribbon-tabs {
   gap: 10px;
   padding: 12px 14px;
   border: 1px solid var(--color-border-default);
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   background: var(--color-bg-page);
   font-size: 12.5px;
   max-height: 60vh;
@@ -3009,7 +3009,7 @@ html.nawa-popover-open .ribbon-tabs {
 .brief-field input[type='text'],
 .brief-field select {
   border: 1px solid var(--color-border-default);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   padding: 6px 8px;
   background: var(--color-bg-subtle);
   color: var(--color-text-primary);
@@ -3050,7 +3050,7 @@ html.nawa-popover-open .ribbon-tabs {
   height: 22px;
   padding: 0;
   border: 1px solid var(--color-border-default);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: transparent;
 }
 
@@ -3066,7 +3066,7 @@ html.nawa-popover-open .ribbon-tabs {
   gap: 2px 6px;
   padding: 6px 8px;
   border: 1px solid var(--color-border-default);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
 }
 
 .brief-section input,
@@ -3100,7 +3100,7 @@ html.nawa-popover-open .ribbon-tabs {
 .brief-add {
   align-self: flex-start;
   border: 1px dashed var(--color-border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: transparent;
   color: var(--color-text-secondary);
   font: inherit;
@@ -3120,7 +3120,7 @@ html.nawa-popover-open .ribbon-tabs {
   flex: 1;
   min-width: 140px;
   border: 1px solid var(--color-border-default);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   padding: 6px 8px;
   background: var(--color-bg-subtle);
   color: var(--color-text-primary);
@@ -3129,7 +3129,7 @@ html.nawa-popover-open .ribbon-tabs {
 
 .brief-btn {
   border: 1px solid var(--color-border-default);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--color-text-primary);
   font: inherit;
@@ -3216,7 +3216,7 @@ html.nawa-popover-open .ribbon-tabs {
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: var(--surface);
   box-shadow: var(--shadow-menu);
   user-select: none;
@@ -3231,7 +3231,7 @@ html.nawa-popover-open .ribbon-tabs {
   height: 24px;
   padding: 0 5px;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   background: none;
   color: var(--text-primary);
   font-size: 12.5px;
@@ -3278,7 +3278,7 @@ html.nawa-popover-open .ribbon-tabs {
   display: block;
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   border: 1px solid var(--border-strong);
 }
 
@@ -3293,11 +3293,11 @@ html.nawa-popover-open .ribbon-tabs {
 }
 
 .hx-color-pop .gcp-palette {
-  border-radius: 0 0 8px 8px;
+  border-radius: 0 0 var(--radius-8) var(--radius-8);
 }
 
 .hx-color-pop .gcp-palette:first-child {
-  border-radius: 8px;
+  border-radius: var(--radius-8);
 }
 
 .hx-color-tabs {
@@ -3306,7 +3306,7 @@ html.nawa-popover-open .ribbon-tabs {
   padding: 6px 6px 0;
   border: 1px solid var(--border-strong);
   border-bottom: none;
-  border-radius: 8px 8px 0 0;
+  border-radius: var(--radius-8) var(--radius-8) 0 0;
   background: var(--surface);
 }
 
@@ -3314,7 +3314,7 @@ html.nawa-popover-open .ribbon-tabs {
   flex: 1;
   height: 26px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: none;
   color: var(--text-dim);
   font: inherit;
@@ -3343,7 +3343,7 @@ html.nawa-popover-open .ribbon-tabs {
   box-sizing: border-box;
   padding: 0 5px;
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--surface);
   cursor: pointer;
 }
@@ -3355,7 +3355,7 @@ html.nawa-popover-open .ribbon-tabs {
 .hx-color-swatch {
   flex: 1;
   height: 16px;
-  border-radius: 3px;
+  border-radius: var(--radius-4);
   border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
 }
 
@@ -3381,7 +3381,7 @@ html.nawa-popover-open .ribbon-tabs {
   gap: 10px;
   padding: 10px 12px 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   background: var(--surface);
   box-shadow: var(--shadow-menu);
   overflow: auto;
@@ -3409,7 +3409,7 @@ html.nawa-popover-open .ribbon-tabs {
 .hx-panel-revert,
 .hx-panel-action {
   border: 1px solid var(--border-strong);
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   background: none;
   color: var(--text-primary);
   font-size: 11.5px;
@@ -3421,7 +3421,7 @@ html.nawa-popover-open .ribbon-tabs {
   width: 22px;
   height: 22px;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   background: none;
   color: var(--text-dim);
   font-size: 16px;
@@ -3462,7 +3462,7 @@ html.nawa-popover-open .ribbon-tabs {
   align-items: center;
   justify-content: center;
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: none;
   color: var(--text-dim);
   cursor: pointer;
@@ -3487,7 +3487,7 @@ html.nawa-popover-open .ribbon-tabs {
   width: 100%;
   box-sizing: border-box;
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   padding: 5px 7px;
   font: inherit;
   font-size: 12.5px;
@@ -3531,7 +3531,7 @@ html.nawa-popover-open .ribbon-tabs {
   height: 28px;
   padding: 0 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 14px;
+  border-radius: var(--radius-16);
   background: var(--surface);
   color: var(--text);
   font-size: 12px;
@@ -3565,7 +3565,7 @@ html.nawa-popover-open .ribbon-tabs {
   position-visibility: anchors-visible;
   z-index: 62;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: var(--surface);
   box-shadow: var(--shadow-menu);
 }
@@ -3576,14 +3576,14 @@ html.nawa-popover-open .ribbon-tabs {
 
 /* Insert: split button (main action + narrow caret), one pill on hover like the docs / slides ribbons */
 .rb-split .rb-split-main {
-  border-radius: 3px 0 0 3px;
+  border-radius: var(--radius-4) 0 0 var(--radius-4);
 }
 .rb-split .rb-split-caret {
   min-width: 16px;
   width: 16px;
   height: 30px;
   padding: 0;
-  border-radius: 0 3px 3px 0;
+  border-radius: 0 var(--radius-4) var(--radius-4) 0;
   color: var(--text-dim);
 }
 .rb-split:hover > .rb-btn:not(:disabled) {
@@ -3615,7 +3615,7 @@ html.nawa-popover-open .ribbon-tabs {
   height: 16px;
   padding: 0;
   border: 1px solid var(--border-strong);
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   background: var(--surface);
   cursor: pointer;
 }
@@ -3631,7 +3631,7 @@ html.nawa-popover-open .ribbon-tabs {
   height: 30px;
   padding: 0 10px;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   background: transparent;
   color: var(--text);
   font-size: 13px;
@@ -3654,7 +3654,7 @@ html.nawa-popover-open .ribbon-tabs {
   height: 30px;
   padding: 0 8px;
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -3687,7 +3687,7 @@ html.nawa-popover-open .ribbon-tabs {
   min-width: 0;
   padding: 0;
   border: 2px solid var(--color-border-default);
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   background: var(--color-bg-page);
   cursor: pointer;
   text-align: left;
@@ -3762,7 +3762,7 @@ html.nawa-popover-open .ribbon-tabs {
 .brief-tile-card i {
   display: block;
   height: 3px;
-  border-radius: 2px;
+  border-radius: var(--radius-2);
 }
 
 .brief-tile-card i:first-child {

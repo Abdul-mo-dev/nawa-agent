@@ -50,7 +50,7 @@
 .nawa-conversation-surface.workspace-chat-main.nawa-chat-panel > .ws-chat-scroll .ws-chat-user {
   max-inline-size: min(85%, 640px);
   padding: 10px 16px;
-  border-radius: 20px;
+  border-radius: var(--radius-20);
 }
 
 .nawa-conversation-surface.workspace-chat-main.nawa-chat-panel
@@ -107,7 +107,7 @@
 
 .nawa-conversation-surface.pi-chat .pi-approval {
   margin-inline: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-12);
 }
 
 @media (max-height: 600px) {
@@ -144,7 +144,7 @@
   margin-block-start: 18px;
   padding: 8px 14px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius-10);
   background: var(--surface);
   color: var(--text-primary);
   font: 500 13px/1.5 var(--gs-font-sans);

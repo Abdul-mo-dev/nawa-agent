@@ -341,14 +341,14 @@ html[data-doc-theme='light'] .doc-page {
   font-family: 'SF Mono', Menlo, Consolas, monospace;
   font-size: 0.875em;
   background: var(--md-code-inline-bg);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   padding: 0.15em 0.35em;
 }
 
 .doc-editor pre {
   background: var(--md-code-bg);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   padding: 12px 16px;
   overflow-x: auto;
   margin: 0.8em 0;
@@ -490,7 +490,7 @@ html.nawa-popover-open .ribbon-tabs {
   padding: 0;
   border: none;
   background: none;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   cursor: pointer;
   color: var(--text-primary);
 }
@@ -534,7 +534,7 @@ html.nawa-popover-open .ribbon-tabs {
 .autosave-knob {
   width: 26px;
   height: 14px;
-  border-radius: 7px;
+  border-radius: var(--radius-8);
   background: var(--border-strong, var(--border));
   position: relative;
   transition: background 0.15s;
@@ -547,7 +547,7 @@ html.nawa-popover-open .ribbon-tabs {
   left: 2px;
   width: 10px;
   height: 10px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: var(--surface);
   transition: left 0.15s;
 }
@@ -579,7 +579,7 @@ html.nawa-popover-open .ribbon-tabs {
   padding: 0 4px;
   white-space: nowrap;
   border: none;
-  border-radius: 3px;
+  border-radius: var(--radius-4);
   font-size: 15px;
   background: transparent;
   color: var(--text-primary);
@@ -625,7 +625,7 @@ html.nawa-popover-open .ribbon-tabs {
   gap: 4px;
   border: none;
   background: none;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   padding: 4px 7px 6px;
   font-size: 12px;
   white-space: nowrap;
@@ -642,7 +642,7 @@ html.nawa-popover-open .ribbon-tabs {
   color: var(--text-primary);
   /* same icon-row box as docs: full button width with horizontal bleed */
   align-self: stretch;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   padding: 3px 4px;
   margin: 0 -4px;
 }
@@ -720,7 +720,7 @@ html.nawa-popover-open .ribbon-tabs {
   padding: 8px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   box-shadow: 0 8px 24px var(--md-shadow-color);
 }
 
@@ -728,7 +728,7 @@ html.nawa-popover-open .ribbon-tabs {
   width: 240px;
   height: 26px;
   border: 1px solid var(--border-strong);
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   padding: 0 8px;
   font-size: 12.5px;
   outline: none;
@@ -737,7 +737,7 @@ html.nawa-popover-open .ribbon-tabs {
 .rb-link-pop button {
   height: 26px;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   background: var(--color-btn-primary);
   color: var(--color-btn-primary-text);
   font-size: 12.5px;
@@ -760,7 +760,7 @@ html.nawa-popover-open .ribbon-tabs {
   padding: 5px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   box-shadow: 0 10px 32px var(--md-shadow-color);
 }
 
@@ -770,7 +770,7 @@ html.nawa-popover-open .ribbon-tabs {
   text-align: start;
   border: none;
   background: transparent;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   padding: 6px 10px;
   font-size: 13.5px;
   color: var(--text);
@@ -796,7 +796,7 @@ html.nawa-popover-open .ribbon-tabs {
   height: 22px;
   align-items: center;
   justify-content: center;
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   color: var(--icon-muted);
   cursor: grab;
 }
@@ -872,7 +872,7 @@ html.nawa-popover-open .ribbon-tabs {
 .fm-panel {
   margin-bottom: 20px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: var(--bg-content);
   overflow: hidden;
 }
@@ -963,7 +963,7 @@ html.nawa-popover-open .ribbon-tabs {
 
 .doc-editor .ProseMirror-selectednode {
   outline: 2px solid var(--md-node-outline);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
 /* ── AI sidebar (aligned with docs/sheets panel language) ── */
 
@@ -1160,7 +1160,7 @@ html.nawa-popover-open .ribbon-tabs {
 
 .ai-starter {
   padding: 8px 16px;
-  border-radius: var(--radius-30);
+  border-radius: var(--radius-pill);
   border: 1px solid var(--color-border-default);
   background: var(--color-bg-page);
   font-size: 13px;
@@ -1197,7 +1197,7 @@ html.nawa-popover-open .ribbon-tabs {
   color: var(--text-primary);
   background: var(--color-bg-subtle);
   padding: 8px 16px;
-  border-radius: 14px;
+  border-radius: var(--radius-16);
   max-width: 80%;
   line-height: 1.5;
 }
@@ -1255,7 +1255,7 @@ html.nawa-popover-open .ribbon-tabs {
 
 /* inline code: neutral gray chip (deliberately not red), 2px below body size */
 .ai-md code {
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   padding: 1px 6px;
   background: var(--color-bg-subtle);
   color: var(--color-text-secondary);
@@ -1300,7 +1300,7 @@ html.nawa-popover-open .ribbon-tabs {
 .ai-work-group-summary:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px var(--md-focus-ring);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
 
 .ai-work-group-summary.running {
@@ -1438,7 +1438,7 @@ html.nawa-popover-open .ribbon-tabs {
 .ai-step-title.clickable:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px var(--md-focus-ring);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
 
 /* Step detail opens instantly, no animation */
@@ -1471,7 +1471,7 @@ html.nawa-popover-open .ribbon-tabs {
   content: '';
   width: 12px;
   height: 12px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: var(--color-brand-secondary);
 }
 
@@ -1550,7 +1550,7 @@ html.nawa-popover-open .ribbon-tabs {
 .ai-tool-output {
   background: var(--color-bg-subtle);
   border: none;
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   font-family:
     ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   font-size: 14px;
@@ -1628,7 +1628,7 @@ html.nawa-popover-open .ribbon-tabs {
 .ai-typing-dot-grow,
 .ai-typing-dot-shrink {
   background: var(--color-brand-secondary);
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
 }
 
 .ai-typing-dot-grow {
@@ -1674,7 +1674,7 @@ html.nawa-popover-open .ribbon-tabs {
   width: 6px;
   height: 1em;
   margin-left: 2px;
-  border-radius: 1px;
+  border-radius: var(--radius-2);
   background: var(--color-text-secondary);
   vertical-align: text-bottom;
   animation: ai-caret-blink 900ms steps(1, end) infinite;
@@ -1716,7 +1716,7 @@ html.nawa-popover-open .ribbon-tabs {
   min-width: 30px;
   padding: 5px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: transparent;
   color: var(--color-text-secondary);
   font-size: 13px;
@@ -1769,7 +1769,7 @@ html.nawa-popover-open .ribbon-tabs {
   font-size: 12px;
   padding: 4px 8px;
   margin: 0 -8px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
 }
 
 .ai-version-row:hover {
@@ -1805,7 +1805,7 @@ html.nawa-popover-open .ribbon-tabs {
   color: var(--word-blue);
   font-size: 12px;
   padding: 2px 8px;
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   cursor: pointer;
 }
 
@@ -1890,7 +1890,7 @@ html.nawa-popover-open .ribbon-tabs {
   margin-left: auto;
   flex-shrink: 0;
   border: none;
-  border-radius: 35%;
+  border-radius: var(--radius-12);
   background: transparent;
   cursor: pointer;
   transition: all var(--transition-fast);
@@ -2003,7 +2003,7 @@ html.nawa-popover-open .ribbon-tabs {
 
 .ai-retry-btn {
   border: 1px solid var(--md-error-border);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   background: none;
   padding: 1px 8px;
   font-size: 12px;
@@ -2058,7 +2058,7 @@ html.nawa-popover-open .ribbon-tabs {
   cursor: pointer;
   width: 20px;
   height: 20px;
-  border-radius: 3px;
+  border-radius: var(--radius-4);
   line-height: 1;
 }
 
@@ -2165,7 +2165,7 @@ html.nawa-popover-open .ribbon-tabs {
   font-size: 12.5px;
   line-height: 1.35;
   color: var(--text);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2180,7 +2180,7 @@ html.nawa-popover-open .ribbon-tabs {
 
 .doc-editor .ai-changed {
   background: var(--md-ai-changed);
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   transition: background 300ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -2215,7 +2215,7 @@ html.nawa-popover-open .ribbon-tabs {
    button beside it */
 .md-codeblock-lang .gs-dd-btn {
   height: 22px;
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   color: var(--text-secondary);
   font-size: 11.5px;
   padding: 0 4px;
@@ -2224,7 +2224,7 @@ html.nawa-popover-open .ribbon-tabs {
 .md-codeblock-copy {
   height: 22px;
   border: 1px solid var(--border-strong);
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   background: var(--surface);
   color: var(--text-secondary);
   font-size: 11.5px;
@@ -2254,7 +2254,7 @@ html.nawa-popover-open .ribbon-tabs {
   margin: 0.8em 0;
   padding: 12px 16px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: var(--md-diagram-bg);
   text-align: center;
   cursor: text;
@@ -2278,7 +2278,7 @@ html.nawa-popover-open .ribbon-tabs {
   margin-top: 6px;
   padding: 6px 10px;
   border: 1px solid var(--md-error-border);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--md-error-bg);
   color: var(--md-error);
   font-size: 12.5px;
@@ -2295,7 +2295,7 @@ html.nawa-popover-open .ribbon-tabs {
   padding: 4px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   box-shadow: 0 6px 20px var(--md-shadow-color);
 }
 
@@ -2307,7 +2307,7 @@ html.nawa-popover-open .ribbon-tabs {
   width: 26px;
   height: 26px;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   background: transparent;
   color: var(--text);
   cursor: pointer;
@@ -2352,7 +2352,7 @@ html.nawa-popover-open .ribbon-tabs {
   width: 20px;
   height: 22px;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   background: transparent;
   color: var(--icon-muted);
   cursor: pointer;
@@ -2375,7 +2375,7 @@ html.nawa-popover-open .ribbon-tabs {
   padding: 5px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   box-shadow: 0 10px 32px var(--md-shadow-color);
 }
 
@@ -2385,7 +2385,7 @@ html.nawa-popover-open .ribbon-tabs {
   text-align: start;
   border: none;
   background: transparent;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   padding: 6px 10px;
   font-size: 13px;
   color: var(--text);
@@ -2407,7 +2407,7 @@ html.nawa-popover-open .ribbon-tabs {
 /* ---- math (KaTeX) nodes & LaTeX edit popover ---- */
 
 .tiptap-mathematics-render {
-  border-radius: 5px;
+  border-radius: var(--radius-6);
 }
 
 span.tiptap-mathematics-render {
@@ -2454,14 +2454,14 @@ div.tiptap-mathematics-render {
   padding: 10px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   box-shadow: 0 10px 32px var(--md-shadow-color);
 }
 
 .md-math-input {
   resize: vertical;
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--surface);
   color: var(--text);
   padding: 6px 8px;
@@ -2483,7 +2483,7 @@ div.tiptap-mathematics-render {
   min-height: 36px;
   max-height: 40vh;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--hover);
   overflow: auto;
 }
@@ -2501,7 +2501,7 @@ div.tiptap-mathematics-render {
 .md-math-actions button {
   height: 26px;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   font-size: 12.5px;
   padding: 0 10px;
   cursor: pointer;
@@ -2532,7 +2532,7 @@ div.tiptap-mathematics-render {
   align-items: center;
   gap: 5px;
   padding: 3px 10px;
-  border-radius: var(--radius-30);
+  border-radius: var(--radius-pill);
   background: var(--accent-soft);
   font-size: 11.5px;
   color: var(--accent-dark);
@@ -2543,7 +2543,7 @@ div.tiptap-mathematics-render {
   content: '';
   width: 5px;
   height: 5px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: currentColor;
 }
 
@@ -2619,7 +2619,7 @@ div.tiptap-mathematics-render {
   gap: 5px;
   padding: 5px 10px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--color-ai-action);
   font-size: 14px;
@@ -2657,7 +2657,7 @@ div.tiptap-mathematics-render {
   height: 20px;
   padding: 0;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: transparent;
   color: var(--text-dim);
   cursor: pointer;
@@ -2715,7 +2715,7 @@ div.tiptap-mathematics-render {
 .ai-ask-chip {
   padding: 3px 9px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--color-text-secondary);
   font-size: 11.5px;
@@ -2969,7 +2969,7 @@ div.tiptap-mathematics-render {
   align-items: center;
   gap: 8px;
   padding: 8px 16px;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: var(--md-toast-bg);
   color: var(--md-toast-ink);
   font-size: 13px;
@@ -3061,7 +3061,7 @@ div.tiptap-mathematics-render {
   padding: 16px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   box-shadow: 0 12px 40px var(--md-shadow-color);
 }
 
@@ -3097,7 +3097,7 @@ div.tiptap-mathematics-render {
   min-width: 0;
   padding: 0 6px;
   border: 1px solid var(--border-strong);
-  border-radius: 3px;
+  border-radius: var(--radius-4);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -3124,7 +3124,7 @@ div.tiptap-mathematics-render {
   height: 26px;
   padding: 0 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 3px;
+  border-radius: var(--radius-4);
   background: none;
   color: var(--text);
   font: inherit;
@@ -3163,7 +3163,7 @@ div.tiptap-mathematics-render {
   border-bottom: 2px solid var(--redact-rule);
   background: var(--redact-tint);
   color: var(--redact-ink);
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   padding: 0 1px;
   cursor: pointer;
 }
@@ -3177,7 +3177,7 @@ div.tiptap-mathematics-render {
   z-index: 1001;
   min-width: 210px;
   padding: 4px;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-menu);
@@ -3190,7 +3190,7 @@ div.tiptap-mathematics-render {
   padding: 7px 10px;
   font-size: 13px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   background: transparent;
   color: var(--text);
   cursor: pointer;
@@ -3212,7 +3212,7 @@ div.tiptap-mathematics-render {
 .redact-dialog-card {
   width: min(420px, 92vw);
   padding: 20px;
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-modal-strong);
@@ -3237,7 +3237,7 @@ div.tiptap-mathematics-render {
   color: var(--redact-ink);
   background: var(--redact-tint);
   border-bottom: 2px solid var(--redact-rule);
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   padding: 4px 6px;
   margin-bottom: 14px;
   word-break: break-all;
@@ -3248,7 +3248,7 @@ div.tiptap-mathematics-render {
   box-sizing: border-box;
   padding: 7px 9px;
   font-size: 14px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   border: 1px solid var(--border);
   background: var(--canvas);
   color: var(--text);
@@ -3264,7 +3264,7 @@ div.tiptap-mathematics-render {
 .redact-dialog-btn {
   padding: 6px 14px;
   font-size: 13px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   border: 1px solid var(--border);
   background: transparent;
   color: var(--text);
@@ -3321,7 +3321,7 @@ div.tiptap-mathematics-render {
   max-width: 100%;
   padding: 2px 9px;
   border: 1px dashed var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: var(--surface-subtle);
   color: var(--text-secondary);
   font-size: 0.94em;
@@ -3348,7 +3348,7 @@ div.tiptap-mathematics-render {
   max-width: min(100%, 480px);
   max-height: 420px;
   height: auto;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   border: 1px solid var(--border);
 }
 
@@ -3455,7 +3455,7 @@ html[dir='rtl'] :is(.md-outline, .md-backlinks) {
   font-size: 12.5px;
   line-height: 1.35;
   color: var(--text);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   cursor: pointer;
 }
 
@@ -3520,7 +3520,7 @@ html[dir='rtl'] :is(.md-outline, .md-backlinks) {
   color: var(--text-muted);
   cursor: pointer;
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
 
 .graph-close:hover {
@@ -3573,7 +3573,7 @@ html[dir='rtl'] :is(.md-outline, .md-backlinks) {
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
 .graph-note-links {
   display: flex;
@@ -3583,7 +3583,7 @@ html[dir='rtl'] :is(.md-outline, .md-backlinks) {
 }
 .graph-note-links button {
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   text-align: start;
   background: transparent;
   color: var(--text);

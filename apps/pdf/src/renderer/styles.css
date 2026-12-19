@@ -229,7 +229,7 @@ button {
   height: 28px;
   border: none;
   background: none;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   cursor: pointer;
   font-size: 13px;
   color: var(--text-primary);
@@ -288,7 +288,7 @@ button {
   right: 13px;
   bottom: -2.5px;
   height: 2.5px;
-  border-radius: 1px;
+  border-radius: var(--radius-2);
   background: var(--accent);
 }
 
@@ -320,7 +320,7 @@ button {
 }
 
 .ribbon-body::-webkit-scrollbar-thumb {
-  border-radius: 2.5px;
+  border-radius: var(--radius-2);
   background: var(--pdf-scroll-thumb);
 }
 
@@ -353,7 +353,7 @@ button {
   gap: 4px;
   border: none;
   background: none;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   /* PowerPoint-density: minimal side padding (docs/slides ribbon parity) */
   padding: 4px 7px 6px;
   font-size: 12px;
@@ -373,7 +373,7 @@ button {
   /* hover/active plate box: sheets .tool-icon-row parity — stretches edge to
      edge of the button and rounds, while the label below stays outside */
   align-self: stretch;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   padding: 3px 4px;
   margin: 0 -4px;
 }
@@ -417,7 +417,7 @@ button {
    (icon + label together), unlike the other tall buttons where only the icon
    row is painted. Same treatment as the docs ribbon. */
 .rb-big.ai-entry {
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
 
 .rb-big.ai-entry:hover:not(:disabled) {
@@ -466,7 +466,7 @@ button {
   gap: 5px;
   border: none;
   background: none;
-  border-radius: 3px;
+  border-radius: var(--radius-4);
   padding: 3px 8px;
   font-size: 12px;
   text-align: start;
@@ -484,7 +484,7 @@ button {
   height: 26px;
   border: none;
   background: none;
-  border-radius: 3px;
+  border-radius: var(--radius-4);
   font-size: 13px;
   cursor: pointer;
   color: var(--text-primary);
@@ -499,7 +499,7 @@ button {
   width: 40px;
   height: 24px;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   text-align: center;
   font-size: 12px;
   background: var(--surface);
@@ -567,7 +567,7 @@ button {
   min-width: 170px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   box-shadow: var(--pdf-shadow-menu);
   padding: 5px;
 }
@@ -580,7 +580,7 @@ button {
   background: none;
   padding: 8px 12px;
   font-size: 13px;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   cursor: pointer;
   color: var(--text);
 }
@@ -610,7 +610,7 @@ button {
   padding: 4px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   box-shadow: var(--pdf-shadow-popup);
   transform: translateX(-50%);
   user-select: none;
@@ -624,7 +624,7 @@ button {
   height: 28px;
   border: none;
   background: none;
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   cursor: pointer;
 }
 
@@ -644,7 +644,7 @@ button {
   justify-content: center;
   width: 16px;
   height: 16px;
-  border-radius: 3px;
+  border-radius: var(--radius-4);
   font-size: 11px;
   font-weight: 700;
 }
@@ -708,7 +708,7 @@ button {
   padding: 4px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   box-shadow: var(--pdf-shadow-popup);
   transform: translateX(-50%);
   user-select: none;
@@ -721,7 +721,7 @@ button {
   border: none;
   background: none;
   padding: 5px 10px;
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   font-size: 12px;
   color: var(--text);
   cursor: pointer;
@@ -760,7 +760,7 @@ button {
   padding: 4px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   box-shadow: var(--pdf-shadow-popup);
 }
 
@@ -779,7 +779,7 @@ button {
   background: var(--pdf-toast-bg);
   color: var(--pdf-toast-text);
   font-size: 13px;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   box-shadow: var(--pdf-shadow-toast);
 }
 
@@ -817,7 +817,7 @@ button {
   box-sizing: border-box;
   border: 1px solid var(--pdf-form-border);
   background: var(--pdf-form-bg);
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   padding: 0 3px;
   font-family: inherit;
   color: var(--pdf-form-text);
@@ -898,7 +898,7 @@ button {
   position: absolute;
   box-sizing: border-box;
   border: 1px dashed var(--pdf-form-border);
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   background: var(--pdf-form-bg);
   color: var(--pdf-form-text);
   font: inherit;
@@ -931,7 +931,7 @@ button {
   height: 100%;
   border: 1px solid var(--pdf-form-border);
   background: var(--pdf-form-bg);
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   padding: 0 2px;
   font-size: inherit;
   color: var(--pdf-form-text);
@@ -993,7 +993,7 @@ button {
   width: 100%;
   background: var(--pdf-paper);
   border: 2px solid var(--border-strong);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   overflow: hidden;
   line-height: 0;
 }
@@ -1073,11 +1073,14 @@ button {
 }
 
 .pdf-night {
-  background: #1e1e1e;
+  /* Display-only dark reading surface; document-canvas colors stay fixed across UI themes. */
+  --pdf-night-bg: #1e1e1e;
+  --pdf-night-page-shadow: 0 1px 4px rgb(0 0 0 / 55%);
+  background: var(--pdf-night-bg);
 }
 
 .pdf-night .pdf-page {
-  box-shadow: 0 1px 4px rgb(0 0 0 / 55%);
+  box-shadow: var(--pdf-night-page-shadow);
 }
 
 .pdf-sign-drop {
@@ -1170,7 +1173,7 @@ button {
   font-size: 12.5px;
   line-height: 1.35;
   color: var(--text);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1238,7 +1241,7 @@ button {
   width: 100%;
   height: 38px;
   border: 1px solid var(--color-border-default);
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   padding: 0 40px 0 12px;
   font-size: 13px;
   background: var(--surface);
@@ -1303,7 +1306,7 @@ button {
   height: 28px;
   padding: 0;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: none;
   color: var(--color-text-tertiary);
   cursor: pointer;
@@ -1371,7 +1374,7 @@ button {
   min-width: 300px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   box-shadow: var(--pdf-shadow-modal);
   padding: 14px;
   display: flex;
@@ -1436,7 +1439,7 @@ button {
 .pdf-modal-input {
   height: 28px;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   padding: 0 8px;
   font-size: 13px;
   background: var(--surface);
@@ -1465,7 +1468,7 @@ button {
   height: 32px;
   padding: 0 14px;
   border: 1px solid var(--color-border-default);
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   background: var(--color-bg-page);
   color: var(--color-text-primary);
   font-size: 13px;
@@ -1519,7 +1522,7 @@ button {
   padding: 5px 6px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   box-shadow: var(--pdf-shadow-popup);
 }
 
@@ -1527,7 +1530,7 @@ button {
   width: 180px;
   height: 26px;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   padding: 0 8px;
   font-size: 13px;
   background: var(--surface);
@@ -1557,7 +1560,7 @@ button {
 .pdf-search-hit {
   position: absolute;
   background: var(--pdf-search-hit-bg);
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   mix-blend-mode: multiply;
 }
 
@@ -1668,7 +1671,7 @@ button {
   text-overflow: ellipsis;
   font-size: 10px;
   line-height: 14px;
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   color: var(--surface);
   background: var(--accent);
   pointer-events: none;
@@ -1699,7 +1702,7 @@ button {
   box-sizing: border-box;
   border: 1px solid var(--accent);
   background: var(--surface);
-  border-radius: 1px;
+  border-radius: var(--radius-2);
 }
 
 .pdf-formdesign-handle.is-nw {
@@ -1764,7 +1767,7 @@ button {
   padding: 8px 10px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   box-shadow: var(--pdf-shadow-popup);
   font-size: 12px;
   color: var(--text);
@@ -1785,7 +1788,7 @@ button {
 .pdf-formdesign-props select {
   padding: 4px 6px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -1796,7 +1799,7 @@ button {
   height: 24px;
   padding: 0 6px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -1835,7 +1838,7 @@ button {
   height: 24px;
   padding: 0 10px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -1856,7 +1859,7 @@ button {
   align-self: flex-start;
   padding: 3px 8px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   background: none;
   color: var(--text);
   font: inherit;
@@ -1909,7 +1912,7 @@ button {
   align-items: center;
   justify-content: center;
   border: none;
-  border-radius: 4px 4px 4px 0;
+  border-radius: var(--radius-4) var(--radius-4) var(--radius-4) 0;
   box-shadow: var(--pdf-shadow-pin);
   cursor: pointer;
   padding: 0;
@@ -1950,7 +1953,7 @@ button {
   border: 1px solid var(--border);
   /* Top stripe carries the annotation color (inline, document data like the pin) */
   border-top-width: 3px;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   box-shadow: var(--pdf-shadow-page);
   font-size: 12.5px;
   pointer-events: auto;
@@ -1988,7 +1991,7 @@ button {
   font-size: 16px;
   line-height: 1;
   padding: 2px 7px;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   cursor: pointer;
   align-self: center;
 }
@@ -2032,7 +2035,7 @@ button {
 .pdf-note-edit-box textarea {
   resize: none;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   padding: 5px 8px;
   background: var(--surface);
   color: var(--text);
@@ -2110,7 +2113,7 @@ button {
   color: var(--text-muted);
   line-height: 1;
   padding: 3px 5px;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   cursor: pointer;
 }
 
@@ -2143,7 +2146,7 @@ button {
   flex: 1;
   resize: none;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   padding: 5px 8px;
   background: var(--surface);
   color: var(--text);
@@ -2158,7 +2161,7 @@ button {
 .pdf-note-reply-send {
   height: 28px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   font-size: 12.5px;
 }
 
@@ -2224,7 +2227,7 @@ button {
   z-index: 6;
   padding: 0 2px;
   border: 1px solid var(--pdf-textedit-ring);
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   background: var(--pdf-textedit-paper);
   color: var(--pdf-textedit-ink);
   line-height: 1;
@@ -2246,7 +2249,7 @@ button {
   pointer-events: none;
   outline: 1px dashed var(--pdf-textblock-ring);
   outline-offset: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   transition: opacity 0.15s;
 }
 .pdf-textblock-box.is-hover {
@@ -2361,7 +2364,7 @@ button {
   overflow: hidden;
   padding: 0 2px;
   border: 1px solid transparent;
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   background: none;
   line-height: 1.2;
   font-family: inherit;
@@ -2387,7 +2390,7 @@ button {
   margin-bottom: 5px;
   padding: 5px 7px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--surface);
   box-shadow: var(--pdf-shadow-pin);
   white-space: nowrap;
@@ -2397,7 +2400,7 @@ button {
   width: 48px;
   padding: 2px 4px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   background: var(--surface);
   color: var(--text);
   font-size: 12px;
@@ -2412,7 +2415,7 @@ button {
   height: 22px;
   padding: 0 4px;
   border-color: var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
 
 .pdf-textedit-toggle {
@@ -2420,7 +2423,7 @@ button {
   height: 22px;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   background: var(--surface);
   color: var(--text);
   font-size: 12px;
@@ -2469,7 +2472,7 @@ button {
   place-items: center;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   background: var(--surface);
   cursor: pointer;
 }
@@ -2478,7 +2481,7 @@ button {
   width: 16px;
   height: 16px;
   border: 1px solid var(--border);
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   padding: 0;
   cursor: pointer;
 }
@@ -2509,7 +2512,7 @@ button {
   width: 14px;
   height: 14px;
   border: 1px solid var(--border-strong);
-  border-radius: 3px;
+  border-radius: var(--radius-4);
 }
 
 /* ── Image edit (content-stream image ops) ── */
@@ -2612,7 +2615,7 @@ button {
   width: 10px;
   height: 10px;
   border: 1.5px solid var(--accent);
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: var(--pdf-paper);
   touch-action: none;
 }
@@ -2664,7 +2667,7 @@ button {
 
 .pdf-modal-dd .gs-dd-btn {
   height: 28px;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   padding: 0 6px 0 8px;
   font-size: 13px;
 }
@@ -2709,7 +2712,7 @@ button {
   gap: 7px;
   padding: 0 8px;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   background: var(--surface);
   color: var(--text);
   cursor: pointer;
@@ -2720,7 +2723,7 @@ button {
   height: 16px;
   flex: 0 0 auto;
   border: 1px solid var(--border-strong);
-  border-radius: 3px;
+  border-radius: var(--radius-4);
 }
 
 .pdf-form-color-popup {
@@ -2752,7 +2755,7 @@ button {
   justify-content: center;
   height: 96px;
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--pdf-paper);
   font-weight: 600;
   overflow: hidden;
@@ -2766,7 +2769,7 @@ button {
   gap: 4px;
   padding: 8px 10px;
   background: var(--pdf-prop-bg);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
 }
 
 .pdf-prop-row {
@@ -2806,7 +2809,7 @@ button {
   right: 8px;
   top: -5px;
   height: 3px;
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   background: var(--accent);
 }
 
@@ -2821,7 +2824,7 @@ button {
   height: 26px;
   padding: 0 14px;
   border: 1px solid var(--border-strong);
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   background: var(--surface);
   color: var(--text);
   font-size: 12.5px;
@@ -2836,7 +2839,7 @@ button {
 
 .pdf-sign-pad {
   border: 1px dashed var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--pdf-paper);
   cursor: crosshair;
   touch-action: none;
@@ -2862,7 +2865,7 @@ button {
   padding: 0 10px;
   overflow: hidden;
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--pdf-paper);
   font-size: 26px;
   white-space: nowrap;
@@ -2881,7 +2884,7 @@ button {
   align-items: center;
   justify-content: center;
   border: 1px dashed var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--pdf-paper);
   cursor: pointer;
   overflow: hidden;
@@ -2950,7 +2953,7 @@ button {
   justify-content: center;
   padding: 4px;
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--pdf-paper);
   cursor: pointer;
   overflow: hidden;
@@ -2979,7 +2982,7 @@ button {
   justify-content: center;
   padding: 0;
   border: 1px solid var(--border-strong);
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: var(--surface);
   color: var(--text-dim);
   font-size: 12px;
@@ -3026,7 +3029,7 @@ button {
   right: 1px;
   bottom: -3px;
   height: 4px;
-  border-radius: 1px;
+  border-radius: var(--radius-2);
   border: 1px solid var(--pdf-swatch-ring);
 }
 
@@ -3055,7 +3058,7 @@ button {
   justify-content: center;
   padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--radius-4);
   background: transparent;
   color: var(--text-dim);
   cursor: pointer;
@@ -3083,7 +3086,7 @@ button {
   z-index: 60;
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   box-shadow: var(--pdf-shadow-drop);
   padding: 8px;
 }
@@ -3102,7 +3105,7 @@ button {
   text-align: start;
   font-size: 12.5px;
   padding: 6px 10px;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   cursor: pointer;
   color: var(--text);
   white-space: nowrap;
@@ -3129,7 +3132,7 @@ button {
   height: 24px;
   padding: 0;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   cursor: pointer;
 }
 
@@ -3161,7 +3164,7 @@ button {
   min-width: 300px;
   min-height: 90px;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   padding: 7px 9px;
   font-size: 13px;
   font-family: inherit;
@@ -3189,7 +3192,7 @@ button {
 
 .pdf-link {
   position: absolute;
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   pointer-events: auto;
 }
 
@@ -3244,7 +3247,7 @@ button {
 .ai-work-group-summary:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px var(--pdf-focus-ring);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
 
 .ai-work-group-summary.running {
@@ -3382,7 +3385,7 @@ button {
 .ai-step-title.clickable:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px var(--pdf-focus-ring);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
 
 /* Step detail opens instantly, no animation */
@@ -3415,7 +3418,7 @@ button {
   content: '';
   width: 12px;
   height: 12px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: var(--color-brand-secondary);
 }
 
@@ -3487,7 +3490,7 @@ button {
 .ai-tool-output {
   background: var(--color-bg-subtle);
   border: none;
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   font-family:
     ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   font-size: 14px;
@@ -3665,7 +3668,7 @@ button {
   height: 26px;
   border: none;
   background: none;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   color: var(--text-dim);
   padding: 0;
   cursor: pointer;
@@ -3738,7 +3741,7 @@ button {
 
 .ai-quick-btn {
   padding: 8px 16px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--color-border-default);
   background: var(--color-bg-page);
   font-size: 13px;
@@ -3774,7 +3777,7 @@ button {
   color: var(--color-text-primary);
   background: var(--color-bg-subtle);
   padding: 8px 16px;
-  border-radius: 14px;
+  border-radius: var(--radius-16);
   max-width: 80%;
   line-height: 1.5;
 }
@@ -3832,7 +3835,7 @@ button {
 
 /* inline code: neutral gray chip (deliberately not red), 2px below body size */
 .ai-md code {
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   padding: 1px 6px;
   background: var(--color-bg-subtle);
   color: var(--color-text-secondary);
@@ -3911,7 +3914,7 @@ button {
   height: 20px;
   padding: 0;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: transparent;
   color: var(--text-dim);
   cursor: pointer;
@@ -3969,7 +3972,7 @@ button {
 .ai-ask-chip {
   padding: 3px 9px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--color-text-secondary);
   font-size: 11.5px;
@@ -4016,7 +4019,7 @@ button {
   align-items: center;
   gap: 5px;
   padding: 3px 10px;
-  border-radius: var(--radius-30);
+  border-radius: var(--radius-pill);
   background: var(--accent-soft);
   font-size: 11.5px;
   color: var(--accent-dark);
@@ -4027,7 +4030,7 @@ button {
   content: '';
   width: 5px;
   height: 5px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: currentColor;
 }
 
@@ -4126,7 +4129,7 @@ button {
 .ai-typing-dot-grow,
 .ai-typing-dot-shrink {
   background: var(--color-brand-secondary);
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
 }
 
 .ai-typing-dot-grow {
@@ -4172,7 +4175,7 @@ button {
   width: 6px;
   height: 1em;
   margin-left: 2px;
-  border-radius: 1px;
+  border-radius: var(--radius-2);
   background: var(--color-text-secondary);
   vertical-align: text-bottom;
   animation: ai-caret-blink 900ms steps(1, end) infinite;
@@ -4270,7 +4273,7 @@ button {
   margin-left: auto;
   flex-shrink: 0;
   border: none;
-  border-radius: 35%;
+  border-radius: var(--radius-12);
   background: transparent;
   cursor: pointer;
   transition: all var(--transition-fast);
@@ -4383,7 +4386,7 @@ button {
 
 .ai-retry-btn {
   border: 1px solid var(--pdf-error-border);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   background: none;
   padding: 1px 8px;
   font-size: 12px;
@@ -4402,7 +4405,7 @@ button {
   gap: 6px;
   padding: 12px 14px;
   border: 1px solid var(--color-border-default);
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   background: var(--color-bg-subtle);
   font-size: 13px;
   line-height: 1.5;
@@ -4471,7 +4474,7 @@ button {
   cursor: pointer;
   width: 20px;
   height: 20px;
-  border-radius: 3px;
+  border-radius: var(--radius-4);
   line-height: 1;
 }
 
@@ -4547,7 +4550,7 @@ button {
   padding: 10px;
   border: 1px solid var(--border);
   border-inline-start: 3px solid var(--pdf-ok);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
 }
 
 .pdf-sig-card.warning {
@@ -4576,7 +4579,7 @@ button {
 .pdf-sig-pill {
   flex-shrink: 0;
   padding: 1px 8px;
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   font-size: 11px;
   font-weight: 600;
   color: var(--pdf-ok);
@@ -4638,5 +4641,5 @@ button {
   color: var(--danger);
   background: var(--danger-bg);
   border: 1px solid var(--danger-border);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
 }

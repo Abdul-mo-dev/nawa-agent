@@ -209,7 +209,7 @@
 .directory-activity summary:focus-visible {
   outline: 2px solid var(--ex-accent, var(--accent));
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
 .directory-step-state {
   margin-inline-start: auto;
@@ -227,7 +227,7 @@
   box-sizing: border-box;
   border: 1.5px solid currentColor;
   border-inline-end-color: transparent;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
 }
 @media (prefers-reduced-motion: no-preference) {
   .activity-running-mark {

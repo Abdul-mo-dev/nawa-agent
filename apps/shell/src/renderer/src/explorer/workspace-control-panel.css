@@ -159,7 +159,7 @@
   min-height: 32px;
   padding: 5px 8px;
   border: 1px solid var(--ex-line);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--ex-accent-soft);
   color: var(--ex-accent);
   font-size: 12px;
@@ -247,7 +247,7 @@
   max-width: calc(100vw - 24px);
   z-index: 6101;
   border: 1px solid var(--ex-line);
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   box-shadow: var(--ex-shadow);
 }
 html[data-ai-panel-side='right'] .nawa-workspace-control-panel.is-drawer {
@@ -288,7 +288,7 @@ html[data-ai-panel-side='right'] .nawa-workspace-control-panel.is-drawer {
 .nawa-panel-theme .gs-dd-btn {
   min-height: var(--panel-control);
   border: 1px solid var(--ex-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--ex-surface);
 }
 .nawa-panel-theme .gs-dd-btn {
@@ -301,7 +301,7 @@ html[data-ai-panel-side='right'] .nawa-workspace-control-panel.is-drawer {
   white-space: normal;
   overflow-wrap: anywhere;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   font-size: 13px;
 }
 .nawa-panel-theme .set-pane-title {
@@ -348,7 +348,7 @@ html[data-ai-panel-side='right'] .nawa-workspace-control-panel.is-drawer {
 .nawa-model-connection-summary {
   padding: 10px 12px;
   background: var(--accent-soft);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   overflow-wrap: anywhere;
   margin-bottom: 12px;
 }
@@ -403,7 +403,7 @@ html[data-ai-panel-side='right'] .nawa-workspace-control-panel.is-drawer {
   align-items: stretch;
   padding: 10px;
   background: var(--ex-accent-soft);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
 }
 .nawa-panel-theme .nawa-data-settings-grid,
 .nawa-panel-theme .nawa-rag-grid {
@@ -426,7 +426,7 @@ html[data-ai-panel-side='right'] .nawa-workspace-control-panel.is-drawer {
 }
 .nawa-panel-dialog {
   border: 1px solid var(--ex-line);
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   padding: 0;
   width: min(1040px, calc(100vw - 32px));
   max-width: calc(100vw - 32px);
@@ -529,7 +529,7 @@ html[data-ai-panel-side='right'] .nawa-workspace-control-panel.is-drawer {
   min-height: 36px;
   padding: 7px 12px;
   border: 1px solid var(--ex-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--ex-surface);
   color: var(--ex-text);
 }
@@ -574,7 +574,7 @@ html[data-ai-panel-side='right'] .nawa-workspace-control-panel.is-drawer {
   padding: 12px;
   border: 1px solid var(--ex-accent);
   background: var(--ex-accent-soft);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   display: flex;
   gap: 8px;
   align-items: center;
@@ -596,7 +596,7 @@ html[data-ai-panel-side='right'] .nawa-workspace-control-panel.is-drawer {
   font-size: 13px;
   background: var(--ex-surface);
   border: 1px solid var(--ex-line);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   min-width: 0;
   height: 30px;
   text-overflow: ellipsis;

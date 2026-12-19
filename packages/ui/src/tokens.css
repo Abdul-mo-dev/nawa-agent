@@ -52,6 +52,7 @@
   --shadow-modal-strong: 0 20px 25px rgb(0 0 0 / 10%);
   --shadow-btn-hover: 0 2px 8px rgb(35 36 37 / 15%);
   --shadow-menu: 0 8px 24px rgb(0 0 0 / 18%);
+  --shadow-tooltip: 0 4px 14px rgb(0 0 0 / 18%);
 
   /* AI panel (canonical names from the former per-app copies) */
   --gs-font-sans:
@@ -75,16 +76,24 @@
   --color-error: #ef4444;
   --color-error-hover: #dc2626;
 
-  /* non-color */
+  /* shape (theme-invariant) */
+  --radius-2: 2px;
+  --radius-4: 4px;
   --radius-6: 6px;
   --radius-8: 8px;
+  --radius-10: 10px;
   --radius-12: 12px;
   --radius-16: 16px;
-  --radius-30: 30px;
-  --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --radius-20: 20px;
+  --radius-24: 24px;
+  --radius-pill: 999px;
+  --radius-circle: 50%;
+
+  /* type */
   --text-body-lg: 18px;
   --text-small: 14px;
   --text-caption: 12px;
+  --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
 
   color-scheme: light;
 }
@@ -133,6 +142,20 @@
   --shadow-modal-strong: 0 20px 25px rgb(0 0 0 / 30%);
   --shadow-btn-hover: 0 2px 8px rgb(0 0 0 / 50%);
   --shadow-menu: 0 8px 24px rgb(0 0 0 / 55%);
+  --shadow-tooltip: 0 4px 14px rgb(0 0 0 / 45%);
+
+  /* shape (theme-invariant) */
+  --radius-2: 2px;
+  --radius-4: 4px;
+  --radius-6: 6px;
+  --radius-8: 8px;
+  --radius-10: 10px;
+  --radius-12: 12px;
+  --radius-16: 16px;
+  --radius-20: 20px;
+  --radius-24: 24px;
+  --radius-pill: 999px;
+  --radius-circle: 50%;
 
   --color-btn-primary: #e4e4e4;
   --color-btn-primary-hover: #d0d0d0;
@@ -198,6 +221,20 @@
     --shadow-modal-strong: 0 20px 25px rgb(0 0 0 / 30%);
     --shadow-btn-hover: 0 2px 8px rgb(0 0 0 / 50%);
     --shadow-menu: 0 8px 24px rgb(0 0 0 / 55%);
+    --shadow-tooltip: 0 4px 14px rgb(0 0 0 / 45%);
+
+    /* shape (theme-invariant) */
+    --radius-2: 2px;
+    --radius-4: 4px;
+    --radius-6: 6px;
+    --radius-8: 8px;
+    --radius-10: 10px;
+    --radius-12: 12px;
+    --radius-16: 16px;
+    --radius-20: 20px;
+    --radius-24: 24px;
+    --radius-pill: 999px;
+    --radius-circle: 50%;
 
     --color-btn-primary: #e4e4e4;
     --color-btn-primary-hover: #d0d0d0;

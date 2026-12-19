@@ -18,9 +18,7 @@
 .workspace-chat-main .ws-chat-scroll.nawa-pattern-surface {
   background: var(--sidebar-background);
 }
-.workspace-chat-main.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main)
-  .ws-chat-scroll.nawa-pattern-surface
-  .ws-chat-log {
+.workspace-chat-main.nawa-chat-panel .ws-chat-scroll.nawa-pattern-surface .ws-chat-log {
   background: transparent;
 }
 .workspace-chat-main .ws-chat-scroll.nawa-chat-pattern-scroll {

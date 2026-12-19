@@ -44,7 +44,7 @@
   padding-inline: 10px;
   background: var(--ex-surface);
   border: 1px solid var(--ex-line);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
 }
 .ex-explorer-address {
   flex: 1;
@@ -85,7 +85,7 @@
   padding: 5px 7px;
   border: 0;
   background: transparent;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
 .ex-explorer-crumbs button:hover {
   background: var(--ex-hover);
@@ -97,7 +97,7 @@
   gap: 7px;
   padding: 7px 10px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   background: transparent;
   white-space: nowrap;
 }
@@ -188,7 +188,7 @@
   min-height: 36px;
   padding: 7px 11px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   text-align: start;
   background: transparent;
   color: var(--ex-text);
@@ -225,7 +225,7 @@
 }
 .ex-navigation-folders .ex-tree-row {
   min-height: 32px;
-  border-radius: 5px;
+  border-radius: var(--radius-6);
 }
 .ex-navigation-folders .ex-tree-name {
   min-width: 0;
@@ -326,7 +326,7 @@
   padding: 12px;
   text-align: start;
   border: 1px solid var(--ex-line);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--ex-surface);
 }
 .ex-pinned-folders > button:hover {
@@ -371,7 +371,7 @@
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--radius-4);
   background: transparent;
 }
 .ex-desktop-status button[aria-pressed='true'] {
@@ -420,7 +420,7 @@
   flex: none;
   height: 34px;
   width: 175px;
-  border-radius: 7px 7px 0 0;
+  border-radius: var(--radius-8) var(--radius-8) 0 0;
   background: var(--surface-subtle);
   color: var(--text-primary);
 }
@@ -686,7 +686,7 @@
   height: 32px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: transparent;
   -webkit-app-region: no-drag;
   transition: opacity 120ms;
@@ -701,7 +701,8 @@
   background: var(--ex-hover);
   opacity: 0;
 }
-.navigation-collapsed .ex-sidebar-brand:has(
+.navigation-collapsed
+  .ex-sidebar-brand:has(
     .ex-sidebar-toggle:hover,
     .ex-sidebar-toggle:focus-visible,
     .ex-sidebar-home:focus-visible
@@ -709,7 +710,8 @@
   .ex-sidebar-logo {
   opacity: 0;
 }
-.navigation-collapsed .ex-sidebar-brand:has(
+.navigation-collapsed
+  .ex-sidebar-brand:has(
     .ex-sidebar-toggle:hover,
     .ex-sidebar-toggle:focus-visible,
     .ex-sidebar-home:focus-visible
@@ -742,7 +744,7 @@ body.mac .ex-sidebar-brand {
   min-width: 0;
   padding: 24px 20px;
   border: 1px solid var(--ex-line);
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   background: var(--ex-chrome);
   text-align: start;
 }
@@ -794,7 +796,7 @@ body.mac .ex-sidebar-brand {
   min-width: 0;
   padding: 12px;
   border: 1px solid var(--ex-line);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: var(--ex-surface);
   text-align: start;
 }

@@ -11,6 +11,10 @@
   --tabstrip-text: #454746;
   --tabstrip-text-active: #1f1f1f;
   --tab-separator: rgba(0, 0, 0, 0.22);
+  --tabstrip-plate-hover: rgb(255 255 255 / 85%);
+  --tabstrip-drag-shadow: 0 1px 6px rgb(0 0 0 / 18%);
+  --tabstrip-close-hover: rgb(0 0 0 / 10%);
+  --tabstrip-action-hover: rgb(0 0 0 / 8%);
 }
 .tab-bar {
   position: fixed;
@@ -106,7 +110,7 @@ html[dir='rtl'] .tab-bar-caption-spacer {
   /* Chrome tabs shrink under pressure but never grow past 240px */
   flex: 0 1 240px;
   min-width: 104px;
-  border-radius: 10px 10px 0 0;
+  border-radius: var(--radius-10) var(--radius-10) 0 0;
   cursor: pointer;
   color: var(--tabstrip-text);
   font-size: 12.5px;
@@ -183,15 +187,15 @@ html[dir='rtl'] .tab-bar-caption-spacer {
  * change the plate's width — only its height/shape. */
 .tab-plate {
   position: absolute;
-  /* hover shape: flush with the tab top, 28px tall, 9px radius */
+  /* hover shape: flush with the tab top, 28px tall, 10px radius */
   inset: 0 3px 6px;
-  border-radius: 9px;
+  border-radius: var(--radius-10);
   z-index: -1;
   pointer-events: none;
 }
 
 .tab-item:not(.active):hover .tab-plate {
-  background: rgba(255, 255, 255, 0.85);
+  background: var(--tabstrip-plate-hover);
 }
 
 .tab-item.active {
@@ -202,7 +206,7 @@ html[dir='rtl'] .tab-bar-caption-spacer {
 /* active shape: same side edges, full height, top corners only */
 .tab-item.active .tab-plate {
   inset: 0 3px;
-  border-radius: 10px 10px 0 0;
+  border-radius: var(--radius-10) var(--radius-10) 0 0;
   background: var(--surface);
 }
 
@@ -228,7 +232,7 @@ html[dir='rtl'] .tab-bar-caption-spacer {
 
 /* mid drag-to-reorder: the dragged tab's plate carries a lift shadow */
 .tab-item.drag-source .tab-plate {
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--tabstrip-drag-shadow);
 }
 
 /* ---- drag-to-reorder (Chrome-style: the grabbed tab follows the pointer, neighbours slide aside) ---- */
@@ -259,7 +263,7 @@ html[dir='rtl'] .tab-bar-caption-spacer {
   bottom: 0;
   width: 3px;
   margin-left: -1px;
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   background: var(--accent);
   pointer-events: none;
   z-index: 3;
@@ -287,7 +291,7 @@ html[dir='rtl'] .tab-bar-caption-spacer {
   width: 16px;
   height: 16px;
   border: none;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: transparent;
   color: inherit;
   font-size: 13px;
@@ -297,7 +301,7 @@ html[dir='rtl'] .tab-bar-caption-spacer {
 }
 
 .tab-close:hover {
-  background: rgba(0, 0, 0, 0.1);
+  background: var(--tabstrip-close-hover);
 }
 
 /* Keep document creation available independently of the strip's scroll position. */
@@ -338,7 +342,7 @@ html[dir='rtl'] .tab-bar-caption-spacer {
   width: 28px;
   height: 28px;
   border: none;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: transparent;
   color: var(--tabstrip-text);
   cursor: pointer;
@@ -347,7 +351,7 @@ html[dir='rtl'] .tab-bar-caption-spacer {
 .tab-new-btn:hover,
 .tab-overflow-btn:hover,
 .tab-app-menu-btn:hover {
-  background: rgba(0, 0, 0, 0.08);
+  background: var(--tabstrip-action-hover);
 }
 
 .app-frame-content {
@@ -361,6 +365,10 @@ html[dir='rtl'] .tab-bar-caption-spacer {
   --tabstrip-text: #b0b0b0;
   --tabstrip-text-active: #e4e4e4;
   --tab-separator: rgba(255, 255, 255, 0.15);
+  --tabstrip-plate-hover: rgb(255 255 255 / 8%);
+  --tabstrip-drag-shadow: 0 1px 6px rgb(0 0 0 / 40%);
+  --tabstrip-close-hover: rgb(255 255 255 / 12%);
+  --tabstrip-action-hover: rgb(255 255 255 / 10%);
 }
 
 [data-theme='dark'] .tab-item.active .tab-plate {
@@ -368,17 +376,17 @@ html[dir='rtl'] .tab-bar-caption-spacer {
 }
 
 [data-theme='dark'] .tab-item:not(.active):hover .tab-plate {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--tabstrip-plate-hover);
 }
 
 [data-theme='dark'] .tab-close:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--tabstrip-close-hover);
 }
 
 [data-theme='dark'] .tab-new-btn:hover,
 [data-theme='dark'] .tab-overflow-btn:hover,
 [data-theme='dark'] .tab-app-menu-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--tabstrip-action-hover);
 }
 
 /* System dark: same overrides when following OS preference */
@@ -388,20 +396,24 @@ html[dir='rtl'] .tab-bar-caption-spacer {
     --tabstrip-text: #b0b0b0;
     --tabstrip-text-active: #e4e4e4;
     --tab-separator: rgba(255, 255, 255, 0.15);
+    --tabstrip-plate-hover: rgb(255 255 255 / 8%);
+    --tabstrip-drag-shadow: 0 1px 6px rgb(0 0 0 / 40%);
+    --tabstrip-close-hover: rgb(255 255 255 / 12%);
+    --tabstrip-action-hover: rgb(255 255 255 / 10%);
   }
   :root:not([data-theme='light']):not([data-theme='dark']) .tab-item.active .tab-plate {
     background: var(--surface);
   }
   :root:not([data-theme='light']):not([data-theme='dark']) .tab-item:not(.active):hover .tab-plate {
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--tabstrip-plate-hover);
   }
   :root:not([data-theme='light']):not([data-theme='dark']) .tab-close:hover {
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--tabstrip-close-hover);
   }
   :root:not([data-theme='light']):not([data-theme='dark']) .tab-new-btn:hover,
   :root:not([data-theme='light']):not([data-theme='dark']) .tab-overflow-btn:hover,
   :root:not([data-theme='light']):not([data-theme='dark']) .tab-app-menu-btn:hover {
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--tabstrip-action-hover);
   }
 }
 /* Motion accessibility: suppress all animation for users who opt out */
@@ -424,7 +436,7 @@ html[dir='rtl'] .tab-bar-caption-spacer {
   color: inherit;
   background: var(--surface);
   border: 1px solid var(--accent);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   padding: 1px 4px;
   outline: none;
 }

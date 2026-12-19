@@ -17,7 +17,7 @@
   overflow: auto;
   font-size: 12px;
   border: 1px solid var(--ex-line, var(--border));
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   box-shadow: var(--shadow-menu);
 }
 .nawa-history-panel.is-embedded {
@@ -49,14 +49,14 @@
   color: inherit;
   background: var(--ex-surface, var(--surface));
   border: 1px solid var(--ex-line, var(--border));
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   font: inherit;
 }
 .nawa-history-panel.is-embedded .nawa-history-rows {
   min-block-size: 0;
 }
 .nawa-history-panel.is-embedded .nawa-history-row {
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   padding: 10px;
 }
 .nawa-history-heading,
@@ -89,7 +89,7 @@
   color: inherit;
   background: var(--ex-surface, var(--surface));
   border: 1px solid var(--ex-strong, var(--border));
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   font: inherit;
 }
 .nawa-history-filter-control {
@@ -106,7 +106,7 @@
   color: inherit;
   background: var(--ex-surface, var(--surface));
   border: 1px solid var(--ex-line, var(--border));
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   font: inherit;
   cursor: pointer;
 }
@@ -121,7 +121,7 @@
   min-inline-size: 17px;
   block-size: 17px;
   padding-inline: 3px;
-  border-radius: 9px;
+  border-radius: var(--radius-10);
   color: var(--ex-text, var(--text));
   background: var(--ex-selected, var(--accent-soft));
   font-size: 10px;
@@ -132,7 +132,7 @@
   color: var(--ex-text, var(--text));
   background: var(--ex-nav, var(--surface));
   border: 1px solid var(--ex-line, var(--border));
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   box-shadow: var(--shadow-menu);
   overscroll-behavior: contain;
   font-size: 12px;
@@ -156,7 +156,7 @@
   min-block-size: 32px;
   padding: 6px 9px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-8);
   color: inherit;
   background: transparent;
   text-align: start;
@@ -203,7 +203,7 @@
   padding: 8px;
   margin: 4px 0;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
 }
 .nawa-history-row-heading {
   display: flex;
@@ -283,7 +283,7 @@
   min-width: 190px;
   padding: 5px;
   border: 1px solid var(--ex-line, var(--border));
-  border-radius: 9px;
+  border-radius: var(--radius-10);
   color: var(--ex-text, var(--text));
   background: var(--ex-nav, var(--surface));
   box-shadow: var(--shadow-menu);
@@ -296,7 +296,7 @@
   min-height: 32px;
   padding: 5px 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   color: inherit;
   background: transparent;
   text-align: start;

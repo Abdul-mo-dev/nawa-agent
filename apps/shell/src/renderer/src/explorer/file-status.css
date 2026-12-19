@@ -5,7 +5,7 @@
   width: 28px;
   height: 28px;
   flex: none;
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   vertical-align: middle;
   cursor: help;
   color: var(--ex-muted, var(--text-secondary));
@@ -65,7 +65,7 @@
   overflow: auto;
   padding: 10px 12px;
   border: 1px solid var(--ex-line, var(--border));
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: var(--ex-surface, var(--surface));
   color: var(--ex-text, var(--text));
   box-shadow: var(--ex-shadow, var(--shadow-menu));

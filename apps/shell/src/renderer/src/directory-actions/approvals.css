@@ -5,7 +5,7 @@
   margin: 8px 12px;
   padding: 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: var(--surface, transparent);
   font-size: 12px;
 }
@@ -60,7 +60,7 @@
   color: inherit;
   background: var(--surface, transparent);
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--radius-6);
 }
 
 .nawa-structured-review details {
@@ -101,7 +101,7 @@
   margin: 8px;
   padding: 10px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
 }
 .nawa-file-search summary {
   cursor: pointer;

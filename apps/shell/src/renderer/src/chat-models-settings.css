@@ -2,7 +2,7 @@
   margin: 0 0 24px;
   padding: 14px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
 }
 .nawa-models-title {
   display: flex;
@@ -35,7 +35,7 @@
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   padding: 6px 8px;
   font: inherit;
 }
@@ -62,7 +62,7 @@
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   padding: 6px 8px;
   font: inherit;
 }
@@ -70,7 +70,7 @@
   margin-top: 12px;
   padding: 10px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
 }
 .nawa-model-card summary {
   cursor: pointer;
@@ -91,7 +91,7 @@
 .nawa-model-badge {
   margin-inline-start: 8px;
   padding: 2px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent-soft);
   color: var(--text-primary);
   font-size: 11px;
@@ -117,7 +117,7 @@
   margin: 0;
   padding: 8px 10px;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--radius-6);
 }
 .nawa-model-reasoning-levels legend {
   padding: 0 4px;

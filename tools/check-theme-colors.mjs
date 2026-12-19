@@ -1,7 +1,8 @@
-// Rejects new raw colors in renderer CSS: UI chrome must go through the design
-// tokens in packages/ui/src/tokens.css (see CLAUDE.md). Raw values are allowed
-// only on custom-property definition lines (token/accent definitions), so the
-// check is diff-based and never flags pre-existing lines.
+// Rejects new raw colors and hard-coded radii in renderer CSS: UI chrome must
+// go through the design tokens in packages/ui/src/tokens.css (see CLAUDE.md).
+// Raw values are allowed only on custom-property definition lines
+// (token/accent definitions), so the check is diff-based and never flags
+// pre-existing lines.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -18,8 +19,9 @@ if (args.length > 0) {
   process.exit(2)
 }
 
-const CSS_SCOPE = /^apps\/[^/]+\/src\/renderer\/.+\.css$/
+const CSS_SCOPE = /^(?:apps\/[^/]+\/src\/renderer\/.+|packages\/ui\/src\/.+)\.css$/
 const RAW_COLOR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla)\(/
+const RADIUS_PROPERTY = /\bborder(?:-[a-z]+){0,2}-radius\s*:[^;]*?\d*\.?\d+(?:px|rem|em|%)/i
 const TOKEN_DEF = /^\s*--[\w-]+:/
 const COMMENT_LINE = /^\s*(\/\*|\*)/
 
@@ -40,9 +42,8 @@ function flag(file, line, text) {
 }
 
 function checkLine(file, line, text) {
-  if (!RAW_COLOR.test(text)) return
   if (TOKEN_DEF.test(text) || COMMENT_LINE.test(text)) return
-  flag(file, line, text)
+  if (RAW_COLOR.test(text) || RADIUS_PROPERTY.test(text)) flag(file, line, text)
 }
 
 function scanDiff(diffArgs) {
@@ -85,13 +86,13 @@ for (const file of git(['ls-files', '--others', '--exclude-standard']).stdout.sp
 }
 
 if (violations.size === 0) {
-  console.log('No new raw colors in renderer CSS.')
+  console.log('No new raw colors or hard-coded radii in renderer CSS.')
   process.exit(0)
 }
 console.error(
-  'New raw colors in renderer CSS. UI chrome must use the design tokens from\n' +
-    'packages/ui/src/tokens.css (raw values are only allowed when defining a\n' +
-    'custom property). See the theming rules in CLAUDE.md.\n',
+  'New raw colors or hard-coded border radii in renderer CSS. UI chrome must use\n' +
+    'the design tokens from packages/ui/src/tokens.css (raw values are only allowed\n' +
+    'when defining a custom property). See the theming rules in CLAUDE.md.\n',
 )
 for (const [where, text] of violations) console.error(`  ${where}  ${text}`)
 process.exit(1)

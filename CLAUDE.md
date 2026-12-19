@@ -36,6 +36,11 @@ system mode).
    editing chrome (selection frames, guides, handles) reads from the app's
    canvas color table (e.g. `canvas-colors.ts`) keyed by the current theme —
    no inline hex in draw calls.
+6. **Shape radii use the shared scale.** `border-radius` and corner-radius
+   declarations in renderer CSS must reference `--radius-2/4/6/8/10/12/16/20/24`,
+   `--radius-pill`, or `--radius-circle` from `packages/ui/src/tokens.css` (`0`
+   stays literal). CI enforces this for new/changed CSS lines
+   (`tools/check-theme-colors.mjs`).
 
 ## Build gotchas
 

@@ -31,7 +31,7 @@
   min-inline-size: 0;
   max-inline-size: 100%;
   border: 0;
-  border-radius: 0.25rem;
+  border-radius: var(--radius-4);
   padding: 0;
   background: transparent;
   color: inherit;
@@ -86,7 +86,7 @@
   inline-size: 1.75rem;
   block-size: 1.75rem;
   border: 0;
-  border-radius: 0.25rem;
+  border-radius: var(--radius-4);
   padding: 0;
   color: var(--ex-muted);
   background: transparent;

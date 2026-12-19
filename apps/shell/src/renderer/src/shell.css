@@ -100,7 +100,7 @@ body.vib {
   align-items: center;
   height: 40px;
   padding: 0 3px;
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   background: var(--checkbox-bg);
   flex-shrink: 0;
 }
@@ -108,7 +108,7 @@ body.vib {
 .filter-pill {
   padding: 7px 15px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: none;
   font: inherit;
   /* same size as the toolbar's heading text ("Recent · N files") so the two
@@ -174,7 +174,7 @@ body.vib {
   height: 40px;
   padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   background: var(--surface);
   color: var(--text-muted);
 }
@@ -205,7 +205,7 @@ body.vib {
   width: 20px;
   height: 20px;
   border: none;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: var(--hover);
   color: var(--text-secondary);
   cursor: pointer;
@@ -222,7 +222,7 @@ body.vib {
   width: 28px;
   height: 28px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: none;
   color: var(--text-secondary);
   cursor: pointer;
@@ -245,7 +245,7 @@ body.vib {
 .search-rerank-badge {
   align-self: center;
   padding: 1px 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -278,7 +278,7 @@ body.vib {
   align-items: start;
   gap: 12px;
   padding: 9px 10px;
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   cursor: pointer;
 }
 .search-row:hover,
@@ -320,7 +320,7 @@ body.vib {
 .search-hit {
   background: var(--search-hit-bg);
   color: inherit;
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   padding: 0 1px;
 }
 

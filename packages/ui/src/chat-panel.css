@@ -1,5 +1,5 @@
 /* Shared chat chrome; document canvases and app-specific context cards remain separate. */
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) {
+.nawa-chat-panel {
   position: relative;
   container-type: inline-size;
   container-name: nawa-chat;
@@ -7,7 +7,7 @@
   font-family: var(--gs-font-sans);
   background: var(--sidebar-background);
 }
-.ex-inspector .ws-chat.workspace-chat-main.nawa-chat-panel {
+.ex-inspector .ws-chat.nawa-chat-panel {
   background: var(--sidebar-background);
 }
 .nawa-chat-panel .ai-panel-resizer {
@@ -45,7 +45,7 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
 .nawa-chat-panel > .ws-chat-scroll {
   background: var(--sidebar-background);
 }
-.nawa-chat-header.ai-panel-header {
+.nawa-chat-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -130,7 +130,7 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .chat-session-toolbar {
+.nawa-chat-panel .chat-session-toolbar {
   flex: none;
   gap: 6px;
   padding: 8px 12px;
@@ -139,7 +139,7 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   font: 12px/1.4 var(--gs-font-sans);
   background: var(--sidebar-background);
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .nawa-chat-conversation-row {
+.nawa-chat-panel .nawa-chat-conversation-row {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -165,10 +165,8 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
 .nawa-chat-context-toolbar .nawa-workspace-index {
   margin: 0 auto 0 0;
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .ai-chat,
-.workspace-chat-main.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main)
-  .ws-chat-scroll
-  .ws-chat-log {
+.nawa-chat-panel .ai-chat,
+.nawa-chat-panel .ws-chat-scroll .ws-chat-log {
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -177,10 +175,8 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   background: var(--sidebar-background);
   zoom: var(--ai-font-zoom, 1);
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .ai-msg,
-.workspace-chat-main.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main)
-  .ws-chat-scroll
-  .ws-chat-msg {
+.nawa-chat-panel .ai-msg,
+.nawa-chat-panel .ws-chat-scroll .ws-chat-msg {
   min-width: 0;
   margin: 0;
   font-size: 16px;
@@ -188,31 +184,24 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   color: var(--color-text-primary);
   overflow-wrap: anywhere;
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .ai-msg-user,
-.workspace-chat-main.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main)
-  .ws-chat-scroll
-  .ws-chat-user {
+.nawa-chat-panel .ai-msg-user,
+.nawa-chat-panel .ws-chat-scroll .ws-chat-user {
   align-self: flex-end;
   max-width: 80%;
   padding: 8px 16px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--radius-16);
   background: var(--color-bg-subtle);
   line-height: 1.5;
   white-space: pre-wrap;
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .chat-question-row > .ai-msg-user,
-.workspace-chat-main.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main)
-  .ws-chat-scroll
-  .chat-question-row
-  > .ws-chat-user {
+.nawa-chat-panel .chat-question-row > .ai-msg-user,
+.nawa-chat-panel .ws-chat-scroll .chat-question-row > .ws-chat-user {
   max-width: 100%;
   box-sizing: border-box;
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .ai-msg-assistant,
-.workspace-chat-main.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main)
-  .ws-chat-scroll
-  .ws-chat-assistant {
+.nawa-chat-panel .ai-msg-assistant,
+.nawa-chat-panel .ws-chat-scroll .ws-chat-assistant {
   align-self: stretch;
   max-width: 100%;
   padding: 0;
@@ -221,9 +210,8 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   background: none;
   white-space: normal;
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .ai-composer,
-.workspace-chat-main.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main)
-  .ws-chat-composer {
+.nawa-chat-panel .ai-composer,
+.nawa-chat-panel .ws-chat-composer {
   flex: none;
   /* Same as the workspace composer capsule in directory-chat.css (10px 12px 14px). */
   padding: 10px 12px 14px;
@@ -233,20 +221,20 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   font-family: var(--gs-font-sans);
   zoom: var(--ai-font-zoom, 1);
 }
-.workspace-chat-main.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .ws-chat-footer {
+.nawa-chat-panel .ws-chat-footer {
   border: 0;
   background: var(--sidebar-background);
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .ai-input-box {
+.nawa-chat-panel .ai-input-box {
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-16);
   background: var(--color-bg-page);
   box-shadow: 0 2px 8px color-mix(in srgb, var(--color-text-primary) 6%, transparent);
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .ai-input-box:focus-within {
+.nawa-chat-panel .ai-input-box:focus-within {
   border-color: var(--accent);
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .ai-input-box textarea {
+.nawa-chat-panel .ai-input-box textarea {
   display: block;
   box-sizing: border-box;
   width: 100%;
@@ -255,29 +243,27 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   padding: 0 14px;
   margin: 12px 0 4px;
   border: 0;
-  border-radius: 16px 16px 0 0;
+  border-radius: var(--radius-16) var(--radius-16) 0 0;
   resize: none;
   color: var(--color-text-primary);
   background: none;
   font: 16px/24px var(--gs-font-sans);
   overflow-y: auto;
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main)
-  .ai-input-box
-  textarea:is(:focus, :focus-visible) {
+.nawa-chat-panel .ai-input-box textarea:is(:focus, :focus-visible) {
   outline: none;
   box-shadow: none;
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .ai-input-box textarea::placeholder {
+.nawa-chat-panel .ai-input-box textarea::placeholder {
   color: var(--text-placeholder);
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .ai-input-footer {
+.nawa-chat-panel .ai-input-footer {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 4px 8px 8px 10px;
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .ai-send-btn {
+.nawa-chat-panel .ai-send-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -287,50 +273,46 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   margin-inline-start: auto;
   padding: 0;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   color: var(--color-bg-page);
   background: var(--color-text-primary);
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .ai-send-btn img,
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .ai-send-btn svg {
+.nawa-chat-panel .ai-send-btn img,
+.nawa-chat-panel .ai-send-btn svg {
   display: block;
   width: 20px;
   height: 20px;
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .ai-send-btn:disabled {
+.nawa-chat-panel .ai-send-btn:disabled {
   opacity: 0.35;
   cursor: default;
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .ai-send-btn:hover:not(:disabled) {
+.nawa-chat-panel .ai-send-btn:hover:not(:disabled) {
   opacity: 0.85;
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main)
-  .ai-input-footer
-  .nawa-chat-model-control {
+.nawa-chat-panel .ai-input-footer .nawa-chat-model-control {
   flex: 1;
   min-width: 0;
   padding: 0;
   border: 0;
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .nawa-chat-model-label select {
+.nawa-chat-panel .nawa-chat-model-label select {
   border-color: var(--color-border-default);
   color: var(--color-text-primary);
   background: var(--color-bg-page);
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .nawa-composer-controls {
+.nawa-chat-panel .nawa-composer-controls {
   display: flex;
   flex: 1;
   min-width: 0;
 }
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .ai-msg-error,
-.workspace-chat-main.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main)
-  .ws-chat-scroll
-  .ws-chat-error {
+.nawa-chat-panel .ai-msg-error,
+.nawa-chat-panel .ws-chat-scroll .ws-chat-error {
   color: var(--danger);
 }
 
 /* Every chat keeps the draft above its attachment and send actions. */
-.nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .ai-input-box.ai-input-inline {
+.nawa-chat-panel .ai-input-box.ai-input-inline {
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr) 38px;
   grid-template-areas: 'draft draft draft' 'add model send';
@@ -338,7 +320,7 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   gap: 8px;
   min-height: 58px;
   padding: 12px;
-  border-radius: 24px;
+  border-radius: var(--radius-24);
   background: var(--color-bg-subtle);
   border: 1px solid var(--color-border-default);
   box-shadow: none;
@@ -399,7 +381,7 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   min-height: 38px;
   margin: 0;
   padding: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
 }
 .nawa-chat-panel .ai-input-inline :is(.nawa-composer-add, .ai-attach-btn),
 .nawa-composer-add-anchor {
@@ -413,7 +395,7 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   height: 34px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: transparent;
   color: var(--text);
   cursor: pointer;
@@ -437,7 +419,7 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   display: grid;
   padding: 5px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--text) 16%, transparent);
@@ -458,7 +440,7 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   margin: 0;
   padding: 7px 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: transparent;
   color: inherit;
   text-align: start;
@@ -491,7 +473,7 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   margin-bottom: 6px;
 }
 @container nawa-chat (max-width: 440px) {
-  .nawa-chat-panel:is(.ai-panel, .copilot, .workspace-chat-main) .ai-input-box.ai-input-inline {
+  .nawa-chat-panel .ai-input-box.ai-input-inline {
     gap: 6px;
     padding: 10px;
   }
@@ -551,7 +533,7 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   max-inline-size: 200px;
   padding: 4px 6px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   color: var(--text-secondary);
   background: transparent;
   font: 12px/1.5 var(--gs-font-sans);

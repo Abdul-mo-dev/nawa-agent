@@ -14,7 +14,7 @@
   padding: 10px 12px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   box-shadow: var(--shadow-modal-strong);
   color: var(--text);
   text-align: start;
@@ -104,7 +104,7 @@
   padding: 9px 14px;
   border: none;
   border-top: 1px solid var(--border);
-  border-radius: 0 0 8px 8px;
+  border-radius: 0 0 var(--radius-8) var(--radius-8);
   background: none;
   color: var(--text);
   font-size: 12.5px;
