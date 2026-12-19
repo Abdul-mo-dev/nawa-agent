@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Lang } from '@nawa/i18n'
 import {
+  FluentIcon,
   ChatComposerMenu,
   ChatSkillsMenu,
   subscribeModelSettingsRefresh,
@@ -122,18 +123,7 @@ export function AgentTaskOptionsMenu({
         disabled={disabled}
         onOpen={() => void refresh()}
         panelClassName="agent-task-options"
-        icon={
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            aria-hidden="true"
-          >
-            <path d="M2 4h12M2 8h12M2 12h12M5 2v4M11 6v4M7 10v4" />
-          </svg>
-        }
+        icon={<FluentIcon name="Options" size={16} />}
       >
         {(closeMenu) => (
           <>

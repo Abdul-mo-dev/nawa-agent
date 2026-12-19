@@ -2,6 +2,7 @@
  * top-center pill that auto-dismisses. The status bar stays the durable log.
  * Trigger via showToast from './toast-bus' (kept component-only here so React
  * Fast Refresh works in dev). */
+import { FluentIcon } from '@nawa/ui'
 import { useEffect, useState } from 'react'
 import { setToastEmitter, type ToastData } from './toast-bus'
 
@@ -38,29 +39,10 @@ export function ToastHost() {
   if (!toast) return null
   return (
     <div className={`app-toast ${toast.kind}${visible ? ' show' : ''}`} role="status">
-      <svg
+      <FluentIcon
+        name={toast.kind === 'success' ? 'CheckmarkCircle' : 'ErrorCircle'}
         className="app-toast-icon"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden
-      >
-        {toast.kind === 'success' ? (
-          <>
-            <circle cx="12" cy="12" r="9" />
-            <path d="m8.2 12.3 2.6 2.6 5-5" />
-          </>
-        ) : (
-          <>
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 7.5v5.3" />
-            <path d="M12 16.4v.1" />
-          </>
-        )}
-      </svg>
+      />
       {toast.text}
     </div>
   )

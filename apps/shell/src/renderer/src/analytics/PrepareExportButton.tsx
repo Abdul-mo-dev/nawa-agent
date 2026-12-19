@@ -1,5 +1,6 @@
 import { useSidebarText } from '../explorer/sidebar-i18n'
 import { useRef } from 'react'
+import { Icon } from '../explorer/Icons'
 
 /** The existing directory chat owns the agent run, progress, cancellation and results. */
 export function PrepareExportButton({
@@ -37,6 +38,7 @@ export function PrepareExportButton({
         })
       }}
     >
+      <Icon name="download" size={16} />
       {s('Prepare & export')}
     </button>
   )

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { SOURCE_LABELS, SourceStatusDetails, SourceStatusMenu, sourceStateLabel } from '@nawa/ui'
 import type { SourceView } from '../../shared/source-api'
 import type { DirectoryEvidence } from '../../shared/directory-evidence'
@@ -7,15 +7,23 @@ import { chatUxLabels } from './i18n/strings-chat-ux'
 import { requestSourceManagement } from './source-management-events'
 import './source-management.css'
 
+type SourceMenuRenderer = (menu: {
+  summary: string
+  count: number
+  content(close: () => void): ReactNode
+}) => ReactNode
+
 /** Displays the same catalog/preparation facts supplied to request preparation. */
 function SourceStatusContent({
   paths,
   disabled = false,
   management = false,
+  renderMenu,
 }: {
   paths: readonly string[]
   disabled?: boolean
   management?: boolean
+  renderMenu?: SourceMenuRenderer
 }) {
   const { lang, dateLocale } = useI18n(),
     labels = SOURCE_LABELS[lang]
@@ -296,27 +304,33 @@ function SourceStatusContent({
   )
   if (management)
     return <div className="chat-source-status-body nawa-source-management">{content}</div>
+  const menuContent = (close: () => void) => (
+    <>
+      {content}
+      <button
+        type="button"
+        onClick={() => {
+          close()
+          requestSourceManagement(JSON.parse(key))
+        }}
+      >
+        {ux.sourceManagement}
+      </button>
+    </>
+  )
+  if (renderMenu) return renderMenu({ summary, count, content: menuContent })
   return (
     <SourceStatusMenu lang={lang} summary={summary} compactSummary={String(count)}>
-      {(close) => (
-        <>
-          {content}
-          <button
-            type="button"
-            onClick={() => {
-              close()
-              requestSourceManagement(JSON.parse(key))
-            }}
-          >
-            {ux.sourceManagement}
-          </button>
-        </>
-      )}
+      {menuContent}
     </SourceStatusMenu>
   )
 }
 
-export function SourceStatusBar(props: { paths: readonly string[]; disabled?: boolean }) {
+export function SourceStatusBar(props: {
+  paths: readonly string[]
+  disabled?: boolean
+  renderMenu?: SourceMenuRenderer
+}) {
   return <SourceStatusContent {...props} />
 }
 

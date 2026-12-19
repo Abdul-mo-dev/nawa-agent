@@ -267,6 +267,37 @@ it('reopens Workspace Chat from navigation while retaining its draft and sources
   expect(window.aiOfficeTabs.activate).toHaveBeenCalledWith('home')
 })
 
+it('uses adjacent Workspace Agent and General Agent destinations and preserves both drafts', async () => {
+  vi.stubGlobal('nawaGeneralAgent', { list: async () => [], onChanged: () => () => {} })
+  await render()
+  await select(notes)
+  const workspace = host.querySelector<HTMLButtonElement>('[data-testid="shell-show-chat"]')!
+  const agent = host.querySelector<HTMLButtonElement>('[data-testid="shell-destination-chat"]')!
+  expect(workspace.textContent).toBe('Workspace Agent')
+  expect(workspace.nextElementSibling).toBe(agent)
+  expect(host.querySelector('[data-testid="shell-destination-files"]')).toBeNull()
+  const workspaceDraft = host.querySelector<HTMLTextAreaElement>(
+    '[aria-label="Fixture chat draft"]',
+  )!
+  workspaceDraft.value = 'Workspace draft'
+  await act(async () => agent.click())
+  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('agent')
+  expect(agent.getAttribute('aria-current')).toBe('page')
+  const agentDraft = host.querySelector<HTMLTextAreaElement>('[aria-label="Fixture agent draft"]')!
+  agentDraft.value = 'General draft'
+  await act(async () => workspace.click())
+  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('files')
+  expect(workspace.getAttribute('aria-current')).toBe('page')
+  expect(agent.hasAttribute('aria-current')).toBe(false)
+  expect(host.querySelector<HTMLElement>('.nawa-workspace-control-panel')!.hidden).toBe(false)
+  expect(workspaceDraft.value).toBe('Workspace draft')
+  expect(host.querySelector('[data-chat-paths]')!.getAttribute('data-chat-paths')).toBe(
+    JSON.stringify([notes.path]),
+  )
+  await act(async () => agent.click())
+  expect(agentDraft.value).toBe('General draft')
+})
+
 it('keeps Add folder reachable when navigation automatically collapses in a narrow window', async () => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 820 })
   Object.assign(window.aiOffice, { pickWorkspaceFolder: vi.fn(async () => null) })
@@ -387,7 +418,7 @@ it('routes model and editor deep links into the embedded Settings page', async (
   expect(window.aiOfficeTabs.activate).not.toHaveBeenCalled()
 })
 
-it('validates source-management handoffs and opens the selected sources from More actions', async () => {
+it('validates source-management handoffs and opens the selected sources from Sources', async () => {
   await render()
   await act(async () =>
     window.dispatchEvent(
@@ -412,7 +443,7 @@ it('validates source-management handoffs and opens the selected sources from Mor
     panel.dispatchEvent(new Event('cancel', { bubbles: true, cancelable: true })),
   )
   await select(notes)
-  await act(async () => host.querySelector<HTMLButtonElement>('.ex-file-options')!.click())
+  await act(async () => host.querySelector<HTMLButtonElement>('.ex-sources-menu')!.click())
   await click('RAG & Analytics · Sources')
   expect(document.querySelector('dialog[open]')?.textContent).toContain('notes.docx')
   expect(sourceStatuses).toHaveBeenLastCalledWith([notes.path], false)
@@ -464,13 +495,14 @@ it('indexes a checked file in another registered root with its own scope and blo
       .click(),
   )
   await select(archived)
-  const index = host.querySelector<HTMLButtonElement>('.ex-command-bar .nawa-index-selected')!
-  expect(index.disabled).toBe(false)
+  const sources = host.querySelector<HTMLButtonElement>('.ex-sources-menu')!
+  expect(sources.disabled).toBe(false)
   expect(JSON.parse(localStorage.getItem(LAST_LOCATION_KEY)!)).toEqual({
     kind: 'folder',
     path: archive,
   })
-  await act(async () => index.click())
+  await act(async () => sources.click())
+  await click('Index for file chat')
   expect(indexSelected).toHaveBeenCalledExactlyOnceWith(archive, [archived.path], true)
   expect(prepareSelected).toHaveBeenCalledExactlyOnceWith(archive, [archived.path])
   await act(async () =>
@@ -479,7 +511,8 @@ it('indexes a checked file in another registered root with its own scope and blo
       .click(),
   )
   await select(sales, true)
-  expect(index.disabled).toBe(true)
+  await act(async () => sources.click())
+  expect(action('Index for file chat').disabled).toBe(true)
   expect(indexSelected).toHaveBeenCalledTimes(1)
 })
 
@@ -582,10 +615,9 @@ it('opens documents without changing checked sources and offers an explicit clea
   const selection = host.querySelector('.ex-selection-count')!
   expect(selection.textContent).toContain('1 selected')
   expect(selection.querySelector('button')).toBeNull()
-  await act(async () => host.querySelector<HTMLButtonElement>('.ex-file-options')!.click())
-  expect(action('Chat with this file')).toBeDefined()
-  expect(action('Refresh')).toBeDefined()
-  await click('Clear selection')
+  expect(host.querySelector('.ex-command-bar [aria-label="Cut"]')).not.toBeNull()
+  await act(async () => host.querySelector<HTMLButtonElement>('.ex-clear-selection')!.click())
+  expect(host.querySelector('.ex-command-bar [aria-label="Cut"]')).toBeNull()
   expect(host.querySelector('.ex-selection-count')?.textContent).toContain('0 selected')
   expect(host.querySelector('[data-chat-paths]')?.getAttribute('data-chat-paths')).toBe('[]')
 })
@@ -686,8 +718,7 @@ it('respects later file choices while a recursive folder selection is loading', 
 
 it('lets Clear selection cancel even a pending folder with no checked files yet', async () => {
   const { check, finish } = await selectWhileLoading()
-  await act(async () => host.querySelector<HTMLButtonElement>('.ex-file-options')!.click())
-  await click('Clear selection')
+  await act(async () => host.querySelector<HTMLButtonElement>('.ex-clear-selection')!.click())
   await act(async () => finish())
   expect(check.indeterminate).toBe(false)
   expect(check.hasAttribute('aria-busy')).toBe(false)
@@ -721,8 +752,10 @@ it('keeps global settings and duplicate sorting choices out of Files More', asyn
   await render()
   await act(async () => host.querySelector<HTMLButtonElement>('.ex-file-options')!.click())
   expect(action('Open file')).toBeDefined()
-  expect(action('Create folder')).toBeDefined()
-  expect(action('Refresh')).toBeDefined()
+  expect(action('Create folder')).toBeUndefined()
+  expect(action('Refresh')).toBeUndefined()
+  expect(action('RAG & Analytics · Sources')).toBeUndefined()
+  expect(action('Compact spacing')).toBeUndefined()
   expect(action('Knowledge')).toBeUndefined()
   expect(action('Models')).toBeUndefined()
   expect(document.querySelector('.ex-menu')?.textContent).not.toContain('Sort:')
@@ -734,6 +767,9 @@ it('keeps global settings and duplicate sorting choices out of Files More', asyn
   })
   expect(document.querySelector('.ex-menu')).toBeNull()
   expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-file-menu="view"]')!.click())
+  expect(host.querySelector('.ex-menu')?.textContent).toContain('Compact spacing')
+  expect(action('Reset file view')).toBeDefined()
 })
 
 it.each(['recent', 'starred'] as const)(

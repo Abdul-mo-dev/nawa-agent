@@ -1,3 +1,4 @@
+import { FluentIcon } from './fluent-icons'
 // Modified for Nawa: product branding and upgrade compatibility.
 import type { ReactNode } from 'react'
 import { htmlDir, type Lang } from '@nawa/i18n'
@@ -26,20 +27,7 @@ export function ChatNewButton({
       disabled={disabled}
       onClick={onClick}
     >
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 16 16"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.25"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M7 2.5H3A1.5 1.5 0 0 0 1.5 4v7A1.5 1.5 0 0 0 3 12.5h2V15l3-2.5h4a1.5 1.5 0 0 0 1.5-1.5V8" />
-        <path d="M11.5 1.5v5M9 4h5" />
-      </svg>
+      <FluentIcon name="ChatAdd" size={16} />
     </button>
   )
 }
@@ -92,20 +80,7 @@ export function ChatPanelHeader({
             data-tip={collapseLabel}
             onClick={onCollapse}
           >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.25"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="1.5" y="2.5" width="13" height="11" rx="1" />
-              <path d="M5 2.5v11M11 5.5 8.5 8 11 10.5" />
-            </svg>
+            <FluentIcon name="PanelLeftContract" size={16} />
           </button>
         )}
       </div>

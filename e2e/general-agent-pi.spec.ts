@@ -86,8 +86,8 @@ test('General agent from Chat asks before executing a command, then returns its 
       'http://127.0.0.1:' + address.port + '/v1',
     )
     await page.screenshot({ path: test.info().outputPath('home.png') })
-    const mode = page.locator('.nawa-workspace-panel:not([hidden]) .nawa-chat-mode')
-    await mode.selectOption('agent')
+    const agent = page.getByTestId('shell-destination-chat')
+    await agent.click()
     await page
       .getByRole('textbox', { name: 'Message Nawa', exact: true })
       .fill('Create proof.txt with a shell command and check its contents.')
@@ -103,7 +103,7 @@ test('General agent from Chat asks before executing a command, then returns its 
     await page.screenshot({ path: test.info().outputPath('agent-review.png') })
     await disclosure.click()
     const route = page.getByTestId('shell-show-chat')
-    await mode.selectOption('workspace')
+    await route.click()
     await expect(approval).toBeHidden()
     await expect(page.getByTestId('shell-activity')).toHaveAccessibleName(/waiting/i)
     const note = join(launched.userDataDir, 'layout-note.md')
@@ -115,8 +115,7 @@ test('General agent from Chat asks before executing a command, then returns its 
     await editor.keyboard.type(' unsaved text')
     await expect(editor.locator('.doc-editor')).toContainText('unsaved text')
     await expect(page.getByTestId('shell-activity')).toHaveAccessibleName(/waiting/i)
-    await route.click()
-    await mode.selectOption('agent')
+    await agent.click()
     await expect(approval).toContainText('proof.txt')
     await expect(disclosure).toHaveAttribute('aria-expanded', 'false')
     const cwd = await page.evaluate(async () => (await window.nawaGeneralAgent.list())[0].cwd)
@@ -127,7 +126,7 @@ test('General agent from Chat asks before executing a command, then returns its 
         BrowserWindow.getAllWindows()[0].setContentSize(value, 550)
       }, width)
       await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width)
-      if (!(await page.locator('.nawa-workspace-control-panel').isVisible())) await route.click()
+      if (!(await page.locator('.nawa-workspace-control-panel').isVisible())) await agent.click()
       await page.screenshot({ path: test.info().outputPath('agent-' + width + '.png') })
       await expect(
         approval.getByRole('button', { name: 'Allow once' }),

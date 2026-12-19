@@ -1,4 +1,10 @@
-import { ChatToolActivity, ChatScrollArea, ChatComposerToolbar, useChatScroll } from '@nawa/ui'
+import {
+  FluentIcon,
+  ChatToolActivity,
+  ChatScrollArea,
+  ChatComposerToolbar,
+  useChatScroll,
+} from '@nawa/ui'
 import { useChatSkills, ChatSkillsMenu, ChatSkillChips } from '@nawa/ui'
 import { imageGenerationAvailable } from '@nawa/ai-provider/browser'
 // Modified for Nawa: product branding and upgrade compatibility.
@@ -151,12 +157,7 @@ function AttachmentList({
         data-tip={removeLabel}
         aria-label={removeLabel}
       >
-        <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
-          <path
-            d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
-            fill="currentColor"
-          />
-        </svg>
+        <FluentIcon name="Dismiss" size={16} />
       </button>
     )
   return (
@@ -1443,9 +1444,7 @@ export function AiPanel({
                   <span className="ai-intent-card-title">{t(title)}</span>
                   {intent === kind && (
                     <span className="ai-intent-card-check" aria-hidden>
-                      <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-                        <path d="M2 5.2l2.2 2.2L8 3" />
-                      </svg>
+                      <FluentIcon name="Checkmark" size={10} />
                     </span>
                   )}
                 </button>
@@ -1561,21 +1560,7 @@ function ToolChipList({ tools }: { tools: ToolActivity[] }) {
 }
 
 function IconClock(): ReactElement {
-  return (
-    <svg
-      width="12"
-      height="12"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.3"
-      strokeLinecap="round"
-      aria-hidden
-    >
-      <circle cx="8" cy="8" r="6" />
-      <path d="M8 4.8V8l2.2 1.6" />
-    </svg>
-  )
+  return <FluentIcon name="Clock" size={12} />
 }
 
 /** Nawa brand mark, inline for crisp device-resolution rendering */

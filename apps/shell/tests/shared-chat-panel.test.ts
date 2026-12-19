@@ -57,6 +57,8 @@ function App({
         onHelp: vi.fn(),
       }),
       createElement('aside', { id: 'shell-section-panel', hidden: section === null }, section),
+      createElement('button', { onClick: () => setMode('workspace') }, 'Workspace Agent'),
+      createElement('button', { onClick: () => setMode('agent') }, 'General Agent'),
       ...['Reports', 'Archive'].map((name) =>
         createElement(
           'button',
@@ -69,7 +71,6 @@ function App({
     createElement(WorkspaceControlPanel, {
       presentation: drawer ? 'inspector' : 'main',
       mode,
-      onModeChange: setMode,
       historyAnchor,
       historyOpen,
       onHistoryOpenChange: setHistoryOpen,
@@ -257,11 +258,7 @@ afterEach(async () => {
 
 const active = () => host.querySelector<HTMLElement>('.nawa-workspace-panel:not([hidden])')!
 const switchMode = async (mode: ChatMode) =>
-  act(async () => {
-    const select = active().querySelector<HTMLSelectElement>('select[aria-label="Chat mode"]')!
-    select.value = mode
-    select.dispatchEvent(new Event('change', { bubbles: true }))
-  })
+  click(mode === 'workspace' ? 'Workspace Agent' : 'General Agent')
 const typeDraft = async (text: string) =>
   act(async () => {
     const textarea = active().querySelector('textarea')!
@@ -306,7 +303,7 @@ it('shares the main panel while preserving drafts and a rail-owned history popup
   expect(active().contains(agent)).toBe(true)
   expect(host.querySelectorAll('.nawa-workspace-chat-header .nawa-chat-new')).toHaveLength(1)
   expect(host.querySelectorAll('.nawa-chat-history')).toHaveLength(0)
-  expect(active().querySelector('.nawa-composer-toolbar .nawa-chat-mode')).not.toBeNull()
+  expect(active().querySelector('.nawa-composer-toolbar .nawa-chat-mode')).toBeNull()
   expect(
     active().querySelector('.nawa-composer-model select[aria-label="Chat model"]'),
   ).not.toBeNull()
@@ -439,11 +436,9 @@ it('dismisses only the resource menu on Escape and returns focus inside the draw
   const trigger = active().querySelector<HTMLButtonElement>('.nawa-composer-add')!
   await act(async () => trigger.click())
   const menu = active().querySelector<HTMLElement>('.nawa-chat-context-menu')!
-  const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+  const items = [...menu.querySelectorAll<HTMLButtonElement>('.nawa-context-actions button')]
   expect(document.activeElement).toBe(items[0])
-  await act(async () =>
-    items[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })),
-  )
+  await act(async () => items[1].focus())
   expect(document.activeElement).toBe(items[1])
   await act(async () =>
     items[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),

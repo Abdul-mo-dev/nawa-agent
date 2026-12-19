@@ -4,14 +4,12 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createDraftApi } from './helpers/draft-api'
 import { GeneralAgentChat } from '../src/renderer/src/general-agent/GeneralAgentChat'
-import { ChatModeContext } from '../src/renderer/src/explorer/chat-mode'
 import type { AgentChat, GeneralAgentApi } from '../src/shared/general-agent-api'
 import type { AgentDraftSettings } from '../src/shared/general-agent-draft'
 import { defaultAiSettings } from '@nawa/ai-provider'
 import type { ChatArtifactResult } from '../src/shared/chat-artifacts'
 
 const sessionsChanged = vi.fn()
-const modeChanged = vi.fn()
 const defaultTaskOptions = {
   reasoning: 'default',
   projectInstructions: true,
@@ -72,19 +70,12 @@ const renderPanel = async (
   request?: { key: number; id: string | null },
 ) =>
   act(async () =>
-    root.render(
-      createElement(
-        ChatModeContext.Provider,
-        { value: { mode: 'agent', onChange: modeChanged } },
-        createElement(StrictMode, {}, createElement(Panel, { workspaceFolder, request })),
-      ),
-    ),
+    root.render(createElement(StrictMode, {}, createElement(Panel, { workspaceFolder, request }))),
   )
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   localStorage.clear()
   delete window.nawaChatSkills
-  modeChanged.mockClear()
   record = {
     id: 'session',
     title: 'New chat',
@@ -666,19 +657,15 @@ it('keeps the draft and prevents execution when the opened folder cannot be appl
   expect(host.querySelector('textarea')?.value).toBe('Create a summary in this workspace')
 })
 
-it('keeps chat mode, model and optional controls together above the composer', async () => {
-  const mode = host.querySelector<HTMLSelectElement>('select[aria-label="Chat mode"]')!
+it('keeps the model above the composer without a chat mode selector', async () => {
+  expect(host.querySelector('select[aria-label="Chat mode"]')).toBeNull()
   const model = host.querySelector<HTMLSelectElement>('select[aria-label="Chat model"]')!
   const composer = host.querySelector('.ai-input-box')!
   const toolbar = host.querySelector('.nawa-composer-toolbar')!
-  expect(toolbar.contains(mode)).toBe(true)
   expect(toolbar.contains(model)).toBe(true)
-  expect(composer.contains(mode)).toBe(false)
   expect(composer.contains(model)).toBe(false)
   expect(model.closest('.nawa-composer-model')).not.toBeNull()
   expect(toolbar.compareDocumentPosition(composer)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-  await select('Chat mode', 'workspace')
-  expect(modeChanged).toHaveBeenCalledWith('workspace')
   expect(api.create).not.toHaveBeenCalled()
   expect(api.send).not.toHaveBeenCalled()
 })

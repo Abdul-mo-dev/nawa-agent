@@ -1,7 +1,9 @@
+import { FluentIcon } from './fluent-icons'
 import type { Lang } from '@nawa/i18n'
 import { ChatComposerMenu } from './ChatComposerMenu'
 import { CHAT_LABELS } from './ChatMessageActions'
 import { IconBranch } from './icons'
+import type { ReactNode } from 'react'
 
 export function ChatBranchMenu({
   lang,
@@ -9,14 +11,18 @@ export function ChatBranchMenu({
   activeId,
   disabled = false,
   onSelect,
+  header = false,
+  actions,
 }: {
   lang: Lang
   versions: readonly { id: string; label: string }[]
   activeId: string | undefined
   disabled?: boolean
   onSelect(id: string): void
+  header?: boolean
+  actions?: (close: () => void) => ReactNode
 }) {
-  if (versions.length < 2) return null
+  if (versions.length < 2 && !actions) return null
   const selected = versions.findIndex((version) => version.id === activeId)
   const labels = CHAT_LABELS[lang]
   return (
@@ -24,15 +30,18 @@ export function ChatBranchMenu({
       lang={lang}
       label={labels.versions}
       summary={
-        selected < 0
-          ? labels.versions
-          : `\u2066${selected + 1} / ${versions.length}\u2069 · ${versions[selected]!.label}`
+        header && selected >= 0 && versions.length > 1
+          ? `\u2066${selected + 1}/${versions.length}\u2069`
+          : selected < 0 || header
+            ? labels.versions
+            : `\u2066${selected + 1} / ${versions.length}\u2069 · ${versions[selected]!.label}`
       }
       icon={<IconBranch size={14} />}
-      className="chat-composer-versions"
+      className={`chat-composer-versions${header ? ' chat-header-versions' : ''}`}
       panelClassName="chat-composer-branches-menu"
       disabled={disabled}
       role="menu"
+      placement={header ? 'below' : 'above'}
     >
       {(close) => (
         <div className="chat-composer-branch-options" role="none">
@@ -55,12 +64,13 @@ export function ChatBranchMenu({
                 </bdi>{' '}
                 · <bdi>{version.label}</bdi>
               </span>
-              <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-                <circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" />
-                {version.id === activeId && <circle cx="8" cy="8" r="2.5" fill="currentColor" />}
-              </svg>
+              <FluentIcon
+                name={version.id === activeId ? 'RadioButtonSelected' : 'RadioButton'}
+                size={14}
+              />
             </button>
           ))}
+          {actions?.(close)}
         </div>
       )}
     </ChatComposerMenu>

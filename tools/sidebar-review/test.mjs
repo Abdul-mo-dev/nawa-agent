@@ -81,9 +81,9 @@ try {
     'Selected files stay in the main panel',
     (await page.locator('.ws-chat-scope').count()) === 0,
   )
-  await page.getByRole('button', { name: 'More chat options', exact: true }).click()
+  await page.getByRole('button', { name: 'Chat context', exact: true }).click()
   check(
-    'Prepare/export is available in More',
+    'Prepare/export is available in Chat context',
     await visible(page.getByRole('button', { name: 'Prepare & export', exact: true })),
   )
   const beforeExportModels = await page.evaluate(() => window.sidebarFixture.state.requests.length)

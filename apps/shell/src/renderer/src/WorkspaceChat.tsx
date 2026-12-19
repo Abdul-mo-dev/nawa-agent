@@ -16,7 +16,6 @@ import {
   type RefObject,
 } from 'react'
 import { ChatHeaderTarget } from './explorer/chat-header'
-import { ChatModeSelector } from './explorer/chat-mode'
 import { createPortal } from 'react-dom'
 import {
   UniversalChatPanel,
@@ -49,6 +48,7 @@ import type {
 } from '../../shared/conversation-api'
 import type { DirectoryCitation } from '../../shared/directory-evidence'
 import { directoryCommitText } from '../../shared/directory-actions-api'
+import { fileCapabilities } from '../../shared/file-capabilities'
 import { isWithin } from './explorer/model'
 import { selectionKey, selectionSnapshot } from '../../application/ai/directory-selection'
 import { createShellTransport } from './ai/transport'
@@ -413,13 +413,6 @@ function HistoryWorkspace(props: WorkspaceChatProps) {
             {s('Retry opening history')}
           </button>
         )}
-        <footer className="ws-chat-footer">
-          <div className="nawa-conversation-footer-content">
-            <div className="ws-chat-composer">
-              <ChatModeSelector />
-            </div>
-          </div>
-        </footer>
       </section>
     )
   return (
@@ -628,6 +621,9 @@ function DirectoryChat({
     workflow.getSnapshot,
   )
   const needsReview = !!approvalState || !!workflowState?.interaction
+  const hasActivityReview = messages.some(
+    (message) => message.id === activityMessageId && !!message.activity,
+  )
   usePanelActivity(
     'ai',
     'conversation',
@@ -866,16 +862,17 @@ function DirectoryChat({
       {(closeMenu) => (
         <>
           {headerTarget?.panelActions(closeMenu)}
-          <button
-            role="menuitem"
-            type="button"
-            className="set-btn nawa-chat-export"
-            disabled={!messages.length}
-            onClick={() => exportConversation(data.title, messages, 'md')}
-          >
-            <Icon name="download" size={16} />
-            {labels.export}
-          </button>
+          {!!messages.length && (
+            <button
+              role="menuitem"
+              type="button"
+              className="set-btn nawa-chat-export"
+              onClick={() => exportConversation(data.title, messages, 'md')}
+            >
+              <Icon name="download" size={16} />
+              {labels.export}
+            </button>
+          )}
           {headerTarget?.historyOpen === undefined && (
             <button
               role="menuitem"
@@ -890,29 +887,6 @@ function DirectoryChat({
               {s('Manage history')}
             </button>
           )}
-          <PrepareExportButton
-            menuItem
-            paths={selection.files}
-            folder={folder}
-            disabled={busy || transitioning || !!selectionIssue}
-            onPrepare={(paths, opened) => {
-              closeMenu()
-              void send({ paths, folder: opened })
-            }}
-          />
-          {!headerTarget && (
-            <button
-              role="menuitem"
-              type="button"
-              className="set-btn"
-              onClick={() => {
-                closeMenu()
-                onHide()
-              }}
-            >
-              {s('Hide chat')}
-            </button>
-          )}
           <button type="button" role="menuitem" onClick={() => setDetailsOpen(true)}>
             <Icon name="info" size={16} />
             {s('Conversation details')}
@@ -920,6 +894,60 @@ function DirectoryChat({
         </>
       )}
     </ChatOptionsMenu>
+  )
+  const canUndo = activeVersion?.kind === 'delete' && activeVersion.parentVersionId
+  const versionsAction = (
+    <ChatBranchMenu
+      lang={lang}
+      header
+      versions={data.versions ?? []}
+      activeId={data.activeVersionId}
+      disabled={busy || actionPending || transitioning}
+      onSelect={(id) => void switchVersion(id).catch((cause) => setNotice(messageText(cause)))}
+      actions={
+        canUndo || data.sourceConversationId || explanationOnly
+          ? (close) => (
+              <>
+                {canUndo && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="chat-composer-branch-option"
+                    onClick={() => {
+                      close()
+                      void switchVersion(activeVersion.parentVersionId!).catch((cause) =>
+                        setNotice(messageText(cause)),
+                      )
+                    }}
+                  >
+                    {labels.undoChat}
+                  </button>
+                )}
+                {data.sourceConversationId && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="chat-composer-branch-option chat-session-source"
+                    onClick={() => {
+                      close()
+                      void manage(async () => {
+                        onActivate(await window.nawaHistory.get(data.sourceConversationId!))
+                      }).catch((cause) => setNotice(messageText(cause)))
+                    }}
+                  >
+                    {labels.original} · {labels.currentFiles}
+                  </button>
+                )}
+                {explanationOnly && (
+                  <span className="chat-session-source">
+                    {labels.regenerate} · {s('No file changes')}
+                  </span>
+                )}
+              </>
+            )
+          : undefined
+      }
+    />
   )
   const saveStatus = s(
     buffer.error ? 'Save needs attention' : buffer.dirty ? 'Saving locally…' : 'Saved locally',
@@ -937,51 +965,6 @@ function DirectoryChat({
   )
   const before = (
     <>
-      {session.folder !== folder && (
-        <p className="ws-chat-notice" role="status">
-          {s('Conversation source')}: <bdi>{session.folder}</bdi>.{' '}
-          {s('The current selection applies to new messages.')}
-        </p>
-      )}
-
-      {(data.sourceConversationId ||
-        explanationOnly ||
-        (activeVersion?.kind === 'delete' && activeVersion.parentVersionId)) && (
-        <div className="chat-session-toolbar">
-          {activeVersion?.kind === 'delete' && activeVersion.parentVersionId && (
-            <button
-              type="button"
-              disabled={busy || actionPending}
-              onClick={() =>
-                void switchVersion(activeVersion.parentVersionId!).catch((cause) =>
-                  setNotice(messageText(cause)),
-                )
-              }
-            >
-              {labels.undoChat}
-            </button>
-          )}
-          {data.sourceConversationId && (
-            <button
-              type="button"
-              className="chat-session-source"
-              disabled={busy || actionPending}
-              onClick={() =>
-                void manage(async () => {
-                  onActivate(await window.nawaHistory.get(data.sourceConversationId!))
-                }).catch((cause) => setNotice(messageText(cause)))
-              }
-            >
-              {labels.original} · {labels.currentFiles}
-            </button>
-          )}
-          {explanationOnly && (
-            <span className="chat-session-source">
-              {labels.regenerate} · {s('No file changes')}
-            </span>
-          )}
-        </div>
-      )}
       <PanelDialog
         open={detailsOpen}
         title={s('Conversation details')}
@@ -1059,8 +1042,13 @@ function DirectoryChat({
       </PanelDialog>
     </>
   )
-  const transcriptNotice = (
+  const scopeNotice = (
     <>
+      {explanationOnly && busy && (
+        <p className="workspace-scope-help" role="status">
+          {labels.regenerate} · {s('No file changes')}
+        </p>
+      )}
       {selectionIssue && (
         <div className="ws-chat-notice" role="alert">
           {selectionIssue}
@@ -1123,17 +1111,17 @@ function DirectoryChat({
           onCitation={openCitation}
           onRevise={reviseMessage}
           onBranch={branchMessage}
-          onReview={needsReview && activityMessageId === message.id ? openReview : undefined}
+          onReview={
+            (needsReview || workflowState) && activityMessageId === message.id
+              ? openReview
+              : undefined
+          }
         />
       ))}
-    </>
-  )
-  const footer = (
-    <>
       {!busy && messages.at(-1)?.request?.outcome === 'incomplete' && (
         <button
           type="button"
-          className="set-btn"
+          className="set-btn nawa-continue-answer"
           onClick={() => {
             const original = messages.find(
               (message) =>
@@ -1149,7 +1137,12 @@ function DirectoryChat({
           {s('Continue answer')}
         </button>
       )}
-      {(needsReview || workflowState) && (
+    </>
+  )
+  const footer = (
+    <>
+      {scopeNotice}
+      {(needsReview || (workflowState && !hasActivityReview)) && (
         <div className="nawa-chat-review-launch">
           <span role="status">{s(needsReview ? 'Approval needed' : 'Assistant activity')}</span>
           <button type="button" className="set-btn" onClick={() => setReviewOpen(true)}>
@@ -1191,17 +1184,26 @@ function DirectoryChat({
         resources={{
           selection,
           disabled: busy || transitioning,
-          extra: (
-            <ChatBranchMenu
-              lang={lang}
-              versions={data.versions ?? []}
-              activeId={data.activeVersionId}
-              disabled={busy || actionPending || transitioning}
-              onSelect={(id) =>
-                void switchVersion(id).catch((cause) => setNotice(messageText(cause)))
-              }
-            />
-          ),
+          contextActions: selection.files.some((path) => fileCapabilities(path).analysis)
+            ? (close) => (
+                <PrepareExportButton
+                  paths={selection.files}
+                  folder={folder}
+                  disabled={busy || transitioning || !!selectionIssue}
+                  onPrepare={(paths, opened) => {
+                    close()
+                    void send({ paths, folder: opened })
+                  }}
+                />
+              )
+            : undefined,
+          contextNotice:
+            messages.length && session.folder !== folder ? (
+              <p className="workspace-scope-help">
+                {s('Conversation source')}: <bdi>{session.folder ?? s('Workspace selection')}</bdi>.{' '}
+                {s('The current selection applies to new messages.')}
+              </p>
+            ) : undefined,
           model: {
             lang,
             onOpenSettings: onOpenModels,
@@ -1256,6 +1258,7 @@ function DirectoryChat({
       displayTitle={messages.length ? data.title : undefined}
       label={s('Chat with {folder}', { folder: folderName })}
       newChat={newChatAction}
+      versions={versionsAction}
       history={conversationControl}
       options={optionsAction}
       onHide={onHide}
@@ -1266,7 +1269,6 @@ function DirectoryChat({
       scrollControl={
         chatScroll.showJumpToLatest && <JumpToLatest onClick={chatScroll.jumpToLatest} />
       }
-      transcriptNotice={transcriptNotice}
       footer={footer}
     >
       {transcript}

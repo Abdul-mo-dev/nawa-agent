@@ -8,7 +8,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import type { PictureRenderNode, RenderNode, ShapeRenderNode } from '@nawa/pptx-render'
 import type { GradientFillSpec, SetEffectsPatch } from '../../shared/ipc'
-import { Dropdown, useDismissablePopover } from '@nawa/ui'
+import { FluentIcon, Dropdown, useDismissablePopover } from '@nawa/ui'
 import { useI18n } from '../i18n/locale'
 import { pathGradientCanvas } from '../konva-adapter'
 import { ColorWell } from './ColorWell'
@@ -277,15 +277,7 @@ function ShadowPresetPicker({
         {/* Fixed glyph: the trigger doesn't preview the current pick (matches PPT) */}
         <span className="fp-galtile fp-galtile-cur" />
         <span className="gs-dd-caret" aria-hidden="true">
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none">
-            <path
-              d="M5.5 9.25 12 15.75l6.5-6.5"
-              stroke="currentColor"
-              strokeWidth="2.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <FluentIcon name="ChevronDown" size={11} />
         </span>
       </button>
       {open && (
@@ -384,15 +376,7 @@ function ReflectionPresetPicker({
           <span className="fp-refltile-fade" style={{ height: 6, marginTop: 1 }} />
         </span>
         <span className="gs-dd-caret" aria-hidden="true">
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none">
-            <path
-              d="M5.5 9.25 12 15.75l6.5-6.5"
-              stroke="currentColor"
-              strokeWidth="2.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <FluentIcon name="ChevronDown" size={11} />
         </span>
       </button>
       {open && (
@@ -552,17 +536,7 @@ const FOCUS_POINTS: Array<[string, number, number]> = [
 
 /** Thin chevron for the width spinner (Lucide-style: currentColor, round caps). */
 function SpinChevron({ up }: { up: boolean }) {
-  return (
-    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d={up ? 'M5.5 14.75 12 8.25l6.5 6.5' : 'M5.5 9.25 12 15.75l6.5-6.5'}
-        stroke="currentColor"
-        strokeWidth="2.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
+  return <FluentIcon name={up ? 'ChevronUp' : 'ChevronDown'} size={11} />
 }
 
 /**

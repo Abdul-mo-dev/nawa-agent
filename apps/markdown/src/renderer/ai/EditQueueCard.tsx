@@ -3,6 +3,7 @@
  * their anchors against the live document on every render, so the excerpt
  * follows the current content instead of a snapshot taken at annotation time.
  */
+import { FluentIcon } from '@nawa/ui'
 import { useState } from 'react'
 import type { ReactElement } from 'react'
 import type { Editor } from '@tiptap/core'
@@ -63,16 +64,7 @@ export function EditQueueCard({
           onClick={() => setManualFold(!folded)}
           aria-expanded={!folded}
         >
-          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
-            <path
-              d="M4 6l4 4 4-4"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <FluentIcon name="ChevronDown" size={14} />
         </button>
       </div>
       {!folded && (
@@ -131,15 +123,7 @@ export function EditQueueCard({
                         setEditingQid(item.qid)
                       }}
                     >
-                      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
-                        <path
-                          d="M11.2 2.8l2 2L5.6 12.4l-2.6.6.6-2.6z"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.3"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
+                      <FluentIcon name="Edit" size={14} />
                     </button>
                     <button
                       className="ai-queue-row-btn"
@@ -148,15 +132,7 @@ export function EditQueueCard({
                       disabled={busy}
                       onClick={() => onRemove(item.qid)}
                     >
-                      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
-                        <path
-                          d="M4 4l8 8M12 4l-8 8"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.3"
-                          strokeLinecap="round"
-                        />
-                      </svg>
+                      <FluentIcon name="Dismiss" size={14} />
                     </button>
                   </span>
                 </li>

@@ -404,8 +404,11 @@ test('Prepare & export records an incomplete request when the model never export
     await panel
       .getByRole('combobox', { name: 'Chat model', exact: true })
       .selectOption('export-review')
-    await page.getByRole('button', { name: 'More chat options', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Prepare & export', exact: true }).click()
+    await page.getByRole('button', { name: 'Chat context', exact: true }).click()
+    await page
+      .getByRole('region', { name: 'Chat context', exact: true })
+      .getByRole('button', { name: 'Prepare & export', exact: true })
+      .click()
     await expect(panel.locator('.ws-chat-assistant').last()).toContainText(
       'The SQLite export did not finish.',
     )

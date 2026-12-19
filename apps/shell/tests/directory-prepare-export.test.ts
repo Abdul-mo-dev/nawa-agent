@@ -16,7 +16,7 @@ it('the actual directory-chat button runs agent review and SQLite export in the 
   expect(document.querySelector('.ws-chat-scope')).toBeNull()
   expect(document.querySelector('.nawa-selection-items')).toBeNull()
   expect(document.querySelector('[role="tablist"]')).toBeNull()
-  await act(async () => (document.querySelector('[aria-label="More chat options"]') as HTMLButtonElement).click())
+  await act(async () => (document.querySelector('[aria-label="Chat context"]') as HTMLButtonElement).click())
   await vi.waitFor(() => expect([...document.querySelectorAll('button')].some(button => button.textContent === 'Prepare & export')).toBe(true))
   const button = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Prepare & export')!
   expect(fixture.analyticsSettings().allowAgentPreparation).toBe(false)

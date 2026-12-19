@@ -1,5 +1,11 @@
+import { FluentIcon } from '@nawa/ui'
 import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactElement } from 'react'
+import type {
+  CSSProperties,
+  KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+  ReactElement,
+} from 'react'
 import type { TabsApi, TabSummary } from '../../shared/tabs-api'
 import {
   TEAR_OFF_SLACK,
@@ -68,24 +74,7 @@ function HelpIcon() {
 const IS_MAC = navigator.platform.toLowerCase().includes('mac')
 
 function HomeIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M9.06163 4.82633L3.23911 9.92134C2.7398 10.3583 3.07458 11.1343 3.76238 11.1343C4.18259 11.1343 4.52324 11.4489 4.52324 11.8371V15.0806C4.52324 17.871 4.52324 19.2662 5.46176 20.1331C6.40029 21 7.91082 21 10.9319 21H13.0681C16.0892 21 17.5997 21 18.5382 20.1331C19.4768 19.2662 19.4768 17.871 19.4768 15.0806V11.8371C19.4768 11.4489 19.8174 11.1343 20.2376 11.1343C20.9254 11.1343 21.2602 10.3583 20.7609 9.92134L14.9383 4.82633C13.5469 3.60878 12.8512 3 12 3C11.1488 3 10.4531 3.60878 9.06163 4.82633Z"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M12 16.0011H12.0105"
-        stroke="currentColor"
-        strokeWidth="2.57143"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
+  return <FluentIcon name="Home" size={16} />
 }
 
 function SlideIcon() {
@@ -174,8 +163,10 @@ export function renamedFileName(currentPath: string, typedName: string): string 
 
 export function TabBar({
   folderTabsRef,
+  settingsTab,
 }: {
   folderTabsRef?: (element: HTMLDivElement | null) => void
+  settingsTab?: { active: boolean; onActivate(): void; onClose(): void }
 }) {
   const { t, lang } = useI18n()
   const rtl = lang === 'ar'
@@ -247,7 +238,7 @@ export function TabBar({
 
   const tabRects = () => {
     const rects = Array.from(
-      stripRef.current?.querySelectorAll<HTMLElement>('.tab-item') ?? [],
+      stripRef.current?.querySelectorAll<HTMLElement>('.tab-item:not(.tab-settings)') ?? [],
       (el) => {
         const r = el.getBoundingClientRect()
         return { left: r.left, width: r.width }
@@ -433,8 +424,24 @@ export function TabBar({
   }, [])
 
   // keep the active tab in view — new tabs open at the far end of the strip
-  const activeId = tabs.find((tab) => tab.active)?.id
+  const activeId = settingsTab?.active ? 'settings' : tabs.find((tab) => tab.active)?.id
   const documentTabs = tabs.filter((tab) => tab.kind !== 'home')
+  const navigateTab = (event: ReactKeyboardEvent<HTMLElement>, id: string) => {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+    if (!step && event.key !== 'Home' && event.key !== 'End') return
+    const ids = documentTabs.map((tab) => tab.id)
+    if (settingsTab) ids.push('settings')
+    event.preventDefault()
+    const next =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? ids.length - 1
+          : (ids.indexOf(id) + step * (rtl ? -1 : 1) + ids.length) % ids.length
+    if (ids[next] === 'settings') settingsTab?.onActivate()
+    else void window.aiOfficeTabs.activate(ids[next])
+    stripRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus()
+  }
   useEffect(() => {
     // pointer-down activation runs while the user is pressing that tab — it is
     // already visible, and scrolling the strip mid-press would invalidate the
@@ -460,14 +467,7 @@ export function TabBar({
               void window.aiOfficeTabs.showAppMenu(Math.round(rect.left), Math.round(rect.bottom))
             }}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="M4 7h16M4 12h16M4 17h16"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-              />
-            </svg>
+            <FluentIcon name="Navigation" size={18} />
           </button>
         )}
       </div>
@@ -490,6 +490,7 @@ export function TabBar({
         {tabs.map((tab, index) => {
           if (tab.kind === 'home') return null
           const compactDocument = tab.kind !== 'help'
+          const selected = tab.active && !settingsTab?.active
           // live transforms: the grabbed tab tracks the pointer; tabs between
           // the origin and the current target slide aside by the grabbed width
           let dragStyle: CSSProperties | undefined
@@ -505,14 +506,14 @@ export function TabBar({
           return (
             <div
               key={tab.id}
-              className={`tab-item ${compactDocument ? 'tab-document' : ''} ${renaming?.id === tab.id ? 'tab-renaming' : ''} ${tab.active ? 'active' : ''} ${dragVisual?.id === tab.id ? 'drag-source' : ''}`}
+              className={`tab-item ${compactDocument ? 'tab-document' : ''} ${renaming?.id === tab.id ? 'tab-renaming' : ''} ${selected ? 'active' : ''} ${dragVisual?.id === tab.id ? 'drag-source' : ''}`}
               // Visible names distinguish documents with the same file type;
               // the tooltip keeps their full paths available.
               title={tab.filePath || tab.title}
               role="tab"
               aria-label={tab.title}
-              aria-selected={tab.active}
-              tabIndex={tab.active || (activeId === 'home' && index === 1) ? 0 : -1}
+              aria-selected={selected}
+              tabIndex={selected || (activeId === 'home' && index === 1) ? 0 : -1}
               style={dragStyle}
               onKeyDown={(event) => {
                 if (event.target !== event.currentTarget) return
@@ -526,18 +527,7 @@ export function TabBar({
                   setRenaming({ id: tab.id, value: tab.title })
                   return
                 }
-                const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
-                if (!step && event.key !== 'Home' && event.key !== 'End') return
-                event.preventDefault()
-                const next =
-                  event.key === 'Home'
-                    ? 0
-                    : event.key === 'End'
-                      ? documentTabs.length - 1
-                      : (documentTabs.indexOf(tab) + step * (rtl ? -1 : 1) + documentTabs.length) %
-                        documentTabs.length
-                void window.aiOfficeTabs.activate(documentTabs[next].id)
-                stripRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus()
+                navigateTab(event, tab.id)
               }}
               onContextMenu={(event) => {
                 event.preventDefault()
@@ -579,7 +569,7 @@ export function TabBar({
                 if ((event.target as HTMLElement).closest('.tab-rename-input')) return
                 // Chrome-style: pressing a tab activates it immediately, so
                 // activation never depends on the click that a drag would eat
-                if (!tab.active) void window.aiOfficeTabs.activate(tab.id)
+                if (!selected) void window.aiOfficeTabs.activate(tab.id)
                 if (tab.id === 'home') return
                 const strip = stripRef.current
                 if (!strip) return
@@ -643,7 +633,7 @@ export function TabBar({
                   className="tab-close"
                   title={t('closeTab')}
                   aria-label={`${t('closeTab')}: ${tab.title}`}
-                  tabIndex={tab.active ? 0 : -1}
+                  tabIndex={selected ? 0 : -1}
                   onClick={(event) => {
                     event.stopPropagation()
                     void window.aiOfficeTabs.close(tab.id)
@@ -655,6 +645,55 @@ export function TabBar({
             </div>
           )
         })}
+        {settingsTab && (
+          <div
+            className={`tab-item tab-settings${settingsTab.active ? ' active' : ''}`}
+            data-testid="shell-settings-tab"
+            title={t('settings')}
+            role="tab"
+            aria-label={t('settings')}
+            aria-selected={settingsTab.active}
+            aria-controls="shell-settings-page"
+            tabIndex={settingsTab.active || documentTabs.length === 0 ? 0 : -1}
+            onClick={settingsTab.onActivate}
+            onKeyDown={(event) => {
+              if (event.target !== event.currentTarget) return
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                settingsTab.onActivate()
+                return
+              }
+              navigateTab(event, 'settings')
+            }}
+            onMouseDown={(event) => {
+              if (event.button === 1) event.preventDefault()
+            }}
+            onAuxClick={(event) => {
+              if (event.button !== 1) return
+              event.preventDefault()
+              settingsTab.onClose()
+            }}
+          >
+            <span className="tab-plate" aria-hidden="true" />
+            <span className="tab-icon" aria-hidden="true">
+              <FluentIcon name="Settings" size={16} />
+            </span>
+            <span className="tab-title">{t('settings')}</span>
+            <button
+              type="button"
+              className="tab-close"
+              title={t('closeTab')}
+              aria-label={`${t('closeTab')}: ${t('settings')}`}
+              tabIndex={settingsTab.active ? 0 : -1}
+              onClick={(event) => {
+                event.stopPropagation()
+                settingsTab.onClose()
+              }}
+            >
+              ×
+            </button>
+          </div>
+        )}
       </div>
       <button
         className="tab-new-btn"
@@ -666,16 +705,7 @@ export function TabBar({
           void window.aiOfficeTabs.showNewMenu(Math.round(rect.left), Math.round(rect.bottom))
         }}
       >
-        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            d="M12 4.286v15.429M4.286 12h15.429"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+        <FluentIcon name="Add" size={14} />
       </button>
       <button
         className="tab-overflow-btn"

@@ -222,11 +222,11 @@ test('Workspace and General Agent render the same inline report, including after
       await expect(tsv.getByRole('cell', { name: 'Osaka' })).toBeVisible()
       await expect(tsv.getByRole('cell', { name: '23' })).toBeVisible()
     }
-    await page.getByTestId('shell-destination-files').click()
+    await page.getByTestId('shell-show-chat').click()
     await page.getByRole('treeitem', { name: 'Documents', exact: true }).click()
     const panel = page.locator('.nawa-workspace-control-panel')
     if (!(await panel.isVisible())) await page.getByTestId('shell-show-chat').click()
-    await page.getByRole('combobox', { name: 'Chat mode', exact: true }).selectOption('agent')
+    await page.getByTestId('shell-destination-chat').click()
     const pi = page.locator('.pi-chat')
     await pi.getByRole('textbox', { name: 'Message Pi…' }).fill(piQuestion)
     await pi.getByRole('button', { name: 'Send message' }).click()
@@ -247,7 +247,7 @@ test('Workspace and General Agent render the same inline report, including after
     await page.keyboard.press('Escape')
     expect(remoteLoads).toBe(0)
 
-    await page.getByRole('combobox', { name: 'Chat mode', exact: true }).selectOption('workspace')
+    await page.getByTestId('shell-show-chat').click()
     for (const name of ['report.txt', 'proof.png', 'notes.md', 'sales.csv', 'summary.tsv'])
       await page.locator('.ex-tree-file').filter({ hasText: name }).getByRole('checkbox').check()
     const ws = page.locator('.nawa-workspace-panel[aria-label="Workspace chat"]')
@@ -286,7 +286,7 @@ test('Workspace and General Agent render the same inline report, including after
     await page.reload()
     await checkReply(workspaceReply)
     await expect(ws.getByRole('button', { name: /Load image from/ })).toBeVisible()
-    await page.getByRole('combobox', { name: 'Chat mode', exact: true }).selectOption('agent')
+    await page.getByTestId('shell-destination-chat').click()
     await history.click()
     await expect(agentHistory.locator(`[data-conversation-id="${session.id}"]`)).toHaveAttribute(
       'aria-current',

@@ -39,6 +39,7 @@
     "vitest": "^4.1.12"
   },
   "dependencies": {
+    "@fluentui/react-icons": "^2.0.0",
     "@nawa/i18n": "*",
     "@nawa/pptx-render": "*",
     "@nawa/agent-core": "*",

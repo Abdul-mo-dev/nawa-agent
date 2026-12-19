@@ -29,6 +29,11 @@
 .ex-command-bar {
   gap: 4px;
   border-bottom: 1px solid var(--ex-line);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.ex-command-bar > :is(button, .nawa-files-index-target) {
+  flex: none;
 }
 .ex-travel-buttons {
   display: flex;
@@ -120,6 +125,19 @@
 .nawa-files-index-target {
   display: flex;
   align-items: center;
+}
+.nawa-files-index-target:not(:has(button)) {
+  display: none;
+}
+@media (max-width: 900px) {
+  .ex-command-bar:has(.ex-clear-selection) .ex-command-label {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .ex-command-bar .ex-command-label {
+    display: none;
+  }
 }
 .ex-command-bar .nawa-index-selected {
   width: 34px;
@@ -363,20 +381,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ex-desktop-status button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 25px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-4);
-  background: transparent;
-}
-.ex-desktop-status button[aria-pressed='true'] {
-  background: var(--ex-selected);
-}
 .ex-settings-page {
   display: flex;
 }
@@ -451,10 +455,6 @@
   flex: none;
   width: 26px;
   padding-inline: 6px;
-}
-.ex-folder-tab-add {
-  flex: none;
-  color: var(--text-primary);
 }
 @media (max-width: 1000px) {
   .explorer-layout .ex-desktop-body,

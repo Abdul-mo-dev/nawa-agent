@@ -1,8 +1,8 @@
 import type { en } from './en'
 
 export const ar = {
-  mode: 'وضع المحادثة',
   workspace: 'محادثة مساحة العمل',
+  workspaceAgent: 'وكيل مساحة العمل',
   agent: 'الوكيل العام',
   open: 'فتح الوكيل العام',
   history: 'محادثات الوكيل',

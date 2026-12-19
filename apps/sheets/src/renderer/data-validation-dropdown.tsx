@@ -1,4 +1,5 @@
 // Modified for Nawa: product branding and upgrade compatibility.
+import { FluentIcon } from '@nawa/ui'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 
 import { useI18n } from './i18n/locale'
@@ -147,9 +148,7 @@ function DataValidationDropdownButton({
       tabIndex={-1}
       onPointerDown={(event) => openActiveDataValidationDropdown(runtime, event)}
     >
-      <svg aria-hidden="true" viewBox="0 0 10 10">
-        <path d="M1.5 3.25 5 6.75l3.5-3.5Z" />
-      </svg>
+      <FluentIcon name="CaretDown" size={10} />
     </button>
   )
 }

@@ -100,7 +100,6 @@ const TranscriptEntry = memo(function TranscriptEntry({
 interface Props {
   visible: boolean
   focusTitleRequest?: number
-  focusComposerRequest?: number
   request?: { key: number; id: string | null }
   onSessionsChange?: (sessions: AgentChatSummary[]) => void
   onSessionChange?: (id: string | null) => void
@@ -142,7 +141,6 @@ function mergeSnapshot(previous: AgentChat | null, next: AgentChat): AgentChat {
 export function GeneralAgentChat({
   visible,
   focusTitleRequest,
-  focusComposerRequest,
   request,
   onSessionsChange,
   onSessionChange,
@@ -227,7 +225,6 @@ export function GeneralAgentChat({
   const composerInput = useRef<HTMLTextAreaElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
   const focusedRequest = useRef(0)
-  const focusedComposerRequest = useRef(0)
   const scroll = useRef<HTMLDivElement>(null)
   const transcriptContent = useRef<HTMLDivElement>(null)
   const busy = useRef(false)
@@ -361,19 +358,6 @@ export function GeneralAgentChat({
     focusedRequest.current = focusTitleRequest
     title.current?.focus()
   }, [visible, focusTitleRequest])
-  useEffect(() => {
-    if (
-      !visible ||
-      !focusComposerRequest ||
-      focusedComposerRequest.current === focusComposerRequest
-    )
-      return
-    const control = title.current?.parentElement?.querySelector<HTMLElement>('.nawa-chat-mode')
-    if (control) {
-      focusedComposerRequest.current = focusComposerRequest
-      control.focus()
-    }
-  }, [visible, focusComposerRequest])
 
   const apply = useCallback((record: AgentChat) => {
     if (selected.current !== record.id) return
@@ -994,7 +978,7 @@ export function GeneralAgentChat({
           {stopping ? t.stopping : t.preparing}
         </p>
       )}
-      {composerBusy && !stopping && (
+      {composerBusy && !stopping && !!draft.trim() && (
         <p role="status" className="ws-chat-notice">
           {t.waitingDraft}
         </p>

@@ -1,3 +1,4 @@
+import { FluentIcon } from './fluent-icons'
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { htmlDir, type Lang } from '@nawa/i18n'
 import { AnchoredMenu } from './AnchoredMenu'
@@ -35,11 +36,7 @@ export function ChatOptionsMenu({
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((value) => !value)}
       >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <circle cx="5" cy="12" r="1.5" />
-          <circle cx="12" cy="12" r="1.5" />
-          <circle cx="19" cy="12" r="1.5" />
-        </svg>
+        <FluentIcon name="MoreHorizontal" size={18} />
       </button>
       <AnchoredMenu
         id={menuId}

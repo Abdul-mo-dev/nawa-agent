@@ -1,3 +1,4 @@
+import { FluentIcon } from './fluent-icons'
 import type { ReactNode } from 'react'
 import type { Lang } from '@nawa/i18n'
 import { ChatComposerMenu } from './ChatComposerMenu'
@@ -77,17 +78,7 @@ export function SourceStatusDetails({
       }}
     >
       <summary title={labels.details}>
-        <svg
-          width="13"
-          height="13"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          aria-hidden="true"
-        >
-          <circle cx="8" cy="8" r="6" />
-          <path d="M8 7v4M8 4.5v1" />
-        </svg>
+        <FluentIcon name="Info" size={13} />
         <span>{summary ?? labels.sources}</span>
       </summary>
       <div className="chat-source-status-body">{children}</div>
@@ -119,22 +110,7 @@ export function SourceStatusMenu({
       buttonClassName="chat-source-menu-button"
       panelClassName="chat-source-status-body chat-source-status-menu"
       onOpen={onOpen}
-      icon={
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          aria-hidden="true"
-        >
-          <path
-            d="m8 2 6 3-6 3-6-3ZM2 8l6 3 6-3M2 11l6 3 6-3"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      }
+      icon={<FluentIcon name="Stack" size={14} />}
     >
       {children}
     </ChatComposerMenu>

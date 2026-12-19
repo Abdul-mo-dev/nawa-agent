@@ -1,3 +1,4 @@
+import { FluentIcon } from '@nawa/ui'
 import { useEffect } from 'react'
 
 import { useI18n } from './i18n/locale'
@@ -43,11 +44,7 @@ export function RecoveryDialog({
         <section className="dialog-body">
           <div className="recovery-heading">
             <span className="recovery-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                <path d="M3 12a9 9 0 1 0 2.6-6.3" strokeLinecap="round" />
-                <path d="M3 4.5V9h4.5" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M12 7.5V12l3.5 2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
+              <FluentIcon name="History" />
             </span>
             <h2>{prompt.title}</h2>
           </div>

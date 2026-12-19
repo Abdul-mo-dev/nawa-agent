@@ -1,4 +1,10 @@
-import { ChatToolActivity, ChatScrollArea, ChatComposerToolbar, useChatScroll } from '@nawa/ui'
+import {
+  FluentIcon,
+  ChatToolActivity,
+  ChatScrollArea,
+  ChatComposerToolbar,
+  useChatScroll,
+} from '@nawa/ui'
 import { useChatSkills, ChatSkillsMenu, ChatSkillChips } from '@nawa/ui'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { AiPanelResizer } from '@nawa/ui'
@@ -872,15 +878,7 @@ export function AiPanel({
                     data-tip={t('aiScopeClearTitle')}
                     aria-label={t('aiScopeClearTitle')}
                   >
-                    <svg width="10" height="10" viewBox="0 0 16 16" aria-hidden>
-                      <path
-                        d="M4 4l8 8M12 4l-8 8"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                      />
-                    </svg>
+                    <FluentIcon name="Dismiss" size={10} />
                   </button>
                 </span>
                 {scopePreviewOpen && (

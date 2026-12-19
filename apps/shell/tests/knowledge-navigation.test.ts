@@ -71,6 +71,11 @@ function fixture(presentation: 'modal' | 'panel' = 'modal') {
     return createElement(
       'div',
       {},
+      createElement(
+        'button',
+        { className: 'fixture-settings', onClick: () => setOpen(true) },
+        'Settings',
+      ),
       createElement(WorkspaceControlPanel, {
         folder: 'C:\\Docs',
         closeLabel: 'Hide chat',
@@ -119,7 +124,7 @@ function fixture(presentation: 'modal' | 'panel' = 'modal') {
     )
   const open = () =>
     act(async () => {
-      host.querySelector<HTMLButtonElement>('.nawa-workspace-settings')!.click()
+      host.querySelector<HTMLButtonElement>('.fixture-settings')!.click()
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
   const close = () => {
@@ -144,7 +149,7 @@ function fixture(presentation: 'modal' | 'panel' = 'modal') {
   }
 }
 
-it('opens the main Settings Knowledge tab from chat without duplicated setup or file status', async () => {
+it('opens the main Settings Knowledge tab without duplicated setup or file status', async () => {
   const f = fixture()
   try {
     await f.render()
@@ -159,7 +164,7 @@ it('opens the main Settings Knowledge tab from chat without duplicated setup or 
     expect(f.host.querySelector('.nawa-workspace-control-panel .nawa-rag-settings')).toBeNull()
     expect(f.host.querySelectorAll('input[aria-label="Server address"]')).toHaveLength(1)
     expect(f.host.querySelectorAll('.set-nav [role="tab"]')).toHaveLength(7)
-    expect(f.host.querySelectorAll('.set-pane [role="tab"]')).toHaveLength(0)
+    expect(f.host.querySelectorAll('.set-pane [role="tab"]')).toHaveLength(3)
     expect(f.host.querySelector<HTMLDetailsElement>('.nawa-embedding-advanced')?.open).toBe(false)
     expect(f.inspect).not.toHaveBeenCalled()
     expect(f.statuses).not.toHaveBeenCalled()

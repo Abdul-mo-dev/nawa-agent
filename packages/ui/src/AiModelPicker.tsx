@@ -1,3 +1,4 @@
+import { FluentIcon } from './fluent-icons'
 // Modified for Nawa: product branding and upgrade compatibility.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Lang } from '@nawa/i18n'
@@ -126,16 +127,7 @@ export function AiModelPicker({
       >
         {currentUsable && current && <ProviderLogo id={current.provider} />}
         <span className="ai-model-chip-text">{chipText}</span>
-        <svg className="ai-model-chip-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden>
-          <path
-            d="M2 6.5 5 3.5l3 3"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+        <FluentIcon name="ChevronUp" size={10} className="ai-model-chip-caret" />
       </button>
       {open && (
         <div
@@ -164,18 +156,7 @@ export function AiModelPicker({
                       onClick={() => pick({ provider: g.id, endpoint: g.endpoint, model: m })}
                     >
                       <span className="ai-model-item-text">{m || g.label}</span>
-                      {selected && (
-                        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
-                          <path
-                            d="M2.5 6.5 5 9l4.5-6"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.6"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      )}
+                      {selected && <FluentIcon name="Checkmark" size={12} />}
                     </button>
                   )
                 })}
@@ -184,20 +165,7 @@ export function AiModelPicker({
           </div>
           {bridge.openModelSettings && (
             <button type="button" className="ai-model-item ai-model-manage" onClick={manage}>
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden
-              >
-                <circle cx="12" cy="12" r="3" />
-                <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
-              </svg>
+              <FluentIcon name="Settings" size={14} />
               <span className="ai-model-item-text">{strings.manage}</span>
             </button>
           )}

@@ -1,3 +1,4 @@
+import { FluentIcon } from '@nawa/ui'
 import {
   useCallback,
   useEffect,
@@ -607,11 +608,7 @@ export function NavPane({
                       if (row.hasChildren) toggleCollapsed(row.node.ref)
                     }}
                   >
-                    {row.hasChildren && (
-                      <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden>
-                        <path d="M1.5 1l4 3-4 3z" fill="currentColor" />
-                      </svg>
-                    )}
+                    {row.hasChildren && <FluentIcon name="CaretRight" size={8} />}
                   </button>
                   <span className="nav-row-text">{row.node.ref.text || '\u00a0'}</span>
                   {counts && count > 0 && (

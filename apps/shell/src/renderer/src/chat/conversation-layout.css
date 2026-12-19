@@ -1,7 +1,11 @@
 /* Shell conversations use one reading column in both runtimes. Editor chats keep their dock. */
-.nawa-main-chat > .nawa-workspace-chat-header > .nawa-chat-header-actions {
+.nawa-workspace-control-panel > .nawa-workspace-chat-header > .nawa-chat-header-actions {
   flex: 0 0 auto;
   margin-inline-start: auto;
+}
+
+.nawa-workspace-chat-header .nawa-workspace-history {
+  flex: none;
 }
 
 .ws-chat.workspace-chat-main.nawa-chat-panel.nawa-conversation-surface {
@@ -26,8 +30,6 @@
 
 .nawa-conversation-surface.workspace-chat-main.nawa-chat-panel > .ws-chat-scroll > .ws-chat-log,
 .nawa-conversation-surface.workspace-chat-main.nawa-chat-panel > .ws-chat-notice,
-.nawa-conversation-surface.workspace-chat-main.nawa-chat-panel > .chat-session-toolbar,
-.nawa-conversation-surface .nawa-conversation-notices,
 .nawa-conversation-surface .nawa-conversation-footer-content {
   box-sizing: border-box;
   inline-size: 100%;
@@ -100,9 +102,123 @@
 }
 
 .nawa-conversation-surface .nawa-conversation-footer-content > .ws-chat-notice,
-.nawa-conversation-surface .nawa-conversation-notices > .ws-chat-notice,
-.nawa-conversation-surface .nawa-conversation-notices > .workspace-scope-help {
+.nawa-conversation-surface .nawa-conversation-footer-content > .workspace-scope-help {
   margin-inline: 0;
+  margin-block: 4px 8px;
+}
+
+.nawa-conversation-surface.nawa-chat-panel .ai-input-box.ai-input-inline {
+  grid-template-columns: minmax(0, 1fr) 38px;
+  grid-template-areas: 'draft send';
+  align-items: end;
+  padding: 10px 12px;
+}
+
+.nawa-conversation-surface.nawa-chat-panel
+  .ai-input-box.ai-input-inline:has(> .ai-composer-context:not(:empty)) {
+  grid-template-areas: 'context context' 'draft send';
+}
+
+.nawa-conversation-surface.nawa-chat-panel .ai-input-box.ai-input-inline textarea {
+  min-height: 38px;
+}
+
+.nawa-continue-answer {
+  align-self: flex-start;
+  margin-block-start: -12px;
+}
+
+.nawa-workspace-chat-versions:empty {
+  display: none;
+}
+
+.nawa-workspace-chat-versions {
+  flex: none;
+}
+
+.nawa-chat-header .chat-header-versions {
+  max-width: none;
+}
+
+.nawa-chat-header .chat-header-versions .chat-composer-menu-button {
+  min-height: 30px;
+  padding-inline: 4px;
+}
+
+.nawa-chat-header .chat-header-versions .chat-composer-menu-button > svg:last-child {
+  display: none;
+}
+
+.nawa-chat-context-menu .nawa-context-actions {
+  display: grid;
+  gap: 4px;
+}
+
+.nawa-chat-context-menu .nawa-context-actions > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 6px 8px;
+  text-align: start;
+  justify-content: flex-start;
+  border: 0;
+  background: transparent;
+  border-radius: var(--radius-8);
+}
+
+.nawa-chat-context-menu .nawa-context-actions > button:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.nawa-chat-context-menu .nawa-context-details {
+  border-block-start: 1px solid var(--border);
+  padding-block-start: 8px;
+}
+
+.nawa-chat-context-menu .nawa-context-details > summary {
+  cursor: pointer;
+  line-height: 2;
+  color: var(--text-secondary);
+}
+
+.nawa-chat-context-menu .chat-source-status-body {
+  max-height: none;
+  overflow: visible;
+}
+
+.nawa-chat-context-menu {
+  scrollbar-width: thin;
+}
+
+.nawa-chat-context-menu .nawa-chat-context-files {
+  margin-block: 4px;
+  max-height: 140px;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.nawa-chat-context-menu .nawa-chat-context-files li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  color: var(--text-secondary);
+}
+
+.nawa-chat-context-menu .nawa-chat-context-files li svg {
+  flex: none;
+}
+
+.nawa-chat-context-menu .nawa-chat-context-files li span {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nawa-chat-context-menu .workspace-scope-help {
+  margin: 2px 0;
 }
 
 .nawa-conversation-surface.pi-chat .pi-approval {

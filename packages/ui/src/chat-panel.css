@@ -527,7 +527,7 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
 .nawa-chat-panel .nawa-composer-toolbar .nawa-composer-model > .nawa-chat-model-control {
   inline-size: 100%;
 }
-.nawa-chat-panel .nawa-composer-toolbar :is(.nawa-chat-mode, .nawa-chat-model-label select) {
+.nawa-chat-panel .nawa-composer-toolbar .nawa-chat-model-label select {
   inline-size: auto;
   min-block-size: 32px;
   max-inline-size: 200px;
@@ -538,12 +538,10 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   background: transparent;
   font: 12px/1.5 var(--gs-font-sans);
 }
-.nawa-chat-panel .nawa-composer-toolbar :is(.nawa-chat-mode, .nawa-chat-model-label select):hover {
+.nawa-chat-panel .nawa-composer-toolbar .nawa-chat-model-label select:hover {
   background: var(--bg-hover);
 }
-.nawa-chat-panel
-  .nawa-composer-toolbar
-  :is(.nawa-chat-mode, .nawa-chat-model-label select):focus-visible {
+.nawa-chat-panel .nawa-composer-toolbar .nawa-chat-model-label select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
@@ -596,10 +594,6 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   .nawa-chat-panel .nawa-composer-toolbar-main {
     gap: 2px;
   }
-
-  .nawa-chat-panel .nawa-composer-toolbar-main .nawa-chat-mode {
-    max-inline-size: 124px;
-  }
 }
 
 .chat-composer-menu-button > .chat-menu-count {
@@ -621,10 +615,6 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   .nawa-composer-toolbar-main .chat-composer-menu-button > .chat-menu-count {
     display: inline;
     font-variant-numeric: tabular-nums;
-  }
-  .nawa-chat-panel .nawa-composer-toolbar-main .nawa-chat-mode {
-    flex: 0 1 auto;
-    min-inline-size: 0;
   }
   .nawa-composer-toolbar-main .ai-composer-tools .ai-track-btn {
     min-inline-size: 0;

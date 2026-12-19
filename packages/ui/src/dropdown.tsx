@@ -1,3 +1,4 @@
+import { FluentIcon } from './fluent-icons'
 /**
  * Shared select replacement: a framed trigger (current option + caret) opening
  * a themed, anchored popover of options — native <select> popups are OS-drawn
@@ -168,15 +169,7 @@ export function Dropdown<K extends string>({
       >
         <span className="gs-dd-value">{current ? (current.render ?? current.label) : value}</span>
         <span className="gs-dd-caret" aria-hidden="true">
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none">
-            <path
-              d="M5.5 9.25 12 15.75l6.5-6.5"
-              stroke="currentColor"
-              strokeWidth="2.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <FluentIcon name="ChevronDown" size={11} />
         </span>
       </button>
       {open && (

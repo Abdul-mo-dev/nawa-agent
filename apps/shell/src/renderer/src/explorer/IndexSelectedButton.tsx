@@ -18,6 +18,7 @@ export function IndexSelectedButton({
   actionsRef,
   onBusyChange,
   onDetailsOpenChange,
+  showAction = true,
 }: {
   folder: string | null
   selectedFiles: string[]
@@ -25,6 +26,7 @@ export function IndexSelectedButton({
   actionsRef?: Ref<SelectedFileActions>
   onBusyChange?(busy: boolean): void
   onDetailsOpenChange?(open: boolean): void
+  showAction?: boolean
 }) {
   const { s } = useSidebarText()
   const visible = useContext(PanelVisibility)
@@ -177,23 +179,25 @@ export function IndexSelectedButton({
           : 'Embed selected files and prepare their tables. Indexed files refresh automatically after saving.'
   return (
     <>
-      <button
-        type="button"
-        className="nawa-index-selected"
-        aria-label={s('Index selected files')}
-        disabled={!valid || busy}
-        aria-busy={busy}
-        title={s(hint)}
-        onClick={() => {
-          if (valid && folder) void prepare(folder, paths)
-        }}
-      >
-        <Icon
-          name={busy ? 'refresh' : 'index'}
-          size={16}
-          className={busy ? 'nawa-index-spinner' : ''}
-        />
-      </button>
+      {showAction && (
+        <button
+          type="button"
+          className="nawa-index-selected"
+          aria-label={s('Index selected files')}
+          disabled={!valid || busy}
+          aria-busy={busy}
+          title={s(hint)}
+          onClick={() => {
+            if (valid && folder) void prepare(folder, paths)
+          }}
+        >
+          <Icon
+            name={busy ? 'refresh' : 'index'}
+            size={16}
+            className={busy ? 'nawa-index-spinner' : ''}
+          />
+        </button>
+      )}
       {errors.length > 0 && (
         <button
           type="button"

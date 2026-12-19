@@ -100,7 +100,9 @@ it('deletes a continuation through the rendered message menu and restores it wit
     'u1',
     'a1',
   ])
-  const undo = [...host.querySelectorAll<HTMLButtonElement>('.chat-session-toolbar button')].find(
+  const versionMenu = host.querySelector<HTMLElement>('.nawa-chat-header .chat-header-versions')!
+  act(() => versionMenu.querySelector<HTMLButtonElement>('.chat-composer-menu-button')!.click())
+  const undo = [...versionMenu.querySelectorAll<HTMLButtonElement>('button')].find(
     (button) => button.textContent === 'Undo chat change',
   )!
   act(() => undo.click())
@@ -124,7 +126,9 @@ it('branches from a rendered answer and links back to the original conversation'
   await flush()
   const conversations = store.list({}).conversations
   expect(conversations).toHaveLength(2)
-  const source = host.querySelector<HTMLButtonElement>('.chat-session-source')!
+  const versionMenu = host.querySelector<HTMLElement>('.nawa-chat-header .chat-header-versions')!
+  act(() => versionMenu.querySelector<HTMLButtonElement>('.chat-composer-menu-button')!.click())
+  const source = versionMenu.querySelector<HTMLButtonElement>('.chat-session-source')!
   act(() => source.click())
   await flush()
   expect(host.querySelectorAll('.ws-chat-user')).toHaveLength(2)
@@ -179,7 +183,8 @@ it('saves an edited version without the old continuation and retains the origina
   ).toHaveLength(1)
   expect(record.messages.some((message: { id: string }) => message.id === 'u2')).toBe(false)
   expect(host.querySelector('.chat-session-toolbar select')).toBeNull()
-  const versions = host.querySelector('.chat-composer-sources .chat-composer-versions')!
+  const versions = host.querySelector('.nawa-chat-header .chat-header-versions')!
+  expect(host.querySelector('.nawa-composer-toolbar .chat-composer-versions')).toBeNull()
   act(() => versions.querySelector<HTMLButtonElement>('.chat-composer-menu-button')!.click())
   const choices = versions.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')
   expect(choices).toHaveLength(2)

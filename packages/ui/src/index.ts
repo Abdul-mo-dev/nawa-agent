@@ -183,3 +183,5 @@ export { prepareChatSkills, chatSkillModelRequired } from './chat-skills'
 export { MindMapCard } from './MindMapCard'
 export type { MindMapCardProps } from './MindMapCard'
 export { rasterizeMindMapSvg } from './mind-map-export'
+
+export { FluentIcon, type FluentIconName } from './fluent-icons'

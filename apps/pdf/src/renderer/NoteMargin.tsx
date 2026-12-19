@@ -1,4 +1,5 @@
 // Modified for Nawa: product branding and upgrade compatibility.
+import { FluentIcon } from '@nawa/ui'
 import { useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { Lang } from '@nawa/i18n'
@@ -9,30 +10,10 @@ import type { NoteThreadItem } from './note-threads'
 import { CARD_PIN_ALIGN, layoutMarginCards } from './note-margin-layout'
 
 /** Pencil glyph for rewriting an already-confirmed comment */
-const IconPencil = (): ReactElement => (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <path
-      d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3ZM14.5 7.5l2 2"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </svg>
-)
+const IconPencil = (): ReactElement => <FluentIcon name="Edit" size={12} />
 
 /** Small trash-can glyph so the per-comment delete cannot be mistaken for a close button */
-const IconTrash = (): ReactElement => (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <path
-      d="M4 7h16M10 11v6M14 11v6M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </svg>
-)
+const IconTrash = (): ReactElement => <FluentIcon name="Delete" size={12} />
 
 /** A comment thread shown as a card in the margin, tied to a pin on a page of this row */
 export interface NoteMarginThread {

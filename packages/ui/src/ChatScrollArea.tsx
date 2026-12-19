@@ -1,3 +1,4 @@
+import { FluentIcon } from './fluent-icons'
 import type { ReactNode } from 'react'
 import type { Lang } from '@nawa/i18n'
 import type { ChatScrollController } from './use-chat-scroll'
@@ -8,16 +9,7 @@ import './chat-scroll.css'
 export function JumpToLatest({ lang, onClick }: { lang: Lang; onClick(): void }) {
   return (
     <button type="button" className="nawa-jump-to-latest" onClick={onClick}>
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 16 16"
-        fill="none"
-        stroke="currentColor"
-        aria-hidden="true"
-      >
-        <path d="m4 6 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+      <FluentIcon name="ChevronDown" size={16} />
       {chatScrollLabels(lang).latest}
     </button>
   )

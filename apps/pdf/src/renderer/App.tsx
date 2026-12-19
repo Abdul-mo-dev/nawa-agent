@@ -156,6 +156,7 @@ import {
 import type { CharStyle } from './color-runs'
 import { platformShortcuts } from '@nawa/i18n'
 import {
+  FluentIcon,
   Dropdown,
   DocumentTitle,
   useEditorChatOpen,
@@ -8130,19 +8131,7 @@ export default function App() {
                     data-tip={t('aiCollapsePanel')}
                     onClick={() => setSidebar(null)}
                   >
-                    <svg
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="m14 6-6 6 6 6" />
-                    </svg>
+                    <FluentIcon name="ChevronLeft" size={16} />
                   </button>
                 </div>
                 <OutlinePanel
@@ -9500,20 +9489,11 @@ export default function App() {
                                         background: cssRgb(drawColor),
                                       }}
                                     >
-                                      <svg
-                                        width="11"
-                                        height="11"
-                                        viewBox="0 0 16 16"
-                                        fill="none"
-                                        stroke="#fff"
-                                        strokeWidth="1.6"
-                                        aria-hidden
-                                      >
-                                        <path
-                                          d="M2.5 3.5h11v8h-6l-3 2.5V11.5h-2z"
-                                          strokeLinejoin="round"
-                                        />
-                                      </svg>
+                                      <FluentIcon
+                                        name="Comment"
+                                        size={11}
+                                        style={{ color: '#fff' }}
+                                      />
                                     </div>
                                   )
                                 })()}
@@ -9704,12 +9684,7 @@ export default function App() {
                   aria-label={t('aiAskBtn')}
                   onClick={openAskPopover}
                 >
-                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden>
-                    <path
-                      d="M12 3l1.7 4.6L18 9.3l-4.3 1.7L12 15.6l-1.7-4.6L6 9.3l4.3-1.7L12 3zM19 15l.85 2.3L22 18.15l-2.15.85L19 21.3l-.85-2.3-2.15-.85 2.15-.85L19 15z"
-                      fill="currentColor"
-                    />
-                  </svg>
+                  <FluentIcon name="Sparkle" size={15} />
                   {t('aiAskBtn')}
                 </button>
               </div>

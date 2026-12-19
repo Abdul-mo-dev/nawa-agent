@@ -1,3 +1,4 @@
+import { FluentIcon } from './fluent-icons'
 // Modified for Nawa: shared bounded mind maps and native editor integration.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MindMapTreeNode } from '@nawa/agent-core'
@@ -276,20 +277,7 @@ export function MindMapCard({
             data-tip={t('aiMindMapReset')}
             aria-label={t('aiMindMapReset')}
           >
-            <svg
-              viewBox="0 0 20 20"
-              width="14"
-              height="14"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden
-            >
-              <path d="M3.5 10a6.5 6.5 0 1 1 1.9 4.6" />
-              <path d="M3.5 13.5v-3.5H7" />
-            </svg>
+            <FluentIcon name="ArrowReset" size={14} />
           </button>
           <button
             type="button"
@@ -298,20 +286,7 @@ export function MindMapCard({
             data-tip={t('aiMindMapExport')}
             aria-label={t('aiMindMapExport')}
           >
-            <svg
-              viewBox="0 0 20 20"
-              width="14"
-              height="14"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden
-            >
-              <path d="M10 3v8m0 0 3-3m-3 3-3-3" />
-              <path d="M4 13v2a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 16 15v-2" />
-            </svg>
+            <FluentIcon name="ArrowDownload" size={14} />
           </button>
           <button
             type="button"
@@ -345,21 +320,7 @@ export function MindMapCard({
               data-tip={t('aiMindMapInsert')}
               aria-label={t('aiMindMapInsert')}
             >
-              <svg
-                viewBox="0 0 20 20"
-                width="14"
-                height="14"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden
-              >
-                <path d="M11 3H6.5A1.5 1.5 0 0 0 5 4.5v11A1.5 1.5 0 0 0 6.5 17h7a1.5 1.5 0 0 0 1.5-1.5V7L11 3z" />
-                <path d="M11 3v4h4" />
-                <path d="M10 10v4M8 12h4" />
-              </svg>
+              <FluentIcon name="DocumentAdd" size={14} />
             </button>
           )}
         </span>

@@ -11,7 +11,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ColorPicker } from '@nawa/ui'
+import { FluentIcon, ColorPicker } from '@nawa/ui'
 // module-level t (not useI18n): this dropdown also renders inside Univer's
 // float-DOM React root, which lives outside our LocaleProvider; the module
 // translator is kept in sync on every language switch and re-renders arrive
@@ -125,22 +125,7 @@ export function ColorDropdown({
           disabled={disabled}
           onClick={() => setOpen((v) => !v)}
         >
-          <svg
-            className="chev"
-            width="10"
-            height="10"
-            viewBox="0 0 24 24"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M5.5 9.25 12 15.75l6.5-6.5"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <FluentIcon name="ChevronDown" size={10} className="chev" />
         </button>
       )}
       {open &&

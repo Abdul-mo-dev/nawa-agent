@@ -1,6 +1,6 @@
 export const en = {
-  mode: 'Chat mode',
   workspace: 'Workspace chat',
+  workspaceAgent: 'Workspace Agent',
   agent: 'General agent',
   open: 'Open general agent',
   history: 'Agent conversations',

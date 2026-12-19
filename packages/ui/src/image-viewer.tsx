@@ -1,3 +1,4 @@
+import { FluentIcon } from './fluent-icons'
 // Modified for Nawa: product branding and upgrade compatibility.
 /**
  * Full-window picture viewer shared by the editors: fit / actual size / wheel
@@ -28,24 +29,6 @@ const STEP = 1.25
 /** breathing room around a fitted picture (px per side) */
 const FIT_PAD = 48
 const BAR_HEIGHT = 56
-
-function Svg({ children }: { children: ReactNode }) {
-  return (
-    <svg
-      width={16}
-      height={16}
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.3"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      {children}
-    </svg>
-  )
-}
 
 export function ImageViewer({
   src,
@@ -193,23 +176,9 @@ export function ImageViewer({
       onWheel={onWheel}
     >
       <div className="gs-imgview-bar" onClick={(e) => e.stopPropagation()}>
-        {button(
-          labels.zoomOut,
-          () => zoomBy(1 / STEP),
-          <Svg>
-            <circle cx="7" cy="7" r="4.5" />
-            <path d="M10.5 10.5L14 14M5 7h4" />
-          </Svg>,
-        )}
+        {button(labels.zoomOut, () => zoomBy(1 / STEP), <FluentIcon name="ZoomOut" size={16} />)}
         <span className="gs-imgview-zoom">{Math.round(scale * 100)}%</span>
-        {button(
-          labels.zoomIn,
-          () => zoomBy(STEP),
-          <Svg>
-            <circle cx="7" cy="7" r="4.5" />
-            <path d="M10.5 10.5L14 14M5 7h4M7 5v4" />
-          </Svg>,
-        )}
+        {button(labels.zoomIn, () => zoomBy(STEP), <FluentIcon name="ZoomIn" size={16} />)}
         <span className="gs-imgview-sep" />
         {button(
           labels.actualSize,
@@ -223,33 +192,19 @@ export function ImageViewer({
         {button(
           labels.fitToWindow,
           () => setFit(true),
-          <Svg>
-            <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
-          </Svg>,
+          <FluentIcon name="FullScreenMaximize" size={16} />,
           fit,
         )}
         {onSave && (
           <>
             <span className="gs-imgview-sep" />
-            {button(
-              labels.save,
-              onSave,
-              <Svg>
-                <path d="M8 2v8M4.5 6.5L8 10l3.5-3.5M2.5 12.5v1h11v-1" />
-              </Svg>,
-            )}
+            {button(labels.save, onSave, <FluentIcon name="ArrowDownload" size={16} />)}
           </>
         )}
         <span className="gs-imgview-sep" />
-        {button(
-          labels.close,
-          onClose,
-          <Svg>
-            <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
-          </Svg>,
-          false,
-          { 'data-imgview-close': true },
-        )}
+        {button(labels.close, onClose, <FluentIcon name="Dismiss" size={16} />, false, {
+          'data-imgview-close': true,
+        })}
       </div>
       <img
         className={`gs-imgview-img${dragging ? ' dragging' : ''}`}

@@ -29,8 +29,19 @@ test('Explorer shell keeps folder tabs, chat, settings, and native editors in th
       (await sidebar.boundingBox()).width,
     )
     await expect(sidebar.getByTestId('shell-destination-home')).toBeVisible()
-    await expect(sidebar.getByTestId('shell-destination-home')).toHaveAttribute('aria-current', 'page')
-    await expect(sidebar.getByTestId('shell-destination-files')).not.toHaveAttribute('aria-current')
+    await expect(sidebar.getByTestId('shell-destination-home')).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    const workspaceAgent = sidebar.getByTestId('shell-show-chat')
+    const generalAgent = sidebar.getByTestId('shell-destination-chat')
+    await expect(workspaceAgent).toHaveAccessibleName('Workspace Agent')
+    await expect(workspaceAgent).not.toHaveAttribute('aria-current')
+    await expect(sidebar.getByTestId('shell-destination-files')).toHaveCount(0)
+    await expect(workspaceAgent.locator('xpath=following-sibling::*[1]')).toHaveAttribute(
+      'data-testid',
+      'shell-destination-chat',
+    )
     await expect(page.getByTestId('shell-destination-computer')).toHaveCount(0)
     await expect(page.locator('.ex-desktop-center .ex-home-agent-cards')).toBeVisible()
     await expect(sidebar.locator('.ex-home-dashboard, .ex-home-files-heading')).toHaveCount(0)
@@ -129,23 +140,21 @@ test('Explorer shell keeps folder tabs, chat, settings, and native editors in th
     expect(content.x + content.width).toBeLessThanOrEqual(chat.x)
     await page.getByRole('searchbox', { name: 'Search files', exact: true }).fill('Welcome')
     await expect(browser.getByText('Reports', { exact: true })).toHaveCount(0)
-    await page.getByRole('button', { name: 'New folder tab', exact: true }).click()
-    await expect(page.locator('.ex-folder-tab')).toHaveCount(2)
-    await expect(page.getByRole('searchbox', { name: 'Search files', exact: true })).toHaveValue('')
-    await page.locator('.ex-folder-tab').first().getByRole('tab').click()
-    await expect(page.getByRole('searchbox', { name: 'Search files', exact: true })).toHaveValue(
-      'Welcome',
-    )
+    await expect(page.getByRole('button', { name: 'New folder tab', exact: true })).toHaveCount(0)
+    await expect(page.locator('.ex-folder-tab')).toHaveCount(1)
     await page.getByRole('searchbox', { name: 'Search files', exact: true }).fill('')
     await browser.getByText('Reports', { exact: true }).click()
     await expect(browser.getByText('Report.md', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Back', exact: true }).click()
     await expect(browser.getByText('Welcome.md', { exact: true })).toBeVisible()
-    await page.locator('.ex-command-bar').getByRole('button', { name: 'Chat', exact: true }).click()
+    await expect(
+      page.locator('.ex-command-bar').getByRole('button', { name: 'Chat', exact: true }),
+    ).toHaveCount(0)
+    await page.locator('.nawa-workspace-control-panel .ai-panel-collapse').click()
     await expect(page.locator('.nawa-workspace-control-panel')).toBeHidden()
     await page
       .locator('.ex-command-bar')
-      .getByRole('button', { name: 'Details', exact: true })
+      .getByRole('button', { name: 'Details pane', exact: true })
       .click()
     await browser.getByRole('checkbox', { name: 'Select item: Welcome.md', exact: true }).check()
     await expect(page.locator('.ex-file-details')).toContainText('Welcome.md')
@@ -166,6 +175,7 @@ test('Explorer shell keeps folder tabs, chat, settings, and native editors in th
     await page.getByTestId('shell-show-chat').click()
     const chatPanel = page.locator('.nawa-workspace-control-panel')
     await expect(chatPanel).toBeVisible()
+    await expect(chatPanel.locator('.nawa-chat-mode')).toHaveCount(0)
     const draft = chatPanel.locator('textarea:visible')
     await draft.fill('Keep my workspace conversation')
     await chatPanel.locator('.nawa-chat-options-button').click()
@@ -199,7 +209,7 @@ test('Explorer shell keeps folder tabs, chat, settings, and native editors in th
     )
     await page.getByTestId('shell-show-chat').focus()
     await page.getByTestId('shell-show-chat').press('ArrowDown')
-    await expect(page.getByTestId('shell-destination-files')).toBeFocused()
+    await expect(generalAgent).toBeFocused()
 
     await page.getByTestId('shell-destination-settings').click()
     await expect(page.locator('.set-panel-host')).toBeVisible()
@@ -233,6 +243,7 @@ test('Explorer shell keeps folder tabs, chat, settings, and native editors in th
 
     await page.getByTestId('shell-destination-chat').click()
     await expect(page.getByTestId('shell-agent')).toBeVisible()
+    await expect(chatPanel.locator('.nawa-chat-mode')).toHaveCount(0)
     await expect(page.locator('.ex-browser')).toBeHidden()
     await page.getByTestId('shell-destination-history').click()
     await expect(page.locator('.ex-history-page .nawa-history-panel')).toBeVisible()
@@ -241,6 +252,7 @@ test('Explorer shell keeps folder tabs, chat, settings, and native editors in th
     await expect(browser.getByText('Welcome.md', { exact: true })).toBeVisible()
     await browser.getByText('Welcome.md', { exact: true }).click()
     await expect(page.locator('.tab-title', { hasText: 'Welcome.md' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'New folder tab', exact: true })).toHaveCount(0)
     const editorSurface = (kind = 'markdown') =>
       app.evaluate(({ BrowserWindow, WebContentsView }, kind) => {
         const window = BrowserWindow.getAllWindows()[0]
@@ -273,7 +285,6 @@ test('Explorer shell keeps folder tabs, chat, settings, and native editors in th
     await expect(draft).toHaveValue('Keep my workspace conversation')
     await expect.poll(editorVisible).toBe(false)
     await chatPanel.locator('.ai-panel-collapse').click()
-    await page.getByTestId('shell-destination-files').click()
 
     await page.getByTestId('shell-destination-home').click()
     await expect(browser.getByText('Welcome.md', { exact: true })).toBeVisible()

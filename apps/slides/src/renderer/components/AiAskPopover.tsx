@@ -6,6 +6,7 @@
  * (illegible at 50%, oversized at 200%). Position is measured in viewport
  * coordinates and refreshed while the canvas scrolls or zooms.
  */
+import { FluentIcon } from '@nawa/ui'
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useI18n, type StringKey } from '../i18n/locale'
 import {
@@ -118,12 +119,7 @@ export function AiAskTrigger({ getAnchorRect, onOpen }: TriggerProps): React.JSX
       onMouseDown={(event) => event.preventDefault()}
       onClick={onOpen}
     >
-      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden>
-        <path
-          d="M12 3l1.7 4.6L18 9.3l-4.3 1.7L12 15.6l-1.7-4.6L6 9.3l4.3-1.7L12 3zM19 15l.85 2.3L22 18.15l-2.15.85L19 21.3l-.85-2.3-2.15-.85 2.15-.85L19 15z"
-          fill="currentColor"
-        />
-      </svg>
+      <FluentIcon name="Sparkle" size={15} />
       {t('aiAskBtn')}
     </button>
   )
@@ -257,14 +253,7 @@ export function AiAskPopover({
       }}
     >
       <button className="ai-ask-pop-close" aria-label={t('paneCancel')} onClick={onCancel}>
-        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" aria-hidden>
-          <path
-            d="M6 6l12 12M18 6L6 18"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-          />
-        </svg>
+        <FluentIcon name="Dismiss" size={12} />
       </button>
       <div className="ai-ask-pop-title">
         {targets.length === 1

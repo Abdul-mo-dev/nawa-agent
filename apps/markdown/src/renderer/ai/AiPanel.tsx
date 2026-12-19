@@ -1,4 +1,10 @@
-import { ChatToolActivity, ChatScrollArea, ChatComposerToolbar, useChatScroll } from '@nawa/ui'
+import {
+  FluentIcon,
+  ChatToolActivity,
+  ChatScrollArea,
+  ChatComposerToolbar,
+  useChatScroll,
+} from '@nawa/ui'
 import { mindMapToMermaid } from '@nawa/agent-core'
 import { uiOp } from '../editor/ops'
 import { MindMapCard } from '@nawa/ui'
@@ -1126,15 +1132,7 @@ export function AiPanel({
                     data-tip={t('aiScopeClearTitle')}
                     aria-label={t('aiScopeClearTitle')}
                   >
-                    <svg width="10" height="10" viewBox="0 0 16 16" aria-hidden>
-                      <path
-                        d="M4 4l8 8M12 4l-8 8"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                      />
-                    </svg>
+                    <FluentIcon name="Dismiss" size={10} />
                   </button>
                 </span>
                 {scopePreviewOpen && (
@@ -1174,21 +1172,7 @@ function ToolChipList({ tools }: { tools: ToolActivity[] }) {
 }
 
 function IconClock(): ReactElement {
-  return (
-    <svg
-      width="12"
-      height="12"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.3"
-      strokeLinecap="round"
-      aria-hidden
-    >
-      <circle cx="8" cy="8" r="6" />
-      <path d="M8 4.8V8l2.2 1.6" />
-    </svg>
-  )
+  return <FluentIcon name="Clock" size={12} />
 }
 
 /** Nawa brand mark, inline for crisp device-resolution rendering */

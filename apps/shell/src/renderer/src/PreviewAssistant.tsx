@@ -9,6 +9,7 @@ import {
   type AiSettings,
 } from '@nawa/ai-provider/browser'
 import {
+  FluentIcon,
   AiComposer,
   AiPanelResizer,
   ChatComposerToolbar,
@@ -422,15 +423,7 @@ function PreviewConversation({
               disabled={busy}
               onClick={() => setHistoryOpen((open) => !open)}
             >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path
-                  d="M3 4.5H1.5v-2M1.7 4.5A6 6 0 1 1 1.5 8M8 4.5v3.8l2.6 1.4"
-                  stroke="currentColor"
-                  strokeWidth="1.25"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <FluentIcon name="History" size={16} />
             </button>
             {historyOpen && (
               <HistoryPanel

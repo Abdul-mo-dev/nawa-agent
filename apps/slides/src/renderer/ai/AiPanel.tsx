@@ -1,4 +1,10 @@
-import { ChatToolActivity, ChatScrollArea, ChatComposerToolbar, useChatScroll } from '@nawa/ui'
+import {
+  FluentIcon,
+  ChatToolActivity,
+  ChatScrollArea,
+  ChatComposerToolbar,
+  useChatScroll,
+} from '@nawa/ui'
 import { useChatSkills, ChatSkillsMenu, ChatSkillChips } from '@nawa/ui'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { AiPanelResizer } from '@nawa/ui'
@@ -2359,14 +2365,7 @@ export function AiPanel({
                           data-tip={t('aiRemoveAttachment')}
                           aria-label={t('aiRemoveAttachment')}
                         >
-                          <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
-                            <path
-                              d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
-                              fill="currentColor"
-                              stroke="currentColor"
-                              strokeWidth="0.25"
-                            />
-                          </svg>
+                          <FluentIcon name="Dismiss" size={16} />
                         </button>
                       </span>
                     ) : (
@@ -2388,14 +2387,7 @@ export function AiPanel({
                           data-tip={t('aiRemoveAttachment')}
                           aria-label={t('aiRemoveAttachment')}
                         >
-                          <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
-                            <path
-                              d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
-                              fill="currentColor"
-                              stroke="currentColor"
-                              strokeWidth="0.25"
-                            />
-                          </svg>
+                          <FluentIcon name="Dismiss" size={16} />
                         </button>
                       </span>
                     ),
@@ -2590,21 +2582,7 @@ function RollbackButton({ disabled, onClick }: { disabled: boolean; onClick: () 
   const { t: tr } = useI18n()
   return (
     <button type="button" className="ai-rollback-btn" disabled={disabled} onClick={onClick}>
-      {/* 24-canvas glyph at 18px (optical parity with the toolbar icons): stroke 1.5 paints 1.125px (1:16) */}
-      <svg
-        width="18"
-        height="18"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden
-      >
-        <path d="M5.91026 4L2.5 7.14791L5.91026 10.8205" />
-        <path d="M3.96154 7.41028H15.1636C18.5169 7.41028 21.3646 10.1484 21.4953 13.5C21.6334 17.0416 18.707 20.0769 15.1636 20.0769H6.88384" />
-      </svg>
+      <FluentIcon name="ArrowUndo" size={18} />
       {tr('aiRollback')}
     </button>
   )
@@ -2671,34 +2649,11 @@ function DeckProgressCard({ progress }: { progress: DeckProgressSnapshot }) {
                   {step.stepStatus === 'running' ? (
                     <span className="deck-progress-spinner" />
                   ) : step.stepStatus === 'stopped' ? (
-                    <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
-                      <path
-                        d="M2.5 6h7"
-                        stroke="currentColor"
-                        strokeWidth="0.75"
-                        strokeLinecap="round"
-                      />
-                    </svg>
+                    <FluentIcon name="Subtract" size={11} />
                   ) : step.stepStatus === 'done' ? (
-                    <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
-                      <path
-                        d="M2 6l3 3 5-5"
-                        stroke="currentColor"
-                        strokeWidth="0.75"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
+                    <FluentIcon name="Checkmark" size={11} />
                   ) : (
-                    <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
-                      <path
-                        d="M2 2l8 8M10 2l-8 8"
-                        stroke="currentColor"
-                        strokeWidth="0.75"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
+                    <FluentIcon name="Dismiss" size={11} />
                   )}
                 </span>
                 <span className="deck-progress-step-label">{step.label}</span>

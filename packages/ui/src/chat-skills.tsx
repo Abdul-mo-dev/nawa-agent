@@ -1,3 +1,4 @@
+import { FluentIcon } from './fluent-icons'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { Lang } from '@nawa/i18n'
 import { CHAT_SKILL_LIMITS, snapshotAttachedSkills, type AgentRunOptions } from '@nawa/agent-core'
@@ -497,18 +498,7 @@ export function ChatSkillsMenu({
         setStatus('')
         void refresh(false)
       }}
-      icon={
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          aria-hidden="true"
-        >
-          <path d="M3 2h7l3 3v9H3zM9 2v4h4M5 8h6M5 11h4" />
-        </svg>
-      }
+      icon={<FluentIcon name="DocumentText" size={16} />}
     >
       {content}
     </ChatComposerMenu>

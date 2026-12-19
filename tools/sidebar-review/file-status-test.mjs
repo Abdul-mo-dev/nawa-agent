@@ -109,12 +109,14 @@ try {
     (await page.getByRole('tooltip').innerText()).includes('42 rows processed'),
   )
   await page.getByRole('textbox', { name: 'Message Nawa' }).focus()
-  await page.getByRole('button', { name: 'More chat options', exact: true }).click()
-  await page.getByRole('menu', { name: 'More chat options', exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Chat context', exact: true }).click()
+  await page.getByRole('region', { name: 'Chat context', exact: true }).waitFor()
   check(
-    'Export remains available in the options menu',
-    await page.getByRole('menuitem', { name: 'Prepare & export', exact: true }).isVisible(),
+    'Export remains available in the context menu',
+    await page.getByRole('button', { name: 'Prepare & export', exact: true }).isVisible(),
   )
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'More chat options', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Conversation details', exact: true }).click()
   check(
     'Export and file checks remain available on demand',

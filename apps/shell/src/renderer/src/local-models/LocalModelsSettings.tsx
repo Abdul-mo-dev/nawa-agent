@@ -1,4 +1,5 @@
 // Modified for Nawa: product branding and upgrade compatibility.
+import { FluentIcon } from '@nawa/ui'
 import {
   useEffect,
   useId,
@@ -495,17 +496,7 @@ export function LocalModelsSettings({
               onClick={() => showEditor(p.id)}
             >
               <span>{p.name}</span>
-              <svg
-                width="13"
-                height="13"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.3"
-                aria-hidden="true"
-              >
-                <path d="m10.8 2.3 2.9 2.9M3 10l7.2-7.2a1.4 1.4 0 0 1 2 0l1 1a1.4 1.4 0 0 1 0 2L6 13l-3.7.7Z" />
-              </svg>
+              <FluentIcon name="Edit" size={13} />
             </button>
             <span className="lm-model-meta">
               {p.kind === 'chat' ? copy.chatModel : copy.embeddingModel}

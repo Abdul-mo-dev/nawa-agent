@@ -15,6 +15,7 @@ import React, {
 import type { AnimEffectKind, GradientFillSpec, TransitionKind } from '../../shared/ipc'
 import type { ChartStyleInfo } from '@nawa/pptx-render'
 import {
+  FluentIcon,
   useDismissablePopover,
   DocumentTitle,
   useRibbonCollapse,
@@ -718,20 +719,7 @@ function RbCheck({
       data-tip={title}
       onClick={onClick}
     >
-      <span className="rb-check-box">
-        {on && (
-          <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              d="M5 12.4 10 17.4l9-10.8"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        )}
-      </span>
+      <span className="rb-check-box">{on && <FluentIcon name="Checkmark" size={12} />}</span>
       <span>{label}</span>
     </button>
   )
@@ -783,24 +771,7 @@ function BorderWeightDropdown({
 }
 
 function RbSubCaret() {
-  return (
-    <svg
-      className="rbf-sub-caret"
-      width="10"
-      height="10"
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d="M9.25 5.5 15.75 12l-6.5 6.5"
-        stroke="currentColor"
-        strokeWidth="2.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
+  return <FluentIcon name="ChevronRight" size={10} className="rbf-sub-caret" />
 }
 
 /** #RRGGBB blended toward `to` by t (0..1); gradient preset variants. */

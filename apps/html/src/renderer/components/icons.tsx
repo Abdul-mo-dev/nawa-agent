@@ -1,3 +1,4 @@
+import { FluentIcon } from '@nawa/ui'
 /**
  * Icon set for the html app: everything shared re-exports from the docs
  * ribbon library so glyph style stays uniform across the suite; the html-only
@@ -62,20 +63,12 @@ function Svg({ size = 20, children }: IconProps & { children: ReactNode }) {
 }
 
 export function IconPlus(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M8 3v10M3 8h10" />
-    </Svg>
-  )
+  return <FluentIcon name="Add" size={props.size ?? 20} />
 }
 
 /** insert: heading (an H letterform) */
 export function IconHeading(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M4 3v10M12 3v10M4 8h8" />
-    </Svg>
-  )
+  return <FluentIcon name="TextHeader1" size={props.size ?? 20} />
 }
 
 /** insert: button (a pill with its label line) */
@@ -100,44 +93,23 @@ export function IconSection(props: IconProps) {
 
 /** insert: divider (a rule between two text lines) */
 export function IconDivider(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M2.5 8h11M5 4.5h6M5 11.5h6" />
-    </Svg>
-  )
+  return <FluentIcon name="Subtract" size={props.size ?? 20} />
 }
 
 export function IconMoveUp(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M8 13V4.2M4.4 7.6 8 4l3.6 3.6" />
-    </Svg>
-  )
+  return <FluentIcon name="ArrowUp" size={props.size ?? 20} />
 }
 
 export function IconMoveDown(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M8 3v8.8M11.6 8.4 8 12 4.4 8.4" />
-    </Svg>
-  )
+  return <FluentIcon name="ArrowDown" size={props.size ?? 20} />
 }
 
 export function IconCode(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M5.2 4.6 2 8l3.2 3.4M10.8 4.6 14 8l-3.2 3.4M9.4 3.2 6.6 12.8" />
-    </Svg>
-  )
+  return <FluentIcon name="Code" size={props.size ?? 20} />
 }
 
 export function IconPreview(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="2.2" y="3" width="11.6" height="10" rx="1.4" />
-      <path d="M2.2 6h11.6" />
-    </Svg>
-  )
+  return <FluentIcon name="Eye" size={props.size ?? 20} />
 }
 
 export function IconSplitView(props: IconProps) {
@@ -150,47 +122,23 @@ export function IconSplitView(props: IconProps) {
 }
 
 export function IconSliders(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />
-      <circle cx="6" cy="4.5" r="1.4" fill="var(--surface)" />
-      <circle cx="10.5" cy="8" r="1.4" fill="var(--surface)" />
-      <circle cx="5" cy="11.5" r="1.4" fill="var(--surface)" />
-    </Svg>
-  )
+  return <FluentIcon name="Options" size={props.size ?? 20} />
 }
 
 export function IconChevronDown(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="m4.5 6.5 3.5 3.5 3.5-3.5" />
-    </Svg>
-  )
+  return <FluentIcon name="ChevronDown" size={props.size ?? 20} />
 }
 
 export function IconExpand(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9" />
-    </Svg>
-  )
+  return <FluentIcon name="ArrowExpand" size={props.size ?? 20} />
 }
 
 export function IconPlay(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M4.5 3.2v9.6L12.5 8z" />
-    </Svg>
-  )
+  return <FluentIcon name="Play" size={props.size ?? 20} />
 }
 
 export function IconGlobe(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <circle cx="8" cy="8" r="5.5" />
-      <path d="M2.5 8h11M8 2.5c1.8 1.6 2.6 3.4 2.6 5.5S9.8 12 8 13.5C6.2 11.9 5.4 10.1 5.4 8S6.2 4.1 8 2.5Z" />
-    </Svg>
-  )
+  return <FluentIcon name="Globe" size={props.size ?? 20} />
 }
 
 /** docs "AI Summarize" glyph (24-grid, drawn at the ribbon's big-button size) */

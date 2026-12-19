@@ -1,3 +1,4 @@
+import { FluentIcon } from '@nawa/ui'
 import type { ReactNode } from 'react'
 import type { CellHAlign, CellVAlign } from '../editor/table-ops'
 
@@ -78,12 +79,7 @@ export function IconDistributeColumns(props: IconProps) {
 }
 
 export function IconGridlines(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="2.5" y="2.9" width="11" height="10.2" rx="0.7" strokeDasharray="1.5 1.3" />
-      <path d="M 8 2.9 v 10.2 M 2.5 8 h 11" strokeDasharray="1.5 1.3" />
-    </Svg>
-  )
+  return <FluentIcon name="Grid" size={props.size ?? 18} />
 }
 
 export function IconInsertCells(props: IconProps) {

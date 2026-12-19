@@ -27,6 +27,7 @@ import {
 } from 'react'
 import type { ReactNode, Ref } from 'react'
 import {
+  FluentIcon,
   AI_CUSTOM_FONT_MAX_PX,
   AI_CUSTOM_FONT_MIN_PX,
   DEFAULT_AI_PANEL_PREFS,
@@ -187,105 +188,21 @@ const SECTIONS: readonly { id: SettingsSection; labelKey?: StringKey }[] = [
 ]
 
 function SectionIcon({ id }: { id: SettingsSection }) {
-  if (id === 'connections')
-    return (
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 16 16"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        aria-hidden="true"
-      >
-        <circle cx="5.5" cy="4.5" r="2.2" />
-        <path
-          d="M1.5 13v-1.5a4 4 0 0 1 7-2.6M10 7.5h2a2.5 2.5 0 0 1 0 5h-1M8.5 10H11M9 7.5H8a2.5 2.5 0 0 0 0 5h2"
-          strokeLinecap="round"
-        />
-      </svg>
-    )
-  if (id === 'knowledge')
-    return (
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 16 16"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        aria-hidden="true"
-      >
-        <path d="M2 3.5c2-1 4-1 6 0 2-1 4-1 6 0v9c-2-1-4-1-6 0-2-1-4-1-6 0Z M8 3.5v9" />
-      </svg>
-    )
+  if (id === 'connections') return <FluentIcon name="PersonLink" size={16} />
+  if (id === 'knowledge') return <FluentIcon name="BookOpen" size={16} />
   if (id === 'aiModel') {
-    return (
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <path
-          d="M8 1.8 9.5 6l4.2 1.5L9.5 9 8 13.2 6.5 9 2.3 7.5 6.5 6 8 1.8Z"
-          stroke="currentColor"
-          strokeWidth="1.3"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M12.8 11.2v3M11.3 12.7h3"
-          stroke="currentColor"
-          strokeWidth="1.3"
-          strokeLinecap="round"
-        />
-      </svg>
-    )
+    return <FluentIcon name="Sparkle" size={16} />
   }
   if (id === 'aiMedia') {
-    return (
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <rect x="2" y="3" width="12" height="10" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
-        <path
-          d="M2.5 11.5 6 8l2.5 2.5L10.5 9l3 2.8"
-          stroke="currentColor"
-          strokeWidth="1.3"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <circle cx="10.5" cy="6" r="1.1" fill="currentColor" />
-      </svg>
-    )
+    return <FluentIcon name="Image" size={16} />
   }
   if (id === 'integrations') {
-    return (
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <path
-          d="M5.5 2v3M10.5 2v3M4 5h8v2.5a4 4 0 0 1-8 0V5ZM8 11.5V14"
-          stroke="currentColor"
-          strokeWidth="1.3"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    )
+    return <FluentIcon name="PlugConnected" size={16} />
   }
   if (id === 'general') {
-    return (
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <path
-          d="M2 5h8M13 5h1M2 11h1M6 11h8"
-          stroke="currentColor"
-          strokeWidth="1.3"
-          strokeLinecap="round"
-        />
-        <circle cx="11.5" cy="5" r="1.7" stroke="currentColor" strokeWidth="1.3" />
-        <circle cx="4.5" cy="11" r="1.7" stroke="currentColor" strokeWidth="1.3" />
-      </svg>
-    )
+    return <FluentIcon name="Options" size={16} />
   }
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <circle cx="8" cy="8" r="6.3" stroke="currentColor" strokeWidth="1.3" />
-      <path d="M8 7.4v3.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-      <circle cx="8" cy="5.1" r="0.8" fill="currentColor" />
-    </svg>
-  )
+  return <FluentIcon name="Info" size={16} />
 }
 
 /** label-over-value field row with an optional right-aligned action */
@@ -1314,7 +1231,11 @@ function AiMediaPane({
         : null
 
   const providerLabel = (option: { id: string; label: string }) =>
-    option.id === 'auto' ? t('setAiSearchAuto') : option.id === 'disabled' ? t('setAiProviderDisabled') : option.label
+    option.id === 'auto'
+      ? t('setAiSearchAuto')
+      : option.id === 'disabled'
+        ? t('setAiProviderDisabled')
+        : option.label
 
   const providerRow = (
     label: string,
@@ -1700,35 +1621,9 @@ function AiStatusPill({ status }: { status: AiStatus | null }) {
       {status.kind === 'testing' ? (
         <span className="set-ai-spin" aria-hidden="true" />
       ) : status.kind === 'ok' ? (
-        <svg
-          className="set-ai-status-icon"
-          width="14"
-          height="14"
-          viewBox="0 0 14 14"
-          aria-hidden="true"
-        >
-          <circle cx="7" cy="7" r="6.3" fill="currentColor" opacity="0.16" />
-          <path
-            d="M4.2 7.3l1.9 1.9 3.7-4.3"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
-          />
-        </svg>
+        <FluentIcon name="CheckmarkCircle" size={14} className="set-ai-status-icon" />
       ) : (
-        <svg
-          className="set-ai-status-icon"
-          width="14"
-          height="14"
-          viewBox="0 0 14 14"
-          aria-hidden="true"
-        >
-          <circle cx="7" cy="7" r="6.3" fill="currentColor" opacity="0.16" />
-          <path d="M7 3.8v3.9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-          <circle cx="7" cy="10.1" r="1" fill="currentColor" />
-        </svg>
+        <FluentIcon name="ErrorCircle" size={14} className="set-ai-status-icon" />
       )}
       <span className="set-ai-status-text">{status.text}</span>
     </span>
@@ -2139,7 +2034,9 @@ export function SettingsModal({
           aria-label={t('settings')}
         >
           {presentation === 'window' ? (
-            <div className="set-window-caption" aria-hidden="true">{t('settings')}</div>
+            <div className="set-window-caption" aria-hidden="true">
+              {t('settings')}
+            </div>
           ) : (
             <div className="set-header" inert={closePrompt}>
               <h2 className="set-title">{t('settings')}</h2>
@@ -2150,14 +2047,7 @@ export function SettingsModal({
                 aria-label={copy.close}
                 title={busy ? copy.working : copy.close}
               >
-                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                  <path
-                    d="M2 2l10 10M12 2L2 12"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                  />
-                </svg>
+                <FluentIcon name="Dismiss" size={14} />
               </button>
             </div>
           )}

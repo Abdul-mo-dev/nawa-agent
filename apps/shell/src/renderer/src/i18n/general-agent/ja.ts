@@ -1,8 +1,8 @@
 import type { en } from './en'
 
 export const ja = {
-  mode: 'チャットモード',
   workspace: 'ワークスペース',
+  workspaceAgent: 'ワークスペースエージェント',
   agent: '汎用エージェント',
   open: '汎用エージェントを開く',
   history: 'エージェントの会話履歴',

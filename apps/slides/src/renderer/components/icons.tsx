@@ -1,3 +1,4 @@
+import { FluentIcon } from '@nawa/ui'
 /** Small monochrome SVG icons approximating Word's ribbon glyphs. */
 
 import type { ReactNode } from 'react'
@@ -53,154 +54,55 @@ export function IconGlyph({ body, size = 18 }: { body: string; size?: number }) 
 }
 
 export function IconFind(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <circle cx="10.13" cy="10.13" r="5.61" />
-      <path d="M 14.41 14.41 L 19.48 19.48" />
-    </Svg>
-  )
+  return <FluentIcon name="Search" size={props.size ?? 24} />
 }
 
 export function IconBullets(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <circle cx="5.48" cy="6.67" r="1.3" fill="currentColor" stroke="none" />
-      <circle cx="5.48" cy="12" r="1.3" fill="currentColor" stroke="none" />
-      <circle cx="5.48" cy="17.33" r="1.3" fill="currentColor" stroke="none" />
-      <path d="M 9.63 6.67 h 9.48 M 9.63 12 h 9.48 M 9.63 17.33 h 9.48" />
-    </Svg>
-  )
+  return <FluentIcon name="TextBulletListLtr" size={props.size ?? 24} />
 }
 
 export function IconNumbered(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <text
-        x="1.5"
-        y="8.1"
-        fontSize="8.1"
-        fill="currentColor"
-        stroke="none"
-        fontFamily="Segoe UI, sans-serif"
-      >
-        1
-      </text>
-      <text
-        x="1.5"
-        y="15.6"
-        fontSize="8.1"
-        fill="currentColor"
-        stroke="none"
-        fontFamily="Segoe UI, sans-serif"
-      >
-        2
-      </text>
-      <text
-        x="1.5"
-        y="23.1"
-        fontSize="8.1"
-        fill="currentColor"
-        stroke="none"
-        fontFamily="Segoe UI, sans-serif"
-      >
-        3
-      </text>
-      <path d="M9.75 5.25 h12 M9.75 12.75 h12 M9.75 20.25 h12" />
-    </Svg>
-  )
+  return <FluentIcon name="TextNumberListLtr" size={props.size ?? 24} />
 }
 
 export function IconIndentDec(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 4.53 5.15 h 14.94 M 12 9.26 h 7.47 M 12 12.62 h 7.47 M 12 15.98 h 7.47 M 4.53 19.47 h 14.94" />
-      <path d="M 8.51 9.26 4.78 12.62 l 3.74 3.36 z" fill="currentColor" stroke="none" />
-    </Svg>
-  )
+  return <FluentIcon name="TextIndentDecreaseLtr" size={props.size ?? 24} />
 }
 
 export function IconIndentInc(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 4.53 5.15 h 14.94 M 12 9.26 h 7.47 M 12 12.62 h 7.47 M 12 15.98 h 7.47 M 4.53 19.47 h 14.94" />
-      <path d="M 4.78 9.26 l 3.74 3.36 -3.73 3.36 z" fill="currentColor" stroke="none" />
-    </Svg>
-  )
+  return <FluentIcon name="TextIndentIncreaseLtr" size={props.size ?? 24} />
 }
 
 export function IconAlignLeft(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 4.53 5.78 h 14.94 M 4.53 9.51 h 9.96 M 4.53 13.25 h 14.94 M 4.53 16.98 h 9.96" />
-    </Svg>
-  )
+  return <FluentIcon name="TextAlignLeft" size={props.size ?? 24} />
 }
 
 export function IconDirLtr(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 4.53 5.78 h 14.94 M 4.53 9.51 h 9.96 M 4.53 16.98 h 10.65" />
-      <path d="M 14.7 14.1 l 4.35 2.88 -4.35 2.88 z" fill="currentColor" stroke="none" />
-    </Svg>
-  )
+  return <FluentIcon name="TextDirectionHorizontalLtr" size={props.size ?? 24} />
 }
 
 export function IconDirRtl(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 4.53 5.78 h 14.94 M 9.51 9.51 h 9.96 M 8.82 16.98 h 10.65" />
-      <path d="M 9.3 14.1 l -4.35 2.88 4.35 2.88 z" fill="currentColor" stroke="none" />
-    </Svg>
-  )
+  return <FluentIcon name="TextDirectionHorizontalRtl" size={props.size ?? 24} />
 }
 
 export function IconAlignCenter(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 4.53 5.78 h 14.94 M 7.02 9.51 h 9.96 M 4.53 13.25 h 14.94 M 7.02 16.98 h 9.96" />
-    </Svg>
-  )
+  return <FluentIcon name="TextAlignCenter" size={props.size ?? 24} />
 }
 
 export function IconAlignRight(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 4.53 5.78 h 14.94 M 9.51 9.51 h 9.96 M 4.53 13.25 h 14.94 M 9.51 16.98 h 9.96" />
-    </Svg>
-  )
+  return <FluentIcon name="TextAlignRight" size={props.size ?? 24} />
 }
 
 export function IconAlignJustify(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 4.53 5.78 h 14.94 M 4.53 9.51 h 14.94 M 4.53 13.25 h 14.94 M 4.53 16.98 h 14.94" />
-    </Svg>
-  )
+  return <FluentIcon name="TextAlignJustify" size={props.size ?? 24} />
 }
 
 export function IconLineSpacing(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 12 5.85 h 7.38 M 12 10.03 h 7.38 M 12 14.21 h 7.38 M 12 18.4 h 7.38" />
-      <path d="M 6.47 6.1 v 11.81 M 4.37 8.56 l 2.09 -2.46 2.09 2.46 M 4.37 15.44 l 2.09 2.46 2.09 -2.46" />
-    </Svg>
-  )
+  return <FluentIcon name="TextLineSpacing" size={props.size ?? 24} />
 }
 
 export function IconClearFormat(props: IconProps) {
-  return (
-    <Svg {...props}>
-      {/* letter A with a wiped-off stroke at its top left */}
-      <path d="M3.75 18.75 8.25 6l4.5 12.75" />
-      <path d="M5.55 14.25h5.4" />
-      <path d="M4.35 8.85l1.8-1.8" />
-      {/* compact diagonal eraser at the lower right (the old diamond's spot), outline only, band facing the A */}
-      <g transform="rotate(45 17.4 17.4)">
-        <rect x="13.05" y="14.25" width="8.7" height="6.3" rx="0.9" />
-        <path d="M15.6 14.25v6.3" />
-      </g>
-    </Svg>
-  )
+  return <FluentIcon name="TextClearFormatting" size={props.size ?? 24} />
 }
 
 export function IconGrowFont(props: IconProps) {
@@ -224,21 +126,11 @@ export function IconShrinkFont(props: IconProps) {
 /* Fluent-style sub/superscript: lowercase-x strokes + a stroked digit 2 in the
    corner (replaces the old HTML x<sub>2</sub> text glyphs) */
 export function IconSuperscript(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M4.05 9.9 12.45 19.5M12.45 9.9 4.05 19.5" />
-      <path d="M15.9 7.05a2.25 2.25 0 0 1 4.5 0c0 1.35-1.28 2.4-4.5 4.65h4.73" />
-    </Svg>
-  )
+  return <FluentIcon name="TextSuperscript" size={props.size ?? 24} />
 }
 
 export function IconSubscript(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M4.05 6.9 12.45 16.5M12.45 6.9 4.05 16.5" />
-      <path d="M15.9 14.85a2.25 2.25 0 0 1 4.5 0c0 1.35-1.28 2.4-4.5 4.65h4.73" />
-    </Svg>
-  )
+  return <FluentIcon name="TextSubscript" size={props.size ?? 24} />
 }
 
 /** Character spacing (MS-style): AV above a double-headed arrow */
@@ -318,34 +210,15 @@ function TextGlyph({
 /* ---------- clipboard (Home) ---------- */
 
 export function IconPaste(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 8.14 18.16 H 5.89 C 4.85 18.16 4 17.31 4 16.26 V 6.79 C 4 5.74 4.85 4.89 5.89 4.89 H 7.32 M 17.26 7.74 V 6.79 C 17.26 5.74 16.41 4.89 15.37 4.89 H 13.95" />
-      <rect x="7.79" y="3" width="5.68" height="2.84" rx="0.95" />
-      <path d="M 18.21 7.74 H 9.68 C 8.64 7.74 7.79 8.59 7.79 9.63 V 19.11 C 7.79 20.15 8.64 21 9.68 21 H 15.49 L 20.11 16.03 V 9.63 C 20.11 8.59 19.26 7.74 18.21 7.74 Z" />
-      <path d="M 10.63 11.05 H 17.26 M 10.63 14.37 H 14.42" />
-      <path d="M 15.37 21 V 16.74 C 15.37 16.21 15.79 15.79 16.32 15.79 H 20.11" />
-    </Svg>
-  )
+  return <FluentIcon name="ClipboardPaste" size={props.size ?? 24} />
 }
 
 export function IconCut(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 7.91 19.27 L 8.92 17.57 L 16.98 3.59 M 7.02 3.5 L 15.08 17.47 L 16.09 19.27" />
-      <circle cx="5.83" cy="18.13" r="2.37" />
-      <circle cx="18.17" cy="18.13" r="2.37" />
-    </Svg>
-  )
+  return <FluentIcon name="Cut" size={props.size ?? 24} />
 }
 
 export function IconCopy(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="7" y="7" width="14" height="14" rx="3" />
-      <path d="M 14.5 4 H 7 C 5.34 4 4 5.34 4 7 V 14.5" />
-    </Svg>
-  )
+  return <FluentIcon name="Copy" size={props.size ?? 24} />
 }
 
 /** Shape style gallery: two offset rounded rects (context-menu quick bar) */
@@ -384,14 +257,7 @@ export function IconOutlineColor(props: IconProps) {
 }
 
 export function IconFormatPainter(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="10.65" y="4.05" width="2.7" height="5.1" rx="1.35" />
-      <rect x="4.5" y="9.15" width="15" height="10.8" rx="1.5" />
-      <path d="M 4.5 13.35 H 19.5" />
-      <path d="M 9.3 16.35 V 18.15 M 14.7 16.35 V 18.15" />
-    </Svg>
-  )
+  return <FluentIcon name="PaintBrush" size={props.size ?? 24} />
 }
 
 /** Slide layout: slide frame + title line + two content placeholders */
@@ -409,88 +275,39 @@ export function IconSlideLayout(props: IconProps) {
 /* ---------- Insert ---------- */
 
 export function IconTable(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="4.53" y="5.15" width="14.94" height="13.69" rx="1" />
-      <path d="M 4.53 9.76 h 14.94 M 4.53 14.37 h 14.94 M 9.51 5.15 v 13.69 M 14.49 5.15 v 13.69" />
-    </Svg>
-  )
+  return <FluentIcon name="Table" size={props.size ?? 24} />
 }
 
 export function IconPicture(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="4.53" y="5.78" width="14.94" height="12.45" rx="1" />
-      <circle cx="8.76" cy="9.76" r="1.37" />
-      <path d="M 5.15 16.98 10.13 12 l 3.74 3.74 2.49 -2.49 2.49 2.49" />
-    </Svg>
-  )
+  return <FluentIcon name="Image" size={props.size ?? 24} />
 }
 
 export function IconShapes(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <circle cx="9.42" cy="9.42" r="4.64" />
-      <rect x="11.36" y="11.36" width="8.39" height="8.39" rx="1.03" fill="var(--surface, #fff)" />
-    </Svg>
-  )
+  return <FluentIcon name="Shapes" size={props.size ?? 24} />
 }
 
 export function IconLink(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 10.35 13.65 13.65 10.35" />
-      <path d="M 11.31 7.59 13.38 5.52 a 3.59 3.59 0 0 1 5.1 5.1 L 16.41 12.69" />
-      <path d="M 12.69 16.41 10.62 18.48 a 3.59 3.59 0 0 1 -5.1 -5.1 l 2.07 -2.07" />
-    </Svg>
-  )
+  return <FluentIcon name="Link" size={props.size ?? 24} />
 }
 
 export function IconComment(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 4.51 4.87 h 14.99 v 10.22 h -8.18 L 7.23 19.18 v -4.09 h -2.73 z" />
-      <path d="M 7.91 8.28 h 8.18 M 7.91 11.68 h 5.45" />
-    </Svg>
-  )
+  return <FluentIcon name="Comment" size={props.size ?? 24} />
 }
 
 export function IconPageBreak(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 7.38 4.49 h 9.24 v 5.2 M 7.38 4.49 v 5.2 M 7.38 19.51 h 9.24 v -5.2 M 7.38 19.51 v -5.2" />
-      <path d="M 4.49 12 h 2.31 M 8.54 12 h 2.31 M 12.58 12 h 2.31 M 16.62 12 h 2.89" />
-    </Svg>
-  )
+  return <FluentIcon name="DocumentPageBreak" size={props.size ?? 24} />
 }
 
 export function IconHeader(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="6.23" y="4.49" width="11.55" height="15.02" rx="0.92" />
-      <path d="M 7.96 7.38 h 8.09 M 7.96 9.46 h 8.09" opacity="0.9" />
-    </Svg>
-  )
+  return <FluentIcon name="DocumentHeader" size={props.size ?? 24} />
 }
 
 export function IconFooter(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="6.23" y="4.49" width="11.55" height="15.02" rx="0.92" />
-      <path d="M 7.96 14.54 h 8.09 M 7.96 16.62 h 8.09" opacity="0.9" />
-    </Svg>
-  )
+  return <FluentIcon name="DocumentFooter" size={props.size ?? 24} />
 }
 
 export function IconPageNumber(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="6.25" y="4.5" width="11.5" height="15" rx="0.95" />
-      <TextGlyph x={9.2} y={15.5} s={8}>
-        #
-      </TextGlyph>
-    </Svg>
-  )
+  return <FluentIcon name="NumberSymbol" size={props.size ?? 24} />
 }
 
 export function IconSymbol(props: IconProps) {
@@ -504,13 +321,7 @@ export function IconSymbol(props: IconProps) {
 }
 
 export function IconEquation(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <TextGlyph x={5.4} y={17.75} s={22}>
-        π
-      </TextGlyph>
-    </Svg>
-  )
+  return <FluentIcon name="MathSymbols" size={props.size ?? 24} />
 }
 
 /* ---------- Design ---------- */
@@ -664,12 +475,7 @@ export function IconToc(props: IconProps) {
 }
 
 export function IconRefresh(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 19.02 9.98 a 7.29 7.29 0 0 0 -13.5 -1.62 M 4.98 14.03 a 7.29 7.29 0 0 0 13.5 1.62" />
-      <path d="M 19.43 4.57 v 4.05 h -4.05 M 4.57 19.43 v -4.05 h 4.05" />
-    </Svg>
-  )
+  return <FluentIcon name="ArrowSync" size={props.size ?? 24} />
 }
 
 export function IconFootnote(props: IconProps) {
@@ -709,12 +515,7 @@ export function IconCitation(props: IconProps) {
 }
 
 export function IconBook(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 12 6.13 C 10.43 4.95 7.82 4.43 4.82 4.69 v 13.57 c 3 -0.26 5.61 0.26 7.18 1.44 1.57 -1.17 4.18 -1.7 7.18 -1.44 V 4.69 c -3 -0.26 -5.61 0.26 -7.18 1.44 z" />
-      <path d="M 12 6.13 v 13.57" />
-    </Svg>
-  )
+  return <FluentIcon name="BookOpen" size={props.size ?? 24} />
 }
 
 export function IconCaption(props: IconProps) {
@@ -743,37 +544,15 @@ export function IconIndex(props: IconProps) {
 /* ---------- Review ---------- */
 
 export function IconWordCount(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <TextGlyph x={2.4} y={12} s={12}>
-        123
-      </TextGlyph>
-      <path d="M3 16.5 h18 M3 20.25 h12" />
-    </Svg>
-  )
+  return <FluentIcon name="TextWordCount" size={props.size ?? 24} />
 }
 
 export function IconSpellcheck(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <TextGlyph x={2.1} y={12.75} s={11.25}>
-        abc
-      </TextGlyph>
-      <path d="M9 17.25 12.75 20.25 19.5 11.25" />
-    </Svg>
-  )
+  return <FluentIcon name="TextGrammarCheckmark" size={props.size ?? 24} />
 }
 
 export function IconSparkle(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path
-        d="M 12 4.55 C 12 8.67 15.33 12 19.45 12 C 15.33 12 12 15.33 12 19.45 C 12 15.33 8.67 12 4.55 12 C 8.67 12 12 8.67 12 4.55 Z"
-        fill="currentColor"
-        stroke="none"
-      />
-    </Svg>
-  )
+  return <FluentIcon name="Sparkle" size={props.size ?? 24} />
 }
 
 /** Remove Background: dashed marching-ants selection around a landscape photo
@@ -818,14 +597,7 @@ export function IconWand(props: IconProps) {
 }
 
 export function IconTranslate(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <TextGlyph x={1.8} y={13.5} s={12.75}>
-        文
-      </TextGlyph>
-      <path d="M13.2 20.25 17.25 9.75 21.3 20.25 M14.55 16.95 h5.4" />
-    </Svg>
-  )
+  return <FluentIcon name="Translate" size={props.size ?? 24} />
 }
 
 export function IconTrackChanges(props: IconProps) {
@@ -839,19 +611,11 @@ export function IconTrackChanges(props: IconProps) {
 }
 
 export function IconAccept(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M3.75 12.75 9 18 l11.25 -12" />
-    </Svg>
-  )
+  return <FluentIcon name="Checkmark" size={props.size ?? 24} />
 }
 
 export function IconReject(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M3.75 3.75 20.25 20.25 M20.25 3.75 l-16.5 16.5" />
-    </Svg>
-  )
+  return <FluentIcon name="Dismiss" size={props.size ?? 24} />
 }
 
 export function IconCompare(props: IconProps) {
@@ -865,13 +629,7 @@ export function IconCompare(props: IconProps) {
 }
 
 export function IconLock(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="6.4" y="10.76" width="11.21" height="9.34" rx="1.24" />
-      <path d="M 8.89 10.76 V 8.27 a 3.11 3.11 0 0 1 6.23 0 v 2.49" />
-      <circle cx="12" cy="15.11" r="1.24" fill="currentColor" stroke="none" />
-    </Svg>
-  )
+  return <FluentIcon name="LockClosed" size={props.size ?? 24} />
 }
 
 /* ---------- View ---------- */
@@ -887,23 +645,11 @@ function Magnifier({ children }: { children?: ReactNode }) {
 }
 
 export function IconZoomOut(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <Magnifier>
-        <path d="M7.2 10.5 h6.6" />
-      </Magnifier>
-    </Svg>
-  )
+  return <FluentIcon name="ZoomOut" size={props.size ?? 24} />
 }
 
 export function IconZoomIn(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <Magnifier>
-        <path d="M7.2 10.5 h6.6 M10.5 7.2 v6.6" />
-      </Magnifier>
-    </Svg>
-  )
+  return <FluentIcon name="ZoomIn" size={props.size ?? 24} />
 }
 
 export function IconZoom100(props: IconProps) {
@@ -957,11 +703,7 @@ export function IconAiPanel(props: IconProps) {
 }
 
 export function IconMoon(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 18.79 14.35 A 7.57 7.57 0 0 1 9.65 5.21 a 7.57 7.57 0 1 0 9.14 9.14 z" />
-    </Svg>
-  )
+  return <FluentIcon name="WeatherMoon" size={props.size ?? 24} />
 }
 
 export function IconReadMode(props: IconProps) {
@@ -1029,12 +771,7 @@ export function IconWebLayout(props: IconProps) {
 }
 
 export function IconGridlines(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="4.53" y="4.53" width="14.94" height="14.94" rx="1" />
-      <path d="M 4.53 9.51 h 14.94 M 4.53 14.49 h 14.94 M 9.51 4.53 v 14.94 M 14.49 4.53 v 14.94" />
-    </Svg>
-  )
+  return <FluentIcon name="Grid" size={props.size ?? 24} />
 }
 
 export function IconNewWindow(props: IconProps) {
@@ -1084,41 +821,21 @@ export function IconWrapText(props: IconProps) {
 }
 
 export function IconDoc(props: IconProps) {
-  return (
-    <Svg {...props}>
-      {PAGE}
-      <path d="M15 2.25 V6 h3.75" />
-      <path d="M8.25 9.75 h7.5 M8.25 13.5 h7.5 M8.25 17.25 h5.25" />
-    </Svg>
-  )
+  return <FluentIcon name="Document" size={props.size ?? 24} />
 }
 
 /* ---------- AI panel ---------- */
 
 export function IconSend(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 4.52 12 19.48 5.03 15.87 18.97 11.48 14.06 z" />
-      <path d="M 11.48 14.06 19.48 5.03" />
-    </Svg>
-  )
+  return <FluentIcon name="Send" size={props.size ?? 24} />
 }
 
 export function IconStop(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="5" y="5" width="14" height="14" rx="2.625" fill="currentColor" stroke="none" />
-    </Svg>
-  )
+  return <FluentIcon name="Stop" size={props.size ?? 24} />
 }
 
 export function IconGear(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <circle cx="12" cy="12" r="2.67" />
-      <path d="M 12 4.47 v 2.43 M 12 17.1 v 2.43 M 19.53 12 h -2.43 M 6.9 12 h -2.43 M 17.35 6.65 l -1.7 1.7 M 8.36 15.65 l -1.7 1.7 M 17.35 17.35 15.65 15.65 M 8.36 8.36 6.65 6.65" />
-    </Svg>
-  )
+  return <FluentIcon name="Settings" size={props.size ?? 24} />
 }
 
 /** collapse the right sidebar: panel outline + arrow pushing into it */
@@ -1167,101 +884,37 @@ export function IconSidebarCollapseLeft({ size = 24 }: IconProps) {
 }
 
 export function IconClock(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <circle cx="12" cy="12" r="7.47" />
-      <path d="M 12 8.02 V 12 l 2.86 1.99" />
-    </Svg>
-  )
+  return <FluentIcon name="Clock" size={props.size ?? 24} />
 }
 
 export function IconPaperclip(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 18.75 10.92 12.27 17.4 a 4.59 4.59 0 0 1 -6.48 -6.48 l 6.75 -6.75 a 3.11 3.11 0 0 1 4.32 4.32 l -6.75 6.75 a 1.49 1.49 0 0 1 -2.16 -2.16 l 6.21 -6.21" />
-    </Svg>
-  )
+  return <FluentIcon name="Attach" size={props.size ?? 24} />
 }
 
 export function IconNewChat(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 19.01 10.98 v -3.82 A 2.17 2.17 0 0 0 16.85 4.99 H 7.15 a 2.17 2.17 0 0 0 -2.17 2.17 v 7.78 a 2.17 2.17 0 0 0 2.17 2.17 h 1.4 v 2.55 l 3.32 -2.55 h 1.66" />
-      <path d="M 17.36 13.79 v 5.1 M 14.81 16.34 h 5.1" />
-    </Svg>
-  )
+  return <FluentIcon name="ChatAdd" size={props.size ?? 24} />
 }
 
 /* ---------- titlebar quick access ---------- */
 
-/** Design-supplied glyphs on the 1:16 stroke:canvas ratio (24-canvas / 1.5 stroke):
- *  the stroke scales proportionally with size instead of the pinnedStroke policy. */
-function SvgRatio({
-  size = 24,
-  children,
-  directional = false,
-}: IconProps & { children: ReactNode; directional?: boolean }) {
-  return (
-    <svg
-      className={directional ? 'ui-directional-icon' : undefined}
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.5}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      {children}
-    </svg>
-  )
-}
-
 export function IconSave(props: IconProps) {
-  return (
-    <SvgRatio {...props}>
-      <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-      <path d="M17 21v-8H7v8" />
-      <path d="M7 3v5h8V3" />
-    </SvgRatio>
-  )
+  return <FluentIcon name="Save" size={props.size ?? 24} />
 }
 
 export function IconUndo(props: IconProps) {
-  return (
-    <SvgRatio {...props} directional>
-      <path d="M5.91026 4L2.5 7.14791L5.91026 10.8205" />
-      <path d="M3.96154 7.41028H15.1636C18.5169 7.41028 21.3646 10.1484 21.4953 13.5C21.6334 17.0416 18.707 20.0769 15.1636 20.0769H6.88384" />
-    </SvgRatio>
-  )
+  return <FluentIcon name="ArrowUndo" size={props.size ?? 24} className="ui-directional-icon" />
 }
 
 export function IconRedo(props: IconProps) {
-  return (
-    <SvgRatio {...props} directional>
-      <path d="M18.0897 4L21.5 7.14791L18.0897 10.8205" />
-      <path d="M20.0385 7.41028H8.83636C5.4831 7.41028 2.63537 10.1484 2.5047 13.5C2.36657 17.0416 5.29296 20.0769 8.83636 20.0769H17.1162" />
-    </SvgRatio>
-  )
+  return <FluentIcon name="ArrowRedo" size={props.size ?? 24} className="ui-directional-icon" />
 }
 
 export function IconCursor(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 5.97 4.52 18.03 12.8 l -5.12 1.21 L 10.49 19.43 5.97 4.52 Z" />
-    </Svg>
-  )
+  return <FluentIcon name="Cursor" size={props.size ?? 24} />
 }
 
 export function IconPen(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="m 3.78 20.22 1.17 -4.41 L 14.94 5.83 a 2.06 2.06 0 0 1 2.94 0 l 0.29 0.29 a 2.06 2.06 0 0 1 0 2.94 L 8.18 19.05 3.78 20.22 Z" />
-      <path d="M 13.47 7.3 16.7 10.53" />
-    </Svg>
-  )
+  return <FluentIcon name="Pen" size={props.size ?? 24} />
 }
 
 export function IconHighlighterPen(props: IconProps) {
@@ -1283,22 +936,11 @@ export function IconHighlighterPen(props: IconProps) {
 }
 
 export function IconEraser(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="m12.495 5.29 6.765 6.765 a1.98 1.98 0 0 1 0 2.805 L14.64 19.48 H10.02 L4.74 14.2 a1.98 1.98 0 0 1 0 -2.805 l4.95 -4.95 a1.98 1.98 0 0 1 2.805 0 Z" />
-      <path d="M7.875 8.92 15.63 16.675" />
-      <path d="M10.02 19.48 h10.56" />
-    </Svg>
-  )
+  return <FluentIcon name="Eraser" size={props.size ?? 24} />
 }
 
 export function IconTextBox(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="4.49" y="5.65" width="15.02" height="12.71" rx="1.16" />
-      <path d="M 8.54 9.11 h 6.93 M 12 9.11 v 6.35" />
-    </Svg>
-  )
+  return <FluentIcon name="Textbox" size={props.size ?? 24} />
 }
 
 /** New slide (MS-style): slide frame with a title band and a split content area */
@@ -1325,11 +967,7 @@ export function IconSection(props: IconProps) {
 }
 
 export function IconRect(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="4.49" y="6.8" width="15.02" height="10.4" />
-    </Svg>
-  )
+  return <FluentIcon name="Rectangle" size={props.size ?? 24} />
 }
 
 export function IconRoundRect(props: IconProps) {
@@ -1341,11 +979,7 @@ export function IconRoundRect(props: IconProps) {
 }
 
 export function IconEllipse(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <ellipse cx="12" cy="12" rx="7.51" ry="5.2" />
-    </Svg>
-  )
+  return <FluentIcon name="Circle" size={props.size ?? 24} />
 }
 
 /** Slide show: from beginning (slide open at the bottom-right, its bottom edge
@@ -2018,44 +1652,23 @@ export function IconTransRandom(props: IconProps) {
 /* ---------- animation gallery chrome (star / none / motion paths) -------- */
 
 export function IconAnimStar(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="m12 4.5 2.15 4.9 5.35.5-4 3.6 1.15 5.25L12 16l-4.65 2.75 1.15-5.25-4-3.6 5.35-.5Z" />
-    </Svg>
-  )
+  return <FluentIcon name="Star" size={props.size ?? 24} />
 }
 
 export function IconAnimNone(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <circle cx="12" cy="12" r="7.25" />
-      <path d="M6.9 17.1 17.1 6.9" />
-    </Svg>
-  )
+  return <FluentIcon name="Prohibited" size={props.size ?? 24} />
 }
 
 export function IconPathRight(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M4.75 12H18M14.75 8.75 18 12l-3.25 3.25" />
-    </Svg>
-  )
+  return <FluentIcon name="ArrowRight" size={props.size ?? 24} />
 }
 
 export function IconPathDown(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M12 4.75V18M8.75 14.75 12 18l3.25-3.25" />
-    </Svg>
-  )
+  return <FluentIcon name="ArrowDown" size={props.size ?? 24} />
 }
 
 export function IconPathDiagonal(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M5.5 5.5 18 18M18 13.4V18h-4.6" />
-    </Svg>
-  )
+  return <FluentIcon name="ArrowDownRight" size={props.size ?? 24} />
 }
 
 export function IconPathCircle(props: IconProps) {
@@ -2077,20 +1690,11 @@ export function IconPathZigzag(props: IconProps) {
 }
 
 export function IconCrop(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M8 4.75v11.25h11.25" />
-      <path d="M4.75 8H16v11.25" />
-    </Svg>
-  )
+  return <FluentIcon name="Crop" size={props.size ?? 24} />
 }
 
 export function IconNoneX(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="m6.5 6.5 11 11M17.5 6.5l-11 11" />
-    </Svg>
-  )
+  return <FluentIcon name="Dismiss" size={props.size ?? 24} />
 }
 
 /** AI feature glyphs shared by the ribbon Home tab and the canvas AI bar.
@@ -2170,21 +1774,11 @@ export function NawaMark({ size = 30 }: { size?: number }) {
 }
 
 export function IconRotateRight(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 18.6 9.3 a 6.9 6.9 0 1 0 0.9 4.95" />
-      <path d="M 19.05 4.8 v 4.5 h -4.5" />
-    </Svg>
-  )
+  return <FluentIcon name="ArrowRotateClockwise" size={props.size ?? 24} />
 }
 
 export function IconRotateLeft(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 5.4 9.3 a 6.9 6.9 0 1 1 -0.9 4.95" />
-      <path d="M 4.95 4.8 v 4.5 h 4.5" />
-    </Svg>
-  )
+  return <FluentIcon name="ArrowRotateCounterclockwise" size={props.size ?? 24} />
 }
 
 export function IconReplacePicture(props: IconProps) {

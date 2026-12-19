@@ -1,4 +1,10 @@
-import { ChatToolActivity, ChatScrollArea, ChatComposerToolbar, useChatScroll } from '@nawa/ui'
+import {
+  FluentIcon,
+  ChatToolActivity,
+  ChatScrollArea,
+  ChatComposerToolbar,
+  useChatScroll,
+} from '@nawa/ui'
 import { ChatSkillsMenu, ChatSkillChips, type ChatSkillsDraft } from '@nawa/ui'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { CHAT_LABELS, ChatPanelHeader, ChatNewButton } from '@nawa/ui'
@@ -722,12 +728,7 @@ export function AiChatPanel({
                         data-tip={t('aiScopeClearTitle')}
                         aria-label={t('aiScopeClearTitle')}
                       >
-                        <svg width="12" height="12" viewBox="0 0 32 32" aria-hidden>
-                          <path
-                            d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
-                            fill="currentColor"
-                          />
-                        </svg>
+                        <FluentIcon name="Dismiss" size={12} />
                       </button>
                     )}
                   </span>
@@ -755,14 +756,7 @@ export function AiChatPanel({
                           data-tip={t('aiRemoveAttachment')}
                           aria-label={t('aiRemoveAttachment')}
                         >
-                          <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
-                            <path
-                              d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
-                              fill="currentColor"
-                              stroke="currentColor"
-                              strokeWidth="0.25"
-                            />
-                          </svg>
+                          <FluentIcon name="Dismiss" size={16} />
                         </button>
                       </span>
                     ) : (
@@ -788,14 +782,7 @@ export function AiChatPanel({
                           data-tip={t('aiRemoveAttachment')}
                           aria-label={t('aiRemoveAttachment')}
                         >
-                          <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
-                            <path
-                              d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
-                              fill="currentColor"
-                              stroke="currentColor"
-                              strokeWidth="0.25"
-                            />
-                          </svg>
+                          <FluentIcon name="Dismiss" size={16} />
                         </button>
                       </span>
                     ),

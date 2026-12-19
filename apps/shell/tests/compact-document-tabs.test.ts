@@ -82,9 +82,7 @@ it.each(['en', 'ja', 'ar'] as const)(
       ),
     )
     const documentTabs = host.querySelectorAll<HTMLElement>('.tab-document')
-    const brand = host.querySelector<HTMLElement>('.tab-bar [data-testid="shell-window-brand"]')!
-    expect(brand.getAttribute('aria-label')).toBe('Nawa')
-    expect(brand.querySelector('.nawa-icon')).not.toBeNull()
+    expect(host.querySelector('.tab-bar [data-testid="shell-window-brand"]')).toBeNull()
     expect(documentTabs).toHaveLength(2)
     expect(documentTabs[0].getAttribute('aria-label')).toBe('First.md')
     expect(documentTabs[0].title).toBe('C:\\Files\\First.md')
@@ -104,6 +102,26 @@ it.each(['en', 'ja', 'ar'] as const)(
     expect(showMenu).toHaveBeenCalledOnce()
   },
 )
+
+it('includes the Settings tab in keyboard navigation and routes its close action locally', async () => {
+  const onActivate = vi.fn()
+  const onClose = vi.fn()
+  await act(async () =>
+    root.render(createElement(TabBar, { settingsTab: { active: true, onActivate, onClose } })),
+  )
+  const settings = host.querySelector<HTMLElement>('[data-testid="shell-settings-tab"]')!
+  const documentTabs = host.querySelectorAll<HTMLElement>('.tab-document')
+  expect(settings.getAttribute('aria-selected')).toBe('true')
+  expect(documentTabs[1].getAttribute('aria-selected')).toBe('false')
+  key(settings, 'ArrowLeft')
+  expect(activate).toHaveBeenLastCalledWith('second')
+  expect(document.activeElement).toBe(documentTabs[1])
+  key(documentTabs[1], 'ArrowRight')
+  expect(onActivate).toHaveBeenCalledOnce()
+  expect(document.activeElement).toBe(settings)
+  act(() => settings.querySelector<HTMLButtonElement>('.tab-close')!.click())
+  expect(onClose).toHaveBeenCalledOnce()
+})
 
 it('keeps inline rename available from the file tab with F2', async () => {
   await act(async () => root.render(createElement(TabBar)))

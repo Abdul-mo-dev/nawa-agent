@@ -125,6 +125,11 @@ html[dir='rtl'] .tab-bar-caption-spacer {
   gap: 8px;
 }
 
+.tab-item.tab-settings {
+  flex-basis: 175px;
+  min-width: 128px;
+}
+
 .tab-item.tab-document.tab-renaming {
   flex-basis: 220px;
   min-width: 180px;

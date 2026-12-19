@@ -21,9 +21,8 @@ import {
 import { useI18n } from '../locale'
 import { useSidebarText } from '../explorer/sidebar-i18n'
 import { ChatHeaderTarget } from '../explorer/chat-header'
-import { ChatModeSelector } from '../explorer/chat-mode'
 import { Icon } from '../explorer/Icons'
-import { ChatResourceRow, ChatResourceMenu } from './ChatResources'
+import { ChatResourceMenu } from './ChatResources'
 import { EmptySpacePattern, PatternBlankSpace } from '../appearance/EmptySpacePattern'
 import './conversation-layout.css'
 
@@ -60,6 +59,7 @@ export function UniversalChatPanel({
   patterns = true,
   headingRef,
   newChat,
+  versions,
   history,
   options,
   onHide,
@@ -68,7 +68,6 @@ export function UniversalChatPanel({
   contentRef,
   onScroll,
   scrollControl,
-  transcriptNotice,
   children,
   footer,
 }: {
@@ -79,6 +78,7 @@ export function UniversalChatPanel({
   patterns?: boolean
   headingRef?: Ref<HTMLHeadingElement>
   newChat?: ReactNode
+  versions?: ReactNode
   history?: ReactNode
   options?: ReactNode
   onHide?: () => void
@@ -87,7 +87,6 @@ export function UniversalChatPanel({
   contentRef?: Ref<HTMLDivElement>
   onScroll?: UIEventHandler<HTMLDivElement>
   scrollControl?: ReactNode
-  transcriptNotice?: ReactNode
   children?: ReactNode
   footer: ReactNode
 }) {
@@ -119,6 +118,7 @@ export function UniversalChatPanel({
                   target.title,
                 )}
               {createPortal(newChat, target.newChat)}
+              {target.versions && createPortal(versions, target.versions)}
               {createPortal(options, target.options)}
             </>
           )}
@@ -130,9 +130,12 @@ export function UniversalChatPanel({
         <ChatPanelHeader
           lang={lang}
           leadingControl={
-            <span className="nawa-chat-title" dir="auto">
-              {displayTitle || label}
-            </span>
+            <>
+              <span className="nawa-chat-title" dir="auto">
+                {displayTitle || label}
+              </span>
+              {versions}
+            </>
           }
           newChatControl={newChat}
           onCollapse={onHide}
@@ -149,7 +152,6 @@ export function UniversalChatPanel({
         onScroll={onScroll}
       >
         {patterns && <EmptySpacePattern placement="chat" active={empty} />}
-        {transcriptNotice && <div className="nawa-conversation-notices">{transcriptNotice}</div>}
         <div
           ref={contentRef}
           className="ws-chat-log nawa-chat-pattern-log"
@@ -228,8 +230,9 @@ export function UniversalChatComposer({
   extraControls,
   attachments,
 }: {
-  resources: ComponentProps<typeof ChatResourceRow> & {
+  resources: Omit<ComponentProps<typeof ChatResourceMenu>, 'onSelectFiles' | 'onAddFolder'> & {
     model: ComponentProps<typeof ChatModelPicker>
+    sourceOverride?: ReactNode
   }
   composer: Omit<
     ComponentProps<typeof AiComposer>,
@@ -264,8 +267,18 @@ export function UniversalChatComposer({
           </div>
         }
       >
-        <ChatModeSelector />
-        <ChatResourceRow key={resourceKey} {...resources} />
+        {resources.sourceOverride}
+        {(!resources.sourceOverride || onSelectFiles || onAddFolder) && (
+          <ChatResourceMenu
+            key={resourceKey}
+            selection={resources.selection}
+            disabled={resources.disabled}
+            contextActions={resources.contextActions}
+            contextNotice={resources.contextNotice}
+            onSelectFiles={onSelectFiles}
+            onAddFolder={onAddFolder}
+          />
+        )}
         {extraControls}
       </ChatComposerToolbar>
       {notice}
@@ -281,13 +294,6 @@ export function UniversalChatComposer({
         hintBusy={s('Esc to stop')}
         sendLabel={labels?.send ?? s('Send')}
         stopLabel={labels?.stop ?? s('Stop')}
-        leadingControl={
-          <ChatResourceMenu
-            selection={resources.selection}
-            onSelectFiles={onSelectFiles}
-            onAddFolder={onAddFolder}
-          />
-        }
       />
     </fieldset>
   )

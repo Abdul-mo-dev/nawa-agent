@@ -1,3 +1,4 @@
+import { FluentIcon } from './fluent-icons'
 import { useId, useState, type ReactNode } from 'react'
 
 export interface ChatToolActivityItem {
@@ -10,30 +11,16 @@ export interface ChatToolActivityItem {
 
 function StepIcon({ status }: { status: 'running' | 'done' | 'error' }) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      width="14"
-      height="14"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {status === 'running' ? (
-        <path d="M6.5 3.5h11M6.5 20.5h11M8 3.5v3.2c0 2.6 4 4.2 4 5.3 0 1.1 4 2.7 4 5.3v3.2M16 3.5v3.2c0 2.6-4 4.2-4 5.3 0 1.1-4 2.7-4 5.3v3.2" />
-      ) : (
-        <>
-          <circle cx="12" cy="12" r="9" />
-          <path
-            d={
-              status === 'error' ? 'm9.2 9.2 5.6 5.6M14.8 9.2l-5.6 5.6' : 'm8.5 12.4 2.4 2.4 4.6-5'
-            }
-          />
-        </>
-      )}
-    </svg>
+    <FluentIcon
+      name={
+        status === 'running'
+          ? 'Hourglass'
+          : status === 'error'
+            ? 'DismissCircle'
+            : 'CheckmarkCircle'
+      }
+      size={14}
+    />
   )
 }
 

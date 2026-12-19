@@ -1,3 +1,4 @@
+import { FluentIcon } from '@nawa/ui'
 /**
  * Icon set for the markdown app. Everything that exists in the docs ribbon
  * library is re-exported from there so glyph style stays uniform across the
@@ -55,47 +56,23 @@ function Svg({ size = 20, children }: IconProps & { children: ReactNode }) {
 }
 
 export function IconTaskList(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="1.8" y="2.2" width="4.4" height="4.4" rx="1" />
-      <path d="M3.2 4.4l1 1 1.7-1.9" />
-      <path d="M8.8 4.4h5.4" />
-      <rect x="1.8" y="9.4" width="4.4" height="4.4" rx="1" />
-      <path d="M8.8 11.6h5.4" />
-    </Svg>
-  )
+  return <FluentIcon name="TaskListSquareLtr" size={props.size ?? 20} />
 }
 
 export function IconHr(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M2 8h12" />
-      <path d="M4.5 4.2h7M4.5 11.8h7" opacity="0.45" />
-    </Svg>
-  )
+  return <FluentIcon name="Subtract" size={props.size ?? 20} />
 }
 
 /* raw-text lines with a caret — reads as "the text itself", and stays clear of
  * the chevron pair IconInlineCode already uses for inline-code formatting */
 export function IconSourceCode(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M2.2 3.4h11.6M2.2 6.6h7.2M2.2 9.8h11.6M2.2 13h5.4" opacity="0.55" />
-      <path d="M12.4 9.4v3.2" strokeWidth="1.4" />
-    </Svg>
-  )
+  return <FluentIcon name="Code" size={props.size ?? 20} />
 }
 
 /* knobs sit at different offsets on purpose: three flush-left lines read as a
  * hamburger/overflow menu, and left-aligned dots collide with IconBullets */
 export function IconProperties(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M2.2 4.6h11.6M2.2 11.4h11.6" />
-      <circle cx="10.2" cy="4.6" r="1.7" fill="currentColor" stroke="none" />
-      <circle cx="5.6" cy="11.4" r="1.7" fill="currentColor" stroke="none" />
-    </Svg>
-  )
+  return <FluentIcon name="Settings" size={props.size ?? 20} />
 }
 
 /* ── table-menu glyphs: insert = explicit "+", delete = explicit "×" ──
@@ -142,33 +119,15 @@ export function IconColInsertRight(props: IconProps) {
 }
 
 export function IconRowDelete(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M3.4 2.6h9.2M3.4 13.4h9.2" opacity="0.4" strokeWidth="1" />
-      <rect x="2.2" y="5" width="11.6" height="6" rx="0.8" />
-      <path d="M6.8 6.8l2.4 2.4M9.2 6.8l-2.4 2.4" />
-    </Svg>
-  )
+  return <FluentIcon name="TableDeleteRow" size={props.size ?? 20} />
 }
 
 export function IconColDelete(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M2.6 3.4v9.2M13.4 3.4v9.2" opacity="0.4" strokeWidth="1" />
-      <rect x="5" y="2.2" width="6" height="11.6" rx="0.8" />
-      <path d="M6.8 6.8l2.4 2.4M9.2 6.8l-2.4 2.4" />
-    </Svg>
-  )
+  return <FluentIcon name="TableDeleteColumn" size={props.size ?? 20} />
 }
 
 export function IconTableDelete(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="2" y="2.6" width="9" height="8.4" rx="0.8" />
-      <path d="M2 5.4h9M6.5 2.6v8.4" strokeWidth="1" />
-      <path d="M10.7 10.4l3.2 3.2M13.9 10.4l-3.2 3.2" />
-    </Svg>
-  )
+  return <FluentIcon name="TableDelete" size={props.size ?? 20} />
 }
 
 export function IconHeaderRow(props: IconProps) {
@@ -182,31 +141,16 @@ export function IconHeaderRow(props: IconProps) {
 }
 
 export function IconInlineCode(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M5.4 4.6L2.4 8l3 3.4M10.6 4.6l3 3.4-3 3.4" />
-    </Svg>
-  )
+  return <FluentIcon name="Code" size={props.size ?? 20} />
 }
 
 export function IconQuoteMark(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M3 4.5v7" />
-      <path d="M6.4 5h6.8M6.4 8h6.8M6.4 11h4.4" />
-    </Svg>
-  )
+  return <FluentIcon name="TextQuote" size={props.size ?? 20} />
 }
 
 /** cloud with an up arrow: the image host (pasted pictures upload here first) */
 export function IconCloudUpload(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M4.4 11.2a3 3 0 0 1 .4-5.9 3.6 3.6 0 0 1 7 0 3 3 0 0 1 .2 5.9" />
-      <path d="M8 7.6v5" />
-      <path d="M6.2 9.4 8 7.6l1.8 1.8" />
-    </Svg>
-  )
+  return <FluentIcon name="CloudArrowUp" size={props.size ?? 20} />
 }
 
 export function IconBacklinks(props: IconProps) {
@@ -220,20 +164,11 @@ export function IconBacklinks(props: IconProps) {
 }
 
 export function IconBlockLink(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M2.5 4h8M2.5 7.5h5.5M2.5 11h4" />
-      <path d="M9.3 12.6h-.8a2.1 2.1 0 0 1 0-4.2h.8M12.2 8.4h.8a2.1 2.1 0 0 1 0 4.2h-.8M9.6 10.5h3.1" />
-    </Svg>
-  )
+  return <FluentIcon name="Link" size={props.size ?? 20} />
 }
 
 export function IconTag(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M10 4v9a3 3 0 0 0 6 0V8a5 5 0 0 0-10 0v6" strokeLinecap="round" />
-    </Svg>
-  )
+  return <FluentIcon name="Tag" size={props.size ?? 20} />
 }
 
 export function IconGraph(props: IconProps) {

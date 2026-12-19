@@ -1,3 +1,4 @@
+import { FluentIcon } from './fluent-icons'
 /**
  * Word for Mac "Collapse ribbon": the tab row stays, the command band hides.
  * The selected tab doubles as the collapse control; while collapsed no tab is
@@ -253,31 +254,11 @@ export function useRibbonCollapse(
 }
 
 function ChevronUp() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-      <path
-        d="M2.5 7.5 6 4l3.5 3.5"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
+  return <FluentIcon name="ChevronUp" size={12} />
 }
 
 function ChevronDown() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-      <path
-        d="M2.5 4.5 6 8l3.5-3.5"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
+  return <FluentIcon name="ChevronDown" size={12} />
 }
 
 /** Corner button of the band for ribbons without tabs (no selected tab to press): shown only while expanded. */

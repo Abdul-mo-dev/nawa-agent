@@ -1,0 +1,11 @@
+/* Use a low-specificity default so existing ribbon and menu sizing rules win. */
+:where(svg[data-fui-icon][data-icon]) {
+  width: var(--nawa-icon-size, 24px);
+  height: var(--nawa-icon-size, 24px);
+}
+
+/* Fluent's monochrome paths are filled outlines. Legacy SVG stroke styles
+   on their containers must not add a second outline to those paths. */
+:where(svg[data-fui-icon][data-icon]) > path {
+  stroke: none;
+}

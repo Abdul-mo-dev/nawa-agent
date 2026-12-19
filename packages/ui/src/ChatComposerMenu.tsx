@@ -1,3 +1,4 @@
+import { FluentIcon } from './fluent-icons'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { htmlDir, type Lang } from '@nawa/i18n'
 import { AnchoredPopover } from './AnchoredMenu'
@@ -18,6 +19,7 @@ export function ChatComposerMenu({
   disabled = false,
   role = 'region',
   onOpen,
+  placement = 'above',
 }: {
   lang: Lang
   label: string
@@ -33,6 +35,7 @@ export function ChatComposerMenu({
   disabled?: boolean
   role?: 'region' | 'menu'
   onOpen?: (() => void) | undefined
+  placement?: 'above' | 'below'
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const menuId = useId()
@@ -66,16 +69,7 @@ export function ChatComposerMenu({
             {compactSummary}
           </span>
         )}
-        <svg
-          width="12"
-          height="12"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          aria-hidden="true"
-        >
-          <path d="m4 10 4-4 4 4" />
-        </svg>
+        <FluentIcon name={placement === 'above' ? 'ChevronUp' : 'ChevronDown'} size={12} />
       </button>
       <AnchoredPopover
         id={menuId}
@@ -84,7 +78,7 @@ export function ChatComposerMenu({
         role={role}
         label={label}
         className={`chat-composer-menu-panel ${panelClassName}`}
-        placement="above"
+        placement={placement}
         heightLimit={(height) => Math.min(height - 16, 360)}
         onClose={close}
       >

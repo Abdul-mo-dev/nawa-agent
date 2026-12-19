@@ -22,7 +22,7 @@ import type { ChartPresetDef, IconDef, SmartArtDef } from '../insert-presets'
 import type { ZoomMode } from '../zoom-actions'
 import type { SlideThemePreset } from '../themes'
 import type { ChartStyleInfo } from '@nawa/pptx-render'
-import { BUILTIN_FONT_FAMILIES } from '@nawa/ui'
+import { FluentIcon, BUILTIN_FONT_FAMILIES } from '@nawa/ui'
 import type { ContextTabRequest } from './context-tabs'
 import { useI18n } from '../i18n/locale'
 import { layoutLabel } from '../layout-names'
@@ -109,24 +109,7 @@ export const RIBBON_SHAPE_STYLES: ShapeStylePreset[] = [
 
 /** Thin dropdown chevron (replaces the ▾ text glyph) */
 export function RbCaret() {
-  return (
-    <svg
-      className="rb-caret"
-      width="10"
-      height="10"
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d="M5.5 9.25 12 15.75l6.5-6.5"
-        stroke="currentColor"
-        strokeWidth="2.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
+  return <FluentIcon name="ChevronDown" size={10} className="rb-caret" />
 }
 
 /** Layout candidates with placeholder-sketch previews (new-slide dropdown + layout picker) */

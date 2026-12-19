@@ -1,3 +1,4 @@
+import { FluentIcon } from './fluent-icons'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Lang } from '@nawa/i18n'
@@ -63,58 +64,19 @@ function HistoryIcon({
 }: {
   kind: 'rename' | 'archive' | 'trash' | 'export' | 'json' | 'restore' | 'more' | 'close'
 }) {
-  const paths: Record<typeof kind, ReactNode> = {
-    rename: <path d="m3 11 8-8 4 4-8 8-4 1 1-5ZM9.5 4.5l4 4" />,
-    archive: (
-      <>
-        <path d="M2.5 4h11v3h-11zM4 7v6h8V7M6 9h4" />
-      </>
-    ),
-    trash: (
-      <>
-        <path d="M3.5 5h9M6 5V3h4v2M5 5.5l.6 8h5.8l.6-8M7 7.5v4M9 7.5v4" />
-      </>
-    ),
-    export: (
-      <>
-        <path d="M8 2.5v7M5 6.5l3 3 3-3M3 10v2.5h10V10" />
-      </>
-    ),
-    json: (
-      <>
-        <path d="M5.5 3.5c-1.5 0-1.5 1.4-1.5 2.5S3.5 8 2.5 8c1 0 1.5.9 1.5 2s0 2.5 1.5 2.5M10.5 3.5c1.5 0 1.5 1.4 1.5 2.5s.5 2 1.5 2c-1 0-1.5.9-1.5 2s0 2.5-1.5 2.5" />
-      </>
-    ),
-    restore: (
-      <>
-        <path d="M3 7a5.5 5.5 0 1 1 .2 4M3 3.5V7h3.5M8 5v3l2 1" />
-      </>
-    ),
-    more: (
-      <>
-        <circle cx="3.5" cy="8" r=".7" fill="currentColor" />
-        <circle cx="8" cy="8" r=".7" fill="currentColor" />
-        <circle cx="12.5" cy="8" r=".7" fill="currentColor" />
-      </>
-    ),
-    close: <path d="m4 4 8 8M12 4l-8 8" />,
-  }
-  return (
-    <svg
-      width="15"
-      height="15"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.25"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {paths[kind]}
-    </svg>
-  )
+  const glyphs = {
+    rename: 'Edit',
+    archive: 'Archive',
+    trash: 'Delete',
+    export: 'ArrowDownload',
+    json: 'Braces',
+    restore: 'History',
+    more: 'MoreHorizontal',
+    close: 'Dismiss',
+  } as const
+  return <FluentIcon name={glyphs[kind]} size={15} />
 }
+
 type Loop = {
   setSourceGuard?(guard: {
     check(): Promise<{ revision: string; description: string }>
@@ -1143,15 +1105,7 @@ export function useEditorConversations<T extends Message>(args: {
       data-tip={labels.export}
       onClick={() => exportConversation(active?.title ?? labels.newChat, args.messages, 'md')}
     >
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <path
-          d="M8 2.2v7.2M5.1 6.6 8 9.5l2.9-2.9M3 10.2v2.2c0 .9.7 1.6 1.6 1.6h6.8c.9 0 1.6-.7 1.6-1.6v-2.2"
-          stroke="currentColor"
-          strokeWidth="1.25"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+      <FluentIcon name="ArrowDownload" size={16} />
       {labels.export}
     </button>
   )
@@ -1173,21 +1127,7 @@ export function useEditorConversations<T extends Message>(args: {
             })
           }
         >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path
-              d="M3 4.5H1.5v-2M1.7 4.5A6 6 0 1 1 1.5 8"
-              stroke="currentColor"
-              strokeWidth="1.25"
-              strokeLinecap="round"
-            />
-            <path
-              d="M8 4.5v3.8l2.6 1.4"
-              stroke="currentColor"
-              strokeWidth="1.25"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <FluentIcon name="History" size={16} />
         </button>
         {conversationMenu}
       </div>
@@ -1206,20 +1146,7 @@ export function useEditorConversations<T extends Message>(args: {
           summary={`${labels.fileChanges} · ${changes.length}`}
           className="chat-composer-file-changes"
           panelClassName="chat-source-status-body chat-file-changes-menu"
-          icon={
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M9.5 1.5H3v13h10v-9Zm0 0v4H13M5 8h6M5 11h4" />
-            </svg>
-          }
+          icon={<FluentIcon name="DocumentText" size={14} />}
         >
           <ul>
             {changes.map((action) => (
