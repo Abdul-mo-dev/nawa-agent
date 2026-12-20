@@ -23,10 +23,16 @@ export const ja = {
   refreshSource: '検索と表を更新',
   reviewTables: '表データを確認',
   exactDetails: 'ツールへの正確な入力',
+  readHistory: 'このチャットの保存済み履歴を読む',
+  otherChats:
+    '他の汎用エージェントのチャットを検索し、一致した抜粋をこのチャットのモデルと共有する',
+  semanticHistory:
+    'このチャットを意味で検索します。初回はローカルモデルをダウンロードする場合があります。',
   command: 'コマンドを実行',
   readFile: 'ファイルを読む',
   listFolder: 'フォルダーの内容を確認',
   writeFile: 'ファイルに書き込む',
+  replaceFile: '既存ファイルの上書きを許可',
   editFile: 'ファイルを編集',
   searchWeb: 'ウェブを検索',
   readWeb: 'ウェブページを読む',

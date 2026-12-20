@@ -24,6 +24,35 @@ npm ci
 .\Start-NawaShell.ps1
 ```
 
+## Create a specialist
+
+1. Open **Home → Agent Creator**. In **Build**, describe the job, who the agent helps and how it should respond. For example, ask for a writing coach that preserves your tone and explains every suggested change.
+2. Review the proposed name and instructions. Ask for changes in the builder chat or edit the fields directly.
+3. Open **Capabilities** and choose which tool groups this specialist may request. The default selection allows file reading and the Word, Excel, PowerPoint and PDF engines. Text writes, commands, web search, connected services and MCP servers start off. Specialists created before these switches were added use the default selection.
+4. Try a request in **Test chat**. The default preview is text-only. Turn on **Test file tools** to run the enabled file engines on temporary samples. For example, ask the agent to convert `sales.csv` into `sales.xlsx`, or extract page two of `sample.pdf` into `excerpt.pdf`. Review the exact arguments and choose **Allow once** or **Deny**. Expand a result to preview the generated content.
+5. Choose **Save agent**, then **Start chat**. The saved agent also appears under **My agents** on Home. Use **Edit** there to refine, retest or delete it.
+
+The file test uses bare filenames in a temporary folder. It has no live editor, shell, web, connected service or MCP tools. It blocks overwrites and conversions requiring a desktop renderer. Clearing the test, changing the definition or closing the panel discards the sample files and test conversation. Prompts and approved tool results go to your selected model. Keep credentials out of instructions and test data.
+
+Each new specialist conversation keeps a copy of its instructions and capabilities. Editing or deleting the saved agent leaves existing chats and their schedules unchanged. To use changed capabilities, start a new chat and point any existing schedule at it. The switches control tool availability. A separately approved command, generic file tool or external service may access files independently of the Office engines.
+
+## File engines
+
+General Agent and scheduled tasks use the same file operations. In specialist conversations the host also checks the saved tool selection. Files for these operations must be in the task folder. For files already open with unsaved changes, use the live document tools.
+
+| Tool | Use |
+| --- | --- |
+| `file_read` | Read a closed Word document, workbook, presentation, PDF text layer, Markdown, HTML, text, CSV or TSV. Request a range or continue with the returned offset. |
+| `file_guide` | Look up supported Word, Excel or PowerPoint operations and their argument schemas. |
+| `file_apply` | Apply structured edits to a closed Office file or build a new one. Use it for document content, formulas, charts, formatting, slide layouts and local PNG or JPEG images. |
+| `file_convert` | Convert between supported formats using the bundled CLI. Examples include CSV to XLSX, Markdown to DOCX, PDF to Office and Office to PDF. Some routes require the Nawa desktop renderer. |
+| `compose_pdf` | Create simple Latin text pages, extract selected pages, reorder pages or merge PDF files. Page numbers start at one. |
+| `file_text` | Create a UTF-8 text, Markdown, CSV or TSV file. |
+
+New outputs use a separate path by default. An overwrite requires an explicit request with `overwrite` set to true and a fresh approval. The engine checks the destination for changes and rejects overwrites of open documents. Office output must pass the format checker before publication. PDFs are reopened to check readability. Each successful engine write produces a file receipt in the conversation. File tests keep a temporary list of receipts instead.
+
+Inputs and outputs are limited to 16 MiB per file, with 48 MiB of combined inputs per call. For rich or multilingual PDFs, convert a formatted source document. For image operations, pass the local image paths in `images` and reference their filenames in the operations.
+
 ## What Pi can do
 
 | Task                        | How it works                                                                                                                                                                                                                 |
@@ -136,9 +165,49 @@ The working folder is the starting directory for relative paths. Commands execut
 
 The embedded session loads an explicit tool list. Nawa does not auto-run a project's Pi extensions or global Pi configuration. The browser server continues to enforce its existing mount policy. The General agent control is available in the Electron desktop shell.
 
+## Task Scheduler
+
+Open **Task Scheduler** beside **General Agent** in the desktop sidebar. Choose **New task**, enter a name and instructions, and choose a start date and time in local time. Run it once, daily, or weekly on the selected weekday. Choose a recent conversation or create one. Check its working folder and model before saving.
+
+Nawa checks for due tasks every 15 seconds while the desktop workspace is open. Closing the tab leaves scheduling active. If Nawa was closed or asleep, missed occurrences of each schedule are combined into one run. A busy conversation waits until it is free. **Run now** uses up a pending one-time run. Running a recurring task early leaves the next planned time in place.
+
+Scheduled turns use the conversation's history, saved model selection, working folder and project instructions. They start with fresh approval checks and no selected attachments. Use **Open conversation** to review requests, stop work or inspect results. A change to the folder or model selection blocks dispatch until you review and save the schedule. If automatic preparation fails, check the error and resume the schedule after correcting the problem.
+
+Nawa keeps up to 100 schedules locally and displays the last ten attempts for each. Pausing or deleting a schedule leaves accepted turns in the conversation. Archiving or trashing the conversation pauses its schedules. Permanently deleting the conversation removes them.
+
+## Longer coding tasks
+
+Open **Tools → Execution limits and verification** before sending. For example, choose 120 requests and 60 minutes, enter `npm test` as the verification command, and select **Try one repair if the check fails**. Choose commands that finish and return a nonzero exit code on failure. Review commands carefully, including any package scripts they launch.
+
+| Setting        | Behavior                                                                                                                                                                                                                                                                                  |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Model requests | The parent defaults to 24 for local profiles or 60 for other profiles. Choose up to 300.                                                                                                                                                                                                  |
+| Minutes        | Optional elapsed time limit up to 24 hours from task acceptance. This includes waiting for decisions, commands and repairs. Shutdown and cleanup can take additional time.                                                                                                                |
+| Output tokens  | Optional parent generation budget up to 1,000,000 tokens. Each request still respects the model's output limit. If the provider omits output usage, the full allowance for that request counts toward the budget. Input tokens and separate specialist sessions are outside this counter. |
+| Verification   | Once the model finishes and background commands settle, Nawa requests permission to run your check. A zero shell exit code passes that check only. The task progress panel records the outcome.                                                                                           |
+| Repair         | After a failed check, one additional model pass can inspect the last 6,000 characters of output and propose fixes using the remaining budget. Normal approvals still apply. Nawa runs the check again after the pass. A declined or cancelled check does not trigger repair.              |
+
+**Recent tasks** in Tools shows the latest 50 tasks across active General Agent chats. Select a task to open its conversation at that turn. Ask the agent to save a plan and update its checkpoint after each milestone. The approved `save_task_checkpoint` tool stores up to 20 steps, a completed count and a progress note. The latest checkpoint appears under **Task progress**. Tool receipts are recorded independently of any plan.
+
+After a restart Nawa marks unfinished tasks as interrupted. Choose **Review continuation** on an interrupted, stopped or failed task. Nawa prepares a draft with the original request, working folder reference, latest checkpoint and up to 16 recent tool receipts. Check the current folder and files, then send the draft to continue. Previous approvals expire. Nawa does not automatically replay commands or reattach to old processes. Abrupt termination can leave external processes or partial file changes behind.
+
+### Background commands and approvals
+
+For models with a context of 8,192 tokens or less and more than 12 host tools, Nawa lets the model select up to three host tools at a time with `select_task_tools`. Selection keeps the built-in file and shell tools available. Each action still follows the task approval policy.
+
+Ask the agent to run a build in the background. The `start_command` tool launches a noninteractive PowerShell or Bash process in the task folder. The model can inspect it with `command_status` or cancel it with `stop_command`. Expand the running command above the composer to see its latest output or choose **Stop command**. The task stays active until its commands exit. **Stop task** cancels all its managed commands.
+
+Up to three commands can run concurrently and up to 64 can start per task, including verification. Each defaults to a 30-minute timeout. Background commands may specify 1 to 86,400 seconds. Nawa stores the latest 64,000 characters of combined output and the shell exit status in a command log receipt. Avoid putting credentials in commands or logs.
+
+**Allow once** remains the default affirmative choice. **Allow exact repeats for this task** lets the same tool reuse an identical command and arguments in the same working folder until this task ends. Nawa checks the folder identity before reuse. A command can execute changed code or affect other folders with your account permissions. Only allow repeats for a trusted project. Stop the task to end the grant.
+
+### Project notes
+
+Ask the agent to save an architecture decision, a file reference, or a resolved error as a project note. Review the exact text before approving `save_project_note`. Each approved `search_project_memory` call returns matching notes from active chats using the same working folder identity. Notes stay with their source chat. Archiving or trashing that chat hides them and purging deletes them. Excerpts already shared with another chat can remain there.
+
 ## Task outcomes and receipts
 
-General Agent can delegate up to three focused subtasks during one turn using `delegate_task`. Research, coding review, data analysis and document drafting specialists use separate Pi sessions and return findings to the parent. They receive the task and reference context in the approved arguments, have at most six model requests and a 90-second deadline, and can use only explicitly available scoped reads (plus public web tools for research) under the normal approval rules. Specialists cannot execute shell commands, write files or delegate again. The parent reviews results before performing any approved action. The parent has a 24-request ceiling for local profiles and a 60-request ceiling for other profiles, retaining completed receipts if this limit is reached.
+General Agent can delegate up to three focused subtasks during one turn using `delegate_task`. Research, coding review, data analysis and document drafting specialists use separate Pi sessions and return findings to the parent. They receive the task and reference context in the approved arguments, have at most six model requests and a 90-second deadline, and can use only explicitly available scoped reads (plus public web tools for research) under the normal approval rules. Specialists cannot execute shell commands, write files or delegate again. The parent reviews results before performing any approved action. Completed receipts remain available if the parent reaches its request limit.
 
 The activity heading separates the run's lifecycle from the requested result. **Finished · result not verified** means the model loop ended; Nawa has not recorded an independent check that the user's goal was achieved. Successful command exits and statements in an answer do not change that verification state. Failed, stopped and interrupted runs retain their own lifecycle labels.
 
@@ -165,6 +234,17 @@ Under the shell's user-data directory, `history/conversations.sqlite3` stores co
 Reloading the trusted shell preserves backend-owned runs and pending approvals. Quitting the application cancels and drains active work. After an unexpected shutdown the transcript marks an interrupted run; inspect its files and receipts before retrying. A completed command's effects survive cancellation or a restart. Retry saving only retries persistence, never the model or an already executed tool.
 
 **Edit and retry** on a failed, cancelled, incomplete or attention-requiring task restores its question and recorded choices for review. If the composer already contains an unfinished message, that draft is first saved as a separate conversation. The action does not send the task or replay tools. Sending the reviewed draft starts a new task against current files and available skills; completed actions remain visible in the earlier history. A completed answer provides one Copy action after its final assistant segment.
+
+## Finding earlier work
+
+General Agent uses the [conversation memory tools](chat-management.md#finding-earlier-work) with the normal approval dialog. Its automatic list of recent references comes from the same chat. Each lookup covers entries before the current request. The SQLite search index follows message changes and purges. Short queries and installations without FTS5 use a literal scan.
+
+- Ask “Find the report you generated earlier and check whether it still exists.” A recorded output links to its original turn and tool. Opening its record checks availability through the Results service. A saved path or fingerprint does not guarantee the file still has the same contents.
+- Ask “Which spreadsheet did I attach?” The agent can list earlier selections. The `read_attachment` tool reads text slices only from files selected for the current request.
+- Ask “Search my other chats for the budget discussion.” Each `search_other_conversations` call requires approval and shares matching message excerpts with the current model. The excerpts can remain in this chat's history. This search excludes drafts, archived chats, Trash and tool bodies. It cannot open another chat's underlying files or tool receipts.
+- Ask “Find earlier discussions of spending, even if we used different words.” Approved `semantic_search_conversation` calls rank message excerpts locally, in batches of 40, within this chat. First use may download the embedding model. The selected chat model receives matching excerpts.
+
+General Agent retains up to 256,000 characters of tool output per entry plus a truncation marker when needed. Saved text can include sensitive material returned by connected services. Review approvals and purge conversations you no longer need.
 
 ## Source management
 

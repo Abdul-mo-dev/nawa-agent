@@ -1,13 +1,15 @@
 import { FluentIcon } from '@nawa/ui'
-import nawaLogo from '../assets/nawa-logo.svg'
+import nawaLogo from '../assets/nawa-logo.png'
 import type { CSSProperties } from 'react'
 
 const fluentExplorerIcons = {
   computer: 'Desktop',
   home: 'Home',
   recent: 'History',
+  calendar: 'Calendar',
   star: 'Star',
   plus: 'Add',
+  createAgent: 'AddCircle',
   minus: 'Subtract',
   left: 'ArrowLeft',
   right: 'ArrowRight',
@@ -177,19 +179,17 @@ export function DocumentIcon({
   )
 }
 
-/** Reuse the icon portion of the existing Nawa wordmark, without duplicating brand art. */
+/** Nawa emblem (the mark above the wordmark) for the workspace sidebar brand. */
 export function NawaIcon({ size = 24 }: { size?: number }) {
   return (
-    <svg
+    <img
       className="nawa-icon"
+      src={nawaLogo}
       width={size}
       height={size}
-      viewBox="0 0 240 240"
+      alt=""
       aria-hidden="true"
-      focusable="false"
-      style={{ overflow: 'hidden' }}
-    >
-      <image href={nawaLogo} width="760" height="240" />
-    </svg>
+      draggable={false}
+    />
   )
 }

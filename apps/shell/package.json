@@ -67,7 +67,8 @@
     "onnxruntime-common": "1.21.0",
     "@nawa/branding": "*",
     "@nawa/zip-gate": "*",
-    "jszip": "^3.10.2"
+    "jszip": "^3.10.2",
+    "pdf-lib": "^1.17.1"
   },
   "x-nawa-modified": "Product branding and upgrade compatibility."
 }

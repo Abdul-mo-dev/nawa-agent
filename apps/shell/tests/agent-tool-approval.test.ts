@@ -45,6 +45,32 @@ const request = (tool: string, input: Record<string, unknown>): AgentApproval =>
   details: JSON.stringify(input, null, 2),
 })
 
+it('calls out a file engine overwrite and displays the destination and full operation', async () => {
+  const approval = request('file_apply', {
+    path: 'sales.xlsx',
+    source: 'sales.xlsx',
+    overwrite: true,
+    ops: '[{"op":"set_cell"}]',
+  })
+  await render(approval)
+  expect(host.querySelector('strong')?.textContent).toContain('replacing an existing file')
+  expect(host.querySelector('.pi-approval-target')?.textContent).toBe('sales.xlsx')
+  expect(host.querySelector('details')?.open).toBe(true)
+  expect(host.querySelector('details pre')?.textContent).toBe(approval.details)
+  expect(onDecision).not.toHaveBeenCalled()
+})
+
+it('shows the scope and data sharing of history searches before approval', async () => {
+  await render(request('search_other_conversations', { query: 'expenses', offset: 8 }))
+  expect(host.querySelector('strong')?.textContent).toContain('share matching excerpts')
+  expect(host.querySelector('.pi-approval-target')?.textContent).toBe('expenses')
+  expect(host.querySelector('.pi-approval-folder')).toBeNull()
+  expect(host.querySelector('details')?.open).toBe(true)
+  await render(request('semantic_search_conversation', { query: 'spending' }))
+  expect(host.querySelector('strong')?.textContent).toContain('download a local model')
+  expect(onDecision).not.toHaveBeenCalled()
+})
+
 it('shows a readable full command without granting it or concealing direction controls', async () => {
   const approval = request('bash', { command: 'echo "\u202ereport"\nprintf done', timeout: 30 })
   await render(approval)

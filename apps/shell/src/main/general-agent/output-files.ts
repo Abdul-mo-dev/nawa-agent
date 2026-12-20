@@ -3,6 +3,7 @@ import { lstat } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
 import type { ChatArtifactReceipt } from '../../shared/chat-artifacts'
 import { artifactPath, authorizedArtifact } from '../chat-artifacts'
+import { engineWriters } from '../../shared/agent-capabilities'
 
 export interface AgentOutputCandidate {
   reference: string
@@ -31,7 +32,10 @@ export async function prepareAgentOutput(
   name: string,
   input: Record<string, unknown>,
 ): Promise<AgentOutputCandidate | undefined> {
-  if (!['write', 'edit', 'record_output', ...Object.keys(creators)].includes(name)) return
+  if (
+    !['write', 'edit', 'record_output', ...Object.keys(creators), ...engineWriters].includes(name)
+  )
+    return
   let path = scopedPath(cwd, input.path)
   if (!path) return
   if (creators[name] && !extname(path)) path += creators[name]

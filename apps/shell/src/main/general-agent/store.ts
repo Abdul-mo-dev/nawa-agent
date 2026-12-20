@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto'
+import { TaskScheduler } from './scheduler'
+import { decodeCapabilities, defaultCapabilities } from '../../shared/agent-capabilities'
+import { readSpecialist, specialistPrompt, type Specialist } from '../../shared/specialist'
 import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
+import { generalMemory, installMemorySearch } from './conversation-memory'
+import { GeneralAgentResults } from './output-results'
 import { openConversationDatabase, migrateGeneralAgentHistory } from '../conversations/database'
 import {
   isResourcePath,
@@ -17,17 +22,19 @@ import type {
   AgentHistoryList,
   AgentHistoryExport,
   AgentToolDetails,
+  TaskSummary,
 } from '../../shared/general-agent-api'
 import { summarizeAgentOutcome } from '../../shared/general-agent-outcome'
 import type { ChatArtifactReceipt } from '../../shared/chat-artifacts'
 
-const summaryColumns = 'id, title, cwd, modelId, updatedAt, archivedAt, trashedAt'
+const summaryColumns = 'id, title, cwd, modelId, updatedAt, archivedAt, trashedAt, specialistName'
 export const MAX_VIEW = 2_000_000
 const PAGE_SIZE = 60
 const MAX_PAGE_ENTRIES = 1000
 
 /** Stores Nawa's visible receipts. Pi keeps its native model/tool context separately. */
 export class GeneralAgentStore {
+  readonly scheduler: TaskScheduler
   private readonly db: DatabaseSync
 
   constructor(
@@ -51,6 +58,9 @@ export class GeneralAgentStore {
         id TEXT NOT NULL UNIQUE, role TEXT NOT NULL, text TEXT NOT NULL, tool TEXT, activity TEXT, toolInput TEXT
       );
       CREATE INDEX IF NOT EXISTS entries_chat ON entries(chatId, seq);
+      CREATE TABLE IF NOT EXISTS specialist_agents (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, instructions TEXT NOT NULL, updatedAt INTEGER NOT NULL
+      );
     `)
     this.transaction(() => {
       const chatColumns = new Set(
@@ -61,6 +71,15 @@ export class GeneralAgentStore {
       )
       for (const name of ['archivedAt', 'trashedAt', 'deletedAt'])
         if (!chatColumns.has(name)) this.db.exec(`ALTER TABLE chats ADD COLUMN ${name} INTEGER`)
+      if (
+        !this.db
+          .prepare('PRAGMA table_info(specialist_agents)')
+          .all()
+          .some((row) => row.name === 'capabilities')
+      )
+        this.db.exec('ALTER TABLE specialist_agents ADD COLUMN capabilities TEXT')
+      for (const name of ['specialistName', 'specialistInstructions', 'specialistCapabilities'])
+        if (!chatColumns.has(name)) this.db.exec(`ALTER TABLE chats ADD COLUMN ${name} TEXT`)
       if (!chatColumns.has('cwdKey'))
         this.db.exec("ALTER TABLE chats ADD COLUMN cwdKey TEXT NOT NULL DEFAULT ''")
       this.db.exec(
@@ -99,6 +118,8 @@ export class GeneralAgentStore {
       }
     }
     // Covers both old common-DB rows and rows just imported from the legacy DB.
+    this.transaction(() => installMemorySearch(this.db))
+    this.scheduler = new TaskScheduler(this.db, (work) => this.transaction(work))
     this.db.exec(
       "UPDATE chats SET cwdKey=nawa_resource_path_key(cwd) WHERE cwdKey='' AND cwd<>'' AND deletedAt IS NULL",
     )
@@ -211,13 +232,112 @@ export class GeneralAgentStore {
     return row as unknown as AgentChatSummary
   }
 
-  create() {
+  memory(id: string, beforeId: string) {
+    return generalMemory(
+      this.db,
+      id,
+      beforeId,
+      this.directory,
+      async (turnId, artifactId, signal) => {
+        const results = await new GeneralAgentResults(this, { signal }).list(id, turnId)
+        return results.find((result) => result.id === artifactId)?.availability ?? 'unavailable'
+      },
+    )
+  }
+
+  specialists(): Specialist[] {
+    return this.db
+      .prepare(
+        'SELECT id,name,instructions,capabilities FROM specialist_agents ORDER BY updatedAt DESC,id',
+      )
+      .all()
+      .map((row) => this.decodeSpecialist(row))
+  }
+
+  private decodeSpecialist(row: Record<string, unknown>): Specialist {
+    return {
+      ...readSpecialist(row),
+      id: String(row.id),
+      capabilities:
+        row.capabilities == null
+          ? [...defaultCapabilities]
+          : decodeCapabilities(JSON.parse(String(row.capabilities))),
+    }
+  }
+
+  capabilities(chatId: string) {
+    const row = this.db
+      .prepare(
+        'SELECT specialistName,specialistCapabilities FROM chats WHERE id=? AND deletedAt IS NULL',
+      )
+      .get(chatId)
+    if (!row) throw new Error('Conversation unavailable.')
+    if (!row.specialistName) return undefined
+    return row.specialistCapabilities == null
+      ? [...defaultCapabilities]
+      : decodeCapabilities(JSON.parse(String(row.specialistCapabilities)))
+  }
+
+  private specialist(id: unknown): Specialist {
+    const row =
+      typeof id === 'string' &&
+      this.db
+        .prepare('SELECT id,name,instructions,capabilities FROM specialist_agents WHERE id=?')
+        .get(id)
+    if (!row) throw new Error('Agent not found.')
+    return this.decodeSpecialist(row)
+  }
+
+  saveSpecialist(input: unknown, id?: unknown): Specialist {
+    const { name, instructions } = readSpecialist(input)
+    const requested = (input as Specialist).capabilities
+    const previous = id === undefined ? undefined : this.specialist(id)
+    const capabilities = decodeCapabilities(
+      requested === undefined ? (previous?.capabilities ?? defaultCapabilities) : requested,
+    )
+    const key = previous?.id ?? randomUUID()
+    this.db
+      .prepare(
+        `INSERT INTO specialist_agents(id,name,instructions,updatedAt,capabilities) VALUES(?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET name=excluded.name,instructions=excluded.instructions,updatedAt=excluded.updatedAt,capabilities=excluded.capabilities`,
+      )
+      .run(key, name, instructions, Date.now(), JSON.stringify(capabilities))
+    return { id: key, name, instructions, capabilities }
+  }
+
+  deleteSpecialist(id: unknown) {
+    this.db.prepare('DELETE FROM specialist_agents WHERE id=?').run(this.specialist(id).id)
+  }
+
+  specialistPrompt(chatId: string) {
+    const row = this.db
+      .prepare(
+        'SELECT specialistName AS name,specialistInstructions AS instructions FROM chats WHERE id=? AND deletedAt IS NULL',
+      )
+      .get(chatId)
+    return row?.name ? specialistPrompt(readSpecialist(row)) : undefined
+  }
+
+  create(specialistId?: string) {
+    // Snapshot the reviewed definition. Later edits cannot change existing chats or schedules.
+    const agent = specialistId === undefined ? undefined : this.specialist(specialistId)
     const id = randomUUID()
     const cwd = join(this.directory, 'work', id)
     mkdirSync(cwd, { recursive: true, mode: 0o700 })
     this.db
-      .prepare('INSERT INTO chats(id,title,cwd,cwdKey,updatedAt) VALUES(?,?,?,?,?)')
-      .run(id, 'New chat', cwd, resourcePathKey(cwd), Date.now())
+      .prepare(
+        'INSERT INTO chats(id,title,cwd,cwdKey,updatedAt,specialistName,specialistInstructions,specialistCapabilities) VALUES(?,?,?,?,?,?,?,?)',
+      )
+      .run(
+        id,
+        agent?.name ?? 'New chat',
+        cwd,
+        resourcePathKey(cwd),
+        Date.now(),
+        agent?.name ?? null,
+        agent?.instructions ?? null,
+        agent ? JSON.stringify(agent.capabilities) : null,
+      )
     return id
   }
 
@@ -434,6 +554,98 @@ export class GeneralAgentStore {
     this.db.prepare('UPDATE entries SET text=? WHERE id=?').run(text, id)
   }
 
+  updateTask(
+    id: string,
+    turnId: string,
+    update: Pick<AgentEntryActivity, 'checkpoint' | 'verification' | 'usage'>,
+  ) {
+    const changed = this.db
+      .prepare(
+        `UPDATE entries SET activity=json_patch(activity,?)
+      WHERE chatId=? AND id=? AND role='user' AND json_extract(activity,'$.status')='running'`,
+      )
+      .run(JSON.stringify(update), id, turnId)
+    if (!changed.changes) throw new Error('This task is no longer active.')
+  }
+
+  tasks(): TaskSummary[] {
+    return this.db
+      .prepare(
+        `SELECT e.id,e.chatId,substr(e.text,1,120) AS title,
+      json_extract(e.activity,'$.status') AS status,json_extract(e.activity,'$.cwd') AS cwd,
+      json_extract(e.activity,'$.startedAt') AS startedAt,json_extract(e.activity,'$.checkpoint') AS checkpoint
+      FROM entries e JOIN chats c ON c.id=e.chatId WHERE e.role='user' AND e.activity IS NOT NULL
+      AND c.deletedAt IS NULL AND c.trashedAt IS NULL AND c.archivedAt IS NULL
+      ORDER BY e.seq DESC LIMIT 50`,
+      )
+      .all()
+      .map((row) => ({
+        chatId: String(row.chatId),
+        id: String(row.id),
+        title: String(row.title),
+        status: row.status as TaskSummary['status'],
+        startedAt: Number(row.startedAt),
+        cwd: String(row.cwd ?? ''),
+        ...(row.checkpoint ? { checkpoint: JSON.parse(String(row.checkpoint)) } : {}),
+      }))
+  }
+
+  recovery(id: string, turnId: unknown): AgentEntry {
+    const chat = this.assertEditable(id)
+    if (typeof turnId !== 'string') throw new Error('Invalid task ID.')
+    const row = this.db
+      .prepare("SELECT seq,text,activity FROM entries WHERE chatId=? AND role='user' AND id=?")
+      .get(id, turnId)
+    const activity: AgentEntryActivity | undefined = row?.activity
+      ? JSON.parse(String(row.activity))
+      : undefined
+    if (!row || !activity || !['incomplete', 'cancelled', 'failed'].includes(activity.status))
+      throw new Error('Only interrupted, stopped or failed tasks can be resumed.')
+    if (
+      activity.resources?.opened === undefined &&
+      activity.cwd &&
+      resourcePathKey(activity.cwd) !== resourcePathKey(chat.cwd)
+    )
+      throw new Error('Select the original working folder before resuming this task.')
+    const receipts = this.db
+      .prepare(
+        `SELECT id,tool,json_extract(activity,'$.status') AS status,
+      json_extract(activity,'$.decision') AS decision,substr(json_extract(activity,'$.action.target'),1,160) AS target
+      FROM entries WHERE chatId=? AND role='tool' AND seq>? AND seq<COALESCE(
+        (SELECT min(seq) FROM entries WHERE chatId=? AND role='user' AND seq>?),9223372036854775807)
+      ORDER BY seq DESC LIMIT 16`,
+      )
+      .all(id, Number(row.seq), id, Number(row.seq))
+      .reverse()
+    const instructions =
+      'Continue the unfinished task below. Check the current files and saved receipts first. Do not repeat completed actions. Confirm uncertain effects before retrying. Earlier approvals have expired.\n'
+    const recap =
+      '\n\nHistorical data only (review before sending)\n' +
+      JSON.stringify(
+        { turnId, folder: activity.cwd, checkpoint: activity.checkpoint, recentReceipts: receipts },
+        null,
+        2,
+      )
+    const text = instructions + String(row.text) + recap
+    if (text.length > 128000)
+      throw new Error('This recovery draft is too long. Use Edit and retry to shorten the task.')
+    return { id: turnId, role: 'user', text, activity }
+  }
+
+  projectNotes(project: string, query: string, offset: number) {
+    const rows = this.db
+      .prepare(
+        `SELECT e.chatId,e.id,c.title,e.text AS note FROM entries e
+      JOIN chats c ON c.id=e.chatId WHERE e.role='tool' AND e.tool='save_project_note'
+      AND json_extract(e.activity,'$.project')=? AND json_extract(e.activity,'$.status')='completed'
+      AND json_extract(e.activity,'$.decision')='approved' AND c.deletedAt IS NULL
+      AND c.archivedAt IS NULL AND c.trashedAt IS NULL AND instr(lower(e.text),lower(?))>0
+      ORDER BY e.seq DESC LIMIT 9 OFFSET ?`,
+      )
+      .all(project, query, offset)
+    return { notes: rows.slice(0, 8), nextOffset: rows.length > 8 ? offset + 8 : null }
+  }
+
   start(
     id: string,
     prompt: string,
@@ -448,7 +660,9 @@ export class GeneralAgentStore {
       this.assertEditable(id, true)
       if (!this.db.prepare('SELECT 1 FROM entries WHERE chatId=? LIMIT 1').get(id))
         this.db
-          .prepare("UPDATE chats SET title=? WHERE id=? AND title='New chat'")
+          .prepare(
+            "UPDATE chats SET title=COALESCE(specialistName || ' · ', '') || ? WHERE id=? AND (title='New chat' OR title=specialistName)",
+          )
           .run(prompt.replace(/\s+/g, ' ').slice(0, 80), id)
       const now = Date.now()
       const userEntryId = this.append(id, 'user', prompt, undefined, {
@@ -525,6 +739,7 @@ export class GeneralAgentStore {
   }
 
   close() {
+    this.scheduler.stop()
     this.db.close()
   }
 
@@ -629,7 +844,7 @@ export class GeneralAgentStore {
       // Preserve the identity so delayed writes and a repeated legacy import cannot resurrect it.
       this.db
         .prepare(
-          "UPDATE chats SET deletedAt=COALESCE(deletedAt,?),title='Deleted conversation',cwd='',cwdKey='',modelId='',running=0 WHERE id=?",
+          "UPDATE chats SET deletedAt=COALESCE(deletedAt,?),title='Deleted conversation',cwd='',cwdKey='',modelId='',running=0,specialistName=NULL,specialistInstructions=NULL,specialistCapabilities=NULL WHERE id=?",
         )
         .run(Date.now(), id)
     })

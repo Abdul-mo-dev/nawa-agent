@@ -60,8 +60,22 @@ export function createSelectedResourceTools(
     readSelected: (path, offset, max) => client.readFile(path, offset, max),
   })
   const analysis = analyticsSkill(client)
+  const reader = directory.tools.find((tool) => tool.name === 'read_file')!
+  const attachments: AgentSkill = {
+    ...directory,
+    tools: [
+      {
+        ...reader,
+        name: 'read_attachment',
+        description:
+          'Read an attachment by path in text slices. Only files explicitly selected for this request are readable.',
+      },
+    ],
+    executeTool: (call, signal) => directory.executeTool({ ...call, name: 'read_file' }, signal),
+  }
   const skills: AgentSkill[] = [
     directory,
+    attachments,
     directoryInspectionSkill(client, selection),
     { ...analysis, tools: analysis.tools.filter((tool) => workspaceAnalyticsReads.has(tool.name)) },
     myAgentKnowledgeSkill(client),

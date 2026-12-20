@@ -510,7 +510,7 @@ export function AiPanel({
   ): void => {
     const instruction = text.trim()
     const loop = loopRef.current
-    if (!instruction || !loop || loop.busy) return
+    if (chatManagementRef.current?.archived || !instruction || !loop || loop.busy) return
     if (sendPreparingRef.current) return
     sendPreparingRef.current = true
     const epoch = ++sendEpochRef.current
@@ -810,7 +810,10 @@ export function AiPanel({
         {busy && <AiTypingIndicator label={typingLabel} />}
       </ChatScrollArea>
 
-      <div className="ai-composer">
+      <div
+        className="ai-composer"
+        style={chatManagement.archived ? { display: 'none' } : undefined}
+      >
         <ChatComposerToolbar
           trailingControl={
             <ChatModelPicker

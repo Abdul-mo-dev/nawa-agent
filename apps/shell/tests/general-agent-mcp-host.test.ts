@@ -40,8 +40,10 @@ it('exposes local continuation tools that read and search the admitted source re
     expect.arrayContaining(['mcp_read_result', 'mcp_search_result']),
   )
   const signal = new AbortController().signal
+  let savedText: string | undefined
   const execute = async (name: string, input: Record<string, unknown>) => {
     const value = await host.execute({ id: name, name, input }, signal)
+    if (typeof value !== 'string') savedText = value.savedText
     return JSON.parse(typeof value === 'string' ? value : value.text)
   }
   await expect(
@@ -53,6 +55,8 @@ it('exposes local continuation tools that read and search the admitted source re
     arguments: { message: 'x'.repeat(12_000) + ' useful final evidence' },
   })
   expect(preview).toMatchObject({ isError: false, truncated: true })
+  expect(savedText).toContain('useful final evidence VERIFIED')
+  expect(JSON.stringify(preview)).not.toContain('useful final evidence VERIFIED')
   expect(preview.continuation).toMatchObject({
     readTool: 'mcp_read_result',
     searchTool: 'mcp_search_result',

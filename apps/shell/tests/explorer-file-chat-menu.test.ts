@@ -267,6 +267,75 @@ it('reopens Workspace Chat from navigation while retaining its draft and sources
   expect(window.aiOfficeTabs.activate).toHaveBeenCalledWith('home')
 })
 
+it('opens the scheduler from the sidebar and manages a task without losing a draft', async () => {
+  const chat = { id: 'review', title: 'Project', cwd: 'C:/Project', modelId: '', updatedAt: 1 }
+  const rows: Record<string, unknown>[] = []
+  const saveSchedule = vi.fn(async (input) => {
+    rows.push({
+      ...input,
+      id: 'task',
+      enabled: true,
+      nextRun: Date.now() + 60000,
+      runs: [],
+      chatTitle: chat.title,
+      cwd: chat.cwd,
+    })
+    return 'task'
+  })
+  const runSchedule = vi.fn()
+  const setScheduleEnabled = vi.fn(async (_id, enabled) => {
+    rows[0].enabled = enabled
+  })
+  const deleteSchedule = vi.fn(async () => {
+    rows.length = 0
+  })
+  vi.stubGlobal('nawaGeneralAgent', {
+    list: async () => [chat],
+    onChanged: () => () => {},
+    schedules: async () => structuredClone(rows),
+    saveSchedule,
+    runSchedule,
+    setScheduleEnabled,
+    deleteSchedule,
+  })
+  await render()
+  const open = host.querySelector<HTMLButtonElement>('[data-testid="shell-destination-scheduler"]')!
+  await act(async () => open.click())
+  expect(open.getAttribute('aria-current')).toBe('page')
+  const page = host.querySelector<HTMLElement>('#shell-scheduler-page')!
+  const click = async (text: string) =>
+    act(async () => {
+      ;[...page.querySelectorAll('button')].find((btn) => btn.textContent === text)!.click()
+    })
+  expect(page.textContent).toContain('No scheduled tasks')
+  await click('New task')
+  function type(field: HTMLInputElement | HTMLTextAreaElement, value: string) {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, value)
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  await act(async () => type(page.querySelector('input')!, 'Morning review'))
+  await act(async () => type(page.querySelector('textarea')!, 'Review notes'))
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[data-testid="shell-show-chat"]')!.click(),
+  )
+  expect(page.hidden).toBe(true)
+  await act(async () => open.click())
+  expect(page.querySelector('textarea')!.value).toBe('Review notes')
+  await click('Save task')
+  expect(saveSchedule).toHaveBeenCalledWith(
+    expect.objectContaining({ title: 'Morning review', chatId: 'review', prompt: 'Review notes' }),
+  )
+  await click('Pause')
+  expect(setScheduleEnabled).toHaveBeenCalledWith('task', false)
+  await click('Resume')
+  await click('Run now')
+  expect(runSchedule).toHaveBeenCalledWith('task')
+  await click('Delete')
+  expect(deleteSchedule).not.toHaveBeenCalled()
+  await click('Delete')
+  expect(page.textContent).toContain('No scheduled tasks')
+})
+
 it('uses adjacent Workspace Agent and General Agent destinations and preserves both drafts', async () => {
   vi.stubGlobal('nawaGeneralAgent', { list: async () => [], onChanged: () => () => {} })
   await render()

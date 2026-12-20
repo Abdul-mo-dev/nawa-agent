@@ -4,11 +4,12 @@ import type { TabSummary } from '../../../shared/tabs-api'
 import { isWindowsPath, samePath } from '../explorer/model'
 import { useI18n } from '../locale'
 import { generalAgentLabels } from './labels'
+import { engineWriters } from '../../../shared/agent-capabilities'
 
 // A display hint only. Resolve ordinary relative targets; leave shell expansion, symlinks
 // and ambiguous drive-relative paths to the tool and the native file-conflict workflow.
 function documentTarget(tool: string, details: string, cwd: string) {
-  if (tool !== 'write' && tool !== 'edit') return
+  if (tool !== 'write' && tool !== 'edit' && !engineWriters.includes(tool)) return
   let path: unknown
   try {
     path = JSON.parse(details).path

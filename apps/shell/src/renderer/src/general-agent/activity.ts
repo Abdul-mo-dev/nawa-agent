@@ -4,6 +4,14 @@ import { knownModelRecoveries, summarizeAgentOutcome } from '../../../shared/gen
 import type { ChatArtifactReceipt } from '../../../shared/chat-artifacts'
 
 const summaries: Record<string, string> = {
+  start_command: 'Start background command',
+  command_status: 'Inspect command',
+  stop_command: 'Stop command',
+  command_log: 'Command log',
+  verify_project: 'Run verification',
+  save_task_checkpoint: 'Save progress',
+  save_project_note: 'Save project note',
+  search_project_memory: 'Search project notes',
   bash: 'Run command',
   powershell: 'Run PowerShell command',
   ls: 'List directory',
@@ -59,12 +67,19 @@ export function agentTurns(chat: AgentChat): AgentTurn[] {
         id: entry.id,
         tool,
         kind: entry.role === 'model' ? 'model' : 'tool',
-        summary: entry.role === 'model' ? 'Model response' : (summaries[tool] ?? tool),
+        summary:
+          entry.role === 'model'
+            ? 'Model response'
+            : step?.job
+              ? 'Command log · ' +
+                (step.job.exitCode === null ? step.status : 'exit ' + step.job.exitCode)
+              : (summaries[tool] ?? tool),
         status:
           step?.decision === 'denied' || step?.decision === 'cancelled'
             ? 'cancelled'
             : (step?.status ?? 'incomplete'),
         decision: step?.decision,
+        commandGrant: step?.commandGrant,
         revision: step?.revision,
         policyApproval: step?.policyApproval,
         action: step?.action,

@@ -203,6 +203,7 @@ html[data-ai-panel-side='right'] .file-preview-ai {
 }
 .preview-assistant .ws-chat-composer {
   flex-shrink: 0;
+  min-inline-size: 0;
   padding: 10px;
 }
 .preview-assistant-notice {

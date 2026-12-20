@@ -8,10 +8,53 @@ import {
 
 /** User choices apply to one accepted task. Only IDs cross the renderer boundary. */
 export interface AgentTaskOptions {
+  execution?: ExecutionOptions
   reasoning?: AiReasoningSelection
   skillIds?: readonly string[]
   projectInstructions?: boolean
   approvalMode?: AgentApprovalMode
+}
+
+export interface ExecutionOptions {
+  requests?: number
+  minutes?: number
+  tokens?: number
+  verify?: string
+  repair?: boolean
+}
+export type AgentPreferences = Required<Omit<AgentTaskOptions, 'execution'>> &
+  Pick<AgentTaskOptions, 'execution'>
+
+export function decodeExecution(value: unknown): ExecutionOptions | undefined {
+  if (value === undefined) return
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    Object.keys(value).some(
+      (k) => !['requests', 'minutes', 'tokens', 'verify', 'repair'].includes(k),
+    )
+  )
+    throw new Error('Invalid task execution options.')
+  const input = value as ExecutionOptions
+  for (const [key, max] of [
+    ['requests', 300],
+    ['minutes', 1440],
+    ['tokens', 1000000],
+  ] as const) {
+    const n = input[key]
+    if (n !== undefined && (!Number.isSafeInteger(n) || n < 1 || n > max))
+      throw new Error('Invalid task budget.')
+  }
+  if (
+    (input.verify !== undefined &&
+      (typeof input.verify !== 'string' ||
+        input.verify.length > 4096 ||
+        input.verify.includes('\0'))) ||
+    (input.repair !== undefined && typeof input.repair !== 'boolean')
+  )
+    throw new Error('Invalid verification options.')
+  return Object.freeze({ ...input })
 }
 
 export interface AgentContextSource {
@@ -26,6 +69,7 @@ export interface AgentContextSource {
 
 /** Safe, durable display metadata. Instruction bodies and credentials stay out of this record. */
 export interface AgentTaskContext {
+  execution?: ExecutionOptions
   version: 1
   taskId: string
   capturedAt: number
@@ -41,6 +85,9 @@ export interface AgentTaskContext {
 
 /** Main-process snapshot delivered to the worker, never accepted from renderer input. */
 export interface AgentRuntimeContext {
+  capabilities?: readonly import('./agent-capabilities').AgentCapability[]
+  nativeTools?: readonly string[]
+  specialistPrompt?: string
   snapshot: AgentTaskContext
   skills: Array<{
     id: string
@@ -54,14 +101,17 @@ export interface AgentRuntimeContext {
   readScope?: AgentReadScope
 }
 
-export function decodeAgentTaskOptions(value: unknown): Required<AgentTaskOptions> {
+export function decodeAgentTaskOptions(value: unknown): AgentPreferences {
   if (value === undefined) value = {}
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new Error('Invalid general agent task options.')
   const input = value as Record<string, unknown>
   if (
     Object.keys(input).some(
-      (key) => !['reasoning', 'skillIds', 'projectInstructions', 'approvalMode'].includes(key),
+      (key) =>
+        !['reasoning', 'skillIds', 'projectInstructions', 'approvalMode', 'execution'].includes(
+          key,
+        ),
     )
   )
     throw new Error('Unknown general agent task option.')
@@ -88,7 +138,9 @@ export function decodeAgentTaskOptions(value: unknown): Required<AgentTaskOption
     throw new Error('Choose up to four distinct imported skills.')
   if (input.projectInstructions !== undefined && typeof input.projectInstructions !== 'boolean')
     throw new Error('Invalid project instruction setting.')
+  const execution = decodeExecution(input.execution)
   return Object.freeze({
+    ...(execution ? { execution } : {}),
     reasoning: reasoning as AiReasoningSelection,
     skillIds: Object.freeze([...ids]) as readonly string[],
     projectInstructions: input.projectInstructions !== false,

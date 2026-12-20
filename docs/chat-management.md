@@ -21,12 +21,30 @@ Shell conversation history opens as a popover beside the rail, preserving the se
 - Delete from here removes the selected exchange and its continuation from the active path. Undo chat change and the version selector recover it. File undo controls remain separate.
 - Committed file changes have a separate receipt ledger. Editing or deleting chat turns preserves these factual outcomes without restoring abandoned replies into model context. The File changes disclosure lets users inspect them.
 - New chat opens an empty composer and preserves the previous chat and its draft. Editor drafts include the selected model, skills and file-attachment descriptors; returning to the chat restores them together. New editor chats inherit the model but start without text, skills or staged files. History supports search, rename, archive, Trash, restore, and export. Permanent deletion is available from Trash and requires confirmation.
+- Archived conversations remain readable and exportable. Restore a conversation before editing its draft, sending a request, or changing its message history. Browsing archived history preserves its saved draft.
 - Markdown exports the active path. JSON also includes saved conversation versions.
 - Enter sends; Shift+Enter inserts a line. During a response, Enter queues a question. Queued questions can be edited, reordered, removed, paused, and resumed. Stop, errors, and incomplete responses pause the queue. A conversation switch clears its unsent queue; queues remain in memory.
 
 The six editors share `ChatToolActivity` for compact tool progress and `AiComposer` for input behavior. Activity starts collapsed; streaming and completion preserve the user's expansion choice. Each editor retains its own native result previews, document actions and undo behavior. Slides uses the same composer resize behavior while preserving its deck-undo and attachment controls. Enter and Escape respect IME composition.
 
 General Agent uses its own task lifecycle and history adapter. While a task runs, typing creates a saved draft; Enter does not queue it, and the composer explains when it can be sent. Preparation can be cancelled before submission, and failed or interrupted tasks offer **Edit and retry** for explicit review. General Agent's complete draft, captured working context and accepted task settings are described in the [General Agent guide](general-agent.md).
+
+## Finding earlier work
+
+Ask “Which file did we create last week?” or “Find the total in the earlier tool result without running it again.” Nawa supplies a short list of recent references with the request. When the model needs more detail it can look up saved records by ID. Retrieved text is historical data. It cannot grant permission to read a file or repeat an action.
+
+| Task                                 | Tools                                                                      |
+| ------------------------------------ | -------------------------------------------------------------------------- |
+| Find a message or review an exchange | `search_conversation`, `get_conversation_turn`, `get_conversation_summary` |
+| Locate a recorded output or edit     | `list_artifacts`, `get_artifact`                                           |
+| Find an earlier file selection       | `list_attachments` and the host's authorized file reader                   |
+| Inspect a saved tool response        | `search_tool_results`, `get_tool_result`                                   |
+
+Lists and summaries return up to eight records or turns. Longer text is available in pages of up to 4,000 characters. Follow `nextOffset` and, for exchanges, `nextIndex`. Summaries use saved excerpts and references. They do not require a separate model call. Previously omitted content cannot be recovered from a clipped receipt.
+
+- Workspace Chat uses the active version and matching selection. It rechecks source evidence before returning prior answers and tool results. Committed changes remain discoverable through the file action ledger. Preview chat requires a matching source snapshot. New completed turns save up to 32 tool results, 16,000 characters per result and 64,000 characters in total, subject to the existing conversation size limit.
+- Editors use the active conversation and version, including saved tool previews and document edit summaries. To read an earlier attachment, select it again if needed. Editors with attachment support use the current attachment index. Workspace uses `read_file`. An earlier selection does not reopen access.
+- [General Agent](general-agent.md#finding-earlier-work) also supports approved searches across other General Agent chats and local search by meaning.
 
 ## Scrolling and streaming
 
@@ -42,7 +60,7 @@ Workspace history migrates existing databases to schema 4. Saved versions retain
 
 Desktop editors store the conversation library beside the existing project chat as `<chat-id>.jsonl.session.json`. Writes are atomic and revision-checked. The JSONL file mirrors the active path for existing project timelines; the managed library owns alternative paths and chats. Unsaved chat libraries follow their first save to a file. Existing JSONL transcripts are imported when no managed history exists.
 
-An immediate local browser journal protects drafts and partial replies if a native save is interrupted. Native checkpoints run serially, and newer durable history can restore a missing journal. Save failures remain visible with a retry control. Browser-hosted editors use the journal without desktop storage.
+The local browser journal records draft and draft-context changes after each committed editor render once the conversation library has been initialized. Initial library creation and settled transcript checkpoints use a 500 ms debounce, and in-progress replies are checkpointed every 750 ms. Changes since the most recent checkpoint may be lost if the process closes unexpectedly. Native checkpoints run serially, and newer durable history can restore a missing journal. Save failures remain visible with a retry control. Browser-hosted editors use the journal without desktop storage.
 
 Editor draft metadata stores references only: model and skill IDs and bounded attachment descriptors. It does not store model credentials, attachment bytes or rendered previews. Legacy libraries without this metadata remain compatible. Attachment and skill availability are still checked by the existing send paths.
 

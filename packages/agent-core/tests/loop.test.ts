@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   AgentLoop,
+  ConversationMemory,
   COMPLETED_VIA_TOOLS_TEXT,
   TOOL_ABORTED_OUTPUT,
   composeSkills,
@@ -74,6 +75,45 @@ describe('runtimePreamble', () => {
 })
 
 describe('AgentLoop', () => {
+  it('retrieves an old saved result without dispatching the original action', async () => {
+    const execute = vi.fn(() => ({ output: 'wrong action', summary: 'unexpected' }))
+    const transport = scriptedTransport([
+      (cb) => {
+        cb.onToolCall({ id: 'lookup', name: 'get_tool_result', input: { id: 'stored' } })
+        cb.onDone()
+      },
+      (cb) => {
+        cb.onDelta('Found it')
+        cb.onDone()
+      },
+    ])
+    const onDone = vi.fn(),
+      onToolExecuted = vi.fn()
+    const loop = new AgentLoop({
+      transport,
+      skill: makeSkill(execute),
+      events: { onDone, onToolExecuted },
+    })
+    loop.setConversationMemory(
+      () =>
+        new ConversationMemory([
+          { turnId: 'old', id: 'stored', kind: 'tool', name: 'do_thing', text: 'saved evidence' },
+          ...Array.from({ length: 40 }, (_, i) => ({
+            turnId: String(i),
+            id: String(i),
+            kind: 'user' as const,
+            text: 'later',
+          })),
+        ]),
+    )
+    loop.run('Find that receipt')
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledOnce())
+    expect(execute).not.toHaveBeenCalled()
+    expect(JSON.parse(onToolExecuted.mock.calls[0]![0].execution.output)).toMatchObject({
+      text: 'saved evidence',
+      turnId: 'old',
+    })
+  })
   it('captures the model policy for a run and applies changed limits only to the next request', async () => {
     let maxTurns = 1
     const policy = vi.fn(() => ({ maxTurns, compaction: false as const }))

@@ -1044,7 +1044,14 @@ export function AiPanel({
     skillIds: readonly string[] = [],
   ) => {
     const loop = loopRef.current
-    if (!instruction || !loop || loop.busy || pendingSendRef.current) return
+    if (
+      chatManagementRef.current?.archived ||
+      !instruction ||
+      !loop ||
+      loop.busy ||
+      pendingSendRef.current
+    )
+      return
     chatSkills.consume(skillIds)
     setInput('')
     // The message consumes the composer attachments: they ride along (echoed on the
@@ -1137,7 +1144,7 @@ export function AiPanel({
   /** submit every still-anchored queued edit as one batch run */
   const sendQueue = () => {
     const loop = loopRef.current
-    if (!loop || loop.busy || editQueue.length === 0) return
+    if (chatManagementRef.current?.archived || !loop || loop.busy || editQueue.length === 0) return
     const entries = liveItems(resolveQueue(editorRef.current, editQueue))
     if (entries.length === 0) {
       onQueueClear?.()
@@ -1218,6 +1225,7 @@ export function AiPanel({
     e.preventDefault()
     e.stopPropagation()
     setDragOver(false)
+    if (chatManagementRef.current?.archived) return
     const paths = Array.from(e.dataTransfer.files)
       .map((f) => window.desktop.getPathForFile(f))
       .filter(Boolean)
@@ -1553,7 +1561,10 @@ export function AiPanel({
         })}
       </ChatScrollArea>
 
-      <div className="ai-composer">
+      <div
+        className="ai-composer"
+        style={chatManagement.archived ? { display: 'none' } : undefined}
+      >
         {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
         {activePartial && (
           <div className="ai-queue ai-partial-card" role="group" aria-label={t('aiPartialTitle')}>

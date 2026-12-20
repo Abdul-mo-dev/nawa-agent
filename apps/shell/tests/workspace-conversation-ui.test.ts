@@ -153,6 +153,37 @@ it('branches from a rendered answer and links back to the original conversation'
   expect(host.querySelectorAll('.ws-chat-user')).toHaveLength(1)
 })
 
+it('makes the active archived conversation read-only and restores it in place', async () => {
+  const history = host.querySelector<HTMLButtonElement>('.nawa-chat-header .nawa-chat-history')!
+  act(() => history.click())
+  await flush()
+  const row = document
+    .querySelector(`[data-conversation-id="${originalId}"]`)!
+    .closest('.nawa-history-row')!
+  act(() => row.querySelector<HTMLButtonElement>('[aria-label="Conversation actions"]')!.click())
+  const archive = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+    (button) => button.textContent?.trim() === 'Archive',
+  )!
+  act(() => archive.click())
+  await flush()
+  await flush()
+  expect(store.get(originalId).archivedAt).toBeTruthy()
+  expect(host.querySelectorAll('.ws-chat-user')).toHaveLength(2)
+  expect(host.querySelector<HTMLTextAreaElement>('.ws-chat-composer textarea')?.readOnly).toBe(true)
+  expect(host.querySelector<HTMLButtonElement>('button[aria-label="Edit"]')?.disabled).toBe(true)
+  const restore = [...host.querySelectorAll<HTMLButtonElement>('.ws-chat-notice button')].find(
+    (button) => button.textContent?.trim() === 'Restore',
+  )!
+  act(() => restore.click())
+  await flush()
+  await flush()
+  expect(store.get(originalId).archivedAt).toBeNull()
+  expect(host.querySelector<HTMLTextAreaElement>('.ws-chat-composer textarea')?.readOnly).toBe(
+    false,
+  )
+  expect(host.querySelector<HTMLButtonElement>('button[aria-label="Edit"]')?.disabled).toBe(false)
+})
+
 it('saves an edited version without the old continuation and retains the original version', async () => {
   const user = host.querySelector('.ws-chat-user')!
   const row = user.closest('.chat-question-row')!

@@ -1,0 +1,225 @@
+.creator-saved {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  padding-inline-end: 12px;
+  background: var(--ex-surface);
+  border-radius: var(--radius-8);
+  border: 1px solid var(--ex-line);
+}
+.creator-saved .ex-home-chat {
+  flex: 1;
+  border: 0;
+}
+.agent-creator .nawa-panel-dialog-body {
+  padding: 0;
+}
+.creator-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 100%;
+  min-height: 550px;
+}
+.creator-columns > section {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  gap: 12px;
+  padding: 20px;
+}
+.creator-columns .creator-caps label,
+.creator-columns .creator-mode {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 400;
+}
+.creator-columns input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--ex-accent);
+}
+.creator-caps summary,
+.creator-samples summary {
+  cursor: pointer;
+  color: var(--ex-accent);
+  font-weight: 600;
+}
+.creator-caps fieldset {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-block: 10px;
+}
+.creator-caps p,
+.creator-samples {
+  font-size: 12px;
+  color: var(--ex-muted);
+}
+.creator-samples {
+  max-height: 175px;
+  overflow: auto;
+  flex-shrink: 0;
+  overflow-wrap: anywhere;
+}
+.creator-review {
+  padding: 12px;
+  border: 1px solid var(--ex-accent);
+  background: var(--ex-surface);
+  border-radius: 8px;
+}
+.creator-review pre,
+.creator-samples pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 145px;
+  overflow: auto;
+  user-select: text;
+}
+.creator-review button {
+  margin-inline-end: 10px;
+}
+.creator-columns > section + section {
+  border-inline-start: 1px solid var(--ex-line);
+  background: var(--ex-nav);
+}
+.creator-columns h3 {
+  margin: 0;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  font-size: 15px;
+  min-height: 32px;
+}
+.creator-columns h3 svg {
+  color: var(--ex-accent);
+}
+.creator-columns h3 button {
+  margin-inline-start: auto;
+}
+.creator-columns p {
+  margin: 0;
+  color: var(--ex-muted);
+}
+.creator-columns label {
+  display: grid;
+  gap: 6px;
+  font-weight: 500;
+}
+.creator-columns :is(input, textarea) {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  font: inherit;
+  font-weight: 400;
+  padding: 9px 12px;
+  background: var(--ex-surface);
+  border: 1px solid var(--ex-strong);
+  border-radius: 8px;
+}
+.creator-columns textarea {
+  resize: vertical;
+  max-height: 28vh;
+  min-height: 70px;
+}
+.creator-columns :is(input, textarea):focus-visible,
+.creator-composer:focus-within {
+  outline: 2px solid var(--ex-accent);
+  outline-offset: 1px;
+}
+.creator-thread {
+  flex: 1;
+  min-height: 100px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-wrap: anywhere;
+  padding: 6px 6px 6px 0;
+  user-select: text;
+}
+.creator-thread > div {
+  flex: none;
+  align-self: flex-start;
+  white-space: pre-wrap;
+  max-width: 94%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--ex-surface);
+  border: 1px solid var(--ex-line);
+}
+.creator-thread .creator-user {
+  align-self: flex-end;
+  background: var(--ex-accent-soft);
+  border-color: transparent;
+}
+.creator-thread strong {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 12px;
+}
+.creator-example {
+  padding: 10px 12px;
+  text-align: start;
+  border: 1px solid var(--ex-line);
+  color: var(--ex-accent);
+  background: var(--ex-surface);
+  border-radius: 8px;
+  font: inherit;
+}
+.creator-example:hover {
+  background: var(--ex-hover);
+}
+.creator-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--ex-strong);
+  border-radius: 12px;
+  background: var(--ex-surface);
+}
+.creator-composer textarea,
+.creator-composer textarea:focus-visible {
+  border: 0;
+  outline: 0;
+  resize: none;
+  padding: 4px;
+  min-height: 52px;
+}
+.agent-creator > footer [role='alert'] {
+  flex-basis: 100%;
+  max-height: 70px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--ex-danger);
+}
+.agent-creator > footer [role='status'] {
+  flex: 1;
+  color: var(--ex-muted);
+}
+.agent-creator .creator-danger {
+  color: var(--ex-danger);
+}
+@media (max-width: 760px) {
+  .creator-columns {
+    display: block;
+    height: auto;
+  }
+  .creator-columns > section {
+    min-height: 480px;
+    padding: 14px;
+  }
+  .creator-columns > section + section {
+    border-inline-start: 0;
+    border-top: 1px solid var(--ex-line);
+  }
+  .creator-thread {
+    max-height: 290px;
+  }
+}

@@ -18,6 +18,7 @@ import type { HistoryMessage, HistoryScope } from '../../shared/conversation-api
 import type { DirectoryActivity } from '../../shared/directory-activity'
 import { directoryCommitText, type DirectoryActionsApi } from '../../shared/directory-actions-api'
 import type { DirectoryValidation } from '../../shared/directory-evidence'
+import { rememberTool, turnMemory } from '../../application/history/turn-memory'
 import { analyticalHistoryContext } from './analytics/history-context'
 import { analyticsSkill } from './analytics/skill'
 import { selectedTableTaskContext } from './analytics/task-context'
@@ -304,7 +305,9 @@ export class WorkspaceChatRunCoordinator {
           maxTurns: 100,
         }
       : directoryRoute(question, selected)
-    const previousMessages = buffer.getSnapshot().messages
+    const previous = buffer.getSnapshot()
+    const previousMessages = previous.messages
+    const results: Parameters<typeof rememberTool>[0] = []
     const actionMessages = [
       ...new Map(
         [...(buffer.getSnapshot().actions ?? []), ...previousMessages].map((message) => [
@@ -443,7 +446,11 @@ export class WorkspaceChatRunCoordinator {
                 outcome: incomplete ? 'incomplete' : error ? 'failed' : 'completed',
                 phase: final ? 'final' : message.request.phase,
                 ...(final && !error && !incomplete
-                  ? { evidence: validation.evidence, catalog: preparedCatalog }
+                  ? {
+                      evidence: validation.evidence,
+                      catalog: preparedCatalog,
+                      ...(results.length ? { results } : {}),
+                    }
                   : {}),
               },
             }
@@ -960,6 +967,7 @@ export class WorkspaceChatRunCoordinator {
           },
           onToolExecuted: ({ call, execution }) => {
             if (!current()) return
+            rememberTool(results, call.name, execution)
             updateActivity((value) => {
               if (!value.steps.some((step) => step.id === call.id))
                 value = startActivityStep(value, {
@@ -1017,6 +1025,19 @@ export class WorkspaceChatRunCoordinator {
           },
         },
       })
+      if (!options?.answerOnly && !['metadata', 'tools'].includes(route.intent))
+        loop.setConversationMemory(() =>
+          turnMemory(
+            actionMessages,
+            {
+              contextKey: capturedScope,
+              files: selected.files,
+              verify: (requests) => files.restoreEvidence(requests),
+              target: route.intent === 'overview' ? route.target : undefined,
+            },
+            previous,
+          ),
+        )
       loop.restore(restored)
       run.loop = loop
       buffer.edit((record) => ({

@@ -14,12 +14,14 @@ import {
   type AiSettings,
 } from '@nawa/ai-provider/browser'
 import type { AgentTaskOptions } from '../../../shared/general-agent-context'
+import type { TaskSummary } from '../../../shared/general-agent-api'
 import { agentTaskLabels } from '../i18n/strings-general-agent-task'
 import './agent-task.css'
 
 export type AgentTaskPreferences = Required<
   Pick<AgentTaskOptions, 'reasoning' | 'projectInstructions' | 'approvalMode'>
->
+> &
+  Pick<AgentTaskOptions, 'execution'>
 export const DEFAULT_AGENT_TASK_PREFERENCES: AgentTaskPreferences = {
   reasoning: 'default',
   projectInstructions: true,
@@ -36,6 +38,7 @@ export function AgentTaskOptionsMenu({
   disabled,
   onOpenModels,
   skillDraft,
+  onOpenTask,
 }: {
   lang: Lang
   modelId: string
@@ -46,12 +49,18 @@ export function AgentTaskOptionsMenu({
   disabled?: boolean
   onOpenModels?: () => void
   skillDraft?: ChatSkillsDraft
+  onOpenTask?: (task: TaskSummary) => void
 }) {
   const t = agentTaskLabels(lang)
   const [levels, setLevels] = useState<AiReasoningSelection[]>(['default'])
   const [error, setError] = useState(false)
   const [reasoningReset, setReasoningReset] = useState(false)
   const [skillsExpanded, setSkillsExpanded] = useState(false)
+  const [tasks, setTasks] = useState<TaskSummary[]>([])
+  const [taskError, setTaskError] = useState('')
+  const execution = value.execution ?? {}
+  const updateExecution = (update: NonNullable<AgentTaskOptions['execution']>) =>
+    onChange({ execution: { ...execution, ...update } })
   const generation = useRef(0)
   const current = useRef({ value, onChange, disabled, modelId })
   current.current = { value, onChange, disabled, modelId }
@@ -99,6 +108,7 @@ export function AgentTaskOptionsMenu({
     if (value.reasoning !== 'default') setReasoningReset(false)
   }, [value.reasoning])
   const overrides = [
+    Object.values(execution).some(Boolean) && t.execution,
     value.reasoning !== 'default' && `${t.reasoning}: ${t[value.reasoning]}`,
     !value.projectInstructions && t.instructionsOff,
     value.approvalMode === 'scoped-read' && t.scopedRead,
@@ -214,6 +224,101 @@ export function AgentTaskOptionsMenu({
               ) : (
                 <p>{t.askHint}</p>
               )}
+              {onOpenTask && (
+                <details
+                  className="agent-task-skills"
+                  onToggle={(event) => {
+                    if (event.currentTarget.open) {
+                      setTaskError('')
+                      void window.nawaGeneralAgent
+                        .tasks()
+                        .then(setTasks)
+                        .catch((error) => setTaskError(String(error)))
+                    }
+                  }}
+                >
+                  <summary>{t.tasks}</summary>
+                  {taskError ? (
+                    <p role="alert">{taskError}</p>
+                  ) : !tasks.length ? (
+                    <p>{t.emptyTasks}</p>
+                  ) : (
+                    tasks.map((task) => (
+                      <button
+                        className="pi-task-link"
+                        type="button"
+                        key={task.id}
+                        onClick={() => {
+                          closeMenu()
+                          onOpenTask(task)
+                        }}
+                      >
+                        <strong>{t[task.status]}</strong> · <bdi>{task.title}</bdi>
+                        <small>
+                          <bdi>{task.cwd}</bdi> · {new Date(task.startedAt).toLocaleString()}
+                        </small>
+                        {task.checkpoint && (
+                          <small>
+                            {task.checkpoint.completed}/{task.checkpoint.steps.length} ·{' '}
+                            <bdi>{task.checkpoint.note}</bdi>
+                          </small>
+                        )}
+                      </button>
+                    ))
+                  )}
+                </details>
+              )}
+              <details className="agent-task-skills">
+                <summary>{t.execution}</summary>
+                <div className="agent-task-fields">
+                  {(['requests', 'minutes', 'tokens'] as const).map((key) => (
+                    <label key={key}>
+                      <span>{t[key]}</span>
+                      <select
+                        aria-label={t[key]}
+                        value={execution[key] ?? ''}
+                        onChange={(e) =>
+                          updateExecution({
+                            [key]: e.target.value ? Number(e.target.value) : undefined,
+                          })
+                        }
+                      >
+                        <option value="">{t.automatic}</option>
+                        {{
+                          requests: [12, 24, 60, 120, 180, 300],
+                          minutes: [5, 15, 30, 60, 120, 360, 720, 1440],
+                          tokens: [4096, 16000, 64000, 128000, 256000, 500000, 1000000],
+                        }[key].map((n) => (
+                          <option key={n} value={n}>
+                            {n}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                  <label>
+                    <span>{t.verify}</span>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      maxLength={4096}
+                      placeholder="npm test"
+                      value={execution.verify ?? ''}
+                      onChange={(event) => updateExecution({ verify: event.target.value })}
+                    />
+                  </label>
+                  <p>{t.verifyHint}</p>
+                  <label className="pi-repair">
+                    <input
+                      type="checkbox"
+                      disabled={!execution.verify?.trim()}
+                      checked={!!execution.repair}
+                      onChange={(event) => updateExecution({ repair: event.target.checked })}
+                    />
+                    <span>{t.repair}</span>
+                  </label>
+                </div>
+              </details>
             </fieldset>
 
             {reasoningReset && (

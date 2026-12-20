@@ -9,6 +9,18 @@ const invoke = (action: string, ...args: unknown[]) =>
   ipcRenderer.invoke(GENERAL_AGENT_CHANNEL, action, ...args)
 
 const api: GeneralAgentApi = {
+  startFileTest: (caps) => invoke('startFileTest', caps),
+  approveFileTest: (id, call) => invoke('approveFileTest', id, call),
+  closeFileTest: (id) => invoke('closeFileTest', id),
+  specialists: () => invoke('specialists'),
+  saveSpecialist: (draft, id) => invoke('saveSpecialist', draft, id),
+  deleteSpecialist: (id) => invoke('deleteSpecialist', id),
+  startSpecialist: (id) => invoke('startSpecialist', id),
+  schedules: () => invoke('schedules'),
+  saveSchedule: (input) => invoke('saveSchedule', input),
+  setScheduleEnabled: (id, enabled) => invoke('setScheduleEnabled', id, enabled),
+  deleteSchedule: (id) => invoke('deleteSchedule', id),
+  runSchedule: (id) => invoke('runSchedule', id),
   showMcpConfig: () => invoke('showMcpConfig'),
   checkMcpConfig: () => invoke('checkMcpConfig'),
   list: () => invoke('list'),
@@ -34,7 +46,13 @@ const api: GeneralAgentApi = {
         : invoke('send', id, prompt, modelId, resources),
   stop: (id) => invoke('stop', id),
   retrySave: (id) => invoke('retrySave', id),
-  decide: (id, approvalId, allow) => invoke('decide', id, approvalId, allow),
+  decide: (id, approvalId, allow, repeat) =>
+    repeat
+      ? invoke('decide', id, approvalId, allow, true)
+      : invoke('decide', id, approvalId, allow),
+  tasks: () => invoke('tasks'),
+  recovery: (id, turnId) => invoke('recovery', id, turnId),
+  stopCommand: (id, jobId) => invoke('stopCommand', id, jobId),
   onChanged(callback) {
     const listener = (_event: IpcRendererEvent, id: string) => callback(id)
     ipcRenderer.on(GENERAL_AGENT_CHANGED, listener)

@@ -68,6 +68,9 @@ beforeEach(async () => {
       initialize: async () => ({ databasePath: 'test.sqlite', imported: 0 }),
       list: vi.fn(async () => ({ conversations: [structuredClone(record)], total: 1 })),
       get: async () => structuredClone(record),
+      archive: vi.fn(async (_id: string, archived: boolean) => {
+        record = { ...record, archivedAt: archived ? 123 : null, revision: record.revision + 1 }
+      }),
       save: async (input: HistorySave) => {
         record = {
           ...record,
@@ -101,6 +104,34 @@ async function mount(messages: HistoryMessage[] = []) {
 }
 
 describe('file preview assistant decoration', () => {
+  it('refreshes the active file conversation after archive and restore', async () => {
+    record.draft = 'File draft'
+    await mount([{ id: 'question', role: 'user', text: 'Summarize this file.', createdAt: 1 }])
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('.nawa-chat-history')!.click()
+    })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    const row = document
+      .querySelector(`[data-conversation-id="${record.id}"]`)!
+      .closest('.nawa-history-row')!
+    act(() => row.querySelector<HTMLButtonElement>('[aria-label="Conversation actions"]')!.click())
+    const archive = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+      (button) => button.textContent?.trim() === 'Archive',
+    )!
+    await act(async () => archive.click())
+    expect(record.archivedAt).toBeTruthy()
+    expect(host.querySelector('textarea')!.readOnly).toBe(true)
+    expect(host.querySelector('textarea')!.value).toBe('File draft')
+    const restore = [...host.querySelectorAll<HTMLButtonElement>('.ws-chat-notice button')].find(
+      (button) => button.textContent?.trim() === 'Restore',
+    )!
+    await act(async () => restore.click())
+    expect(record.archivedAt).toBeNull()
+    expect(host.querySelector('textarea')!.readOnly).toBe(false)
+  })
+
   it('mounts the shared chat corner for an empty restored file conversation', async () => {
     await mount()
     const corner = host.querySelector<HTMLElement>(

@@ -164,9 +164,11 @@ export function renamedFileName(currentPath: string, typedName: string): string 
 export function TabBar({
   folderTabsRef,
   settingsTab,
+  schedulerTab,
 }: {
   folderTabsRef?: (element: HTMLDivElement | null) => void
   settingsTab?: { active: boolean; onActivate(): void; onClose(): void }
+  schedulerTab?: { active: boolean; label: string; onActivate(): void; onClose(): void }
 }) {
   const { t, lang } = useI18n()
   const rtl = lang === 'ar'
@@ -424,13 +426,20 @@ export function TabBar({
   }, [])
 
   // keep the active tab in view — new tabs open at the far end of the strip
-  const activeId = settingsTab?.active ? 'settings' : tabs.find((tab) => tab.active)?.id
+  const pages = [
+    ...(schedulerTab ? [{ ...schedulerTab, id: 'scheduler', icon: 'Calendar' as const }] : []),
+    ...(settingsTab
+      ? [{ ...settingsTab, id: 'settings', icon: 'Settings' as const, label: t('settings') }]
+      : []),
+  ]
+  const activePage = pages.find((page) => page.active)
+  const activeId = activePage?.id ?? tabs.find((tab) => tab.active)?.id
   const documentTabs = tabs.filter((tab) => tab.kind !== 'home')
   const navigateTab = (event: ReactKeyboardEvent<HTMLElement>, id: string) => {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
     if (!step && event.key !== 'Home' && event.key !== 'End') return
     const ids = documentTabs.map((tab) => tab.id)
-    if (settingsTab) ids.push('settings')
+    ids.push(...pages.map((page) => page.id))
     event.preventDefault()
     const next =
       event.key === 'Home'
@@ -438,7 +447,8 @@ export function TabBar({
         : event.key === 'End'
           ? ids.length - 1
           : (ids.indexOf(id) + step * (rtl ? -1 : 1) + ids.length) % ids.length
-    if (ids[next] === 'settings') settingsTab?.onActivate()
+    const page = pages.find((item) => item.id === ids[next])
+    if (page) page.onActivate()
     else void window.aiOfficeTabs.activate(ids[next])
     stripRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus()
   }
@@ -490,7 +500,7 @@ export function TabBar({
         {tabs.map((tab, index) => {
           if (tab.kind === 'home') return null
           const compactDocument = tab.kind !== 'help'
-          const selected = tab.active && !settingsTab?.active
+          const selected = tab.active && !activePage
           // live transforms: the grabbed tab tracks the pointer; tabs between
           // the origin and the current target slide aside by the grabbed width
           let dragStyle: CSSProperties | undefined
@@ -645,25 +655,28 @@ export function TabBar({
             </div>
           )
         })}
-        {settingsTab && (
+        {pages.map((page, index) => (
           <div
-            className={`tab-item tab-settings${settingsTab.active ? ' active' : ''}`}
-            data-testid="shell-settings-tab"
-            title={t('settings')}
+            key={page.id}
+            className={`tab-item tab-settings${page.active ? ' active' : ''}`}
+            data-testid={`shell-${page.id}-tab`}
+            title={page.label}
             role="tab"
-            aria-label={t('settings')}
-            aria-selected={settingsTab.active}
-            aria-controls="shell-settings-page"
-            tabIndex={settingsTab.active || documentTabs.length === 0 ? 0 : -1}
-            onClick={settingsTab.onActivate}
+            aria-label={page.label}
+            aria-selected={page.active}
+            aria-controls={`shell-${page.id}-page`}
+            tabIndex={
+              page.active || (!activePage && documentTabs.length === 0 && index === 0) ? 0 : -1
+            }
+            onClick={page.onActivate}
             onKeyDown={(event) => {
               if (event.target !== event.currentTarget) return
               if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault()
-                settingsTab.onActivate()
+                page.onActivate()
                 return
               }
-              navigateTab(event, 'settings')
+              navigateTab(event, page.id)
             }}
             onMouseDown={(event) => {
               if (event.button === 1) event.preventDefault()
@@ -671,29 +684,29 @@ export function TabBar({
             onAuxClick={(event) => {
               if (event.button !== 1) return
               event.preventDefault()
-              settingsTab.onClose()
+              page.onClose()
             }}
           >
             <span className="tab-plate" aria-hidden="true" />
             <span className="tab-icon" aria-hidden="true">
-              <FluentIcon name="Settings" size={16} />
+              <FluentIcon name={page.icon} size={16} />
             </span>
-            <span className="tab-title">{t('settings')}</span>
+            <span className="tab-title">{page.label}</span>
             <button
               type="button"
               className="tab-close"
               title={t('closeTab')}
-              aria-label={`${t('closeTab')}: ${t('settings')}`}
-              tabIndex={settingsTab.active ? 0 : -1}
+              aria-label={`${t('closeTab')}: ${page.label}`}
+              tabIndex={page.active ? 0 : -1}
               onClick={(event) => {
                 event.stopPropagation()
-                settingsTab.onClose()
+                page.onClose()
               }}
             >
               ×
             </button>
           </div>
-        )}
+        ))}
       </div>
       <button
         className="tab-new-btn"

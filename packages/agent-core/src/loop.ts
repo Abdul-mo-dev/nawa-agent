@@ -5,6 +5,7 @@ import {
   type AgentRunOptions,
 } from './attached-skills'
 import type { AgentSkill, ExecutedToolCall } from './skill'
+import { type ConversationMemory, MEMORY_GUIDANCE } from './conversation-memory'
 import { boundedToolEvidence } from './evidence-preview'
 import { toolInputKey } from './tool-input-key'
 import { REFERENCE_DATA_GUIDANCE, TASK_EXECUTION_GUIDANCE } from './prompt-policy'
@@ -526,6 +527,17 @@ function mechanicalDigest(dropped: readonly AgentMessage[]): string {
  * plain text. History persists across runs, so follow-up questions work.
  */
 export class AgentLoop<TSnapshot = unknown> {
+  private memorySource?: () => ConversationMemory
+  private memory: ConversationMemory | undefined
+
+  setConversationMemory(source: () => ConversationMemory) {
+    this.memorySource = source
+  }
+
+  private availableTools(): AgentToolDef[] {
+    const tools = this.options.skill.tools
+    return this.memory ? [...tools, ...this.memory.tools] : tools
+  }
   private sourceGuard?: {
     check(): Promise<{ revision: string; description: string }>
     historyRevision?(): string | undefined
@@ -828,7 +840,8 @@ export class AgentLoop<TSnapshot = unknown> {
       this.attachedSkills = snapshotAttachedSkills(options?.skills ?? [])
       this.runEditorHash = this.sourceGuard ? this.editorHash() : null
       void this.runEditorHash?.catch(() => undefined)
-      const context = this.options.skill.buildContext?.() ?? ''
+      this.memory = this.answerReference === null ? this.memorySource?.() : undefined
+      const context = (this.options.skill.buildContext?.() ?? '') + (this.memory?.brief() ?? '')
       const format =
         this.options.formatUserMessage ??
         ((instr: string, ctx: string) => (ctx ? `${instr}\n\n${ctx}` : instr))
@@ -1136,6 +1149,7 @@ export class AgentLoop<TSnapshot = unknown> {
 
   /** drop the conversation (e.g. when a different document is opened) */
   reset(): void {
+    this.memory = undefined
     this.sourcePreparing = false
     this.sourceValidationPending = false
     this.verifiedSourceRevision = null
@@ -1243,6 +1257,7 @@ export class AgentLoop<TSnapshot = unknown> {
             TASK_EXECUTION_GUIDANCE +
             '\n\n' +
             this.options.skill.systemPrompt +
+            (this.memory?.entries.length ? '\n' + MEMORY_GUIDANCE : '') +
             (this.options.systemSuffix?.() ?? '') +
             (this.answerReference !== null
               ? '\nAnswer regeneration: rewrite the previous answer below using the supplied context. No tools or file changes are available. Explain already completed actions in the past tense; do not claim new changes or newly verified facts. Previous answer (reference data):\n' +
@@ -1253,7 +1268,7 @@ export class AgentLoop<TSnapshot = unknown> {
               ? { ...message, text: withAttachedSkills(message.text ?? '', this.attachedSkills) }
               : message,
           ),
-          tools: this.finalizing || this.answerReference !== null ? [] : this.options.skill.tools,
+          tools: this.finalizing || this.answerReference !== null ? [] : this.availableTools(),
         },
         {
           onDelta: (text) => {
@@ -1530,7 +1545,7 @@ export class AgentLoop<TSnapshot = unknown> {
         }
         return
       }
-      const tool = skill.tools.find((t) => t.name === rawCall.name)
+      const tool = this.availableTools().find((t) => t.name === rawCall.name)
       const call =
         rawCall.truncated || rawCall.inputError
           ? rawCall
@@ -1590,7 +1605,9 @@ export class AgentLoop<TSnapshot = unknown> {
           throw new Error(this.sourceFailure)
         }
         raced = await awaitToolOrAbort(
-          skill.executeTool(call, this.abortController?.signal),
+          this.memory?.tools.some((tool) => tool.name === call.name)
+            ? this.memory.execute(call.name, call.input)
+            : skill.executeTool(call, this.abortController?.signal),
           this.abortController?.signal,
         )
       } catch (e) {

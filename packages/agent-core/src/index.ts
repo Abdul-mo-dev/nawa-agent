@@ -1,3 +1,4 @@
+export * from './conversation-memory'
 export {
   directoryTools,
   directoryToolAllowed,

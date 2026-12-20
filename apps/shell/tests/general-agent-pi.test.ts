@@ -113,6 +113,62 @@ async function fixture(
 
 const shell = process.platform === 'win32' ? 'powershell' : 'bash'
 describe('Pi general agent with a local streaming model fixture', () => {
+  it('loads requested host tools on demand within a 4K model and still reviews each actual call', async () => {
+    let step = 0
+    const { settings, requests } = await fixture(
+      () =>
+        [
+          { name: 'select_task_tools', args: { names: ['saved_data'] } },
+          { name: 'saved_data', args: {} },
+          'Read the result.',
+        ][step++] as Reply,
+    )
+    const execute = vi.fn(async () => 'approved receipt')
+    await runPiTurn({
+      ...settings,
+      hostTools: {
+        definitions: Array.from({ length: 60 }, (_, i) => ({
+          name: i ? 'task_' + i : 'saved_data',
+          description: 'Retrieve saved material.',
+          parameters: { type: 'object', properties: {} },
+        })),
+        execute,
+      },
+    })
+    expect(requests[0].tools.map((t) => t.function.name)).not.toContain('saved_data')
+    expect(requests[1].tools.map((t) => t.function.name)).toContain('saved_data')
+    expect(vi.mocked(settings.approve).mock.calls.map(([call]) => call.name)).toEqual([
+      'select_task_tools',
+      'saved_data',
+    ])
+    expect(execute).toHaveBeenCalledOnce()
+    expect(JSON.stringify(requests[2].messages)).toContain('approved receipt')
+  })
+  it('returns a saved result through the approved host call without repeating its action', async () => {
+    let receipt = ''
+    const { settings, root, requests } = await fixture((body) =>
+      body.messages.some((message) => message.role === 'tool')
+        ? 'Found the earlier result.'
+        : { name: 'get_tool_result', args: { id: receipt } },
+    )
+    const store = new GeneralAgentStore(join(root, 'history'))
+    cleanups.push(async () => store.close())
+    const chat = store.create()
+    store.append(chat, 'user', 'Create the report')
+    receipt = store.append(chat, 'tool', 'Report total 826.15', 'write', { status: 'completed' })
+    const boundary = store.append(chat, 'user', 'Recall the previously calculated total')
+    const memory = store.memory(chat, boundary)
+    await runPiTurn({ ...settings, hostTools: memory.tools })
+    expect(settings.approve).toHaveBeenCalledOnce()
+    expect(vi.mocked(settings.approve).mock.calls[0]![0]).toMatchObject({
+      name: 'get_tool_result',
+      input: { id: receipt },
+    })
+    expect(requests).toHaveLength(2)
+    expect(JSON.stringify(requests[0].messages)).not.toContain('826.15')
+    expect(JSON.stringify(requests[1].messages)).toContain('Report total 826.15')
+  })
+
   it('keeps a specialist without granted host read tools free of native tools', async () => {
     const { settings, requests } = await fixture(() => 'Draft based on supplied context.')
     const parent = { definitions: [], execute: vi.fn(async () => 'unexpected') }
@@ -244,9 +300,7 @@ describe('Pi general agent with a local streaming model fixture', () => {
     const prefixes = approvals.map((id) => id.slice(0, id.lastIndexOf(':')))
     expect(prefixes.every((prefix) => /^specialist-[0-9a-f-]{36}$/.test(prefix))).toBe(true)
     expect(new Set(prefixes).size).toBe(2)
-    const executed = parent.execute.mock.calls.map(
-      ([call]) => (call as { id: string }).id,
-    )
+    const executed = parent.execute.mock.calls.map(([call]) => (call as { id: string }).id)
     expect(executed).toHaveLength(2)
     expect(executed.every((id, index) => id.startsWith(`${prefixes[index]}:`))).toBe(true)
   })
@@ -308,6 +362,20 @@ describe('Pi general agent with a local streaming model fixture', () => {
     }
     await expect(running).rejects.toThrow()
     expect(parent.execute).toHaveBeenCalledOnce()
+  })
+  it('limits the parent output budget even if a provider does not report usage', async () => {
+    const { settings, requests } = await fixture(() => ({ name: 'ls', args: { path: '.' } }))
+    const onUsage = vi.fn()
+    await expect(
+      runPiTurn({
+        ...settings,
+        onUsage,
+        model: { ...settings.model, outputBudget: 256, requestLimit: 3 },
+      }),
+    ).rejects.toThrow(/output token budget/)
+    expect(requests).toHaveLength(1)
+    expect(requests[0]).toMatchObject({ max_tokens: 256 })
+    expect(onUsage).toHaveBeenCalledWith(256)
   })
   it('stops a model that keeps requesting tools at the host request limit', async () => {
     const { settings, requests } = await fixture(() => ({ name: 'ls', args: { path: '.' } }))
@@ -872,9 +940,21 @@ describe('Pi general agent with a local streaming model fixture', () => {
       try {
         service.setFolder(chat.id, cwd)
         service.send(chat.id, 'Write no.txt', 'fixture')
-        await vi.waitFor(() => expect(service.get(chat.id).approvals).toHaveLength(1), {
-          timeout: 10_000,
-        })
+        await vi.waitFor(
+          () => {
+            const state = service.get(chat.id)
+            expect(
+              state.approvals,
+              state.entries
+                .filter((entry) => entry.role === 'status')
+                .map((entry) => entry.text)
+                .join(' '),
+            ).toHaveLength(1)
+          },
+          {
+            timeout: 10_000,
+          },
+        )
         if (action === 'deny') service.decide(chat.id, service.get(chat.id).approvals[0].id, false)
         else service.stop(chat.id)
         await vi.waitFor(() => expect(service.get(chat.id).running).toBe(false), {

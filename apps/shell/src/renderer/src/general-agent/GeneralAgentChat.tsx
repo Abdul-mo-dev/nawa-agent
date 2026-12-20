@@ -23,6 +23,7 @@ import './general-agent.css'
 import { ActivityTimeline } from '../chat/activity/ActivityTimeline'
 import { diagnosticText } from '../../../application/directory-actions/activity'
 import { agentTurns } from './activity'
+import { agentTaskLabels } from '../i18n/strings-general-agent-task'
 import { AgentToolApproval } from './AgentToolApproval'
 import { ChatHeaderTarget } from '../explorer/chat-header'
 import {
@@ -155,6 +156,8 @@ export function GeneralAgentChat({
   const t = generalAgentLabels(lang)
   const { s } = useSidebarText()
   const api = window.nawaGeneralAgent
+  const task = agentTaskLabels(lang)
+  const [focusTask, setFocusTask] = useState<{ chatId: string; id: string } | null>(null)
   const headerTarget = useContext(ChatHeaderTarget)
   const headerAttached = !!headerTarget
   const modeActive = headerTarget?.active !== false
@@ -307,6 +310,8 @@ export function GeneralAgentChat({
   configurationReady.current =
     !loading &&
     draftReady &&
+    !chat?.archivedAt &&
+    !chat?.trashedAt &&
     activeDraft.current?.getSnapshot().id === (selected.current ?? 'general:new')
   choices.current = {
     version: 1,
@@ -446,6 +451,7 @@ export function GeneralAgentChat({
 
   const choose = useCallback(
     (id: string | null) => {
+      setFocusTask(null)
       if (id && selected.current === id) {
         void refresh(id)
         return
@@ -545,7 +551,7 @@ export function GeneralAgentChat({
     if (ready) onSessionsChange?.(sessions)
   }, [sessions, ready, onSessionsChange])
 
-  async function perform(action: () => Promise<void>) {
+  const perform = useCallback(async (action: () => Promise<void>) => {
     if (busy.current) return
     busy.current = true
     setPending(true)
@@ -559,10 +565,11 @@ export function GeneralAgentChat({
       busy.current = false
       if (alive.current) setPending(false)
     }
-  }
+  }, [])
 
   const changeDraft = (value: string) => {
-    if (draftReady) activeDraft.current?.replace(value, choices.current)
+    if (draftReady && !chat?.archivedAt && !chat?.trashedAt)
+      activeDraft.current?.replace(value, choices.current)
   }
   async function ensureChat() {
     if (chat) return chat
@@ -598,6 +605,8 @@ export function GeneralAgentChat({
       !draftReady ||
       pending ||
       chat?.saving ||
+      chat?.archivedAt ||
+      chat?.trashedAt ||
       !activeDraft.current
     )
       return
@@ -647,8 +656,11 @@ export function GeneralAgentChat({
               ),
             },
           })
-        if (alive.current && ticket === selection.current && selected.current === record.id)
+        if (alive.current && ticket === selection.current && selected.current === record.id) {
           skillDraftRef.current.restore(writer.getSnapshot().agent?.options.skillIds ?? [])
+          if (!retained.agent && optionsForTurn.execution)
+            setTaskOptions(({ execution: _execution, ...rest }) => rest)
+        }
         await refresh(record.id)
       } catch (cause) {
         if (!start.cancelled) throw cause
@@ -723,11 +735,14 @@ export function GeneralAgentChat({
       setHistoryOpen(false)
       requestAnimationFrame(() => composerInput.current?.focus())
     })
-  const editAndRetry = (user: AgentEntry) =>
+  const editAndRetry = (original: AgentEntry, resume = false) =>
     void perform(async () => {
-      if (!activeDraft.current || active || !draftReady) return
+      if (!activeDraft.current || active || !draftReady || chat?.archivedAt || chat?.trashedAt)
+        return
       const writer = activeDraft.current
       const ticket = selection.current
+      const user = resume ? await api.recovery(chat!.id, original.id) : original
+      if (!alive.current || ticket !== selection.current) return
       const prior = await writer.capture()
       if (hasAgentDraftContent(prior)) {
         const preserved = await api.create()
@@ -747,6 +762,7 @@ export function GeneralAgentChat({
           skillIds: context?.skills.map((skill) => skill.id) ?? [],
           projectInstructions: context?.projectInstructions ?? true,
           approvalMode: context?.approvalMode ?? 'ask',
+          ...(context?.execution ? { execution: context.execution } : {}),
         },
         resources: user.activity?.resources ?? { files: [], directories: [] },
       }
@@ -770,7 +786,8 @@ export function GeneralAgentChat({
     },
     [api, chatId],
   )
-  const earlier = () => {
+  const { capturePrependAnchor } = scrollState
+  const earlier = useCallback(() => {
     if (!chat?.before) return
     const { id, before } = chat
     expandedHistory.current = true
@@ -778,13 +795,29 @@ export function GeneralAgentChat({
     void perform(async () => {
       const page = await api.getHistory(id, before)
       if (selection.current !== ticket || selected.current !== id || !alive.current) return
-      scrollState.capturePrependAnchor()
+      capturePrependAnchor()
       setChat((current) => {
         if (current?.id !== id || current.before !== before) return current
         return { ...current, entries: [...page.entries, ...current.entries], before: page.before }
       })
     })
-  }
+  }, [api, chat, perform, capturePrependAnchor])
+  useEffect(() => {
+    if (!focusTask || chat?.id !== focusTask.chatId || loading || pending || loadFailed || error)
+      return
+    const target = transcriptContent.current?.querySelector<HTMLElement>(
+      '[data-task-id="' + focusTask.id + '"]',
+    )
+    if (target) {
+      const frame = requestAnimationFrame(() => {
+        target.scrollIntoView?.({ block: 'start' })
+        setFocusTask(null)
+      })
+      return () => cancelAnimationFrame(frame)
+    }
+    if (chat.before) earlier()
+    else setFocusTask(null)
+  }, [focusTask, chat, loading, pending, loadFailed, error, earlier])
   const resources = draftResources
     ? selectionSnapshot(
         draftResources.opened ?? null,
@@ -803,7 +836,15 @@ export function GeneralAgentChat({
         ? chat?.cwd
         : workspaceFolder
   const controlsDisabled =
-    loading || loadFailed || pending || active || saveFailed || !!chat?.saving || !draftReady
+    loading ||
+    loadFailed ||
+    pending ||
+    active ||
+    saveFailed ||
+    !!chat?.saving ||
+    !draftReady ||
+    !!chat?.archivedAt ||
+    !!chat?.trashedAt
   const newChatAction = (
     <ChatNewButton
       lang={lang}
@@ -926,7 +967,55 @@ export function GeneralAgentChat({
             terminal={settled}
             active={visible && modeActive}
           >
-            {user && <TranscriptEntry {...user} you={t.you} />}
+            {user && (
+              <>
+                <div data-task-id={user.id} />
+                <TranscriptEntry {...user} you={t.you} />
+              </>
+            )}
+            {user?.activity &&
+              (user.activity.checkpoint ||
+                user.activity.verification ||
+                (user.activity.usage && user.activity.context?.execution) ||
+                activity.steps.some((step) => step.commandGrant === 'reused')) && (
+                <details className="pi-progress">
+                  <summary>
+                    {task.progress}
+                    {user.activity.checkpoint &&
+                      ' · ' +
+                        user.activity.checkpoint.completed +
+                        '/' +
+                        user.activity.checkpoint.steps.length}
+                    {user.activity.verification &&
+                      ' · ' + task.verification + ' · ' + task[user.activity.verification.status]}
+                  </summary>
+                  {user.activity.checkpoint && (
+                    <>
+                      <ol>
+                        {user.activity.checkpoint.steps.map((step, i) => (
+                          <li key={i}>
+                            {i < user.activity!.checkpoint!.completed ? '✓ ' : ''}
+                            <bdi>{step}</bdi>
+                          </li>
+                        ))}
+                      </ol>
+                      <p dir="auto">{user.activity.checkpoint.note}</p>
+                    </>
+                  )}
+                  {user.activity.usage && (
+                    <p>
+                      {task.usage} · {user.activity.usage.requests} / {user.activity.usage.tokens}
+                    </p>
+                  )}
+                  {activity.steps
+                    .filter((step) => step.commandGrant === 'reused')
+                    .map((step) => (
+                      <p key={step.id}>
+                        {task.reused} · {step.tool}
+                      </p>
+                    ))}
+                </details>
+              )}
             <ActivityTimeline activity={activity} loadDetails={loadDetails} />
             {messages.map((entry) => (
               <TranscriptEntry
@@ -943,6 +1032,16 @@ export function GeneralAgentChat({
               (['failed', 'cancelled', 'incomplete'].includes(activity.status) ||
                 agentOutcomeNeedsAttention(activity.taskOutcome)) && (
                 <div className="pi-retry-actions">
+                  {['failed', 'cancelled', 'incomplete'].includes(activity.status) && (
+                    <button
+                      type="button"
+                      className="ws-chat-close"
+                      disabled={controlsDisabled}
+                      onClick={() => editAndRetry(user, true)}
+                    >
+                      {task.resume}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="ws-chat-close"
@@ -1057,6 +1156,29 @@ export function GeneralAgentChat({
           {chat?.approvals.length ? t.waiting : t.running}
         </div>
       )}
+      {!!chat?.jobs?.length && (
+        <div className="pi-jobs">
+          {chat.jobs.map((job) => (
+            <details key={job.id} className="pi-job">
+              <summary>
+                {task.running} · <bdi>{job.command}</bdi>
+              </summary>
+              <pre dir="ltr">{job.tail}</pre>
+              <button
+                type="button"
+                className="ws-chat-close"
+                onClick={() =>
+                  void api
+                    .stopCommand(chat.id, job.id)
+                    .catch((cause) => setError(errorMessage(cause)))
+                }
+              >
+                {task.stopCommand}
+              </button>
+            </details>
+          ))}
+        </div>
+      )}
       {!!chat?.approvals.length && (
         <div className="pi-approvals">
           {chat.approvals.map((approval) => (
@@ -1066,9 +1188,10 @@ export function GeneralAgentChat({
               cwd={chat.cwd}
               disabled={pending || stopping}
               onError={setError}
-              onDecision={(allow) =>
+              onDecision={(allow, repeat) =>
                 void perform(async () => {
-                  await api.decide(chat.id, approval.id, allow)
+                  if (repeat) await api.decide(chat.id, approval.id, allow, true)
+                  else await api.decide(chat.id, approval.id, allow)
                   await refresh(chat.id)
                 })
               }
@@ -1108,6 +1231,10 @@ export function GeneralAgentChat({
               modelId={model}
               loadSettings={loadSettings}
               value={taskOptions}
+              onOpenTask={(selectedTask) => {
+                choose(selectedTask.chatId)
+                setFocusTask(selectedTask)
+              }}
               onChange={changeTaskOptions}
               disabled={controlsDisabled}
               workingFolder={workingFolder}
@@ -1205,7 +1332,8 @@ export function GeneralAgentChat({
           value: draft,
           busy: composerBusy,
           textareaRef: composerInput,
-          readOnly: !draftReady || (pending && !preparing),
+          readOnly:
+            !draftReady || (pending && !preparing) || !!chat?.archivedAt || !!chat?.trashedAt,
           sendDisabled:
             loading ||
             loadFailed ||
@@ -1229,10 +1357,10 @@ export function GeneralAgentChat({
   return (
     <UniversalChatPanel
       runtime="agent"
-      displayTitle={chat?.entries.length ? chat.title : undefined}
+      displayTitle={chat?.entries.length ? chat.title : (chat?.specialistName ?? undefined)}
       empty={!loading && !loadFailed && !chat?.entries.length}
       patterns={!loading && !loadFailed}
-      label={t.agent}
+      label={chat?.specialistName ?? t.agent}
       headingRef={title}
       newChat={newChatAction}
       history={historyControl}

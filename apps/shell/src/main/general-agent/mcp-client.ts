@@ -50,6 +50,7 @@ async function modelResult(
   includeImages: boolean,
   results: McpResultStore,
   signal?: AbortSignal,
+  retainText?: (text: string) => void,
 ) {
   const images: ModelImage[] = []
   let remaining = IMAGE_BUDGET
@@ -98,6 +99,7 @@ async function modelResult(
   })
   signal?.throwIfAborted()
   const reference = json.length > RESULT_CHARS ? await results.save(json, signal) : undefined
+  if (reference?.stored) retainText?.(json)
   const text =
     json.length <= RESULT_CHARS
       ? (JSON.parse(json) as typeof view)
@@ -319,6 +321,7 @@ export class GeneralAgentMcpClient {
     args: Record<string, unknown>,
     signal?: AbortSignal,
     includeImages = false,
+    retainText?: (text: string) => void,
   ) {
     const entry = await this.connection(server, signal)
     // The SDK's default CallToolResultSchema has content blocks; its type also includes a legacy optional schema.
@@ -330,7 +333,13 @@ export class GeneralAgentMcpClient {
       .catch((error: unknown) => {
         throw transportError(server, 'tool call', error)
       })
-    return modelResult(result as CallToolResult, includeImages, this.results, this.signal(signal))
+    return modelResult(
+      result as CallToolResult,
+      includeImages,
+      this.results,
+      this.signal(signal),
+      retainText,
+    )
   }
 
   readResult(input: Parameters<McpResultStore['read']>[0], signal?: AbortSignal) {

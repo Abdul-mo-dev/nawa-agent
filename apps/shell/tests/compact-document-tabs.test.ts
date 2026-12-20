@@ -103,6 +103,28 @@ it.each(['en', 'ja', 'ar'] as const)(
   },
 )
 
+it('navigates between the scheduler and settings and closes only the selected tab', async () => {
+  const onActivate = vi.fn(),
+    onClose = vi.fn(),
+    settings = vi.fn()
+  await act(async () =>
+    root.render(
+      createElement(TabBar, {
+        schedulerTab: { active: true, label: 'Task Scheduler', onActivate, onClose },
+        settingsTab: { active: false, onActivate: settings, onClose: vi.fn() },
+      }),
+    ),
+  )
+  const tab = host.querySelector<HTMLElement>('[data-testid="shell-scheduler-tab"]')!
+  expect(tab.getAttribute('aria-selected')).toBe('true')
+  key(tab, 'ArrowRight')
+  expect(settings).toHaveBeenCalledOnce()
+  key(host.querySelector<HTMLElement>('[data-testid="shell-settings-tab"]')!, 'ArrowLeft')
+  expect(onActivate).toHaveBeenCalledOnce()
+  act(() => tab.querySelector('button')!.click())
+  expect(onClose).toHaveBeenCalledOnce()
+})
+
 it('includes the Settings tab in keyboard navigation and routes its close action locally', async () => {
   const onActivate = vi.fn()
   const onClose = vi.fn()

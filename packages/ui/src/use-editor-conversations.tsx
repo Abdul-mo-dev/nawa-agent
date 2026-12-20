@@ -2,6 +2,7 @@ import { FluentIcon } from './fluent-icons'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Lang } from '@nawa/i18n'
+import { ConversationMemory, isMemoryTool, type MemoryEntry } from '@nawa/agent-core'
 import { ChatMessageActions, CHAT_LABELS } from './ChatMessageActions'
 import { AnchoredMenu, AnchoredPopover } from './AnchoredMenu'
 import { SourceStatusMenu, SOURCE_LABELS } from './SourceStatusDetails'
@@ -21,6 +22,7 @@ import {
 } from './conversation'
 
 interface Message extends ConversationMessage {
+  attachments?: readonly { path?: string | undefined; name?: string | undefined }[] | undefined
   id?: string | undefined
   streaming?: boolean | undefined
   undelivered?: boolean | undefined
@@ -28,7 +30,13 @@ interface Message extends ConversationMessage {
   error?: string | undefined
   instruction?: string | undefined
   tools?:
-    | readonly { summary: string; isError?: boolean | undefined; mutated?: boolean | undefined }[]
+    | readonly {
+        name?: string | undefined
+        output?: string | undefined
+        summary: string
+        isError?: boolean | undefined
+        mutated?: boolean | undefined
+      }[]
     | undefined
 }
 interface Version<T> {
@@ -78,6 +86,7 @@ function HistoryIcon({
 }
 
 type Loop = {
+  setConversationMemory?(source: () => ConversationMemory): void
   setSourceGuard?(guard: {
     check(): Promise<{ revision: string; description: string }>
     historyRevision?(): string | undefined
@@ -140,6 +149,74 @@ export function useEditorConversations<T extends Message>(args: {
   const [sourceNotice, setSourceNotice] = useState('Source status unchecked')
   const bindSourceGuard = (loop: Loop | null) => {
     const boundSourceKey = latest.current.getKey()
+    loop?.setConversationMemory?.(() => {
+      if (latest.current.getKey() !== boundSourceKey) return new ConversationMemory([])
+      const document = boundKey.current === boundSourceKey ? working.current : null
+      const chat = document?.chats.find((item) => item.id === document.active)
+      const version = chat?.versions.find((item) => item.id === chat.active)
+      // Edit/retry replaces the path synchronously, before React renders the new messages.
+      const messages =
+        version &&
+        chat?.active !== session?.chats.find((item) => item.id === session.active)?.active
+          ? version.messages
+          : snapshot(latest.current.messages)
+      const entries: MemoryEntry[] = []
+      let turnId = ''
+      for (const message of messages) {
+        if (message.role === 'user') turnId = message.id ?? ''
+        if (
+          !turnId ||
+          !message.id ||
+          message.streaming ||
+          message.undelivered ||
+          message.isError ||
+          message.error
+        )
+          continue
+        if (message.text)
+          entries.push({ turnId, id: message.id, kind: message.role, text: message.text })
+        for (const [index, file] of (message.attachments ?? []).entries()) {
+          const name = file.name || file.path?.split(/[\\/]/).pop()
+          if (name)
+            entries.push({
+              turnId,
+              id: message.id + ':file:' + index,
+              kind: 'attachment',
+              name,
+              text: name,
+              availability: 'Use the current attachment list to resolve the read_attachment index.',
+            })
+        }
+        for (const [index, tool] of (message.tools ?? []).entries()) {
+          if (isMemoryTool(tool.name ?? '')) continue
+          const id = message.id + ':tool:' + index
+          const text = tool.output || tool.summary
+          entries.push({
+            turnId,
+            id,
+            kind: 'tool',
+            name: tool.name ?? tool.summary,
+            text,
+            status: tool.isError ? 'failed' : 'completed',
+            truncated: !tool.output || text.length >= 2000,
+          })
+          if (tool.mutated && !tool.isError)
+            entries.push({
+              turnId,
+              id: id + ':edit',
+              kind: 'artifact',
+              toolId: id,
+              text: tool.summary,
+              status: 'document edit',
+            })
+        }
+      }
+      return new ConversationMemory(
+        entries,
+        undefined,
+        chat ? { conversationId: chat.id, versionId: chat.active } : undefined,
+      )
+    })
     loop?.setSourceGuard?.({
       ...(args.getSourceSnapshot ? { snapshot: () => latest.current.getSourceSnapshot?.() } : {}),
       check: async () => {
@@ -303,7 +380,7 @@ export function useEditorConversations<T extends Message>(args: {
   const capture = (document: Session<T>): Session<T> => ({
     ...document,
     chats: document.chats.map((chat) =>
-      chat.id !== document.active
+      chat.id !== document.active || chat.archived
         ? chat
         : {
             ...chat,
@@ -327,7 +404,7 @@ export function useEditorConversations<T extends Message>(args: {
           },
     ),
   })
-  const persist = (document: Session<T>) => {
+  const persist = (document: Session<T>, durable = true) => {
     const key = latest.current.getKey()
     if (!key) throw new Error('Conversation storage is still opening. Try again shortly.')
     if (document.chats.length > 100)
@@ -338,7 +415,7 @@ export function useEditorConversations<T extends Message>(args: {
         'This conversation changed in another window. Reopen the file before editing history.',
       )
     if (raw === JSON.stringify(document)) {
-      saveNative(document, key)
+      if (durable) saveNative(document, key)
       return document
     }
     const next = { ...document, revision: document.revision + 1 }
@@ -348,7 +425,7 @@ export function useEditorConversations<T extends Message>(args: {
         'Conversation storage is full. Export and remove older conversations before continuing.',
       )
     localStorage.setItem(storageKey(key), json)
-    saveNative(next, key)
+    if (durable) saveNative(next, key)
     working.current = next
     boundKey.current = key
     setSession(next)
@@ -573,6 +650,22 @@ export function useEditorConversations<T extends Message>(args: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => {
+    // Journal draft edits on the committed render, while keeping full native
+    // checkpoints on the existing bounded schedule. Wait for initial history
+    // restoration so an uninitialized composer cannot replace saved history.
+    const document = working.current
+    if (!document || boundKey.current !== latest.current.getKey()) return
+    const chat = document.chats.find((item) => item.id === document.active)
+    const version = chat?.versions.find((item) => item.id === chat.active)
+    if (!version || chat?.archived) return
+    const context = snapshotEditorDraftContext(latest.current.getDraftContext?.())
+    if (
+      version.draft !== latest.current.draft ||
+      JSON.stringify(version.draftContext) !== JSON.stringify(context)
+    )
+      attempt(() => persist(capture(document), false))
+  })
+  useEffect(() => {
     if (args.busy) return
     const timer = window.setTimeout(
       () =>
@@ -595,6 +688,7 @@ export function useEditorConversations<T extends Message>(args: {
   ) => {
     const document = ensure(),
       chat = document.chats.find((item) => item.id === document.active)!
+    if (chat.archived) throw new Error('Restore this conversation before changing its history.')
     const start = questionIndex(latest.current.messages, index),
       user = latest.current.messages[start]
     if (!user) throw new Error('Question no longer exists.')
@@ -655,6 +749,8 @@ export function useEditorConversations<T extends Message>(args: {
       chat = document.chats.find((item) => item.id === chatId && !item.trashed)
     const version = chat?.versions.find((item) => item.id === (versionId ?? chat.active))
     if (!chat || !version) throw new Error('Conversation no longer exists.')
+    if (chat.archived && version.id !== chat.active)
+      throw new Error('Restore this conversation before changing its history.')
     persist({
       ...document,
       active: chat.id,
@@ -718,7 +814,7 @@ export function useEditorConversations<T extends Message>(args: {
         text={message.text}
         skills={message.skills}
         lang={args.lang}
-        disabled={args.busy}
+        disabled={args.busy || archived}
         deleteCount={
           args.messages
             .slice(questionIndex(args.messages, index))
@@ -756,6 +852,8 @@ export function useEditorConversations<T extends Message>(args: {
                   chat = document.chats.find((item) => item.id === document.active)!,
                   id = newId(),
                   version = newId()
+                if (chat.archived)
+                  throw new Error('Restore this conversation before changing its history.')
                 if (document.chats.length >= 100) throw new Error('Conversation storage is full.')
                 const messages = snapshot(
                   args.messages.slice(
@@ -814,6 +912,7 @@ export function useEditorConversations<T extends Message>(args: {
   }
   const active = session?.chats.find((chat) => chat.id === session.active),
     version = active?.versions.find((item) => item.id === active.active)
+  const archived = !!active?.archived
   const conversationMenu = open ? (
     <AnchoredPopover
       className="chat-history-panel"
@@ -1160,7 +1259,7 @@ export function useEditorConversations<T extends Message>(args: {
           lang={args.lang}
           versions={active.versions}
           activeId={active.active}
-          disabled={args.busy}
+          disabled={args.busy || archived}
           onSelect={(id) => attempt(() => switchChat(active.id, id))}
         />
       )}
@@ -1171,12 +1270,26 @@ export function useEditorConversations<T extends Message>(args: {
   )
   const toolbar = (
     <>
+      {archived && (
+        <div className="chat-session-toolbar" role="status">
+          {labels.archived}{' '}
+          <button
+            type="button"
+            disabled={args.busy}
+            onClick={() =>
+              attempt(() => updateChat(active!.id, (chat) => ({ ...chat, archived: false })))
+            }
+          >
+            {labels.restore}
+          </button>
+        </div>
+      )}
       {(version?.parent || active?.source) && (
         <div className="chat-session-toolbar">
           {version?.parent && (
             <button
               type="button"
-              disabled={args.busy}
+              disabled={args.busy || archived}
               onClick={() => attempt(() => switchChat(active!.id, version.parent))}
             >
               {labels.undoChat}
@@ -1233,6 +1346,7 @@ export function useEditorConversations<T extends Message>(args: {
   }
   return {
     bindSourceGuard,
+    archived,
     /** Stable across checkpoints; changes only with the stored conversation or version. */
     conversationKey:
       active && boundKey.current === latest.current.getKey()

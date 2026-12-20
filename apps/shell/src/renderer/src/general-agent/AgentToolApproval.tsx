@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { AgentApproval } from '../../../shared/general-agent-api'
+import { isMemoryTool } from '@nawa/agent-core'
 import { chatUxLabels } from '../i18n/strings-chat-ux'
+import { agentTaskLabels } from '../i18n/strings-general-agent-task'
 import { useI18n } from '../locale'
 import { ApprovalDocument } from './ApprovalDocument'
 import { generalAgentLabels } from './labels'
@@ -23,6 +25,7 @@ type ActionLabel =
   | 'readFile'
   | 'listFolder'
   | 'writeFile'
+  | 'replaceFile'
   | 'editFile'
   | 'searchWeb'
   | 'readWeb'
@@ -43,6 +46,9 @@ type ActionLabel =
   | 'readTeamsMessages'
   | 'sendTeamsMessage'
   | 'reviewAction'
+  | 'readHistory'
+  | 'otherChats'
+  | 'semanticHistory'
 
 const connectedActions: Record<string, ActionLabel> = {
   connections_list_accounts: 'listAccounts',
@@ -97,8 +103,23 @@ function presentation(approval: AgentApproval): {
       open: approval.tool !== 'connections_list_accounts',
     }
   }
+  if (isMemoryTool(approval.tool))
+    return {
+      label: 'readHistory',
+      target: value('query') || value('turnId') || value('id'),
+      open: true,
+    }
   switch (approval.tool) {
+    case 'search_other_conversations':
+      return { label: 'otherChats', target: value('query'), open: true }
+    case 'semantic_search_conversation':
+      return { label: 'semanticHistory', target: value('query'), open: true }
+    case 'file_read':
+    case 'read_attachment':
+      return { label: 'readFile', target: value('path'), open: true }
     case 'bash':
+    case 'verify_project':
+    case 'start_command':
     case 'powershell':
       return value('command')
         ? { label: 'command', target: value('command'), open: !known(['command', 'timeout']) }
@@ -111,6 +132,15 @@ function presentation(approval: AgentApproval): {
       return value('path')
         ? { label: 'listFolder', target: value('path'), open: !known(['path', 'limit']) }
         : fallback
+    case 'file_apply':
+    case 'file_convert':
+    case 'file_text':
+    case 'compose_pdf':
+      return {
+        label: input.overwrite === true ? 'replaceFile' : 'writeFile',
+        target: value('path'),
+        open: true,
+      }
     case 'write':
     case 'edit':
       return value('path')
@@ -147,12 +177,20 @@ export function AgentToolApproval({
   approval: AgentApproval
   cwd: string
   disabled?: boolean
-  onDecision: (allow: boolean) => void
+  onDecision: (allow: boolean, repeat?: boolean) => void
   onError: (message: string) => void
 }) {
   const { lang } = useI18n()
   const t = generalAgentLabels(lang)
   const ux = chatUxLabels(lang)
+  const task = agentTaskLabels(lang)
+  const names = new Map([
+    ['save_task_checkpoint', task.saveCheckpoint],
+    ['save_project_note', task.saveNote],
+    ['search_project_memory', task.searchNotes],
+    ['start_command', task.startCommand],
+    ['verify_project', task.verifyCommand],
+  ])
   const action = useMemo(() => presentation(approval), [approval])
   const [detailsOpen, setDetailsOpen] = useState(action.open)
   const [accountLabel, setAccountLabel] = useState<string>()
@@ -185,7 +223,7 @@ export function AgentToolApproval({
   return (
     <section className="pi-approval" aria-label={t.approval}>
       <div className="pi-approval-heading">
-        <strong>{ux[action.label]}</strong>
+        <strong>{names.get(approval.tool) ?? ux[action.label]}</strong>
         <code dir="ltr">{visibleText(approval.tool)}</code>
       </div>
       <div className="pi-approval-body" tabIndex={0} aria-label={t.approval}>
@@ -199,11 +237,12 @@ export function AgentToolApproval({
             {action.target}
           </pre>
         )}
-        {!Object.hasOwn(connectedActions, approval.tool) && (
-          <div className="pi-approval-folder">
-            {t.folder} · <bdi>{visibleText(cwd)}</bdi>
-          </div>
-        )}
+        {!Object.hasOwn(connectedActions, approval.tool) &&
+          !['readHistory', 'otherChats', 'semanticHistory'].includes(action.label) && (
+            <div className="pi-approval-folder">
+              {t.folder} · <bdi>{visibleText(cwd)}</bdi>
+            </div>
+          )}
         <details
           className="pi-approval-details"
           open={detailsOpen}
@@ -213,8 +252,24 @@ export function AgentToolApproval({
           <pre dir="ltr">{visibleText(approval.details)}</pre>
         </details>
         <p>{t.permissions}</p>
+        {names.has(approval.tool) && approval.tool !== 'save_task_checkpoint' && (
+          <p>{task.sensitive}</p>
+        )}
         <ApprovalDocument approval={approval} cwd={cwd} onError={onError} />
       </div>
+      {approval.repeatable && (
+        <div className="pi-command-grant">
+          <small>{task.repeatHint}</small>
+          <button
+            type="button"
+            className="ex-secondary"
+            disabled={disabled}
+            onClick={() => onDecision(true, true)}
+          >
+            {task.repeatCommand}
+          </button>
+        </div>
+      )}
       <div className="pi-approval-actions">
         {[false, true].map((allow) => (
           <button

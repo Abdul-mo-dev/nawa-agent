@@ -604,7 +604,7 @@ export function AiPanel({
   ): void => {
     const instruction = text.trim()
     const loop = loopRef.current
-    if (!instruction || !loop || loop.busy) return
+    if (chatManagementRef.current?.archived || !instruction || !loop || loop.busy) return
     if (sendPreparingRef.current) return
     sendPreparingRef.current = true
     const epoch = ++sendEpochRef.current
@@ -781,7 +781,14 @@ export function AiPanel({
   const sendQueue = (): void => {
     const loop = loopRef.current
     const current = depsRef.current.getEditor()
-    if (!loop || loop.busy || editQueue.length === 0 || !current) return
+    if (
+      chatManagementRef.current?.archived ||
+      !loop ||
+      loop.busy ||
+      editQueue.length === 0 ||
+      !current
+    )
+      return
     const entries = liveItems(resolveQueue(current, editQueue))
     if (entries.length === 0) {
       onQueueClear?.()
@@ -1039,7 +1046,10 @@ export function AiPanel({
         </div>
       )}
 
-      <div className="ai-composer">
+      <div
+        className="ai-composer"
+        style={chatManagement.archived ? { display: 'none' } : undefined}
+      >
         {activePartial && (
           <div className="ai-queue ai-partial-card" role="group" aria-label={t('aiPartialTitle')}>
             <div className="ai-queue-head">

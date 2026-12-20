@@ -422,6 +422,7 @@ function HistoryWorkspace(props: WorkspaceChatProps) {
       session={session}
       pendingSend={pendingSend}
       onActivate={activate}
+      onRestore={() => historyAction(() => window.nawaHistory.archive(session.id, false))}
       controls={controls}
       transitioning={transitioning}
       parentError={error}
@@ -447,6 +448,7 @@ type DirectoryChatProps = WorkspaceChatProps & {
   session: ConversationRecord
   pendingSend?: PendingSend
   onActivate: (record: ConversationRecord, pending?: PendingSend) => void
+  onRestore: () => Promise<void>
   controls: { current: SessionControls }
   transitioning: boolean
   parentError: string | null
@@ -472,6 +474,7 @@ function DirectoryChat({
   session,
   pendingSend,
   onActivate,
+  onRestore,
   controls,
   transitioning,
   parentError,
@@ -513,6 +516,7 @@ function DirectoryChat({
   const openReview = useCallback(() => setReviewOpen(true), [])
   const buffer = useMemo(() => new ConversationBuffer(session, window.nawaHistory), [session])
   const data = useSyncExternalStore(buffer.subscribe, buffer.getSnapshot, buffer.getSnapshot)
+  const archived = !!session.archivedAt
   const messages = data.messages,
     input = data.draft,
     modelId = data.modelId
@@ -604,7 +608,7 @@ function DirectoryChat({
     busy: busy || actionPending,
     resetKey: session.id,
     submit: (question, scope) => {
-      if (runs.busy || managementLock.current || transitioning) return false
+      if (archived || runs.busy || managementLock.current || transitioning) return false
       void send(undefined, { question, scope })
       return true
     },
@@ -652,6 +656,7 @@ function DirectoryChat({
     [buffer, runs],
   )
   const checkChanges = useCallback(async () => {
+    if (archived) return
     cancelComparison()
     const scanId = crypto.randomUUID()
     comparisonScan.current = scanId
@@ -691,7 +696,7 @@ function DirectoryChat({
         setChecking(false)
       }
     }
-  }, [cancelComparison, session.id, buffer, selection])
+  }, [archived, cancelComparison, session.id, buffer, selection])
   useEffect(() => {
     alive.current = true
     runs.setMounted(true)
@@ -732,6 +737,7 @@ function DirectoryChat({
     runs.setWaiting(!!approvalState || !!workflowState?.interaction)
   }, [approvalState, workflowState?.interaction, runs])
   const send = (preparation?: PrepareSelection, options?: PendingSend) => {
+    if (archived) return
     const chosen = options?.scope ?? selection
     if (
       [chosen.opened, ...chosen.files, ...chosen.directories].some(
@@ -754,7 +760,7 @@ function DirectoryChat({
 
   const manage = useCallback(
     async (work: () => Promise<void>) => {
-      if (managementLock.current || busy || transitioning) return
+      if (archived || managementLock.current || busy || transitioning) return
       managementLock.current = true
       queueControl.current?.setPaused(true)
       setActionPending(true)
@@ -766,7 +772,7 @@ function DirectoryChat({
         if (alive.current) setActionPending(false)
       }
     },
-    [busy, transitioning, buffer],
+    [archived, busy, transitioning, buffer],
   )
   const reviseMessage = useCallback(
     (messageId: string, kind: WorkspaceRevision, text?: string) =>
@@ -902,7 +908,7 @@ function DirectoryChat({
       header
       versions={data.versions ?? []}
       activeId={data.activeVersionId}
-      disabled={busy || actionPending || transitioning}
+      disabled={archived || busy || actionPending || transitioning}
       onSelect={(id) => void switchVersion(id).catch((cause) => setNotice(messageText(cause)))}
       actions={
         canUndo || data.sourceConversationId || explanationOnly
@@ -973,12 +979,14 @@ function DirectoryChat({
         <p className="nawa-chat-local-status">
           {saveStatus} · {s('{count} messages', { count: data.messages.length })}
         </p>
-        <ChangeNotice
-          report={comparison}
-          checking={checking}
-          error={checkError}
-          recheck={() => void checkChanges()}
-        />
+        {!archived && (
+          <ChangeNotice
+            report={comparison}
+            checking={checking}
+            error={checkError}
+            recheck={() => void checkChanges()}
+          />
+        )}
         {!!data.actions?.length && (
           <details>
             <summary>
@@ -1107,7 +1115,7 @@ function DirectoryChat({
           message={message}
           {...messageStates[Math.max(0, messages.length - visibleMessages) + offset]!}
           filesReady={!message.streaming && buffer.hasSavedRequest(message)}
-          disabled={busy || actionPending || transitioning}
+          disabled={archived || busy || actionPending || transitioning}
           onCitation={openCitation}
           onRevise={reviseMessage}
           onBranch={branchMessage}
@@ -1118,7 +1126,7 @@ function DirectoryChat({
           }
         />
       ))}
-      {!busy && messages.at(-1)?.request?.outcome === 'incomplete' && (
+      {!archived && !busy && messages.at(-1)?.request?.outcome === 'incomplete' && (
         <button
           type="button"
           className="set-btn nawa-continue-answer"
@@ -1142,6 +1150,19 @@ function DirectoryChat({
   const footer = (
     <>
       {scopeNotice}
+      {archived && (
+        <div className="ws-chat-notice" role="status">
+          {s('Restore this conversation before sending.')}{' '}
+          <button
+            type="button"
+            className="ws-chat-close"
+            disabled={transitioning}
+            onClick={() => void onRestore().catch(() => undefined)}
+          >
+            {labels.restore}
+          </button>
+        </div>
+      )}
       {(needsReview || (workflowState && !hasActivityReview)) && (
         <div className="nawa-chat-review-launch">
           <span role="status">{s(needsReview ? 'Approval needed' : 'Assistant activity')}</span>
@@ -1178,12 +1199,12 @@ function DirectoryChat({
         </button>
       )}
       <UniversalChatComposer
-        disabled={transitioning}
+        disabled={archived || transitioning}
         onSelectFiles={onSelectFiles}
         onAddFolder={onAddFolder}
         resources={{
           selection,
-          disabled: busy || transitioning,
+          disabled: archived || busy || transitioning,
           contextActions: selection.files.some((path) => fileCapabilities(path).analysis)
             ? (close) => (
                 <PrepareExportButton
@@ -1216,7 +1237,7 @@ function DirectoryChat({
               buffer.edit((record) =>
                 record.modelId === id ? record : { ...record, modelId: id },
               ),
-            disabled: busy || transitioning,
+            disabled: archived || busy || transitioning,
           },
         }}
         composer={{
@@ -1240,6 +1261,7 @@ function DirectoryChat({
           queuePlaceholder: AI_QUEUE_LABELS[lang].queuePlaceholder,
           value: input,
           busy,
+          readOnly: archived,
           textareaRef: inputRef,
           sendDisabled: !!selectionIssue || actionPending,
           onChange: (draft) => buffer.edit((record) => ({ ...record, draft })),

@@ -63,6 +63,7 @@
   gap: 4px;
   font-size: 13px;
 }
+.agent-task-fields input[type='text'],
 .agent-task-fields select {
   width: 100%;
   min-width: 0;
@@ -72,6 +73,68 @@
   background: var(--surface);
   color: var(--text);
   font: inherit;
+}
+.pi-task-link,
+.pi-job,
+.pi-command-grant,
+.pi-progress {
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-6);
+  color: var(--text);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  min-width: 0;
+}
+.pi-task-link {
+  display: block;
+  text-align: start;
+  width: 100%;
+  margin-block: 4px;
+  cursor: pointer;
+}
+.pi-task-link:hover {
+  border-color: var(--accent);
+}
+.pi-task-link small,
+.pi-command-grant small {
+  display: block;
+  margin-block: 4px;
+  color: var(--text-secondary);
+}
+.pi-command-grant {
+  margin-block: 4px;
+  overflow: auto;
+}
+.pi-progress {
+  margin-block: 4px;
+}
+.pi-progress summary,
+.pi-job summary {
+  cursor: pointer;
+}
+.pi-jobs {
+  max-height: 24vh;
+  overflow: auto;
+  flex-shrink: 0;
+}
+.agent-task-fields .pi-repair {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pi-job pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 140px;
+  overflow: auto;
+}
+.pi-task-link small,
+.pi-job summary {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .agent-task-fields p {
   margin: 0;

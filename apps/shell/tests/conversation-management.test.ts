@@ -182,6 +182,98 @@ it('branches independently and retains provenance without copying filesystem bas
   expect(store.get(record.id).messages).toHaveLength(4)
 })
 
+it('keeps a file binding and source identity when branching', () => {
+  const { store } = fixture()
+  const file = store.create({
+    folder: join(process.cwd(), 'sample.eml'),
+    folderName: 'sample.eml',
+    sourceId: 'file-source',
+    chatKind: 'file',
+  })
+  store.save({
+    ...file,
+    messages: [{ id: 'q', role: 'user', text: 'Question', createdAt: 1 }],
+  })
+  const branch = store.branch({
+    id: file.id,
+    revision: store.get(file.id).revision,
+    messageId: 'q',
+  })
+  expect(branch).toMatchObject({
+    folder: file.folder,
+    sourceId: 'file-source',
+    chatKind: 'file',
+    sourceConversationId: file.id,
+  })
+})
+
+it('blocks oversized version checkpoints atomically when switching versions', () => {
+  const { store, record } = fixture()
+  let current = record
+  const question = { id: 'q', role: 'user', text: 'Question', createdAt: 1 }
+  for (let i = 0; i < 4; i++) {
+    store.save({ ...current, messages: [question] })
+    current = store.revise({
+      id: record.id,
+      revision: store.get(record.id).revision,
+      messageId: 'q',
+      kind: 'delete',
+    })
+  }
+  const versionIds = current.versions
+    .map((version: { id: string }) => version.id)
+    .filter((id: string) => id !== current.activeVersionId)
+  versionIds.push(current.activeVersionId)
+  const answer = { id: 'a', role: 'assistant', text: 'x'.repeat(7 * 1024 * 1024), createdAt: 2 }
+  for (const versionId of versionIds.slice(0, 4)) {
+    store.save({ ...current, messages: [question, answer] })
+    current = store.switchVersion({
+      id: record.id,
+      revision: store.get(record.id).revision,
+      versionId,
+    })
+  }
+  store.save({ ...current, messages: [question, answer] })
+  current = store.get(record.id)
+  expect(() =>
+    store.switchVersion({
+      id: record.id,
+      revision: current.revision,
+      versionId: versionIds[4],
+    }),
+  ).toThrow('32 Mi characters')
+  expect(store.get(record.id)).toMatchObject({
+    activeVersionId: current.activeVersionId,
+    revision: current.revision,
+    messages: current.messages,
+  })
+  expect(
+    store.db.prepare('SELECT sum(length(state_json)) AS total FROM conversation_versions').get()
+      .total,
+  ).toBeLessThanOrEqual(32 * 1024 * 1024)
+})
+
+it('keeps archived transcripts and drafts readable while rejecting changes until restored', () => {
+  const { store, record } = fixture()
+  store.archive(record.id, true)
+  const archived = store.get(record.id)
+  expect(store.getDraft(record.id).text).toBe('unsent draft')
+  expect(archived.messages).toHaveLength(4)
+  expect(() => store.save({ ...archived, draft: 'changed' })).toThrow('Restore')
+  expect(() =>
+    store.saveDraft({ id: record.id, revision: archived.draftRevision, text: 'changed' }),
+  ).toThrow('Restore')
+  expect(() => store.consumeDraft({ id: record.id, revision: archived.draftRevision })).toThrow(
+    'Restore',
+  )
+  expect(() =>
+    store.revise({ id: record.id, revision: archived.revision, messageId: 'u1', kind: 'delete' }),
+  ).toThrow('Restore')
+  store.archive(record.id, false)
+  const restored = store.get(record.id)
+  expect(() => store.save({ ...restored, draft: 'changed' })).not.toThrow()
+})
+
 it('supports Trash, restoration, archive, content search and permanent deletion', () => {
   const { store, record } = fixture()
   expect(store.list({ query: 'first answer' }).conversations).toHaveLength(1)

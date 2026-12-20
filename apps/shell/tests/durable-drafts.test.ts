@@ -105,6 +105,7 @@ it('rejects stale draft writes independently of transcript revisions and support
   expect(store.getDraft(id).text).toBe('general draft')
   expect(store.getDraft('general:new').text).toBe('before creating a chat')
   general.archive(id, true)
+  expect(store.getDraft(id).text).toBe('general draft')
   expect(() => store.saveDraft({ id, revision: 1, text: 'late' })).toThrow('Restore')
   general.archive(id, false)
   general.delete(id)
@@ -202,6 +203,7 @@ const agentSettings = (): AgentDraftSettings => ({
     skillIds: ['research'],
     projectInstructions: false,
     approvalMode: 'ask',
+    execution: { requests: 120, minutes: 60, tokens: 64000, verify: 'npm test', repair: true },
   },
   resources: { opened: '/project', files: ['/project/report.txt'], directories: [] },
 })

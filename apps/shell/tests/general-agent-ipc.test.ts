@@ -36,6 +36,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   for (const [event, fn] of mocks.app.once.mock.calls) if (event === 'will-quit') fn()
+  vi.useRealTimers()
   closeApplicationRunCoordinator()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
@@ -390,6 +391,121 @@ it('reveals only the fixed MCP config and returns only enabled server names to S
   )
   expect(await call('checkMcpConfig')).toEqual(['docs'])
   expect(mocks.run).not.toHaveBeenCalled()
+})
+
+it('starts due work on the desktop clock without opening the scheduler tab', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  vi.setSystemTime(new Date('2030-01-01T08:59:45'))
+  const { call } = shell()
+  await call('list')
+  const chat = await call('create')
+  mocks.run.mockResolvedValueOnce(undefined)
+  await call('saveSchedule', {
+    chatId: chat.id,
+    title: 'Morning review',
+    prompt: 'Review notes',
+    frequency: 'once',
+    start: '2030-01-01T09:00',
+  })
+  await vi.advanceTimersByTimeAsync(14_999)
+  expect(mocks.run).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  await vi.waitFor(
+    async () => expect((await call('schedules'))[0].runs[0]?.status).toBe('completed'),
+    { timeout: 5000 },
+  )
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(mocks.run).toHaveBeenCalledOnce()
+  expect(mocks.run.mock.calls[0][0].prompt).toBe('Review notes')
+})
+
+it('applies the saved capability snapshot to scheduled turns and records approved file outputs', async () => {
+  const { call } = shell()
+  const draft = { name: 'Note writer', instructions: 'Create notes.', capabilities: ['write'] }
+  const agent = await call('saveSpecialist', draft)
+  const chat = await call('startSpecialist', agent.id)
+  await call('saveSpecialist', { ...draft, capabilities: ['commands'] }, agent.id)
+  const id = await call('saveSchedule', {
+    chatId: chat.id,
+    title: 'Notes',
+    prompt: 'Prepare notes',
+    frequency: 'daily',
+    start: '2030-01-01T09:00',
+  })
+  const decisions: boolean[] = []
+  mocks.run.mockImplementationOnce(async (turn) => {
+    decisions.push(
+      await turn.approve({ id: 'blocked', name: 'start_command', input: { command: 'test' } }),
+    )
+    const request = {
+      id: 'note',
+      name: 'file_text',
+      input: { path: 'notes.md', content: 'Meeting notes' },
+    }
+    const approved = await turn.approve(request)
+    decisions.push(approved)
+    if (approved) {
+      const text = await turn.hostTools.execute(request, turn.signal)
+      turn.onTool({ ...request, phase: 'end', text })
+    }
+  })
+  await call('runSchedule', id)
+  await vi.waitFor(async () => expect((await call('get', chat.id)).approvals).toHaveLength(1), {
+    timeout: 10000,
+  })
+  const turn = mocks.run.mock.calls[0][0]
+  expect(turn.context.nativeTools).toEqual(['write', 'edit'])
+  expect(turn.context.snapshot.projectInstructions).toBe(false)
+  expect(turn.hostTools.definitions.map((def: { name: string }) => def.name)).not.toContain(
+    'start_command',
+  )
+  expect(() => turn.hostTools.execute({ name: 'web_search', input: {} }, turn.signal)).toThrow(
+    /disabled/,
+  )
+  const [approval] = (await call('get', chat.id)).approvals
+  expect(approval.tool).toBe('file_text')
+  await call('decide', chat.id, approval.id, true)
+  await vi.waitFor(async () => expect((await call('get', chat.id)).running).toBe(false), {
+    timeout: 5000,
+  })
+  expect(decisions).toEqual([false, true])
+  const record = (await call('get', chat.id)).entries.find(
+    (entry: { tool: string }) => entry.tool === 'file_text',
+  )
+  expect(record.activity.outputs[0]).toMatchObject({ name: 'notes.md', operation: 'created' })
+})
+
+it('dispatches scheduled tasks through normal approval and records their turns', async () => {
+  const { call } = shell()
+  const chat = await call('create')
+  const id = await call('saveSchedule', {
+    chatId: chat.id,
+    title: 'Review',
+    prompt: 'Review the project',
+    frequency: 'daily',
+    start: '2030-01-01T09:00',
+  })
+  const decision = vi.fn()
+  mocks.run.mockImplementationOnce(async (turn) => {
+    decision(await turn.approve({ id: 'read', name: 'read', input: { path: 'notes.md' } }))
+  })
+  await call('runSchedule', id)
+  await vi.waitFor(async () => expect((await call('get', chat.id)).approvals).toHaveLength(1), {
+    timeout: 5000,
+  })
+  expect(decision).not.toHaveBeenCalled()
+  expect(mocks.run.mock.calls[0][0].context.snapshot.approvalMode).toBe('ask')
+  await expect(call('runSchedule', id)).rejects.toThrow(/Wait/)
+  const [approval] = (await call('get', chat.id)).approvals
+  await call('decide', chat.id, approval.id, false)
+  await vi.waitFor(async () =>
+    expect((await call('schedules'))[0].runs).toMatchObject([{ status: 'completed' }]),
+  )
+  expect(decision).toHaveBeenCalledExactlyOnceWith(false)
+  await call('setScheduleEnabled', id, false)
+  expect((await call('schedules'))[0].enabled).toBe(false)
+  await call('deleteSchedule', id)
+  expect(await call('schedules')).toEqual([])
 })
 
 it('exposes bounded General Agent history management and full export through the trusted IPC', async () => {

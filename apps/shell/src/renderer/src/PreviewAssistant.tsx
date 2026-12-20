@@ -1,5 +1,6 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { initializeHistory } from './history/initialize-history'
+import { rememberTool, turnMemory } from '../../application/history/turn-memory'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AgentLoop, agentRunCompletion, type AgentRunOutcome } from '@nawa/agent-core'
 import {
@@ -29,6 +30,7 @@ import type { ConversationRecord, HistoryMessage } from '../../shared/conversati
 import type { FilePreview } from '../../shared/file-preview'
 import { aiLangDirective, useI18n } from './locale'
 import { previewText } from './file-preview-labels'
+import { useSidebarText } from './explorer/sidebar-i18n'
 import { createPreviewSkill } from './ai/preview-skill'
 import { completedPreviewHistory, interruptPreviewHistory } from './ai/preview-history'
 import { SourceStatusBar, AnswerSourceStatus } from './SourceStatus'
@@ -70,7 +72,8 @@ export function PreviewAssistant({
         const id = localStorage.getItem(`nawa.history-active:${preview.path}`)
         if (id) {
           const saved = await window.nawaHistory.get(id)
-          if (saved.folder === preview.path) remembered = saved
+          if (saved.folder === preview.path && !saved.archivedAt && !saved.trashedAt)
+            remembered = saved
         }
       } catch {
         /* Fall back to the latest available conversation. */
@@ -107,6 +110,7 @@ export function PreviewAssistant({
           folderName: preview.name,
         })
         setRecord(next)
+        localStorage.setItem(`nawa.history-active:${preview.path}`, next.id)
       }}
     />
   ) : (
@@ -140,6 +144,7 @@ function PreviewConversation({
 }) {
   const { lang } = useI18n(),
     t = previewText(lang)
+  const { s } = useSidebarText()
   const langRef = useRef(lang)
   const panelWidth = useAiPanelWidth('preview-ai-panel-width', open)
   const { asideRef, resizing } = panelWidth
@@ -148,12 +153,14 @@ function PreviewConversation({
   previewRef.current = preview
   const buffer = useMemo(() => new ConversationBuffer(record, window.nawaHistory), [record])
   const data = useSyncExternalStore(buffer.subscribe, buffer.getSnapshot, buffer.getSnapshot)
+  const archived = !!record.archivedAt
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [historyError, setHistoryError] = useState('')
   const [historyOpen, setHistoryOpen] = useState(false)
   const historyAnchor = useRef<HTMLDivElement>(null)
   const loopRef = useRef<AgentLoop | null>(null)
+  const toolResults = useRef<Parameters<typeof rememberTool>[0]>([])
   const settingsRef = useRef<AiSettings | null>(null)
   const visionRef = useRef(false)
   const modelRef = useRef('')
@@ -199,7 +206,17 @@ function PreviewConversation({
                 text,
                 streaming: !done,
                 error,
-                ...(done && message.request ? { request: { ...message.request, outcome } } : {}),
+                ...(done && message.request
+                  ? {
+                      request: {
+                        ...message.request,
+                        outcome,
+                        ...(outcome === 'completed' && toolResults.current.length
+                          ? { results: toolResults.current }
+                          : {}),
+                      },
+                    }
+                  : {}),
               }
             : done && requestId && message.request?.id === requestId
               ? { ...message, request: { ...message.request, outcome } }
@@ -213,8 +230,14 @@ function PreviewConversation({
       if (alive.current) setHistoryError(String(cause))
     })
   }
+  const archiveChat = async (id: string, archive: boolean) => {
+    await buffer.flush()
+    await window.nawaHistory.archive(id, archive)
+    if (id === record.id) await onOpen(id)
+  }
   useEffect(() => {
     alive.current = true
+    if (archived) return
     if (
       buffer
         .getSnapshot()
@@ -238,19 +261,24 @@ function PreviewConversation({
       alive.current = false
       loop?.cancel()
       clearInterval(timer)
-      buffer.edit((current) => ({
-        ...current,
-        messages: interruptPreviewHistory(current.messages),
-      }))
+      if (
+        buffer
+          .getSnapshot()
+          .messages.some((message) => message.streaming || message.request?.outcome === 'running')
+      )
+        buffer.edit((current) => ({
+          ...current,
+          messages: interruptPreviewHistory(current.messages),
+        }))
       retainUntilSaved(buffer)
     }
-  }, [buffer])
+  }, [archived, buffer])
   useEffect(() => {
     if (follow.current) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight })
   }, [data.messages, notice])
   const send = async () => {
     const question = buffer.getSnapshot().draft.trim()
-    if (!question || busy) return
+    if (!question || busy || archived) return
     const sequence = ++generation.current
     setBusy(true)
     setNotice('')
@@ -296,7 +324,9 @@ function PreviewConversation({
               if (alive.current && loopRef.current === loop)
                 setNotice(previewText(langRef.current).working)
             },
-            onToolExecuted: ({ execution }) => {
+            onToolExecuted: ({ call, execution }) => {
+              if (alive.current && loopRef.current === loop)
+                rememberTool(toolResults.current, call.name, execution)
               if (alive.current && loopRef.current === loop)
                 setNotice(execution.isError ? execution.output : '')
             },
@@ -329,6 +359,12 @@ function PreviewConversation({
         loopRef.current = loop
       }
       const now = Date.now()
+      toolResults.current = []
+      const previous = buffer.getSnapshot()
+      const snapshotHash = preview.sourceHash
+      loopRef.current.setConversationMemory(() =>
+        turnMemory(previous.messages, { snapshotHash }, previous),
+      )
       const requestId = crypto.randomUUID()
       buffer.edit((current) => ({
         ...current,
@@ -437,9 +473,21 @@ function PreviewConversation({
                   await onOpen(id)
                   setHistoryOpen(false)
                 }}
-                onRename={(id, title) => window.nawaHistory.rename(id, title)}
-                onDelete={(id) => window.nawaHistory.delete(id)}
-                onArchive={(id, archived) => window.nawaHistory.archive(id, archived)}
+                onRename={async (id, title) => {
+                  await buffer.flush()
+                  await window.nawaHistory.rename(id, title)
+                  if (id === record.id) await onOpen(id)
+                }}
+                onDelete={async (id) => {
+                  await buffer.flush()
+                  await window.nawaHistory.delete(id)
+                  if (id === record.id) {
+                    const list = await window.nawaHistory.list({ folder: preview.path })
+                    if (list.conversations[0]) await onOpen(list.conversations[0].id)
+                    else await onNew()
+                  }
+                }}
+                onArchive={archiveChat}
                 onRestore={(id) => window.nawaHistory.restore(id)}
                 onPurge={(id) => window.nawaHistory.purge(id)}
                 onClose={() => setHistoryOpen(false)}
@@ -487,7 +535,7 @@ function PreviewConversation({
                     {message.request.outcome === 'cancelled' ? t.stopped : t.incomplete}
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || archived}
                       onClick={() => {
                         const question = data.messages.find(
                           (item) =>
@@ -538,7 +586,21 @@ function PreviewConversation({
           </button>
         </p>
       )}
-      <div className="ws-chat-composer">
+      {archived && (
+        <div className="ws-chat-notice" role="status">
+          {s('Restore this conversation before sending.')}{' '}
+          <button
+            type="button"
+            className="ws-chat-close"
+            onClick={() =>
+              void archiveChat(record.id, false).catch((cause) => setNotice(String(cause)))
+            }
+          >
+            {CHAT_LABELS[lang].restore}
+          </button>
+        </div>
+      )}
+      <fieldset className="ws-chat-composer" disabled={archived}>
         <ChatComposerToolbar
           trailingControl={
             <ChatModelPicker
@@ -552,17 +614,18 @@ function PreviewConversation({
                   current.modelId === modelId ? current : { ...current, modelId },
                 )
               }
-              disabled={busy}
+              disabled={busy || archived}
               compact
             />
           }
         >
-          <SourceStatusBar paths={[preview.path]} disabled={busy} />
+          <SourceStatusBar paths={[preview.path]} disabled={busy || archived} />
         </ChatComposerToolbar>
         <AiComposer
           layout="inline"
           value={data.draft}
           busy={busy}
+          readOnly={archived}
           placeholder={t.ask}
           hintIdle=""
           hintBusy={t.working}
@@ -575,7 +638,7 @@ function PreviewConversation({
           }}
           onStop={stop}
         />
-      </div>
+      </fieldset>
     </aside>
   )
 }

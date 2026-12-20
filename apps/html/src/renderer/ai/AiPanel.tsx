@@ -411,6 +411,7 @@ export function AiPanel({
     e.preventDefault()
     e.stopPropagation()
     setDragOver(false)
+    if (chatManagementRef.current?.archived) return
     const paths = Array.from(e.dataTransfer.files)
       .map((f) => window.htmlApi.getPathForFile(f))
       .filter(Boolean)
@@ -920,7 +921,7 @@ export function AiPanel({
   ): boolean => {
     const instruction = text.trim()
     const loop = loopRef.current
-    if (!instruction || !loop || loop.busy) return false
+    if (chatManagementRef.current?.archived || !instruction || !loop || loop.busy) return false
     chatSkills.consume(skillIds)
     // the message consumes the composer attachments: echoed on the bubble, images multimodal, files via the skill
     const sentAtts = attachmentsOverride ?? attachmentsRef.current
@@ -1341,7 +1342,7 @@ export function AiPanel({
         </div>
       )}
 
-      {activeClarify && (
+      {!chatManagement.archived && activeClarify && (
         <div className="ai-composer">
           {chatManagement.sources}
           <ClarifyCard
@@ -1361,7 +1362,7 @@ export function AiPanel({
           />
         </div>
       )}
-      {activeBrief && !activeClarify && (
+      {!chatManagement.archived && activeBrief && !activeClarify && (
         <div className="ai-composer">
           {chatManagement.sources}
           <BriefCard
@@ -1380,7 +1381,7 @@ export function AiPanel({
           />
         </div>
       )}
-      {activePartial && !activeClarify && !activeBrief && (
+      {!chatManagement.archived && activePartial && !activeClarify && !activeBrief && (
         <div className="ai-composer">
           {chatManagement.sources}
           <div className="brief-card ai-partial-card" role="group" aria-label={t('aiPartialTitle')}>
@@ -1405,7 +1406,11 @@ export function AiPanel({
       )}
       <div
         className="ai-composer"
-        style={activeClarify || activeBrief || activePartial ? { display: 'none' } : undefined}
+        style={
+          chatManagement.archived || activeClarify || activeBrief || activePartial
+            ? { display: 'none' }
+            : undefined
+        }
       >
         {chat.length === 0 && docEmpty && (
           <div className="ai-intent-bar">

@@ -45,6 +45,8 @@ export interface CliRunOutcome {
 }
 
 export interface CliRunOptions {
+  /** Restrict engine operations to a private staging directory. */
+  isolatedRoot?: string
   /** text piped to stdin (for commands that read `-`, e.g. `create --ops -`) */
   input?: string
   /** abort the child after this long; default 120s (the CLI lazily loads jsdom) */
@@ -96,7 +98,14 @@ export function createCliRunner(paths: CliRunnerPaths): CliRunner {
         let child: ChildProcessWithoutNullStreams
         try {
           child = spawn(paths.executable, [paths.entry, ...args, '--json'], {
-            env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', ...paths.env },
+            env: {
+              ...process.env,
+              ELECTRON_RUN_AS_NODE: '1',
+              ...paths.env,
+              ...(options.isolatedRoot
+                ? { NAWA_ALLOWED_ROOTS: options.isolatedRoot, NAWA_AUDIT_LOG: 'off' }
+                : {}),
+            },
             windowsHide: true,
             cwd: options.cwd,
             shell: false,

@@ -9,6 +9,7 @@ import type {
 
 /** Display records can omit timestamps that older conversations did not store. */
 export interface ActivityStep extends Omit<DirectoryActivityStep, 'startedAt'> {
+  commandGrant?: 'granted' | 'reused'
   startedAt?: number
   decision?: 'denied' | 'approved' | 'cancelled'
   revision?: number

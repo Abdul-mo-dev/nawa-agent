@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useI18n } from '../locale'
 import { generalAgentLabels } from '../general-agent/labels'
+import type { Specialist } from '../../../shared/specialist'
+import { AgentCreator } from '../general-agent/AgentCreator'
+import { creatorLabels } from '../general-agent/creator-labels'
 import { historyPrefix, mergeHistoryPrefix, type UnifiedHistoryRow } from '../history/history-query'
 import { Icon } from './Icons'
 import { explorerText } from './strings'
@@ -25,10 +28,43 @@ export function HomeDashboard({
   const { lang, dateLocale } = useI18n()
   const t = explorerText(lang)
   const labels = generalAgentLabels(lang)
+  const creator = creatorLabels[lang]
+  const [editing, setEditing] = useState<Specialist | 'new'>()
+  const [specialists, setSpecialists] = useState<Specialist[]>([])
+  const [specialistError, setSpecialistError] = useState('')
+  const [starting, setStarting] = useState(false)
   const [chats, setChats] = useState<UnifiedHistoryRow[]>([])
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (!active || editing || !window.nawaGeneralAgent?.specialists) return
+    let live = true
+    setSpecialistError('')
+    void window.nawaGeneralAgent
+      .specialists()
+      .then((rows) => {
+        if (live) setSpecialists(rows)
+      })
+      .catch(() => {
+        if (live) setSpecialistError(creator.loadError)
+      })
+    return () => {
+      live = false
+    }
+  }, [active, editing, attempt, creator])
+  const startSpecialist = async (id: string) => {
+    setStarting(true)
+    setSpecialistError('')
+    try {
+      const chat = await window.nawaGeneralAgent.startSpecialist(id)
+      onOpenAgent(chat.id)
+    } catch (error) {
+      setSpecialistError(String(error))
+    } finally {
+      setStarting(false)
+    }
+  }
   useEffect(() => {
     if (!active) return
     let alive = true
@@ -45,12 +81,10 @@ export function HomeDashboard({
         agent?.query
           ? agent.query({ view: 'active', limit: 6 })
           : agent?.list
-            ? agent
-                .list()
-                .then((rows) => ({
-                  conversations: rows.filter((row) => !row.archivedAt && !row.trashedAt),
-                  total: rows.length,
-                }))
+            ? agent.list().then((rows) => ({
+                conversations: rows.filter((row) => !row.archivedAt && !row.trashedAt),
+                total: rows.length,
+              }))
             : Promise.resolve({ conversations: [], total: 0 }),
       ])
       if (!alive || request !== sequence) return
@@ -103,7 +137,73 @@ export function HomeDashboard({
             <Icon name="right" size={18} />
           </button>
         )}
+        {window.nawaGeneralAgent && (
+          <button
+            type="button"
+            className="ex-home-agent-card"
+            data-testid="agent-creator-card"
+            onClick={() => setEditing('new')}
+          >
+            <Icon name="createAgent" size={27} />
+            <span>
+              <strong>{creator.title}</strong>
+              <small>{creator.help}</small>
+            </span>
+            <Icon name="right" size={18} />
+          </button>
+        )}
       </section>
+      {editing && (
+        <AgentCreator
+          active={active}
+          initial={editing === 'new' ? undefined : editing}
+          onClose={() => setEditing(undefined)}
+          onOpen={onOpenAgent}
+          onSave={(agent) =>
+            setSpecialists((rows) => [agent, ...rows.filter((row) => row.id !== agent.id)])
+          }
+          onDelete={(id) => setSpecialists((rows) => rows.filter((row) => row.id !== id))}
+        />
+      )}
+      {(specialists.length > 0 || specialistError) && (
+        <section className="ex-home-recent-chats" aria-label={creator.saved}>
+          <h2>{creator.saved}</h2>
+          {specialistError && (
+            <div role="alert">
+              {specialistError}{' '}
+              <button className="ex-secondary" onClick={() => setAttempt((v) => v + 1)}>
+                {creator.retry}
+              </button>
+            </div>
+          )}
+          <div className="ex-home-chat-list">
+            {specialists.map((agent) => (
+              <div className="creator-saved" key={agent.id}>
+                <button
+                  className="ex-home-chat"
+                  type="button"
+                  disabled={starting}
+                  onClick={() => void startSpecialist(agent.id)}
+                >
+                  <Icon name="sparkles" />
+                  <span>
+                    <strong dir="auto">{agent.name}</strong>
+                    <small>{creator.start}</small>
+                  </span>
+                </button>
+                <button
+                  className="ex-secondary"
+                  disabled={starting}
+                  aria-label={creator.edit + ' ' + agent.name}
+                  onClick={() => setEditing(agent)}
+                >
+                  {creator.edit}
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       <section className="ex-home-recent-chats" aria-labelledby="home-recent-chats">
         <h2 id="home-recent-chats">{t('recentChats')}</h2>
         {loading && !chats.length ? (

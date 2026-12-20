@@ -87,6 +87,24 @@ beforeEach(async () => {
     approvals: [],
   }
   api = {
+    tasks: vi.fn(async () => []),
+    schedules: vi.fn(async () => []),
+    specialists: vi.fn(async () => []),
+    startFileTest: vi.fn(),
+    approveFileTest: vi.fn(),
+    closeFileTest: vi.fn(),
+    saveSpecialist: vi.fn(),
+    deleteSpecialist: vi.fn(),
+    startSpecialist: vi.fn(),
+    saveSchedule: vi.fn(),
+    setScheduleEnabled: vi.fn(),
+    deleteSchedule: vi.fn(),
+    runSchedule: vi.fn(),
+    recovery: vi.fn(async () => ({
+      ...record.entries[0]!,
+      text: 'Continue from the saved checkpoint',
+    })),
+    stopCommand: vi.fn(async () => {}),
     showMcpConfig: vi.fn(),
     query: vi.fn(async () => ({ conversations: [], total: 0 })),
     listFolders: vi.fn(async () => []),
@@ -435,6 +453,43 @@ it('warns about possible partial effects after an interrupted action without cla
   expect(host.textContent).toContain('Actions with interrupted or unknown results: 1')
   expect(host.textContent).toContain('does not undo completed actions or partial effects')
   expect(host.textContent).not.toContain('Some actions finished')
+  await act(async () => button('Review continuation').click())
+  expect(api.recovery).toHaveBeenCalledWith(record.id, 'user')
+  expect(host.querySelector('textarea')?.value).toBe('Continue from the saved checkpoint')
+  expect(api.send).not.toHaveBeenCalled()
+})
+
+it('sends the chosen execution limits and shows running jobs independently of approval', async () => {
+  await act(async () => button('Tools').click())
+  await select('Model requests', '120')
+  await select('Minutes', '30')
+  await select('Output tokens', '16000')
+  await act(async () => button('Tools').click())
+  await type('Run tests')
+  await act(async () => button('Send message').click())
+  expect(vi.mocked(api.send).mock.calls[0]?.[4]?.execution).toEqual({
+    requests: 120,
+    minutes: 30,
+    tokens: 16000,
+  })
+  record.jobs = [
+    {
+      id: 'j',
+      startedAt: 0,
+      status: 'running',
+      command: 'npm test',
+      tail: 'started checks',
+      exitCode: null,
+    },
+  ]
+  record.approvals[0]!.repeatable = true
+  await act(async () => notify(record.id))
+  expect(host.querySelector('.pi-job')?.textContent).toContain('started checks')
+  await act(async () => button('Stop command').click())
+  expect(api.stopCommand).toHaveBeenCalledWith(record.id, 'j')
+  expect(api.stop).not.toHaveBeenCalled()
+  await act(async () => button('Allow exact repeats for this task').click())
+  expect(api.decide).toHaveBeenCalledWith(record.id, 'approval', true, true)
 })
 
 it('captures task options and retains attached skills until the backend accepts the task', async () => {
@@ -722,6 +777,23 @@ it('restores an unsent General Agent draft after its renderer remounts', async (
   await act(async () => button('General agent').click())
   expect(host.querySelector('textarea')!.value).toBe('Durable general draft')
   expect(api.create).not.toHaveBeenCalled()
+})
+
+it('opens an archived General Agent conversation with its draft read-only until restored', async () => {
+  record.archivedAt = 123
+  await window.nawaHistory.saveDraft({ id: record.id, revision: 0, text: 'Preserved draft' })
+  vi.mocked(api.archive).mockImplementation(async (_id, archived) => {
+    record.archivedAt = archived ? 123 : null
+  })
+  await renderPanel(undefined, { key: 1, id: record.id })
+  const composer = host.querySelector('textarea')!
+  expect(composer.value).toBe('Preserved draft')
+  expect(composer.readOnly).toBe(true)
+  expect(button('Send message').disabled).toBe(true)
+  await act(async () => button('Restore').click())
+  expect(api.archive).toHaveBeenCalledWith(record.id, false)
+  expect(host.querySelector('textarea')!.readOnly).toBe(false)
+  expect(host.querySelector('textarea')!.value).toBe('Preserved draft')
 })
 
 it('blocks another send after final persistence fails and retries saving without rerunning the task', async () => {

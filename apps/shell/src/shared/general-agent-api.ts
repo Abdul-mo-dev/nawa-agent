@@ -1,5 +1,7 @@
 import type { ResourceSelection } from './resource-selection'
 import type { ActivityStatus } from './directory-activity'
+import type { Specialist, SpecialistDraft } from './specialist'
+import type { ScheduleInput, ScheduledTask } from './task-scheduler'
 import type { AgentTaskContext, AgentTaskOptions } from './general-agent-context'
 import type { AgentPolicyApproval } from './general-agent-policy'
 import type { ChatArtifactReceipt } from './chat-artifacts'
@@ -13,6 +15,7 @@ export const GENERAL_AGENT_CHANNEL = 'nawa:general-agent:v1'
 export const GENERAL_AGENT_CHANGED = 'nawa:general-agent:changed'
 
 export interface AgentChatSummary {
+  specialistName?: string | null
   id: string
   title: string
   cwd: string
@@ -34,6 +37,12 @@ export interface AgentHistoryList {
   total: number
 }
 export interface AgentEntryActivity {
+  checkpoint?: TaskCheckpoint
+  verification?: { status: 'passed' | 'failed' | 'declined' | 'cancelled'; attempts: number }
+  commandGrant?: 'granted' | 'reused'
+  job?: Omit<CommandJob, 'tail' | 'command'>
+  project?: string
+  usage?: { requests: number; tokens: number }
   status: ActivityStatus
   startedAt?: number
   finishedAt?: number
@@ -63,9 +72,33 @@ export interface AgentToolDetails {
   output?: string
 }
 export interface AgentApproval {
+  repeatable?: boolean
   id: string
   tool: string
   details: string
+}
+export interface TaskCheckpoint {
+  steps: string[]
+  completed: number
+  note: string
+  at: number
+}
+export interface CommandJob {
+  id: string
+  command: string
+  startedAt: number
+  status: 'running' | 'completed' | 'failed' | 'cancelled' | 'timeout'
+  exitCode: number | null
+  tail: string
+}
+export interface TaskSummary {
+  chatId: string
+  id: string
+  title: string
+  status: ActivityStatus
+  cwd: string
+  checkpoint?: TaskCheckpoint
+  startedAt: number
 }
 export interface AgentHistoryPage {
   entries: AgentEntry[]
@@ -73,6 +106,7 @@ export interface AgentHistoryPage {
   before?: string
 }
 export interface AgentChat extends AgentChatSummary, AgentHistoryPage {
+  jobs?: CommandJob[]
   running: boolean
   saving?: boolean
   saveError?: string
@@ -84,6 +118,26 @@ export interface AgentHistoryExport {
 }
 export type AgentResources = Omit<ResourceSelection, 'opened'> & { readonly opened?: string | null }
 export interface GeneralAgentApi {
+  startFileTest(
+    caps: import('./agent-capabilities').AgentCapability[],
+  ): Promise<import('./specialist').FileTest>
+  approveFileTest(
+    id: string,
+    call: import('@nawa/agent-core').AgentToolCall,
+  ): Promise<import('./specialist').FileTestResult>
+  closeFileTest(id: string): Promise<void>
+  specialists(): Promise<Specialist[]>
+  saveSpecialist(draft: SpecialistDraft, id?: string): Promise<Specialist>
+  deleteSpecialist(id: string): Promise<void>
+  startSpecialist(id: string): Promise<AgentChat>
+  schedules(): Promise<ScheduledTask[]>
+  saveSchedule(input: ScheduleInput): Promise<string>
+  setScheduleEnabled(id: string, enabled: boolean): Promise<void>
+  deleteSchedule(id: string): Promise<void>
+  runSchedule(id: string): Promise<void>
+  tasks(): Promise<TaskSummary[]>
+  recovery(id: string, turnId: string): Promise<AgentEntry>
+  stopCommand(id: string, jobId: string): Promise<void>
   showMcpConfig(): Promise<void>
   checkMcpConfig(): Promise<string[]>
   list(): Promise<AgentChatSummary[]>
@@ -111,7 +165,7 @@ export interface GeneralAgentApi {
   ): Promise<void>
   stop(id: string): Promise<void>
   retrySave(id: string): Promise<void>
-  decide(id: string, approvalId: string, allow: boolean): Promise<void>
+  decide(id: string, approvalId: string, allow: boolean, repeat?: boolean): Promise<void>
   onChanged(callback: (id: string) => void): () => void
 }
 declare global {

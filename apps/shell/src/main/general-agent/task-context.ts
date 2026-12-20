@@ -112,6 +112,9 @@ export async function prepareGeneralAgentContext(
     cwd: string
     model: PiModel
     profileId: string
+    specialistPrompt?: string
+    capabilities?: AgentRuntimeContext['capabilities']
+    nativeTools?: string[]
     resources?: ResourceSelection
     options?: AgentTaskOptions
     /** Exact registered names captured by main; no capabilities are inferred from a skill's prose. */
@@ -142,6 +145,7 @@ export async function prepareGeneralAgentContext(
   )
     throw new Error('The selected skills changed while preparing this task. Select them again.')
   const size =
+    (input.specialistPrompt?.length ?? 0) +
     skills.reduce((total, skill) => total + skill.body.length, 0) +
     instructions.reduce((total, instruction) => total + instruction.content.length, 0)
   if (size > MAX_CONTEXT_CHARS)
@@ -169,6 +173,10 @@ export async function prepareGeneralAgentContext(
     }),
   )
   return freezeTree({
+    ...(input.specialistPrompt ? { specialistPrompt: input.specialistPrompt } : {}),
+    ...(input.capabilities
+      ? { capabilities: input.capabilities, nativeTools: input.nativeTools ?? [] }
+      : {}),
     snapshot: Object.freeze({
       version: 1 as const,
       taskId: randomUUID(),
@@ -200,6 +208,7 @@ export async function prepareGeneralAgentContext(
       connections: [...new Set(connections)],
       projectInstructions: options.projectInstructions,
       approvalMode: options.approvalMode,
+      ...(options.execution ? { execution: options.execution } : {}),
     }),
     skills: capturedSkills,
     instructions,

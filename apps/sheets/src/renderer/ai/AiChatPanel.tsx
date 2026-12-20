@@ -210,6 +210,7 @@ export function AiChatPanel({
   chat,
   historicChat = [],
   chatToolbar,
+  chatArchived = false,
   chatHeaderActions,
   chatOptions,
   chatSources,
@@ -247,6 +248,7 @@ export function AiChatPanel({
   readonly chat: readonly AiChatMessage[]
   readonly historicChat?: readonly AiChatMessage[]
   readonly chatToolbar?: React.ReactNode
+  readonly chatArchived?: boolean
   readonly chatHeaderActions?: React.ReactNode
   readonly chatOptions?: React.ReactNode
   readonly chatSources?: React.ReactNode
@@ -409,7 +411,7 @@ export function AiChatPanel({
     )
   }
 
-  const canSend = prompt.trim().length > 0 && !aiBusy
+  const canSend = prompt.trim().length > 0 && !aiBusy && !chatArchived
 
   /** [B12](sheetnav://B12) links in answers jump the grid to the cited range */
   const citationNav = { scheme: SHEET_NAV_SCHEME, onNavigate: onCitation }
@@ -442,6 +444,7 @@ export function AiChatPanel({
     e.preventDefault()
     e.stopPropagation()
     setDragOver(false)
+    if (chatArchived) return
     const paths = Array.from(e.dataTransfer.files)
       .map((f) => window.desktopApi.getPathForFile(f))
       .filter(Boolean)
@@ -667,7 +670,7 @@ export function AiChatPanel({
         )}
       </ChatScrollArea>
 
-      <div className="ai-composer">
+      <div className="ai-composer" style={chatArchived ? { display: 'none' } : undefined}>
         {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
         <ChatComposerToolbar
           trailingControl={

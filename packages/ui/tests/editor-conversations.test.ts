@@ -6,6 +6,7 @@ import { ChatMessageActions } from '../src/ChatMessageActions'
 import { ChatModelPicker } from '../src/ChatModelPicker'
 import { useEditorConversations } from '../src/use-editor-conversations'
 import type { EditorDraftContext } from '../src/editor-draft-context'
+import type { ConversationMemory } from '@nawa/agent-core'
 
 interface Message {
   mindmap?: { label: string }
@@ -31,6 +32,7 @@ let host: HTMLDivElement, root: ReturnType<typeof createRoot>
 let manager: ReturnType<typeof useEditorConversations<Message>>,
   visible: Message[],
   currentDraft: string,
+  changeProbeDraft: (text: string) => void,
   currentDraftContext: EditorDraftContext | undefined
 const initialDraftContext: EditorDraftContext = {
   version: 1,
@@ -38,7 +40,12 @@ const initialDraftContext: EditorDraftContext = {
   skills: ['research'],
   attachments: [{ path: '/tmp/notes.txt', name: 'notes.txt', ext: 'txt', sizeBytes: 64 }],
 }
-const loop = { reset: vi.fn(), restore: vi.fn(), prepareAnswerRegeneration: vi.fn() }
+const loop = {
+  reset: vi.fn(),
+  restore: vi.fn(),
+  prepareAnswerRegeneration: vi.fn(),
+  setConversationMemory: vi.fn<(source: () => ConversationMemory) => void>(),
+}
 const sent = vi.fn()
 function Probe({
   seed = initial,
@@ -56,6 +63,7 @@ function Probe({
     [draftContext, setDraftContext] = useState<EditorDraftContext | undefined>(initialDraftContext)
   visible = messages
   currentDraft = draft
+  changeProbeDraft = setDraft
   currentDraftContext = draftContext
   manager = useEditorConversations({
     messages,
@@ -179,7 +187,6 @@ it('checkpoints a model-only change and keeps native saves ordered without typin
     picker.value = 'alternate-model'
     picker.dispatchEvent(new Event('change', { bubbles: true }))
   })
-  await act(async () => vi.advanceTimersByTimeAsync(500))
   const saved = JSON.parse(localStorage.getItem('nawa.editor-conversations:v1:p:c')!)
   expect(saved.revision).toBe(JSON.parse(before).revision + 1)
   expect(saved.chats).toHaveLength(1)
@@ -191,6 +198,7 @@ it('checkpoints a model-only change and keeps native saves ordered without typin
   expect(visible).toEqual(initial)
   expect(currentDraft).toBe('draft')
   expect(sent).not.toHaveBeenCalled()
+  await act(async () => vi.advanceTimersByTimeAsync(500))
   expect(save).toHaveBeenCalledTimes(1)
 
   await act(async () => finishFirst({ revision: 1 }))
@@ -325,6 +333,10 @@ it('preserves the old chat when starting a new one and restores managed state be
 })
 
 it('creates an independent branch with a source link', async () => {
+  const memory = () => loop.setConversationMemory.mock.calls.at(-1)![0]()
+  const attachment = memory().entries.find((e) => e.kind === 'attachment')
+  expect(attachment?.name).toBe('source.xlsx')
+  expect(memory().entries.some((e) => e.text === 'second answer')).toBe(true)
   await act(async () => {
     await actions(1).onBranch!()
   })
@@ -333,6 +345,8 @@ it('creates an independent branch with a source link', async () => {
   expect(saved.chats).toHaveLength(2)
   expect(saved.chats[1].source).toBe(saved.chats[0].id)
   expect(saved.active).toBe(saved.chats[1].id)
+  expect(memory().entries.find((e) => e.kind === 'attachment')).toEqual(attachment)
+  expect(memory().entries.some((e) => e.text === 'second answer')).toBe(false)
 })
 
 it('keeps internal instructions out of the bubble when regenerating a targeted request', async () => {
@@ -543,6 +557,43 @@ it('switches file conversations from the history menu and restores each transcri
   act(() => nextRows[1].click())
   expect(visible).toHaveLength(2)
   expect(currentDraft).toBe('')
+})
+
+it('keeps an archived editor conversation readable and restores its draft before edits', () => {
+  const history = host.querySelector<HTMLButtonElement>(
+    '.editor-chat-history-menu-anchor > button',
+  )!
+  act(() => history.click())
+  const more = host.querySelector<HTMLButtonElement>('.chat-history-actions-anchor > button')!
+  act(() => more.click())
+  const archive = [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+    (button) => button.textContent?.trim() === 'Archive',
+  )!
+  act(() => archive.click())
+  expect(manager.archived).toBe(true)
+  expect(actions(0).disabled).toBe(true)
+  expect(visible.map((message) => message.text)).toEqual(initial.map((message) => message.text))
+  expect(() => manager.retryAt(0)).toThrow('Restore')
+  const restore = host.querySelector<HTMLButtonElement>(
+    '.chat-session-toolbar[role="status"] button',
+  )!
+  act(() => restore.click())
+  expect(manager.archived).toBe(false)
+  expect(actions(0).disabled).toBe(false)
+  expect(currentDraft).toBe('draft')
+  expect(sent).not.toHaveBeenCalled()
+})
+
+it('journals draft text before the next timed native checkpoint', () => {
+  act(() => root.unmount())
+  localStorage.clear()
+  vi.useFakeTimers()
+  root = createRoot(host)
+  act(() => root.render(createElement(Probe)))
+  act(() => vi.advanceTimersByTime(500))
+  act(() => changeProbeDraft('Recent edit'))
+  const journal = JSON.parse(localStorage.getItem('nawa.editor-conversations:v1:p:c')!)
+  expect(journal.chats[0].versions[0].draft).toBe('Recent edit')
 })
 
 it('closes conversation actions with Escape while keeping history open and restoring focus', () => {

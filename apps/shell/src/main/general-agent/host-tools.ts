@@ -5,6 +5,8 @@ import { GeneralAgentMcpClient } from './mcp-client'
 import { readAgentMcpServers, type AgentMcpServer } from './mcp-config'
 import type { PiTurn } from './pi'
 import { ToolRegistry } from '../tools/registry'
+import { generalMemoryDefinitions } from './conversation-memory'
+import { taskDefinitions } from './task-tools'
 import { lstat } from 'node:fs/promises'
 import { authorizedArtifact } from '../chat-artifacts'
 import { CONNECTION_AGENT_TOOL_NAMES } from '../connections/agent-tools'
@@ -112,6 +114,8 @@ const definitions = [
 /** Names only: checking a skill requirement never initializes a connection or executes a tool. */
 export const GENERAL_AGENT_HOST_TOOL_NAMES: readonly string[] = Object.freeze([
   ...definitions.map(({ name }) => name),
+  ...generalMemoryDefinitions.map(({ name }) => name),
+  ...taskDefinitions.map(({ name }) => name),
   'delegate_task',
   ...CONNECTION_AGENT_TOOL_NAMES,
 ])
@@ -244,16 +248,20 @@ export function createGeneralAgentHostTools(
               ),
             )
           }
+          let savedText: string | undefined
           const { images, ...receipt } = await mcp.callTool(
             String(input.server),
             String(input.tool),
             input.arguments as Record<string, unknown>,
             signal,
             supportsImages,
+            (json) => {
+              savedText = json
+            },
           )
           const text = JSON.stringify(receipt)
           if (receipt.isError) throw new Error(text)
-          return { text, images }
+          return { text, images, ...(savedText ? { savedText } : {}) }
         }
         case 'mcp_read_result':
           if (!client) throw new Error('No MCP results are available in this task.')

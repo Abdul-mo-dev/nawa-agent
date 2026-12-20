@@ -33,6 +33,7 @@ export interface DirectoryCitation {
   excerpt?: string
 }
 export interface HistoryRequest {
+  results?: Array<{ name: string; text: string; failed: boolean; truncated: boolean }>
   id: string
   phase: 'user' | 'intermediate' | 'final' | 'receipt'
   outcome: 'running' | 'completed' | 'failed' | 'cancelled' | 'incomplete'

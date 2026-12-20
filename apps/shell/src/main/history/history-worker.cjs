@@ -50,7 +50,26 @@ function agentDraftSettings(value) {
     'skillIds',
     'projectInstructions',
     'approvalMode',
+    'execution',
   ])
+  const execution =
+    options.execution === undefined
+      ? undefined
+      : object(options.execution, ['requests', 'minutes', 'tokens', 'verify', 'repair'])
+  if (execution) {
+    for (const [key, max] of [
+      ['requests', 300],
+      ['minutes', 1440],
+      ['tokens', 1000000],
+    ]) {
+      const n = execution[key]
+      if (n !== undefined && (!Number.isSafeInteger(n) || n < 1 || n > max))
+        throw new Error('Invalid task budget.')
+    }
+    if (execution.verify !== undefined) string(execution.verify, 'verification command', 4096, true)
+    if (execution.repair !== undefined && typeof execution.repair !== 'boolean')
+      throw new Error('Invalid repair setting.')
+  }
   if (
     !['default', 'off', 'low', 'medium', 'high'].includes(options.reasoning) ||
     typeof options.projectInstructions !== 'boolean' ||
@@ -103,6 +122,7 @@ function agentDraftSettings(value) {
       skillIds: [...options.skillIds],
       projectInstructions: options.projectInstructions,
       approvalMode: options.approvalMode,
+      ...(execution ? { execution } : {}),
     },
     ...(resources ? { resources } : {}),
   }
@@ -277,6 +297,26 @@ function normalizeMetadata(item, interrupted = false) {
       id: string(request.id, 'request ID', 100),
       phase: request.phase,
       outcome: interrupted && request.outcome === 'running' ? 'cancelled' : request.outcome,
+    }
+    if (request.results !== undefined) {
+      if (
+        request.phase !== 'final' ||
+        !Array.isArray(request.results) ||
+        request.results.length > 32
+      )
+        throw new Error('Invalid saved tool results.')
+      let total = 0
+      normalized.results = request.results.map((result) => {
+        const text = string(result.text, 'tool result', 16000, true)
+        total += text.length
+        if (total > 64000) throw new Error('Too much saved tool output.')
+        return {
+          name: string(result.name, 'tool name', 160),
+          text,
+          failed: !!result.failed,
+          truncated: !!result.truncated,
+        }
+      })
     }
     if (request.evidence !== undefined) {
       if (
@@ -584,21 +624,21 @@ class HistoryStore {
   hasTable(name) {
     return !!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name)
   }
-  draftOwner(id) {
+  draftOwner(id, writing = false) {
     string(id, 'conversation ID', 100)
     if (id === 'general:new') return null
     const workspace = this.db.prepare('SELECT * FROM conversations WHERE id=?').get(id)
     if (workspace) {
       if (workspace.deleted_at != null || workspace.trashed_at != null)
         throw new Error('Conversation no longer exists. Choose another chat from History.')
-      if (workspace.archived_at != null)
+      if (writing && workspace.archived_at != null)
         throw new Error('Restore this conversation before editing its draft.')
       return workspace
     }
     if (this.hasTable('chats')) {
       const general = this.db.prepare('SELECT * FROM chats WHERE id=?').get(id)
       if (general && general.deletedAt == null && general.trashedAt == null) {
-        if (general.archivedAt != null)
+        if (writing && general.archivedAt != null)
           throw new Error('Restore this conversation before editing its draft.')
         return null
       }
@@ -618,6 +658,7 @@ class HistoryStore {
     }
   }
   writeDraft(id, text, revision, consumedRevision = null, agent) {
+    this.draftOwner(id, true)
     if (!Number.isSafeInteger(revision) || revision < 0) throw new Error('Invalid draft revision.')
     text = string(text, 'draft', 1024 * 1024, true)
     const current = this.getDraft(id)
@@ -669,6 +710,7 @@ class HistoryStore {
     if (!Number.isSafeInteger(input.revision) || input.revision < 0)
       throw new Error('Invalid draft revision.')
     return this.transaction(() => {
+      this.draftOwner(input.id, true)
       const current = this.getDraft(input.id)
       if (current.revision !== input.revision) return { consumed: false, draft: current }
       return {
@@ -981,6 +1023,8 @@ class HistoryStore {
       throw new Error('Invalid conversation revision.')
     return this.transaction(() => {
       const row = this.row(input.id)
+      if (row.archived_at != null)
+        throw new Error('Restore this conversation before changing its history.')
       if (row.revision !== input.revision)
         throw new Error(
           'This chat was changed in another window. Your unsaved text is still here; reopen History before editing further.',
@@ -1214,6 +1258,7 @@ class HistoryStore {
       draft: record.draft,
       lastChatAt: record.lastChatAt,
     })
+    this.checkVersionCapacity(record.id, state, record.activeVersionId || 'main')
     this.db
       .prepare(
         `INSERT INTO conversation_versions(conversation_id,id,label,created_at,source_message_id,kind,state_json)
@@ -1228,6 +1273,19 @@ class HistoryStore {
         'original',
         state,
       )
+  }
+  checkVersionCapacity(id, state, replacingId = null) {
+    const { total, replaced, incoming } = this.db
+      .prepare(
+        `SELECT coalesce(sum(length(state_json)),0) AS total,
+        coalesce(sum(CASE WHEN id=? THEN length(state_json) ELSE 0 END),0) AS replaced,
+        length(?) AS incoming FROM conversation_versions WHERE conversation_id=?`,
+      )
+      .get(replacingId, state, id)
+    const projected = total - replaced + incoming
+    // Existing oversized libraries can still switch unchanged or smaller versions.
+    if (projected > 32 * 1024 * 1024 && projected > total)
+      throw new Error('Saved versions exceed 32 Mi characters. Branch into a new chat.')
   }
   rememberActions(id, messages) {
     const insert = this.db.prepare(
@@ -1250,6 +1308,7 @@ class HistoryStore {
   }
   checkedRecord(input) {
     const record = this.get(input.id)
+    if (record.archivedAt) throw new Error('Restore this conversation before changing its history.')
     if (record.revision !== input.revision)
       throw new Error('This chat changed. Reopen History before trying again.')
     if (
@@ -1285,15 +1344,8 @@ class HistoryStore {
         lastChatAt: record.lastChatAt,
       }
       const label = `${input.kind[0].toUpperCase()}${input.kind.slice(1)} ${record.versions.length + 1}`
-      const bytes = Number(
-        this.db
-          .prepare(
-            'SELECT coalesce(sum(length(state_json)),0) AS n FROM conversation_versions WHERE conversation_id=?',
-          )
-          .get(record.id).n,
-      )
-      if (bytes + JSON.stringify(state).length > 32 * 1024 * 1024)
-        throw new Error('Saved versions exceed 32 Mi characters. Branch into a new chat.')
+      const serialized = JSON.stringify(state)
+      this.checkVersionCapacity(record.id, serialized)
       this.db
         .prepare(
           'INSERT INTO conversation_versions(conversation_id,id,label,created_at,source_message_id,kind,state_json,parent_version_id) VALUES(?,?,?,?,?,?,?,?)',
@@ -1305,7 +1357,7 @@ class HistoryStore {
           Date.now(),
           record.messages[start].id,
           input.kind,
-          JSON.stringify(state),
+          serialized,
           record.activeVersionId,
         )
       this.db.prepare('UPDATE conversations SET active_version=? WHERE id=?').run(id, record.id)
@@ -1340,6 +1392,8 @@ class HistoryStore {
         folder: record.folder,
         folderName: record.folderName,
         modelId: record.modelId,
+        sourceId: record.sourceId,
+        chatKind: record.chatKind,
       })
       const nextQuestion = record.messages.findIndex(
         (message, position) => position > index && message.role === 'user',

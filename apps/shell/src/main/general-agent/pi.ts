@@ -17,6 +17,7 @@ export interface PiModel {
   maxTokens?: number
   /** Host-owned ceiling on model requests in one accepted turn. */
   requestLimit?: number
+  outputBudget?: number
   maxTokensField?: 'max_tokens' | 'max_completion_tokens'
   vision?: boolean
   local?: boolean
@@ -50,6 +51,8 @@ export interface PiModelEvent {
 
 interface HostResult {
   text: string
+  /** Main-process receipt only. Never forward the expanded payload to Pi. */
+  savedText?: string
   images?: { type: 'image'; mimeType: string; data: string }[]
 }
 
@@ -63,6 +66,7 @@ export interface PiTurn {
   onText: (delta: string) => void
   onTool: (event: PiToolEvent) => void
   onModel?: (event: PiModelEvent) => void
+  onUsage?: (tokens: number) => void
   resources?: ResourceSelection
   context?: AgentRuntimeContext
   /** Captured in main; MCP credentials are not transferred to the model worker. */
@@ -76,6 +80,7 @@ export interface PiTurn {
 }
 
 type WorkerEvent =
+  | { kind: 'usage'; tokens: number }
   | { kind: 'approve'; request: PiApproval }
   | { kind: 'invoke'; id: string; name: string }
   | { kind: 'text'; delta: string }
@@ -91,6 +96,7 @@ export async function runPiTurn({
   onText,
   onTool,
   onModel,
+  onUsage,
   hostTools,
   resources: _resources,
   mcpServers: _mcpServers,
@@ -148,6 +154,9 @@ export async function runPiTurn({
       worker.on('message', (message: WorkerEvent) => {
         try {
           switch (message.kind) {
+            case 'usage':
+              onUsage?.(message.tokens)
+              break
             case 'approve': {
               const answer = (allowed: boolean) => {
                 if (!accepting) return
@@ -183,7 +192,9 @@ export async function runPiTurn({
                     kind: 'result',
                     id: message.id,
                     ok,
-                    ...(typeof result === 'string' ? { text: result } : result),
+                    ...(typeof result === 'string'
+                      ? { text: result }
+                      : { text: result.text, images: result.images }),
                   })
               }
               if (!hostTools || !request || request.name !== message.name || callbackFailure)
@@ -209,7 +220,7 @@ export async function runPiTurn({
                       id: request.id,
                       name: request.name,
                       phase: 'end',
-                      text: typeof result === 'string' ? result : result.text,
+                      text: typeof result === 'string' ? result : (result.savedText ?? result.text),
                       isError: !ok,
                       cancelled: !ok && hostSignal.aborted,
                     })

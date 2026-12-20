@@ -95,6 +95,17 @@ export function AgentTaskContextDetails({ context }: { context: AgentTaskContext
         <dt>{t.approvals}</dt>
         <dd>{context.approvalMode === 'scoped-read' ? t.scopedRead : t.ask}</dd>
       </div>
+      {context.execution &&
+        (['requests', 'tokens', 'minutes', 'verify', 'repair'] as const).map((key) =>
+          context.execution?.[key] ? (
+            <div key={key}>
+              <dt>{t[key]}</dt>
+              <dd>
+                <bdi>{key === 'repair' ? '✓' : String(context.execution[key])}</bdi>
+              </dd>
+            </div>
+          ) : null,
+        )}
       <div>
         <dt>{t.skills}</dt>
         <dd>

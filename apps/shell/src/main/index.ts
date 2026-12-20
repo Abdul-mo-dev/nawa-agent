@@ -1687,7 +1687,10 @@ function registerHomeIpc(): void {
     workspaces.authorizeFolder,
     workspaces.authorizeResource,
     workspaces.selectedTools,
-    { cli: bundledCliRunner },
+    {
+      cli: bundledCliRunner,
+      listOpen: async () => [...(tabManager?.list() ?? []), ...(await detachedOpenDocuments())],
+    },
     connections,
     settingsWindow.isSender,
   )

@@ -41,11 +41,17 @@ export function describeAgentAction(
       return { kind: 'editFile', target: path }
     case 'record_output':
       return { kind: 'recordOutput', target: path }
+    case 'file_apply':
+    case 'file_convert':
+    case 'compose_pdf':
+    case 'file_text':
+      return { kind: input.overwrite === true ? 'editFile' : 'createDocument', target: path }
     case 'create_docx':
     case 'create_xlsx':
     case 'create_pptx':
       return { kind: 'createDocument', target: path }
     case 'read_docx':
+    case 'file_read':
     case 'read_pdf':
       return { kind: 'readDocument', target: path }
     case 'read_document':
@@ -59,6 +65,8 @@ export function describeAgentAction(
     case 'apply_slide_ops':
       return { kind: 'editDocument', target: target(input.document) }
     case 'bash':
+    case 'start_command':
+    case 'verify_project':
     case 'powershell': {
       // Only a simple executable token is useful here; shell arguments can contain credentials.
       const command = typeof input.command === 'string' ? input.command : ''

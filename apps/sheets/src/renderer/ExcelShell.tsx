@@ -242,6 +242,7 @@ interface ExcelShellProps {
   readonly chat: readonly AiChatMessage[]
   readonly historicChat?: readonly AiChatMessage[]
   readonly chatToolbar?: ReactNode
+  readonly chatArchived?: boolean
   readonly chatHeaderActions?: ReactNode
   readonly chatOptions?: ReactNode
   readonly chatSources?: ReactNode
@@ -470,6 +471,7 @@ export function ExcelShell({
   chat,
   historicChat,
   chatToolbar,
+  chatArchived,
   chatHeaderActions,
   chatOptions,
   chatSources,
@@ -977,6 +979,7 @@ export function ExcelShell({
       <div className="sheet-body">
         <AiChatPanel
           chatToolbar={chatToolbar}
+          chatArchived={chatArchived ?? false}
           chatHeaderActions={chatHeaderActions}
           chatOptions={chatOptions}
           chatSources={chatSources}

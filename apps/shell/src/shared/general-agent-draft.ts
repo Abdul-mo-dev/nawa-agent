@@ -1,11 +1,11 @@
 import type { AgentResources } from './general-agent-api'
-import type { AgentTaskOptions } from './general-agent-context'
+import type { AgentPreferences } from './general-agent-context'
 
 /** Composer choices only: no credentials, skill bodies, or tool permissions. */
 export interface AgentDraftSettings {
   version: 1
   modelId: string
-  options: Required<AgentTaskOptions>
+  options: AgentPreferences
   resources?: AgentResources
 }
 
@@ -26,6 +26,7 @@ const key = (value: AgentDraftSettings | undefined) =>
     value.options.reasoning,
     value.options.projectInstructions,
     value.options.approvalMode,
+    value.options.execution,
     value.options.skillIds,
     value.resources && [
       'opened' in value.resources,

@@ -3465,7 +3465,7 @@ export function App({
     skillIdsOverride: readonly string[] = [],
   ): boolean {
     const instruction = (overrideInstruction ?? prompt).trim()
-    if (!instruction || aiBusy) return false
+    if (chatManagementRef.current?.archived || !instruction || aiBusy) return false
     const skillIds = retryIndex !== undefined ? (chat[retryIndex]?.skills ?? []) : skillIdsOverride
     if (skillIds.length && !isAgentConfigured()) {
       setMessage(chatSkillModelRequired(getLang()))
@@ -5299,6 +5299,7 @@ export function App({
         chat={chat}
         historicChat={historicChat}
         chatToolbar={chatManagement.toolbar}
+        chatArchived={chatManagement.archived}
         chatHeaderActions={chatManagement.headerActions}
         chatOptions={chatManagement.options}
         chatSources={chatManagement.sources}

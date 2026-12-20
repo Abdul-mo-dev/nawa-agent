@@ -1582,7 +1582,15 @@ export function AiPanel({
     // so duplicate triggers must be blocked synchronously (e.g. StrictMode double-running the preset autoRun effect),
     // otherwise two sets of bubbles get pushed and the earlier assistant placeholder stays at "thinking" forever.
     // qcRunningRef: the post-generation QC pass edits the deck outside the main loop — no concurrent runs
-    if (!instruction || !loop || loop.busy || runStartingRef.current || qcRunningRef.current) return
+    if (
+      chatManagementRef.current?.archived ||
+      !instruction ||
+      !loop ||
+      loop.busy ||
+      runStartingRef.current ||
+      qcRunningRef.current
+    )
+      return
     runStartingRef.current = true
     const runEpoch = ++runEpochRef.current
     const skillIds = opts?.skills ?? []
@@ -1751,7 +1759,14 @@ export function AiPanel({
   const sendEditQueue = async () => {
     const items = editQueue ?? []
     const loop = loopRef.current
-    if (items.length === 0 || !loop || loop.busy || runStartingRef.current || qcRunningRef.current)
+    if (
+      chatManagementRef.current?.archived ||
+      items.length === 0 ||
+      !loop ||
+      loop.busy ||
+      runStartingRef.current ||
+      qcRunningRef.current
+    )
       return
     const resolved = resolveQueue(slidesRef.current, items)
     const groups = groupByPage(resolved)
@@ -1985,6 +2000,7 @@ export function AiPanel({
     e.preventDefault()
     e.stopPropagation()
     setDragOver(false)
+    if (chatManagementRef.current?.archived) return
     const paths = Array.from(e.dataTransfer.files)
       .map((f) => window.desktop.getPathForFile(f))
       .filter(Boolean)
@@ -2276,7 +2292,7 @@ export function AiPanel({
         )}
       </ChatScrollArea>
 
-      {activeClarify ? (
+      {!chatManagement.archived && activeClarify ? (
         /* Docked in the composer slot with the composer's own outer spacing */
         <div className="ai-composer">
           {chatManagement.sources}
@@ -2296,7 +2312,10 @@ export function AiPanel({
           />
         </div>
       ) : (
-        <div className="ai-composer">
+        <div
+          className="ai-composer"
+          style={chatManagement.archived ? { display: 'none' } : undefined}
+        >
           {editQueue && editQueue.length > 0 && (
             <EditQueueCard
               items={editQueue}

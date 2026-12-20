@@ -19,6 +19,7 @@ import type { SelectedFileActions } from './IndexSelectedButton'
 import { fileChatSelection, fileIndexAction } from './file-chat-actions'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { activeSession, useAgentSessions } from '../navigation/ShellNavigation'
+import { TaskScheduler, schedulerLabels } from '../general-agent/TaskScheduler'
 import { useWorkspaceRuns } from '../chat/useWorkspaceRuns'
 import '../navigation/navigation.css'
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react'
@@ -99,7 +100,7 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 export function ExplorerHome({ editorTab }: Props) {
   const { lang, dateLocale, t: homeText } = useI18n()
   const { s, dir } = useSidebarText()
-  const [pageView, setPageView] = useState<'files' | 'agent' | 'settings'>(() =>
+  const [pageView, setPageView] = useState<'files' | 'agent' | 'scheduler' | 'settings'>(() =>
     initialChatMode() === 'agent' ? 'agent' : 'files',
   )
   const { side: chatSide } = useAiPanelPrefs()
@@ -128,7 +129,12 @@ export function ExplorerHome({ editorTab }: Props) {
   }, [chatOpen])
   const [settingsTarget, setSettingsTarget] = useState<SettingsTarget | null>(null)
   const [settingsVisited, setSettingsVisited] = useState(false)
-  const settingsReturn = useRef<{ page: 'files' | 'agent'; tabId?: string }>({ page: 'files' })
+  const settingsReturn = useRef<{ page: 'files' | 'agent' | 'scheduler'; tabId?: string }>({
+    page: 'files',
+  })
+  const [schedulerVisited, setSchedulerVisited] = useState(false)
+  const schedulerTitle = schedulerLabels[lang].title
+  const schedulerReturn = useRef<{ page: 'files' | 'agent'; tabId?: string }>({ page: 'files' })
   const settingsCloseRef = useRef<() => void>(null)
   const pendingSettingsClose = useRef<SettingsCloseRequest | null>(null)
   const settingsState = useRef<SettingsWindowState>({
@@ -440,6 +446,23 @@ export function ExplorerHome({ editorTab }: Props) {
     void window.aiOfficeTabs.activate('home').catch(failure)
   }
   const closeAssistant = () => setChatOpen(false)
+  const openScheduler = () => {
+    if (pageView === 'files' || pageView === 'agent')
+      schedulerReturn.current = { page: pageView, tabId: editorTab?.id }
+    setHistoryOpen(false)
+    setSchedulerVisited(true)
+    setPageView('scheduler')
+    if (editorTab) void window.aiOfficeTabs.activate('home').catch(failure)
+  }
+  const closeScheduler = () => {
+    setSchedulerVisited(false)
+    const previous = schedulerReturn.current
+    if (settingsReturn.current.page === 'scheduler') settingsReturn.current = previous
+    if (pageView === 'scheduler') {
+      setPageView(previous.page)
+      if (previous.tabId) void window.aiOfficeTabs.activate(previous.tabId).catch(failure)
+    }
+  }
   const handleHistoryOpenChange = useCallback((open: boolean) => {
     setHistoryOpen(open)
   }, [])
@@ -1575,6 +1598,16 @@ export function ExplorerHome({ editorTab }: Props) {
       >
         <TabBar
           folderTabsRef={setFolderTabsTarget}
+          schedulerTab={
+            schedulerVisited
+              ? {
+                  active: pageView === 'scheduler',
+                  label: schedulerTitle,
+                  onActivate: openScheduler,
+                  onClose: closeScheduler,
+                }
+              : undefined
+          }
           settingsTab={
             settingsVisited
               ? {
@@ -1988,6 +2021,18 @@ export function ExplorerHome({ editorTab }: Props) {
                 <Icon name="sparkles" />
                 <span>{agentLabels.agent}</span>
               </button>
+              <button
+                type="button"
+                className="ex-nav-destination"
+                title={schedulerTitle}
+                aria-label={schedulerTitle}
+                aria-current={pageView === 'scheduler' ? 'page' : undefined}
+                data-testid="shell-destination-scheduler"
+                onClick={openScheduler}
+              >
+                <Icon name="calendar" />
+                <span>{schedulerTitle}</span>
+              </button>
               {navigationIsCollapsed && (
                 <button
                   className="ex-nav-destination"
@@ -2292,6 +2337,19 @@ export function ExplorerHome({ editorTab }: Props) {
             </div>
           )}
         </main>
+        {schedulerVisited && (
+          <div
+            className="ex-scheduler-page"
+            id="shell-scheduler-page"
+            hidden={pageView !== 'scheduler'}
+          >
+            <TaskScheduler
+              visible={pageView === 'scheduler'}
+              openChat={enterAgent}
+              sessions={sessions}
+            />
+          </div>
+        )}
         {settingsVisited && (
           <div
             id="shell-settings-page"
@@ -2427,9 +2485,11 @@ export function ExplorerHome({ editorTab }: Props) {
               ? (editorTab?.filePath ?? editorTab?.title)
               : pageView === 'settings'
                 ? t('settings')
-                : pageView === 'agent'
-                  ? agentLabels.agent
-                  : `${items.length.toLocaleString(dateLocale)} ${t('items')}`}
+                : pageView === 'scheduler'
+                  ? schedulerTitle
+                  : pageView === 'agent'
+                    ? agentLabels.agent
+                    : `${items.length.toLocaleString(dateLocale)} ${t('items')}`}
           </span>
           {showFiles && (
             <>
