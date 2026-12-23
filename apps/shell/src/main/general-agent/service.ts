@@ -1,3 +1,5 @@
+import { batchItems } from '../../shared/computer-use'
+import { redactor, sanitizeResult } from './mcp-secrets'
 import type { RunCoordinator, RunLease } from '../agents/run-coordinator'
 import { randomUUID } from 'node:crypto'
 import { allowedTool } from '../../shared/agent-capabilities'
@@ -150,7 +152,8 @@ export class GeneralAgentService {
     const summary = this.projectSummary(this.store.summary(id))
     const approvals = Array.from(
       run?.reviews.values() ?? [],
-      ({ id, tool, details, repeatable }) => ({
+      ({ id, tool, details, repeatable, computerSteps }) => ({
+        ...(computerSteps && { computerSteps }),
         id,
         tool,
         details,
@@ -404,6 +407,18 @@ export class GeneralAgentService {
       receipt.status = status
       this.notify(id)
     }
+    const privateResults = new Set<string>()
+    const privateComputerCall = (name: string, input: Record<string, unknown>) => {
+      if (name === 'mcp_read_result' || name === 'mcp_search_result')
+        return typeof input.resultId === 'string' && privateResults.has(input.resultId)
+      if (name !== 'mcp_call_tool') return false
+      const server = mcpServers?.find((item) => item.name === input.server)
+      return !!(server?.desktop || server?.computer)
+    }
+    const cleanMcp = (input: Record<string, unknown>) => {
+      const server = mcpServers?.find((server) => server.name === input.server)
+      return server ? redactor(server) : (text: string) => text
+    }
     const recordTool = (event: Parameters<Turn['onTool']>[0]) => {
       endSegment()
       const receipt = toolReceipt(event.id, event.name, event.phase === 'start')
@@ -413,6 +428,18 @@ export class GeneralAgentService {
       const status =
         blocked || event.cancelled ? 'cancelled' : event.isError ? 'failed' : 'completed'
       let output = event.text && bounded((event.isError ? 'Error: ' : '') + event.text)
+      if (output && receipt.input && privateComputerCall(event.name, receipt.input)) {
+        if (event.name === 'mcp_call_tool' && ended) {
+          try {
+            const id = JSON.parse(event.text)?.resultId
+            if (typeof id === 'string') privateResults.add(id)
+          } catch {
+            // Transport errors may be plain text.
+          }
+        }
+        output = '[Computer-use output omitted from history]'
+      } else if (output && event.name.startsWith('mcp_') && receipt.input)
+        output = cleanMcp(receipt.input)(output)
       if (ended && event.cancelled && receipt.lastOutput && !output.includes(receipt.lastOutput))
         output = bounded(output ? receipt.lastOutput + '\n' + output : receipt.lastOutput)
       if (ended && status === 'completed' && receipt.decision === 'approved' && receipt.input) {
@@ -590,6 +617,20 @@ export class GeneralAgentService {
             }
             const approvalId = randomUUID()
             receipt.input = JSON.parse(details) as Record<string, unknown>
+            const durableDetails = privateComputerCall(request.name, receipt.input)
+              ? reviewText({
+                  server: receipt.input.server,
+                  tool: receipt.input.tool,
+                  arguments: '[Omitted from history]',
+                })
+              : request.name.startsWith('mcp_')
+                ? reviewText(
+                    sanitizeResult(receipt.input, cleanMcp(receipt.input)) as Record<
+                      string,
+                      unknown
+                    >,
+                  )
+                : details
             const targets = action?.target ? [action.target] : undefined
             const repeatable =
               ['bash', 'powershell', 'start_command', 'verify_project'].includes(request.name) &&
@@ -616,7 +657,7 @@ export class GeneralAgentService {
                   targets,
                   ...(action ? { action } : {}),
                 },
-                { input: details },
+                { input: durableDetails },
               )
               run.lease?.event('approval-resolved', 'running', receipt.id)
               receipt.decision = 'approved'
@@ -639,7 +680,7 @@ export class GeneralAgentService {
                   policyApproval: policy,
                   ...(action ? { action } : {}),
                 },
-                { input: details },
+                { input: durableDetails },
               )
               run.lease?.event('approval-resolved', 'running', receipt.id)
               receipt.decision = 'approved'
@@ -649,7 +690,7 @@ export class GeneralAgentService {
             this.store.updateTool(
               receipt.id,
               { status: 'waiting', targets, ...(action ? { action } : {}) },
-              { input: details },
+              { input: durableDetails },
             )
             run.lease?.event('approval-requested', 'waiting', receipt.id)
             const allowed = await new Promise<boolean>((resolve) => {
@@ -674,7 +715,18 @@ export class GeneralAgentService {
                 approvalSignal.removeEventListener('abort', cancel)
                 resolve(allow)
               }
+              const server =
+                request.name === 'mcp_call_tool' &&
+                mcpServers?.find((item) => item.name === request.input.server)
+              const args = request.input.arguments
+              const steps =
+                server && (server.computer || server.desktop) && args && typeof args === 'object'
+                  ? batchItems(args as Record<string, unknown>)
+                  : []
               run.reviews.set(approvalId, {
+                ...(steps.length > 1 && {
+                  computerSteps: steps.map((step) => JSON.stringify(step, null, 2)),
+                }),
                 id: approvalId,
                 tool: request.name,
                 details,
@@ -865,13 +917,27 @@ export class GeneralAgentService {
     commands.stop(jobId)
   }
 
-  decide(id: string, approvalId: unknown, allow: unknown, repeat: unknown = false) {
+  decide(
+    id: string,
+    approvalId: unknown,
+    allow: unknown,
+    repeat: unknown = false,
+    reviewed?: unknown,
+  ) {
     const run = this.active.get(id)
     const approval = typeof approvalId === 'string' && run?.reviews.get(approvalId)
     if (!run || !approval || typeof allow !== 'boolean' || run.controller.signal.aborted)
       throw new Error('This approval is no longer pending.')
     if (typeof repeat !== 'boolean' || (repeat && (!allow || !approval.repeatable)))
       throw new Error('Invalid repeat approval.')
+    if (
+      allow &&
+      approval.computerSteps &&
+      (!Array.isArray(reviewed) ||
+        reviewed.length !== approval.computerSteps.length ||
+        !approval.computerSteps.every((_, index) => reviewed[index] === index))
+    )
+      throw new Error('Review each computer action before allowing this batch.')
     if (allow && approval.repeatable) run.commands!.assertFolder()
     // Record the user's decision before releasing a side effect.
     try {

@@ -105,6 +105,10 @@ beforeEach(async () => {
       text: 'Continue from the saved checkpoint',
     })),
     stopCommand: vi.fn(async () => {}),
+    pickComputerApp: vi.fn(),
+    computerStatus: vi.fn().mockResolvedValue({ servers: [] }),
+    mcpInventory: vi.fn().mockResolvedValue({ servers: [], warnings: [] }),
+    manageMcp: vi.fn(),
     showMcpConfig: vi.fn(),
     query: vi.fn(async () => ({ conversations: [], total: 0 })),
     listFolders: vi.fn(async () => []),
@@ -119,6 +123,11 @@ beforeEach(async () => {
       notify(record.id)
     }),
     checkMcpConfig: vi.fn(),
+    registerMcpServer: vi.fn(),
+    localMcpServers: vi.fn(),
+    launchMcpServer: vi.fn(),
+    stopMcpServer: vi.fn(),
+    setMcpAutoLaunch: vi.fn(),
     list: vi.fn(async () => []),
     getHistory: vi.fn(async () => ({ entries: [] })),
     getToolDetails: vi.fn(async () => ({ input: '{"path":"hello.ts"}', output: 'tool result' })),
@@ -1345,4 +1354,40 @@ it('uses the recorded origin turn when the history page starts after its user me
     '/original-folder/report.md',
   )
   expect(api.send).not.toHaveBeenCalled()
+})
+
+it('shows active computer use, reviews every step, and offers a stop control', async () => {
+  await act(async () => button('Choose working folder').click())
+  vi.mocked(api.computerStatus).mockResolvedValue({
+    servers: ['cua-driver'],
+    shortcut: 'Ctrl+Alt+Shift+F12',
+  })
+  vi.mocked(api.manageMcp).mockResolvedValue(undefined)
+  record.running = true
+  const steps = [
+    { tool: 'click', args: {} },
+    { tool: 'press_key', args: { key: 'Enter' } },
+  ]
+  record.approvals = [
+    {
+      id: 'review',
+      tool: 'mcp_call_tool',
+      details: JSON.stringify({ server: 'cua-driver', tool: 'run_steps', arguments: { steps } }),
+      computerSteps: steps.map((step) => JSON.stringify(step)),
+    },
+  ]
+  await act(async () => notify(record.id))
+  const live = host.querySelector('.pi-computer-live')!
+  expect(live.textContent).toContain('Ctrl+Alt+Shift+F12')
+  const boxes = host.querySelectorAll<HTMLInputElement>('.pi-computer-steps input')
+  expect(boxes.length).toBe(2)
+  const allow = host.querySelector<HTMLButtonElement>('.pi-approval .ex-primary')!
+  expect(allow.disabled).toBe(true)
+  await act(async () => boxes[1]!.click())
+  expect(allow.disabled).toBe(true)
+  await act(async () => boxes[0]!.click())
+  await act(async () => allow.click())
+  expect(api.decide).toHaveBeenCalledWith(record.id, 'review', true, false, [0, 1])
+  await act(async () => live.querySelector('button')!.click())
+  expect(api.manageMcp).toHaveBeenCalledWith({ action: 'stopComputer' })
 })

@@ -1,3 +1,4 @@
+import { computerLabels } from './computer-labels'
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChatNewButton,
@@ -247,6 +248,27 @@ export function GeneralAgentChat({
   const handledRequest = useRef<number | undefined>(undefined)
   const chooseRef = useRef<(id: string | null) => void>(() => {})
   const active = !!chat?.running
+  const [stopShortcut, setStopShortcut] = useState<string>()
+  const [computer, setComputer] = useState<string[]>([])
+  useEffect(() => {
+    if (!visible || !api?.computerStatus) return
+    let live = true
+    const update = () =>
+      void api
+        .computerStatus()
+        .then(({ servers: names, shortcut }) => {
+          if (!live) return
+          setStopShortcut(shortcut)
+          setComputer((previous) => (previous.join(',') === names.join(',') ? previous : names))
+        })
+        .catch(() => {})
+    update()
+    const timer = setInterval(update, active ? 700 : 2000)
+    return () => {
+      live = false
+      clearInterval(timer)
+    }
+  }, [api, active, visible])
   const preparing =
     !!preparation &&
     (preparation.id
@@ -1156,6 +1178,32 @@ export function GeneralAgentChat({
           {chat?.approvals.length ? t.waiting : t.running}
         </div>
       )}
+      {computer.length > 0 && (
+        <div className="pi-computer-live" role="status">
+          <span>
+            {computerLabels[lang].live} · <bdi>{computer.join(', ')}</bdi>
+          </span>
+          <button
+            type="button"
+            className="ex-secondary"
+            title={computerLabels[lang].emergency}
+            onClick={() =>
+              void api
+                .manageMcp({ action: 'stopComputer' })
+                .then(() => setComputer([]))
+                .catch((cause) => setError(errorMessage(cause)))
+            }
+          >
+            {computerLabels[lang].stop}
+            {stopShortcut && (
+              <>
+                {' '}
+                · <bdi>{stopShortcut}</bdi>
+              </>
+            )}
+          </button>
+        </div>
+      )}
       {!!chat?.jobs?.length && (
         <div className="pi-jobs">
           {chat.jobs.map((job) => (
@@ -1188,9 +1236,10 @@ export function GeneralAgentChat({
               cwd={chat.cwd}
               disabled={pending || stopping}
               onError={setError}
-              onDecision={(allow, repeat) =>
+              onDecision={(allow, repeat, reviewed) =>
                 void perform(async () => {
-                  if (repeat) await api.decide(chat.id, approval.id, allow, true)
+                  if (reviewed) await api.decide(chat.id, approval.id, allow, false, reviewed)
+                  else if (repeat) await api.decide(chat.id, approval.id, allow, true)
                   else await api.decide(chat.id, approval.id, allow)
                   await refresh(chat.id)
                 })

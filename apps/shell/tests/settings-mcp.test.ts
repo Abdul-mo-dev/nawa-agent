@@ -114,7 +114,9 @@ describe('MCP local server section', () => {
     expect(code?.textContent).toContain('http://127.0.0.1:3093/mcp')
 
     // the first copy button copies the config example and flashes "Copied"
-    const copyButtons = Array.from(host.querySelectorAll<HTMLButtonElement>('.set-btn'))
+    const copyButtons = Array.from(host.querySelectorAll<HTMLButtonElement>('.set-btn')).filter(
+      (button) => button.textContent === 'Copy',
+    )
     expect(copyButtons.length).toBeGreaterThanOrEqual(4)
     await click(copyButtons[0]!)
     expect(writeText).toHaveBeenCalledWith(code!.textContent)

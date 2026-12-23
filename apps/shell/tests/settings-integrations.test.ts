@@ -135,6 +135,268 @@ async function openIntegrations(
 }
 
 describe('Settings → Integrations', () => {
+  function computerSettings(existing: string[] = []) {
+    const manageMcp = vi.fn()
+    const pickComputerApp = vi.fn(async () => 'C:/Apps/Editor.exe')
+    vi.stubGlobal('nawaGeneralAgent', {
+      showMcpConfig: vi.fn(),
+      checkMcpConfig: vi.fn(),
+      pickComputerApp,
+      manageMcp,
+      mcpInventory: vi.fn(async () => ({
+        platform: 'win32',
+        arch: 'x64',
+        warnings: [],
+        servers: existing.map((name) => ({
+          name,
+          ...(name === 'cua-driver' && {
+            computer: { engine: 'cua', limit: 50, background: true, apps: ['C:/Apps/Editor.exe'] },
+          }),
+          kind: 'stdio',
+          disabled: true,
+          running: false,
+          owners: [],
+          tools: [],
+          autoLaunch: false,
+        })),
+      })),
+    })
+    return { manageMcp, pickComputerApp }
+  }
+
+  it('installs both recommendations with separate grants after the user chooses an app', async () => {
+    const { manageMcp } = computerSettings()
+    await openIntegrations({ status: async () => baseStatus() })
+    await click(buttonWithText('Install recommended engines'))
+    const skills = Array.from(host.querySelectorAll<HTMLLabelElement>('label')).filter((label) =>
+      label.textContent?.includes('Use skill'),
+    )
+    expect(skills).toHaveLength(2)
+    expect(skills[0].textContent).toContain('Desktop Automation')
+    expect(skills[1].textContent).toContain('Browser Automation')
+    await click(skills[1].querySelector('input')!)
+    expect(buttonWithText('Install and launch')?.disabled).toBe(true)
+    await click(buttonWithText('Choose application'))
+    await click(buttonWithText('Install and launch'))
+    expect(manageMcp.mock.calls.map(([input]) => input)).toEqual([
+      {
+        action: 'setupComputer',
+        name: 'cua-driver',
+        autoLaunch: true,
+        computer: {
+          engine: 'cua',
+          limit: 50,
+          background: true,
+          apps: ['C:/Apps/Editor.exe'],
+          skill: true,
+        },
+      },
+      {
+        action: 'setupComputer',
+        name: 'playwright',
+        autoLaunch: true,
+        computer: { engine: 'playwright', limit: 50, background: false, apps: [], skill: false },
+      },
+    ])
+  })
+
+  it('lets an existing installation opt into a skill without enabling or launching its server', async () => {
+    const { manageMcp } = computerSettings(['cua-driver'])
+    await openIntegrations({ status: async () => baseStatus() })
+    const checkbox = Array.from(host.querySelectorAll('label'))
+      .find((label) => label.textContent?.includes('Desktop Automation'))!
+      .querySelector('input')!
+    expect(checkbox.checked).toBe(false)
+    await click(checkbox)
+    expect(manageMcp).toHaveBeenCalledExactlyOnceWith({
+      action: 'setComputerSkill',
+      name: 'cua-driver',
+      enabled: true,
+    })
+  })
+
+  it('leaves existing recommendations alone even if disabled', async () => {
+    const { manageMcp, pickComputerApp } = computerSettings(['cua-driver'])
+    await openIntegrations({ status: async () => baseStatus() })
+    await click(buttonWithText('Install recommended engines'))
+    await click(buttonWithText('Install and launch'))
+    expect(pickComputerApp).not.toHaveBeenCalled()
+    expect(manageMcp).toHaveBeenCalledTimes(1)
+    expect(manageMcp).toHaveBeenCalledWith(expect.objectContaining({ name: 'playwright' }))
+  })
+
+  it('stops a recommended installation if the first setup fails', async () => {
+    const { manageMcp } = computerSettings()
+    manageMcp.mockRejectedValueOnce(new Error('General Agent MCP configuration: Launch cancelled.'))
+    await openIntegrations({ status: async () => baseStatus() })
+    await click(buttonWithText('Install recommended engines'))
+    await click(buttonWithText('Choose application'))
+    await click(buttonWithText('Install and launch'))
+    expect(manageMcp).toHaveBeenCalledTimes(1)
+    expect(host.textContent).toContain('Launch cancelled.')
+  })
+
+  it('uses managed HCU by default on Windows without asking for an executable', async () => {
+    const { manageMcp, pickComputerApp } = computerSettings()
+    await openIntegrations({ status: async () => baseStatus() })
+    await click(
+      host.querySelector<HTMLButtonElement>('[aria-label="Set up Microsoft Hybrid Computer Use"]')!,
+    )
+    await click(buttonWithText('Install and launch'))
+    expect(pickComputerApp).not.toHaveBeenCalled()
+    expect(manageMcp).toHaveBeenCalledWith({
+      action: 'setupComputer',
+      name: 'hybrid-computer-use',
+      autoLaunch: true,
+      computer: { engine: 'hcu', background: false, apps: [], limit: 50, skill: true },
+    })
+  })
+
+  it('requires an application grant for Cua and submits a bounded setup from Settings', async () => {
+    const manageMcp = vi.fn()
+    const exe = 'C:/Windows/System32/notepad.exe'
+    vi.stubGlobal('nawaGeneralAgent', {
+      showMcpConfig: vi.fn(),
+      checkMcpConfig: vi.fn(),
+      mcpInventory: vi.fn(async () => ({
+        platform: 'win32',
+        arch: 'x64',
+        servers: [],
+        warnings: [],
+      })),
+      pickComputerApp: vi.fn(async () => exe),
+      manageMcp,
+    })
+    await openIntegrations({ status: async () => baseStatus() })
+    await click(host.querySelector<HTMLButtonElement>('[aria-label="Set up Cua Driver"]')!)
+    expect(buttonWithText('Install and launch')?.disabled).toBe(true)
+    await click(buttonWithText('Choose application'))
+    expect(host.textContent).toContain(exe)
+    await click(buttonWithText('Install and launch'))
+    expect(manageMcp).toHaveBeenCalledWith({
+      action: 'setupComputer',
+      name: 'cua-driver',
+      computer: { engine: 'cua', background: true, limit: 50, apps: [exe], skill: true },
+      autoLaunch: true,
+    })
+  })
+
+  it('offers package installation, manual launch controls and the agent launch option', async () => {
+    let local = [{ name: 'example-mcp', running: false, autoLaunch: true }]
+    const registerMcpServer = vi.fn(async () => {
+      local = [{ name: 'example-mcp', running: true, autoLaunch: true }]
+      return ['example-mcp']
+    })
+    const stopMcpServer = vi.fn(async () => (local = [{ ...local[0]!, running: false }]))
+    const launchMcpServer = vi.fn(async () => (local = [{ ...local[0]!, running: true }]))
+    const setMcpAutoLaunch = vi.fn(
+      async (_name, enabled) => (local = [{ ...local[0]!, autoLaunch: enabled }]),
+    )
+    vi.stubGlobal('nawaGeneralAgent', {
+      showMcpConfig: vi.fn(),
+      checkMcpConfig: vi.fn(),
+      registerMcpServer,
+      localMcpServers: vi.fn(async () => local),
+      mcpInventory: vi.fn(async () => ({
+        servers: local.map((item) => ({
+          ...item,
+          kind: 'stdio',
+          owners: [],
+          tools: [{ name: 'echo' }],
+          checked: 1,
+          package: { name: 'example-mcp', version: '1.0.0', source: 'npm' },
+        })),
+        warnings: [],
+      })),
+      manageMcp: vi.fn(),
+      stopMcpServer,
+      launchMcpServer,
+      setMcpAutoLaunch,
+    })
+    await openIntegrations({ status: async () => baseStatus() })
+    expect(host.textContent).toContain('example-mcp 1.0.0')
+    expect(host.textContent).toContain('Test connection')
+    await click(buttonWithText('Launch'))
+    expect(launchMcpServer).toHaveBeenCalledWith('example-mcp')
+    await click(buttonWithText('Stop'))
+    expect(stopMcpServer).toHaveBeenCalledWith('example-mcp')
+    const checkbox = host.querySelector<HTMLInputElement>(
+      '.set-agent-mcp-local input[type="checkbox"]',
+    )!
+    await act(async () => {
+      checkbox.click()
+    })
+    expect(setMcpAutoLaunch).toHaveBeenCalledWith('example-mcp', false)
+    await click(buttonWithText('Install MCP server'))
+    const input = host.querySelector<HTMLInputElement>('input[placeholder="@scope/mcp-server"]')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        input,
+        'example-mcp',
+      )
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await click(buttonWithText('Install and launch'))
+    expect(registerMcpServer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        transport: 'stdio',
+        source: 'npm',
+        package: 'example-mcp',
+        autoLaunch: true,
+      }),
+    )
+    expect(host.textContent).toContain('Running')
+  })
+
+  it.each([
+    ['none', 'http', '', 'example.org', undefined],
+    ['bearer', 'http', 'docs', 'docs', { Authorization: 'Bearer example-token' }],
+    ['header', 'sse', 'legacy', 'legacy', { 'X-API-Key': 'example-token' }],
+  ] as const)(
+    'registers a server with %s authentication from Settings',
+    async (mode, transport, name, expectedName, headers) => {
+      const registerMcpServer = vi.fn(async () => [expectedName])
+      vi.stubGlobal('nawaGeneralAgent', {
+        showMcpConfig: vi.fn(),
+        checkMcpConfig: vi.fn(),
+        registerMcpServer,
+      })
+      await openIntegrations({ status: async () => baseStatus() })
+      await click(buttonWithText('Add MCP server'))
+      const form = host.querySelector('form.set-agent-mcp-form')!
+      const setInput = async (selector: string, value: string) => {
+        const input = form.querySelector<HTMLInputElement>(selector)!
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+            input,
+            value,
+          )
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+      }
+      if (name) await setInput('input[placeholder="mcp-server"]', name)
+      await setInput('input[type="url"]', 'https://example.org/mcp')
+      const selects = form.querySelectorAll('select')
+      await act(async () => {
+        selects[0]!.value = transport
+        selects[0]!.dispatchEvent(new Event('change', { bubbles: true }))
+        selects[1]!.value = mode
+        selects[1]!.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      if (mode === 'header') await setInput('input[placeholder="X-API-Key"]', 'X-API-Key')
+      if (mode !== 'none') await setInput('input[type="password"]', 'example-token')
+      await click(buttonWithText('Save server'))
+      expect(registerMcpServer).toHaveBeenCalledWith({
+        name: expectedName,
+        url: 'https://example.org/mcp',
+        transport,
+        headers,
+      })
+      expect(host.textContent).toContain(`Enabled servers: ${expectedName}`)
+      expect(host.querySelector('.set-agent-mcp-section input[type="password"]')).toBeNull()
+    },
+  )
+
   it('reveals and validates the General Agent configuration only on request', async () => {
     const showMcpConfig = vi.fn(async () => {})
     const checkMcpConfig = vi.fn(async () => ['deepwiki'])

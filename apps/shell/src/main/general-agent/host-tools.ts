@@ -22,7 +22,7 @@ function parameters(properties: Record<string, object>, required: string[] = [])
 }
 
 const server = { type: 'string', minLength: 1, maxLength: 128 }
-const definitions = [
+const definitions = (regions: boolean, servers?: readonly AgentMcpServer[]) => [
   {
     name: 'record_output',
     description:
@@ -60,23 +60,41 @@ const definitions = [
   {
     name: 'mcp_list_tools',
     description:
-      'Omit server to list configured servers. Supply server to discover tools. Pass the returned cursor for another page, or tool and schemaOffset for a specific input schema.',
+      'Use server "*" or omit server to list configured servers. Use an exact server name to discover live tools, resources or prompts. A query without a server searches cached tools. Leave cursor and tool empty for the first page. Use a returned cursor for another page, or tool and schemaOffset for a specific input schema.',
     parameters: parameters({
-      server,
+      server: servers ? { type: 'string', enum: ['*', ...servers.map((s) => s.name)] } : server,
       cursor: { type: 'string' },
       tool: { type: 'string' },
       schemaOffset: { type: 'integer', minimum: 0 },
+      query: { type: 'string', maxLength: 120 },
+      kind: { type: 'string', enum: ['tools', 'resources', 'prompts'] },
     }),
   },
   {
     name: 'mcp_call_tool',
     description:
-      'Invoke a discovered tool on a configured MCP server. Use its exact name and input schema. Large results return a truncated preview and a task-owned resultId; use mcp_read_result or mcp_search_result to inspect the remaining content.',
+      'Invoke a discovered MCP tool by exact name and schema. Use mcp_read_result or mcp_search_result for truncated results.' +
+      (regions
+        ? ' For screenshots imageRegion selects source pixels. Map coordinates back using sourceRegion.'
+        : ''),
     parameters: parameters(
       {
         server,
         tool: { type: 'string', minLength: 1 },
         arguments: { type: 'object', additionalProperties: true },
+        ...(regions && {
+          imageRegion: {
+            type: 'object',
+            properties: {
+              x: { type: 'integer', minimum: 0 },
+              y: { type: 'integer', minimum: 0 },
+              width: { type: 'integer', minimum: 1 },
+              height: { type: 'integer', minimum: 1 },
+            },
+            required: ['x', 'y', 'width', 'height'],
+            additionalProperties: false,
+          },
+        }),
       },
       ['server', 'tool', 'arguments'],
     ),
@@ -113,7 +131,7 @@ const definitions = [
 
 /** Names only: checking a skill requirement never initializes a connection or executes a tool. */
 export const GENERAL_AGENT_HOST_TOOL_NAMES: readonly string[] = Object.freeze([
-  ...definitions.map(({ name }) => name),
+  ...definitions(false).map(({ name }) => name),
   ...generalMemoryDefinitions.map(({ name }) => name),
   ...taskDefinitions.map(({ name }) => name),
   'delegate_task',
@@ -131,6 +149,8 @@ export function createGeneralAgentHostTools(
     resultDirectory?: string
     servers?: readonly AgentMcpServer[]
     artifactChecks?: ArtifactCheckOptions
+    trackMcp?: (client: GeneralAgentMcpClient) => void
+    borrowMcp?: ConstructorParameters<typeof GeneralAgentMcpClient>[3]
   } = {},
 ): NonNullable<PiTurn['hostTools']> & { close(): Promise<void> } {
   let client: GeneralAgentMcpClient | undefined
@@ -142,7 +162,8 @@ export function createGeneralAgentHostTools(
     pendingClient ??= (async () => {
       const servers = configuredServers ?? (await readAgentMcpServers(directory))
       if (closed) throw new Error('General Agent tools expired when their task finished.')
-      client = new GeneralAgentMcpClient(servers, cwd, resultDirectory)
+      client = new GeneralAgentMcpClient(servers, cwd, resultDirectory, options.borrowMcp)
+      options.trackMcp?.(client)
       return client
     })().catch((error: unknown) => {
       pendingClient = undefined
@@ -153,7 +174,13 @@ export function createGeneralAgentHostTools(
     if (closed) throw new Error('General Agent tools expired when their task finished.')
     return active
   }
-  const registry = new ToolRegistry([...definitions, ...(native?.definitions ?? [])])
+  const regions =
+    supportsImages &&
+    (configuredServers?.some((server) => server.desktop || server.computer) ?? true)
+  const registry = new ToolRegistry([
+    ...definitions(regions, configuredServers),
+    ...(native?.definitions ?? []),
+  ])
   const nativeNames = new Set(native?.definitions.map((tool) => tool.name) ?? [])
   return {
     definitions: registry.list(),
@@ -220,13 +247,20 @@ export function createGeneralAgentHostTools(
           const mcp = await getClient(signal)
           signal.throwIfAborted()
           if (name === 'mcp_list_tools') {
-            if (input.server === undefined) {
-              if (
-                input.cursor !== undefined ||
-                input.tool !== undefined ||
-                input.schemaOffset !== undefined
-              )
+            // Some providers fill every optional field, even on first-page discovery.
+            const cursor = input.cursor === '' ? undefined : (input.cursor as string | undefined)
+            const tool = input.tool === '' ? undefined : (input.tool as string | undefined)
+            if (input.server === undefined || input.server === '*') {
+              if (cursor !== undefined || tool !== undefined || (input.schemaOffset ?? 0) !== 0)
                 throw new Error('Supply the server name to look up tools or use a cursor.')
+              if (
+                input.server === undefined &&
+                typeof input.query === 'string' &&
+                input.query.trim()
+              ) {
+                const matches = mcp.searchTools(input.query)
+                if (matches.length) return JSON.stringify(matches)
+              }
               const servers = mcp.listServers()
               return JSON.stringify(
                 servers.length
@@ -238,12 +272,16 @@ export function createGeneralAgentHostTools(
                     },
               )
             }
+            if (input.kind === 'resources' || input.kind === 'prompts')
+              return JSON.stringify(
+                await mcp.discover(String(input.server), input.kind, cursor, signal),
+              )
             return JSON.stringify(
               await mcp.listTools(
                 String(input.server),
-                input.cursor as string | undefined,
+                cursor,
                 signal,
-                input.tool as string | undefined,
+                tool,
                 input.schemaOffset as number | undefined,
               ),
             )
@@ -258,6 +296,7 @@ export function createGeneralAgentHostTools(
             (json) => {
               savedText = json
             },
+            input.imageRegion as import('./computer-image').Region | undefined,
           )
           const text = JSON.stringify(receipt)
           if (receipt.isError) throw new Error(text)

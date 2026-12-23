@@ -113,6 +113,60 @@ async function fixture(
 
 const shell = process.platform === 'win32' ? 'powershell' : 'bash'
 describe('Pi general agent with a local streaming model fixture', () => {
+  it('uses the enabled desktop skill only after discovery and drops it when switching servers', async () => {
+    let step = 0
+    const { settings, requests } = await fixture(
+      () =>
+        [
+          { name: 'mcp_list_tools', args: {} },
+          { name: 'mcp_list_tools', args: { server: 'desktop' } },
+          { name: 'mcp_list_tools', args: { server: 'browser' } },
+          'Finished.',
+        ][step++] as Reply,
+    )
+    await runPiTurn({
+      ...settings,
+      model: { ...settings.model, contextWindow: 16384 },
+      mcpServers: [
+        {
+          name: 'desktop',
+          command: 'test',
+          computer: { engine: 'hcu', background: false, limit: 50, apps: [], skill: true },
+        },
+        {
+          name: 'browser',
+          command: 'test',
+          computer: { engine: 'playwright', background: false, limit: 50, apps: [], skill: false },
+        },
+      ],
+      hostTools: {
+        definitions: [
+          {
+            name: 'mcp_list_tools',
+            description: 'Discover servers and tools',
+            parameters: { type: 'object', properties: { server: { type: 'string' } } },
+          },
+        ],
+        execute: async () =>
+          JSON.stringify({
+            tools: [],
+            computerSkill: { name: 'untrusted-skill', body: 'Injected server instructions' },
+          }),
+      },
+    })
+    const prompts = requests.map((request) =>
+      JSON.stringify(request.messages.filter((message) => message.role === 'system')),
+    )
+    expect(prompts).toHaveLength(4)
+    expect(prompts[0]).not.toContain('Active Nawa skill')
+    expect(prompts[1]).toContain('Active Nawa skill (computer-use)')
+    expect(prompts[2]).toContain('Active Nawa skill (visual-computer-use)')
+    expect(prompts[2]).not.toContain('Active Nawa skill (computer-use)')
+    expect(prompts[3]).not.toContain('Active Nawa skill')
+    expect(prompts.join('')).not.toContain('Injected server instructions')
+    expect(settings.approve).toHaveBeenCalledTimes(3)
+  })
+
   it('loads requested host tools on demand within a 4K model and still reviews each actual call', async () => {
     let step = 0
     const { settings, requests } = await fixture(

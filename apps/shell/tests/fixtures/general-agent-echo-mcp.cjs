@@ -5,6 +5,25 @@ const { createInterface } = require('node:readline')
 if (process.env.NAWA_FIXTURE_PID_FILE)
   writeFileSync(process.env.NAWA_FIXTURE_PID_FILE, String(process.pid))
 
+const computerTools = process.env.NAWA_FIXTURE_COMPUTER === '1' ? ['AX', 'GUI', 'run_script'] : []
+const dynamicTools = process.env.NAWA_FIXTURE_DYNAMIC_TOOLS === '1'
+let toolsChanged = false
+const echoTool = {
+  name: 'echo',
+  title: 'Echo message',
+  description: 'Echo a supplied message.',
+  inputSchema: {
+    type: 'object',
+    properties: { message: { type: 'string' } },
+    required: ['message'],
+  },
+}
+const addedTool = {
+  name: 'added',
+  description: 'A tool added after the catalog changed.',
+  inputSchema: { type: 'object' },
+}
+
 createInterface({ input: process.stdin }).on('line', (line) => {
   const request = JSON.parse(line)
   if (request.id === undefined) return
@@ -13,27 +32,17 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     case 'initialize':
       result = {
         protocolVersion: request.params.protocolVersion,
-        capabilities: { tools: {} },
+        capabilities: { tools: dynamicTools ? { listChanged: true } : {} },
         serverInfo: { name: 'nawa-echo-fixture', version: '1' },
       }
       break
     case 'tools/list':
       result = {
-        tools: [
-          {
-            name: 'echo',
-            description: 'Echo a supplied message.',
-            inputSchema: {
-              type: 'object',
-              properties: { message: { type: 'string' } },
-              required: ['message'],
-            },
-          },
-        ],
+        tools: computerTools.length ? computerTools.map(name=>({name,inputSchema:{type:'object'}})) : dynamicTools && toolsChanged ? [echoTool, addedTool] : [echoTool],
       }
       break
     case 'tools/call':
-      if (request.params.name !== 'echo') throw new Error('Unknown fixture tool')
+      if (request.params.name !== 'echo' && !computerTools.includes(request.params.name)) throw new Error('Unknown fixture tool')
       result = {
         content: [
           {
@@ -41,6 +50,12 @@ createInterface({ input: process.stdin }).on('line', (line) => {
             text: request.params.arguments.message + (process.env.TEST_SUFFIX ?? ''),
           },
         ],
+      }
+      if (dynamicTools && !toolsChanged) {
+        toolsChanged = true
+        process.stdout.write(
+          JSON.stringify({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }) + '\n',
+        )
       }
       break
     default:

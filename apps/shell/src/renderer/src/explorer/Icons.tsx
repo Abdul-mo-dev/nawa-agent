@@ -1,5 +1,6 @@
 import { FluentIcon } from '@nawa/ui'
-import nawaLogo from '../assets/nawa-logo.png'
+import nawaLogoMark from '../assets/nawa-logo-mark.png'
+import nawaLogoWide from '../assets/nawa-logo-wide.png'
 import type { CSSProperties } from 'react'
 
 const fluentExplorerIcons = {
@@ -179,14 +180,12 @@ export function DocumentIcon({
   )
 }
 
-/** Nawa emblem (the mark above the wordmark) for the workspace sidebar brand. */
-export function NawaIcon({ size = 24 }: { size?: number }) {
+/** Nawa brand logo for the workspace sidebar: wide wordmark when expanded, N mark when collapsed. */
+export function NawaBrandLogo({ collapsed = false }: { collapsed?: boolean }) {
   return (
     <img
-      className="nawa-icon"
-      src={nawaLogo}
-      width={size}
-      height={size}
+      className={`nawa-icon nawa-brand-logo ${collapsed ? 'is-mark' : 'is-wide'}`}
+      src={collapsed ? nawaLogoMark : nawaLogoWide}
       alt=""
       aria-hidden="true"
       draggable={false}

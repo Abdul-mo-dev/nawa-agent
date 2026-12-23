@@ -57,6 +57,8 @@ export interface McpRuntimeDeps {
 }
 
 export interface McpSettings {
+  bearerToken?: string
+  authLocked?: boolean
   enabled: boolean
   port: number
   /** headless create_docx (no UI) is exposed to clients; default off */
@@ -66,6 +68,7 @@ export interface McpSettings {
 }
 
 export interface McpStatus {
+  requiresToken?: boolean
   running: boolean
   enabled: boolean
   port: number
@@ -226,6 +229,7 @@ function ensureService(): McpServerService {
   if (!service) {
     service = new McpServerService({
       port: currentSettings.port,
+      bearerToken: currentSettings.bearerToken,
       // built per client session so concurrent clients do not share one
       // active editing session; the factory re-reads settings at connect time
       toolsFactory: buildTools,
@@ -252,17 +256,22 @@ export async function applyMcpSettings(settings: McpSettings): Promise<McpStatus
   const next = normalize(settings)
   const wasRunning = service?.isRunning() ?? false
   // both comparisons read the OLD settings: they must happen before currentSettings is overwritten
+  const tokenChanged = next.bearerToken !== currentSettings.bearerToken
   const portChanged = next.port !== currentSettings.port
   const backgroundChanged = next.background !== currentSettings.background
   currentSettings = next
 
+  if (tokenChanged) {
+    await service?.stop()
+    service = null
+  }
   if (!next.enabled) {
     await service?.stop()
     return mcpStatus()
   }
   // a background flip changes the exposed tool list, so live sessions must be
   // dropped and rebuilt — same treatment as a port change
-  if (!wasRunning) {
+  if (!wasRunning || tokenChanged) {
     await ensureService().start(next.port)
   } else if (portChanged || backgroundChanged) {
     await service?.stop()
@@ -284,6 +293,10 @@ export function mcpStatus(): McpStatus {
   const running = service?.isRunning() ?? false
   return {
     running,
+    ...((currentSettings.bearerToken || currentSettings.authLocked) && { requiresToken: true }),
+    ...(currentSettings.authLocked && {
+      error: 'Unlock the keychain or replace the MCP bearer token.',
+    }),
     enabled: currentSettings.enabled,
     port: currentSettings.port,
     background: currentSettings.background,
@@ -307,6 +320,8 @@ function normalize(settings: McpSettings): McpSettings {
       : DEFAULT_MCP_PORT
   return {
     enabled: settings.enabled === true,
+    bearerToken: settings.bearerToken,
+    authLocked: settings.authLocked,
     port,
     background: settings.background === true,
     logging: settings.logging === true,

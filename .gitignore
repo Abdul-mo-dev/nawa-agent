@@ -41,6 +41,7 @@ __pycache__/
 # Generated offline activation helper. The public authority JSON is tracked;
 # administrator private keys live outside this checkout and are never packaged.
 /apps/shell/build/offline-license/
+/apps/shell/build/computer-use/
 *.nawa-license
 *.nawa-request
 issuer-private.*

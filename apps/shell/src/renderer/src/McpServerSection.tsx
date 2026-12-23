@@ -1,3 +1,4 @@
+import { mcpLabels } from './general-agent/mcp-labels'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -15,9 +16,16 @@ import { settingsCopy } from './settings-copy'
  * mcp.json snippet a client needs to reach the local server. Named apart from
  * the stdio `Nawa` entry (part A) so both can live in one config file.
  */
-export function mcpConfigExample(port: string): string {
+export function mcpConfigExample(port: string, required = false): string {
   return JSON.stringify(
-    { mcpServers: { 'nawa-editor': { url: `http://127.0.0.1:${port}/mcp` } } },
+    {
+      mcpServers: {
+        'nawa-editor': {
+          url: `http://127.0.0.1:${port}/mcp`,
+          ...(required && { headers: { Authorization: 'Bearer <token>' } }),
+        },
+      },
+    },
     null,
     2,
   )
@@ -67,6 +75,8 @@ function CopyTextButton({ t, text }: { t: TFunc; text: string }) {
 export function McpServerSection({ t }: { t: TFunc }) {
   const { lang } = useI18n()
   const visible = useContext(PanelVisibility)
+  const [token, setToken] = useState('')
+  const [required, setRequired] = useState(false)
   const [running, setRunning] = useState(false)
   const [enabled, setEnabled] = useState(false)
   const [port, setPort] = useState('3093')
@@ -91,6 +101,7 @@ export function McpServerSection({ t }: { t: TFunc }) {
 
   const takeStatus = (s: McpStatus) => {
     setRunning(s.running)
+    setRequired(!!s.requiresToken)
     setEnabled(s.enabled)
     setPort(String(s.port))
     savedPort.current = String(s.port)
@@ -120,6 +131,7 @@ export function McpServerSection({ t }: { t: TFunc }) {
    * port or the exposed tool set changes.
    */
   const apply = (patch: {
+    token?: string | null
     enabled?: boolean
     port?: number
     background?: boolean
@@ -129,12 +141,16 @@ export function McpServerSection({ t }: { t: TFunc }) {
     setError('')
     void window.aiOffice
       .setMcpSettings({
+        ...(patch.token !== undefined && { token: patch.token }),
         enabled: patch.enabled ?? enabled,
         port: patch.port ?? (Number(port) || 3093),
         background: patch.background ?? background,
         logging: patch.logging ?? logging,
       })
-      .then(takeStatus)
+      .then((s) => {
+        takeStatus(s)
+        if (!s.error) setToken('')
+      })
       .catch((cause) => setError(cause instanceof Error ? cause.message : String(cause)))
       .finally(() => setSaving(false))
   }
@@ -189,6 +205,31 @@ export function McpServerSection({ t }: { t: TFunc }) {
         />
       </div>
       <div className="set-field">
+        <label className="set-field-stack">
+          {mcpLabels[lang].token} {required ? '✓' : ''}
+          <input
+            type="password"
+            className="set-input"
+            placeholder="16–512"
+            autoComplete="off"
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+          />
+        </label>
+        <button
+          className="set-btn"
+          disabled={saving || !/^[-a-zA-Z0-9._~+/=]{16,512}$/.test(token)}
+          onClick={() => apply({ token })}
+        >
+          {mcpLabels[lang].save}
+        </button>
+        {required && (
+          <button className="set-btn" disabled={saving} onClick={() => apply({ token: null })}>
+            {mcpLabels[lang].clear}
+          </button>
+        )}
+      </div>
+      <div className="set-field">
         <div className="set-field-text">
           <div className="set-field-stack">
             <label className="set-field-label" htmlFor="set-mcp-port">
@@ -239,9 +280,9 @@ export function McpServerSection({ t }: { t: TFunc }) {
             <div className="set-field-label">{t('setMcpConfig')}</div>
             <div className="set-field-desc">{t('setMcpConfigDesc')}</div>
           </div>
-          <CopyTextButton t={t} text={mcpConfigExample(port)} />
+          <CopyTextButton t={t} text={mcpConfigExample(port, required)} />
         </div>
-        <pre className="set-code">{mcpConfigExample(port)}</pre>
+        <pre className="set-code">{mcpConfigExample(port, required)}</pre>
       </div>
 
       <details className="set-intg-details set-mcp-advanced">

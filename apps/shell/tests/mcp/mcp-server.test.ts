@@ -259,3 +259,41 @@ describe('MCP server core', () => {
     await b.close()
   })
 })
+
+it('authenticates all routes and bounds sessions across both transports until idle expiration', async () => {
+  const port = await freePort()
+  service = new McpServerService({
+    port,
+    tools: TOOLS,
+    bearerToken: 'test-token',
+    maxSessions: 1,
+    idleTimeoutMs: 400,
+  })
+  await service.start()
+  const base = service.getUrl()
+  const headers = { Authorization: 'Bearer test-token' }
+  for (const path of ['/health', '/sse', '/messages', '/mcp']) {
+    expect((await fetch(base + path)).status).toBe(401)
+  }
+  const client = new Client({ name: 'test', version: '1' })
+  const transport = new StreamableHTTPClientTransport(new URL(base + '/mcp'), {
+    requestInit: { headers },
+  })
+  try {
+    await client.connect(transport)
+    expect((await fetch(base + '/sse', { headers })).status).toBe(429)
+    await new Promise((resolve) => setTimeout(resolve, 950))
+    expect(
+      (
+        await fetch(base + '/mcp', {
+          headers: { ...headers, 'mcp-session-id': transport.sessionId! },
+        })
+      ).status,
+    ).toBe(404)
+    const response = await fetch(base + '/sse', { headers })
+    expect(response.status).toBe(200)
+    await response.body?.cancel()
+  } finally {
+    await client.close()
+  }
+})

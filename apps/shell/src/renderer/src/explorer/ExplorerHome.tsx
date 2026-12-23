@@ -43,7 +43,7 @@ import { FilePreview } from '../FilePreview'
 import { collectFolderFiles, folderChecks } from './folder-selection'
 import { DirectoryTree } from './Tree'
 import { FileList } from './FileList'
-import { FolderGlyph, Icon, NawaIcon } from './Icons'
+import { FolderGlyph, Icon, NawaBrandLogo } from './Icons'
 import { Dialog, Menu, Splitter, useEditorSlot } from './Controls'
 import type { MenuAction } from './Controls'
 import { useDirectories } from './useDirectories'
@@ -1957,9 +1957,8 @@ export function ExplorerHome({ editorTab }: Props) {
                 role="img"
                 aria-label="Nawa"
               >
-                <NawaIcon size={28} />
+                <NawaBrandLogo collapsed={navigationIsCollapsed} />
               </span>
-              <span className="ex-sidebar-wordmark">Nawa</span>
             </button>
             <button
               type="button"

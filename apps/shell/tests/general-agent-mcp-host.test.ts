@@ -120,6 +120,53 @@ it('uses a defensive task snapshot of MCP configuration and never reloads change
   expect(result.text).not.toContain('private-config-marker')
 })
 
+it('lists task servers with provider-filled defaults, then discovers tools by exact name', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nawa-mcp-discovery-'))
+  cleanup.push(() => rm(directory, { recursive: true, force: true }))
+  const servers = [
+    {
+      name: 'playwright',
+      command: process.execPath,
+      args: [fileURLToPath(new URL('./fixtures/general-agent-echo-mcp.cjs', import.meta.url))],
+      env: { PRIVATE_CONFIG: 'credential-marker' },
+    },
+    { name: 'hybrid-computer-use', command: 'never-launch-this' },
+  ]
+  const host = createGeneralAgentHostTools(
+    directory,
+    directory,
+    defaultAiSettings,
+    false,
+    undefined,
+    { servers },
+  )
+  cleanup.push(() => host.close())
+  const signal = new AbortController().signal
+  const list = async (input: Record<string, unknown>) =>
+    JSON.parse(String(await host.execute({ id: 'list', name: 'mcp_list_tools', input }, signal)))
+  const defaults = { cursor: '', tool: '', schemaOffset: 0, kind: 'tools', query: 'browser' }
+  const expected = { servers: [{ name: 'playwright' }, { name: 'hybrid-computer-use' }] }
+  expect(await list({ ...defaults, server: '*' })).toMatchObject(expected)
+  expect(await list(defaults)).toMatchObject(expected)
+  expect(await list({ ...defaults, server: 'playwright', query: '' })).toMatchObject({
+    tools: expect.arrayContaining([expect.objectContaining({ name: 'echo' })]),
+  })
+  expect(await list({ query: 'echo' })).toMatchObject([{ name: 'echo', server: 'playwright' }])
+  const discovery = host.definitions.find((tool) => tool.name === 'mcp_list_tools')
+  expect(discovery?.parameters).toMatchObject({
+    properties: { server: { enum: ['*', 'playwright', 'hybrid-computer-use'] } },
+  })
+  expect(JSON.stringify(host.definitions)).not.toContain('credential-marker')
+  await expect(list({ server: 'other' })).rejects.toThrow(/Unknown MCP server/)
+  await expect(list({ server: '*', cursor: 'invalid' })).rejects.toThrow(/server name/)
+  await expect(
+    host.execute(
+      { id: 'call', name: 'mcp_call_tool', input: { server: '*', tool: 'echo', arguments: {} } },
+      signal,
+    ),
+  ).rejects.toThrow(/Unknown MCP server/)
+})
+
 it('does not initialize a late MCP client after the task closes', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nawa-mcp-dispose-'))
   cleanup.push(() => rm(directory, { recursive: true, force: true }))

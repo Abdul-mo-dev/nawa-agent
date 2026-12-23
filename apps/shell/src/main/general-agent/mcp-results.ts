@@ -38,6 +38,28 @@ function boundary(text: string, position: number) {
   return position
 }
 
+async function pruneResults(root: string) {
+  if (!(await lstat(root).catch(() => undefined))?.isDirectory()) return
+  // Only our own stale task folders are eligible. Live stores in this process are never pruned.
+  const deadline = Date.now() - ABANDONED_MS
+  for (const entry of await readdir(root, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !/^task-[A-Za-z0-9]+$/.test(entry.name)) continue
+    const path = join(root, entry.name)
+    if (activeDirectories.has(path)) continue
+    const stat = await lstat(path).catch(() => undefined)
+    if (stat?.isDirectory() && stat.mtimeMs < deadline)
+      await rm(path, { recursive: true, force: true }).catch(() => {})
+  }
+}
+export async function sweepMcpResults(directory: string) {
+  const sessions = join(directory, 'sessions')
+  if (!(await lstat(sessions).catch(() => undefined))?.isDirectory()) return
+  for (const entry of await readdir(sessions, { withFileTypes: true })) {
+    if (entry.isDirectory())
+      await pruneResults(join(sessions, entry.name, 'mcp-results')).catch(() => {})
+  }
+}
+
 /** A live task owns its opaque handles. No handle is resolved by constructing a path from input. */
 export class McpResultStore {
   private readonly root: string
@@ -85,16 +107,7 @@ export class McpResultStore {
     const root = await lstat(this.root)
     if (!root.isDirectory() || root.isSymbolicLink())
       throw new Error('Unavailable result directory.')
-    // Only our own stale task folders are eligible. Live stores in this process are never pruned.
-    const deadline = Date.now() - ABANDONED_MS
-    for (const entry of (await readdir(this.root, { withFileTypes: true })).slice(0, 256)) {
-      if (!entry.isDirectory() || !/^task-[A-Za-z0-9]+$/.test(entry.name)) continue
-      const path = join(this.root, entry.name)
-      if (activeDirectories.has(path)) continue
-      const stat = await lstat(path).catch(() => undefined)
-      if (stat?.isDirectory() && stat.mtimeMs < deadline)
-        await rm(path, { recursive: true, force: true }).catch(() => {})
-    }
+    await pruneResults(this.root)
     this.directory = await mkdtemp(join(this.root, 'task-'))
     activeDirectories.add(this.directory)
     return this.directory

@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { beforeEach, afterEach, it, expect, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -40,7 +41,8 @@ afterEach(() => {
   closeApplicationRunCoordinator()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
-  rmSync(directory, { force: true, recursive: true })
+  // Windows can briefly retain a cancelled child process's working directory after exit.
+  rmSync(directory, { force: true, recursive: true, maxRetries: 5, retryDelay: 150 })
 })
 
 function shell(authorizeFolder?: (folder: string) => Promise<string>) {
@@ -92,6 +94,13 @@ it('limits native Settings to MCP configuration without taking chat ownership', 
   const chat = await call('create')
   const event = { sender: settings, senderFrame: settings.mainFrame }
   await expect(handler(event, 'checkMcpConfig')).resolves.toEqual([])
+  await expect(
+    handler(event, 'registerMcpServer', {
+      name: 'docs',
+      url: 'https://example.org/mcp',
+      transport: 'http',
+    }),
+  ).resolves.toEqual(['docs'])
   await handler(event, 'showMcpConfig')
   expect(mocks.showItemInFolder).toHaveBeenCalledWith(join(directory, 'general-agent', 'mcp.json'))
   expect(settings.listenerCount('destroyed')).toBe(0)
@@ -103,7 +112,7 @@ it('limits native Settings to MCP configuration without taking chat ownership', 
   expect(home.send).toHaveBeenCalled()
   expect(settings.send).not.toHaveBeenCalled()
   closeHome()
-  await expect(handler(event, 'checkMcpConfig')).resolves.toEqual([])
+  await expect(handler(event, 'checkMcpConfig')).resolves.toEqual(['docs'])
 })
 
 it('rejects child frames and navigated native Settings pages for MCP configuration', async () => {
@@ -114,9 +123,69 @@ it('rejects child frames and navigated native Settings pages for MCP configurati
   ).rejects.toThrow('desktop workspace')
   settings.mainFrame.url = 'http://localhost:5199/other.html#settings'
   await expect(handler(event, 'checkMcpConfig')).rejects.toThrow('desktop workspace')
+  await expect(
+    handler(event, 'registerMcpServer', {
+      name: 'docs',
+      url: 'https://example.org/mcp',
+      transport: 'http',
+    }),
+  ).rejects.toThrow('desktop workspace')
   expect(mocks.app.getPath).not.toHaveBeenCalled()
   expect(mocks.showItemInFolder).not.toHaveBeenCalled()
 })
+
+it('installs a local command from native Settings and manages its launch preference and process', async () => {
+  const { settings, handler } = shell()
+  const event = { sender: settings, senderFrame: settings.mainFrame }
+  const fixture = fileURLToPath(new URL('./fixtures/general-agent-echo-mcp.cjs', import.meta.url))
+  await expect(
+    handler(event, 'registerMcpServer', {
+      name: 'local',
+      transport: 'stdio',
+      source: 'command',
+      command: process.execPath,
+      args: [fixture],
+      autoLaunch: false,
+    }),
+  ).resolves.toEqual(['local'])
+  await expect(handler(event, 'localMcpServers')).resolves.toEqual([
+    { name: 'local', running: true, autoLaunch: false },
+  ])
+  await expect(handler(event, 'stopMcpServer', 'local')).resolves.toEqual([
+    { name: 'local', running: false, autoLaunch: false },
+  ])
+  await expect(handler(event, 'setMcpAutoLaunch', 'local', true)).resolves.toEqual([
+    { name: 'local', running: false, autoLaunch: true },
+  ])
+  await expect(handler(event, 'launchMcpServer', 'local')).resolves.toEqual([
+    { name: 'local', running: true, autoLaunch: true },
+  ])
+  await handler(event, 'stopMcpServer', 'local')
+})
+
+it('cancels an in-progress local installation without registering it', async () => {
+  const { settings, handler } = shell()
+  const event = { sender: settings, senderFrame: settings.mainFrame }
+  const pidFile = join(directory, 'pending.pid')
+  const registration = handler(event, 'registerMcpServer', {
+    name: 'pending',
+    transport: 'stdio',
+    source: 'command',
+    command: process.execPath,
+    args: [
+      '-e',
+      `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000)`,
+    ],
+    autoLaunch: false,
+  })
+  const rejected = expect(registration).rejects.toThrow('Launch cancelled')
+  await vi.waitFor(() => expect(existsSync(pidFile)).toBe(true), { timeout: 5000 })
+  const pid = Number(readFileSync(pidFile, 'utf8'))
+  await expect(handler(event, 'stopMcpServer', 'pending')).resolves.toEqual([])
+  await rejected
+  await expect(handler(event, 'checkMcpConfig')).resolves.toEqual([])
+  await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 5000 })
+}, 10000)
 
 it('keeps a preparing task usable when Settings prevents quitting', async () => {
   const authorization = deferred<string>()

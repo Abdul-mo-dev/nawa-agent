@@ -1,6 +1,6 @@
 import { NAWA } from '@nawa/branding'
 // Modified for Nawa: product branding and upgrade compatibility.
-import { randomUUID } from 'node:crypto'
+import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { Socket } from 'node:net'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -44,6 +44,9 @@ export interface McpServerOptions {
   logger?: (message: string) => void
   /** reported to clients in the initialize handshake; defaults to the app version when wired */
   version?: string
+  bearerToken?: string
+  maxSessions?: number
+  idleTimeoutMs?: number
   /** EADDRINUSE retry tuning (exposed so tests do not wait out the backoff) */
   maxListenAttempts?: number
   listenRetryDelayMs?: number
@@ -54,6 +57,11 @@ const LISTEN_RETRY_DELAY_MS = 1500
 const MAX_BODY_BYTES = 32 * 1024 * 1024
 
 export class McpServerService {
+  private readonly lastUsed = new Map<string, number>()
+  private readonly limit: number
+  private readonly idleMs: number
+  private readonly token?: Buffer
+  private expiry?: ReturnType<typeof setInterval>
   private readonly tools: McpToolDefinition[]
   private readonly toolsFactory?: () => McpToolDefinition[]
   private readonly logger: (message: string) => void
@@ -74,6 +82,9 @@ export class McpServerService {
   private lifecycleGeneration = 0
 
   constructor(options: McpServerOptions) {
+    this.token = options.bearerToken ? Buffer.from('Bearer ' + options.bearerToken) : undefined
+    this.limit = options.maxSessions ?? 100
+    this.idleMs = options.idleTimeoutMs ?? 30 * 60 * 1000
     this.tools = options.tools ?? []
     this.toolsFactory = options.toolsFactory
     this.port = options.port
@@ -141,11 +152,39 @@ export class McpServerService {
     })
   }
 
+  private reserve(res: ServerResponse) {
+    this.expire()
+    if (this.sessionServers.size < this.limit) return true
+    this.json(res, 429, { error: 'MCP session limit reached.' })
+    return false
+  }
+
+  private expire() {
+    const threshold = Date.now() - this.idleMs
+    for (const [id, at] of this.lastUsed) {
+      if (at > threshold) continue
+      this.lastUsed.delete(id)
+      const server = this.sessionServers.get(id)
+      this.sessionServers.delete(id)
+      this.streamableTransports.delete(id)
+      this.legacyTransports.delete(id)
+      void server?.close().catch(() => {})
+    }
+  }
+
   private async route(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', `http://127.0.0.1:${this.port}`)
-    // DNS-rebinding defense: the server has no auth, so only loopback host
+    // DNS-rebinding defense: always require loopback host
     // headers are accepted. Requests without an Origin (curl, local CLI) pass.
     if (!this.checkHost(req, res) || !this.checkOrigin(req, res)) return
+
+    if (this.token) {
+      const supplied = Buffer.from(req.headers.authorization ?? '')
+      if (supplied.length !== this.token.length || !timingSafeEqual(supplied, this.token)) {
+        res.setHeader('WWW-Authenticate', 'Bearer')
+        return this.json(res, 401, { error: 'Invalid or missing bearer token.' })
+      }
+    }
 
     if (url.pathname === '/health' && req.method === 'GET') {
       return this.json(res, 200, {
@@ -192,6 +231,7 @@ export class McpServerService {
         })
         return
       }
+      this.lastUsed.set(sessionId!, Date.now())
       await transport.handleRequest(req, res)
       return
     }
@@ -219,7 +259,9 @@ export class McpServerService {
     }
 
     let transport = existing
+    if (existing && sessionId) this.lastUsed.set(sessionId, Date.now())
     if (!transport) {
+      if (!this.reserve(res)) return
       const newSessionId = sessionId ?? randomUUID()
       const created: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
         sessionIdGenerator: () => newSessionId,
@@ -230,15 +272,18 @@ export class McpServerService {
       created.onclose = () => {
         this.streamableTransports.delete(newSessionId)
         this.sessionServers.delete(newSessionId)
+        this.lastUsed.delete(newSessionId)
       }
       this.streamableTransports.set(newSessionId, created)
       const server = this.createSessionServer()
       this.sessionServers.set(newSessionId, server)
+      this.lastUsed.set(newSessionId, Date.now())
       try {
         await server.connect(created)
       } catch (error) {
         this.streamableTransports.delete(newSessionId)
         this.sessionServers.delete(newSessionId)
+        this.lastUsed.delete(newSessionId)
         throw error
       }
       transport = created
@@ -248,6 +293,7 @@ export class McpServerService {
   }
 
   private async handleLegacySse(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (!this.reserve(res)) return
     res.setHeader('content-type', 'text/event-stream')
     res.setHeader('cache-control', 'no-cache')
     res.setHeader('connection', 'keep-alive')
@@ -271,12 +317,14 @@ export class McpServerService {
       clearInterval(heartbeat)
       this.legacyTransports.delete(sessionId)
       this.sessionServers.delete(sessionId)
+      this.lastUsed.delete(sessionId)
     }
     res.on('close', cleanup)
     res.on('error', cleanup)
 
     const server = this.createSessionServer()
     this.sessionServers.set(sessionId, server)
+    this.lastUsed.set(sessionId, Date.now())
     try {
       await server.connect(transport)
     } catch (error) {
@@ -307,6 +355,7 @@ export class McpServerService {
     const body = read.body
     // express.json() would have consumed the stream; passing the parsed body
     // keeps the SDK from re-reading an exhausted request
+    if (this.sessionServers.has(sessionId)) this.lastUsed.set(sessionId, Date.now())
     await transport.handlePostMessage(req, res, body)
   }
 
@@ -430,7 +479,7 @@ export class McpServerService {
         reject(error)
       })
 
-      // loopback only: the server is unauthenticated, so it must never be
+      // Loopback only. The service must never be
       // reachable from another machine
       server.listen(this.port, '127.0.0.1', () => {
         if (generation !== this.lifecycleGeneration) {
@@ -441,6 +490,8 @@ export class McpServerService {
         }
         settled = true
         this.httpServer = server
+        this.expiry = setInterval(() => this.expire(), Math.min(this.idleMs, 60000))
+        this.expiry.unref()
         resolve()
       })
     })
@@ -452,6 +503,8 @@ export class McpServerService {
   }
 
   async stop(): Promise<void> {
+    clearInterval(this.expiry)
+    this.lastUsed.clear()
     ++this.lifecycleGeneration
     if (!this.httpServer) {
       this.running = false

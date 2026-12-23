@@ -1101,6 +1101,58 @@
   gap: 8px;
 }
 
+.set-agent-mcp-section .set-intg-actions {
+  flex-wrap: wrap;
+}
+
+.set-agent-mcp-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-6);
+}
+
+.set-agent-mcp-form fieldset {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  border: 0;
+}
+
+.set-agent-mcp-form .set-input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.set-agent-mcp-env {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.set-agent-mcp-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.set-agent-mcp-local {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
 .set-intg-details {
   margin-top: 10px;
 }
@@ -1274,4 +1326,43 @@
 .set-ai-endpoint-row .set-dd {
   flex: 1;
   min-width: 0;
+}
+
+.set-agent-mcp-card {
+  display: grid;
+  gap: 8px;
+  padding-block: 12px;
+  border-block-start: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.set-agent-mcp-card .set-intg-actions { flex-wrap: wrap; }
+.set-agent-mcp-card summary { cursor: pointer; }
+.set-agent-mcp-tools { max-height: 240px; overflow: auto; font-size: 12px; }
+
+.set-computer {
+  margin-block: 18px;
+  padding: 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-6);
+  overflow-wrap: anywhere;
+}
+.set-computer .set-intg-sub { margin: 0 0 4px; }
+.set-computer-list { display: grid; margin-top: 12px; }
+.set-computer-engine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  justify-content: space-between;
+  padding-block: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+.set-computer-engine:last-child { padding-bottom: 0; }
+.set-computer-engine .set-field-stack { flex: 1 1 240px; }
+.set-computer .set-btn {
+  max-width: 100%;
+  min-height: 28px;
+  height: auto;
+  padding-block: 5px;
+  white-space: normal;
 }

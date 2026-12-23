@@ -4,6 +4,7 @@ import { chatOutputGuidance } from '../../shared/chat-output-guidance'
 import type { AgentRuntimeContext } from '../../shared/general-agent-context'
 import type { AgentModelRetry } from '../../shared/general-agent-outcome'
 import type { AgentMcpServer } from './mcp-config'
+import { computerSkillForRequest } from './computer-skills'
 import workerPath from './pi-worker.mjs?asset'
 
 export interface PiModel {
@@ -99,7 +100,7 @@ export async function runPiTurn({
   onUsage,
   hostTools,
   resources: _resources,
-  mcpServers: _mcpServers,
+  mcpServers,
   ...workerData
 }: PiTurn): Promise<void> {
   signal.throwIfAborted()
@@ -192,6 +193,8 @@ export async function runPiTurn({
                     kind: 'result',
                     id: message.id,
                     ok,
+                    computerSkill:
+                      ok && request ? computerSkillForRequest(mcpServers, request) : undefined,
                     ...(typeof result === 'string'
                       ? { text: result }
                       : { text: result.text, images: result.images }),

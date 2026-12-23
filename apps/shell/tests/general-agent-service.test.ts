@@ -665,3 +665,36 @@ it('keeps older active approvals in the bounded navigation list and protects the
     now.mockRestore()
   }
 })
+
+it('requires the reviewer to acknowledge every computer action in a batch', async () => {
+  let allowed = false
+  const agent = service(async (turn) => {
+    allowed = await turn.approve({
+      id: 'batch',
+      name: 'mcp_call_tool',
+      input: {
+        server: 'desktop',
+        tool: 'GUI',
+        arguments: { actions: [{ type: 'click' }, { type: 'type', text: 'private input' }] },
+      },
+    })
+    turn.onTool({ id: 'batch', name: 'mcp_call_tool', phase: 'end', text: 'private screen' })
+  })
+  const id = store.create()
+  agent.send(id, 'Task', '', undefined, undefined, {
+    model,
+    mcpServers: [{ name: 'desktop', command: process.execPath, desktop: true }],
+  })
+  await vi.waitFor(() => expect(agent.get(id).approvals).toHaveLength(1))
+  const review = agent.get(id).approvals[0]
+  expect(review.computerSteps).toHaveLength(2)
+  expect(() => agent.decide(id, review.id, true)).toThrow('Review each')
+  expect(() => agent.decide(id, review.id, true, false, [0, 0])).toThrow('Review each')
+  agent.decide(id, review.id, true, false, [0, 1])
+  await vi.waitFor(() => expect(allowed).toBe(true))
+  const entry = agent.get(id).entries.find((e) => e.tool === 'mcp_call_tool')!
+  const details = store.getToolDetails(id, entry.id)
+  expect(details.input).toContain('GUI')
+  expect(details.input).not.toContain('private input')
+  expect(details.output).not.toContain('private screen')
+})

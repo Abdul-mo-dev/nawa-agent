@@ -21,8 +21,17 @@ const api: GeneralAgentApi = {
   setScheduleEnabled: (id, enabled) => invoke('setScheduleEnabled', id, enabled),
   deleteSchedule: (id) => invoke('deleteSchedule', id),
   runSchedule: (id) => invoke('runSchedule', id),
+  pickComputerApp: () => invoke('pickComputerApp'),
+  computerStatus: () => invoke('computerStatus'),
+  mcpInventory: () => invoke('mcpInventory'),
+  manageMcp: (input) => invoke('manageMcp', input),
   showMcpConfig: () => invoke('showMcpConfig'),
   checkMcpConfig: () => invoke('checkMcpConfig'),
+  registerMcpServer: (input) => invoke('registerMcpServer', input),
+  localMcpServers: () => invoke('localMcpServers'),
+  launchMcpServer: (name) => invoke('launchMcpServer', name),
+  stopMcpServer: (name) => invoke('stopMcpServer', name),
+  setMcpAutoLaunch: (name, enabled) => invoke('setMcpAutoLaunch', name, enabled),
   list: () => invoke('list'),
   query: (input) => invoke('query', input),
   listFolders: (input) => invoke('listFolders', input),
@@ -46,10 +55,12 @@ const api: GeneralAgentApi = {
         : invoke('send', id, prompt, modelId, resources),
   stop: (id) => invoke('stop', id),
   retrySave: (id) => invoke('retrySave', id),
-  decide: (id, approvalId, allow, repeat) =>
-    repeat
-      ? invoke('decide', id, approvalId, allow, true)
-      : invoke('decide', id, approvalId, allow),
+  decide: (id, approvalId, allow, repeat, reviewed) =>
+    reviewed
+      ? invoke('decide', id, approvalId, allow, false, reviewed)
+      : repeat
+        ? invoke('decide', id, approvalId, allow, true)
+        : invoke('decide', id, approvalId, allow),
   tasks: () => invoke('tasks'),
   recovery: (id, turnId) => invoke('recovery', id, turnId),
   stopCommand: (id, jobId) => invoke('stopCommand', id, jobId),

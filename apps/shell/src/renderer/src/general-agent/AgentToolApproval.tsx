@@ -1,3 +1,4 @@
+import { computerLabels } from './computer-labels'
 import { useEffect, useMemo, useState } from 'react'
 import type { AgentApproval } from '../../../shared/general-agent-api'
 import { isMemoryTool } from '@nawa/agent-core'
@@ -177,7 +178,7 @@ export function AgentToolApproval({
   approval: AgentApproval
   cwd: string
   disabled?: boolean
-  onDecision: (allow: boolean, repeat?: boolean) => void
+  onDecision: (allow: boolean, repeat?: boolean, reviewed?: number[]) => void
   onError: (message: string) => void
 }) {
   const { lang } = useI18n()
@@ -192,6 +193,7 @@ export function AgentToolApproval({
     ['verify_project', task.verifyCommand],
   ])
   const action = useMemo(() => presentation(approval), [approval])
+  const [checked, setChecked] = useState<number[]>([])
   const [detailsOpen, setDetailsOpen] = useState(action.open)
   const [accountLabel, setAccountLabel] = useState<string>()
   useEffect(() => {
@@ -243,6 +245,27 @@ export function AgentToolApproval({
               {t.folder} · <bdi>{visibleText(cwd)}</bdi>
             </div>
           )}
+        {approval.computerSteps && (
+          <fieldset className="pi-computer-steps">
+            <legend>{computerLabels[lang].review}</legend>
+            {approval.computerSteps.map((step, index) => (
+              <label key={index}>
+                <input
+                  type="checkbox"
+                  disabled={disabled}
+                  checked={checked.includes(index)}
+                  onChange={(e) =>
+                    setChecked(
+                      e.target.checked ? [...checked, index] : checked.filter((i) => i !== index),
+                    )
+                  }
+                />
+                <span>{index + 1}</span>
+                <pre dir="ltr">{visibleText(step)}</pre>
+              </label>
+            ))}
+          </fieldset>
+        )}
         <details
           className="pi-approval-details"
           open={detailsOpen}
@@ -276,8 +299,21 @@ export function AgentToolApproval({
             type="button"
             key={String(allow)}
             className={allow ? 'ex-primary' : 'ex-secondary'}
-            disabled={disabled}
-            onClick={() => onDecision(allow)}
+            disabled={
+              disabled ||
+              (allow &&
+                !!approval.computerSteps &&
+                checked.length !== approval.computerSteps.length)
+            }
+            onClick={() =>
+              allow && approval.computerSteps
+                ? onDecision(
+                    true,
+                    false,
+                    [...checked].sort((a, b) => a - b),
+                  )
+                : onDecision(allow)
+            }
           >
             {allow ? t.allow : t.deny}
           </button>

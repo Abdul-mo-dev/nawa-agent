@@ -57,6 +57,20 @@ it('keeps specialist definitions across restarts and isolates existing chats fro
     const restrictedChat = store.create(restricted.id)
     expect(store.saveSpecialist(role, restricted.id).capabilities).toEqual([])
     store.deleteSpecialist(restricted.id)
+    const scoped = store.saveSpecialist({
+      ...role,
+      capabilities: ['mcp'],
+      mcpAccess: { echo: ['echo'] },
+    })
+    const scopedChat = store.create(scoped.id)
+    expect(store.mcpAccess(scopedChat)).toEqual({ echo: ['echo'] })
+    store.saveSpecialist({ ...role, mcpAccess: {} }, scoped.id)
+    expect(store.mcpAccess(scopedChat)).toEqual({ echo: ['echo'] })
+    expect(store.mcpAccess(store.create(scoped.id))).toEqual({})
+    expect(() => store.saveSpecialist({ ...role, mcpAccess: { echo: true } })).toThrow(
+      'MCP permissions',
+    )
+    store.deleteSpecialist(scoped.id)
     const agent = store.saveSpecialist(role)
     const chat = store.create(agent.id)
     store.close()

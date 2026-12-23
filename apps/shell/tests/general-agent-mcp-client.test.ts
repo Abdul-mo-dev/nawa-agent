@@ -1,10 +1,13 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
-import { createServer, type RequestListener } from 'node:http'
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { createServer, type RequestListener, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it, vi } from 'vitest'
 import { GeneralAgentMcpClient } from '../src/main/general-agent/mcp-client'
+import { ManualMcpSessions } from '../src/main/general-agent/mcp-runtime'
+
+const echoFixture = fileURLToPath(new URL('./fixtures/general-agent-echo-mcp.cjs', import.meta.url))
 
 const cleanup: (() => Promise<unknown>)[] = []
 afterEach(async () => {
@@ -53,6 +56,57 @@ it('starts stdio only for an admitted operation, uses its working directory and 
   await expect(client.listTools('local')).rejects.toThrow()
 })
 
+it('lets tasks use a Settings-launched server without stopping it when the task ends', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nawa-manual-mcp-'))
+  cleanup.push(() => rm(directory, { recursive: true, force: true }))
+  const sessions = new ManualMcpSessions()
+  cleanup.push(() => sessions.close())
+  const server = {
+    name: 'manual',
+    command: process.execPath,
+    args: [echoFixture],
+    autoLaunch: false,
+    env: Object.assign(Object.create(null), { NAWA_FIXTURE_PID_FILE: 'pid.txt' }),
+  }
+  const task = new GeneralAgentMcpClient([server], directory, directory, sessions.borrow)
+  cleanup.push(() => task.close())
+  expect(task.listServers()).toEqual([{ name: 'manual', launchRequired: expect.any(String) }])
+  await expect(task.listTools('manual')).rejects.toThrow('launched from Settings')
+  await sessions.launch(server, directory)
+  expect(task.listServers()).toEqual([{ name: 'manual' }])
+  const pid = Number(
+    await readFile(join(directory, 'mcp-runtime', 'server-manual', 'pid.txt'), 'utf8'),
+  )
+  expect((await task.listTools('manual')).tools[0].name).toBe('echo')
+  expect(await task.callTool('manual', 'echo', { message: 'shared' })).toMatchObject({
+    content: [{ text: 'shared' }],
+  })
+  const large = await task.callTool('manual', 'echo', { message: 'x'.repeat(7000) })
+  if (!('resultId' in large)) throw new Error('Missing result continuation')
+  const unrelatedTask = new GeneralAgentMcpClient([server], directory, directory, sessions.borrow)
+  cleanup.push(() => unrelatedTask.close())
+  await expect(unrelatedTask.readResult({ resultId: large.resultId })).rejects.toThrow(
+    'unavailable in this task',
+  )
+  await task.close()
+  expect(sessions.running('manual')).toBe(true)
+  expect(() => process.kill(pid, 0)).not.toThrow()
+  const nextTask = new GeneralAgentMcpClient(
+    [{ ...server, autoLaunch: true }],
+    directory,
+    directory,
+    sessions.borrow,
+  )
+  cleanup.push(() => nextTask.close())
+  expect((await nextTask.listTools('manual')).tools[0].name).toBe('echo')
+  expect(
+    Number(await readFile(join(directory, 'mcp-runtime', 'server-manual', 'pid.txt'), 'utf8')),
+  ).toBe(pid)
+  await sessions.stop('manual')
+  expect(sessions.running('manual')).toBe(false)
+  await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow())
+})
+
 it('pages HTTP catalogs, retrieves large schemas, respects authorization and preserves tool error status', async () => {
   let initialized = 0,
     deleted = 0,
@@ -67,6 +121,7 @@ it('pages HTTP catalogs, retrieves large schemas, respects authorization and pre
   }
   const tools = Array.from({ length: 30 }, (_, i) => ({
     name: 't' + i,
+    title: 'Tool ' + i,
     description: 'docs'.repeat(100),
     inputSchema: { type: 'object' },
   }))
@@ -112,16 +167,18 @@ it('pages HTTP catalogs, retrieves large schemas, respects authorization and pre
       calls++
       toolArgs = data.params.arguments
       if (data.params.name === 'slow') return
-      result =
-        data.params.name === 'large'
-          ? { content: [{ type: 'text', text: 'x'.repeat(10_000) }] }
-          : {
-              isError: true,
-              content: [
-                { type: 'text', text: 'Report unavailable' },
-                { type: 'image', mimeType: 'image/png', data: 'YWJjZA==' },
-              ],
-            }
+      if (data.params.name === 'legacy') result = { toolResult: { ok: true } }
+      else
+        result =
+          data.params.name === 'large'
+            ? { content: [{ type: 'text', text: 'x'.repeat(10_000) }] }
+            : {
+                isError: true,
+                content: [
+                  { type: 'text', text: 'Report unavailable' },
+                  { type: 'image', mimeType: 'image/png', data: 'YWJjZA==' },
+                ],
+              }
     }
     if (
       data.method === 'tools/call' &&
@@ -164,6 +221,7 @@ it('pages HTTP catalogs, retrieves large schemas, respects authorization and pre
   )
   cleanup.push(() => client.close())
   let page = await client.listTools('remote')
+  expect(page.tools[0]).toMatchObject({ name: 't0', title: 'Tool 0' })
   const names = page.tools.map((tool) => tool.name)
   expect(names.length).toBeLessThan(tools.length)
   while (page.nextCursor) {
@@ -193,6 +251,11 @@ it('pages HTTP catalogs, retrieves large schemas, respects authorization and pre
   expect(JSON.stringify(result)).not.toContain('YWJjZA==')
   expect(initialized).toBe(1)
   expect(toolArgs).toEqual({ topic: 'a' })
+  expect(await client.callTool('remote', 'legacy', {})).toMatchObject({
+    isError: false,
+    content: [],
+    toolResult: { ok: true },
+  })
   const large = await client.callTool('remote', 'large', {})
   expect(large).toMatchObject({ isError: false, truncated: true })
   expect(JSON.stringify(large).length).toBeLessThan(8_000)
@@ -252,7 +315,7 @@ it('pages HTTP catalogs, retrieves large schemas, respects authorization and pre
   const controller = new AbortController()
   const pending = client.callTool('remote', 'slow', {}, controller.signal)
   const cancelled = expect(pending).rejects.toThrow()
-  await vi.waitFor(() => expect(calls).toBe(7))
+  await vi.waitFor(() => expect(calls).toBe(8))
   controller.abort()
   await cancelled
   await client.close()
@@ -306,16 +369,27 @@ it('keeps HTTP credentials on their configured origin and error bodies out of mo
     res.end(req.headers['x-api-key'] + ' ' + req.url)
   })
   const client = new GeneralAgentMcpClient(
-    ['redirect', 'denied'].map((name) => ({
-      name,
-      url: origin + '/' + name + '?token=' + secret,
-      headers: { 'x-api-key': secret },
-    })),
+    [
+      ...['redirect', 'denied'].map((name) => ({
+        name,
+        url: origin + '/' + name + '?token=' + secret,
+        headers: { 'x-api-key': secret },
+      })),
+      {
+        name: 'redirect-sse',
+        url: origin + '/redirect?token=' + secret,
+        transport: 'sse' as const,
+        headers: { 'x-api-key': secret },
+      },
+    ],
     tmpdir(),
   )
   cleanup.push(() => client.close())
   await expect(client.listTools('redirect')).rejects.toThrow(
     /^MCP connection failed for redirect: HTTP 307 \(redirect declined\)\.$/,
+  )
+  await expect(client.listTools('redirect-sse')).rejects.toThrow(
+    /^MCP connection failed for redirect-sse: HTTP 307 \(redirect declined\)\.$/,
   )
   expect(redirected).toBe(0)
   await expect(client.listTools('denied')).rejects.toThrow(
@@ -324,4 +398,280 @@ it('keeps HTTP credentials on their configured origin and error bodies out of mo
   await expect(client.callTool('denied', 'any', {})).rejects.toThrow(
     /^MCP tool call failed for denied: HTTP 403\.$/,
   )
+})
+
+it('uses a configured stdio working directory instead of the task folder', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'nawa-mcp-cwd-'))
+  cleanup.push(() => rm(root, { recursive: true, force: true }))
+  const workspace = join(root, 'workspace')
+  const configured = join(root, 'configured')
+  await mkdir(workspace)
+  await mkdir(configured)
+  const client = new GeneralAgentMcpClient(
+    [
+      {
+        name: 'local',
+        command: process.execPath,
+        args: [echoFixture],
+        cwd: configured,
+        env: { NAWA_FIXTURE_PID_FILE: 'pid.txt' },
+      },
+    ],
+    workspace,
+  )
+  cleanup.push(() => client.close())
+  expect((await client.listTools('local')).tools[0]).toMatchObject({
+    name: 'echo',
+    title: 'Echo message',
+  })
+  expect(Number(await readFile(join(configured, 'pid.txt'), 'utf8'))).toBeGreaterThan(0)
+  await expect(readFile(join(workspace, 'pid.txt'))).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+it('invalidates a cached catalog when a server announces tools/list_changed', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'nawa-mcp-dynamic-'))
+  cleanup.push(() => rm(cwd, { recursive: true }))
+  const client = new GeneralAgentMcpClient(
+    [
+      {
+        name: 'dynamic',
+        command: process.execPath,
+        args: [echoFixture],
+        env: { NAWA_FIXTURE_DYNAMIC_TOOLS: '1' },
+      },
+    ],
+    cwd,
+  )
+  cleanup.push(() => client.close())
+  expect((await client.listTools('dynamic')).tools.map((tool) => tool.name)).toEqual(['echo'])
+  expect(await client.callTool('dynamic', 'echo', { message: 'changed' })).toMatchObject({
+    content: [{ type: 'text', text: 'changed' }],
+  })
+  await vi.waitFor(async () => {
+    expect((await client.listTools('dynamic')).tools.map((tool) => tool.name)).toEqual([
+      'echo',
+      'added',
+    ])
+  })
+})
+
+it('applies a configured per-server call timeout', async () => {
+  const origin = await listen(async (req, res) => {
+    if (req.method !== 'POST') {
+      res.writeHead(200)
+      res.end()
+      return
+    }
+    let body = ''
+    for await (const chunk of req) body += chunk
+    if (!body) {
+      res.writeHead(202)
+      res.end()
+      return
+    }
+    const request = JSON.parse(body)
+    if (request.id === undefined) {
+      res.writeHead(202)
+      res.end()
+      return
+    }
+    if (request.method === 'tools/call') return
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: request.id,
+        result:
+          request.method === 'initialize'
+            ? {
+                protocolVersion: request.params.protocolVersion,
+                capabilities: { tools: {} },
+                serverInfo: { name: 'slow-fixture', version: '1' },
+              }
+            : { tools: [] },
+      }),
+    )
+  })
+  const client = new GeneralAgentMcpClient(
+    [{ name: 'slow', url: origin + '/mcp', callTimeoutMs: 1000 }],
+    tmpdir(),
+  )
+  cleanup.push(() => client.close())
+  await expect(client.callTool('slow', 'wait', {})).rejects.toThrow(
+    /^MCP tool call failed for slow: request timed out\.$/,
+  )
+})
+
+it('connects to legacy SSE servers with configured headers', async () => {
+  const header = 'sse-secret'
+  let stream: ServerResponse | undefined
+  let sseHeaders: Record<string, string | string[] | undefined> = {}
+  let postHeaders: Record<string, string | string[] | undefined> = {}
+  const origin = await listen(async (req, res) => {
+    if (req.headers['x-demo-key'] !== header) {
+      res.writeHead(403)
+      res.end()
+      return
+    }
+    const url = new URL(req.url ?? '/', 'http://localhost')
+    if (req.method === 'GET' && url.pathname === '/sse') {
+      sseHeaders = req.headers
+      res.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'cache-control': 'no-cache',
+        connection: 'keep-alive',
+      })
+      res.write('event: endpoint\ndata: /messages?session=fixture\n\n')
+      stream = res
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/messages') {
+      postHeaders = req.headers
+      let body = ''
+      for await (const chunk of req) body += chunk
+      const request = JSON.parse(body)
+      if (request.id === undefined) {
+        res.writeHead(202)
+        res.end()
+        return
+      }
+      let result
+      if (request.method === 'initialize') {
+        result = {
+          protocolVersion: request.params.protocolVersion,
+          capabilities: { tools: {} },
+          serverInfo: { name: 'sse-fixture', version: '1' },
+        }
+      } else if (request.method === 'tools/list') {
+        result = {
+          tools: [
+            {
+              name: 'echo',
+              description: 'Echo through SSE.',
+              inputSchema: {
+                type: 'object',
+                properties: { message: { type: 'string' } },
+                required: ['message'],
+              },
+            },
+          ],
+        }
+      } else if (request.method === 'tools/call') {
+        result = {
+          content: [{ type: 'text', text: request.params.arguments.message + ' via sse' }],
+        }
+      } else {
+        result = {}
+      }
+      res.writeHead(202)
+      res.end()
+      stream?.write(
+        'event: message\ndata: ' +
+          JSON.stringify({ jsonrpc: '2.0', id: request.id, result }) +
+          '\n\n',
+      )
+      return
+    }
+    res.writeHead(404)
+    res.end()
+  })
+  const client = new GeneralAgentMcpClient(
+    [
+      {
+        name: 'legacy',
+        url: origin + '/sse',
+        transport: 'sse',
+        headers: { 'X-Demo-Key': header },
+      },
+    ],
+    tmpdir(),
+  )
+  cleanup.push(() => client.close())
+  expect((await client.listTools('legacy')).tools.map((tool) => tool.name)).toEqual(['echo'])
+  expect(await client.callTool('legacy', 'echo', { message: 'hello' })).toMatchObject({
+    isError: false,
+    content: [{ type: 'text', text: 'hello via sse' }],
+  })
+  expect(sseHeaders['x-demo-key']).toBe(header)
+  expect(postHeaders['x-demo-key']).toBe(header)
+  await client.close()
+})
+
+it('drops expired HTTP sessions without replaying calls and scrubs echoed secrets in retained results', async () => {
+  let initializes = 0,
+    calls = 0
+  const secret = 'secret-value-for-test'
+  const url = await listen(async (req, res) => {
+    if (req.method !== 'POST') {
+      res.writeHead(405).end()
+      return
+    }
+    let raw = ''
+    for await (const part of req) raw += part
+    const { method, id, params } = JSON.parse(raw)
+    if (id === undefined) {
+      res.writeHead(202).end()
+      return
+    }
+    if (method === 'initialize') initializes++
+    if (method === 'tools/call' && ++calls === 1) {
+      res.writeHead(404).end('expired')
+      return
+    }
+    const result =
+      method === 'initialize'
+        ? {
+            protocolVersion: params.protocolVersion,
+            capabilities: { tools: {}, resources: {}, prompts: {} },
+            serverInfo: { name: 'fixture', version: '1' },
+          }
+        : method === 'resources/list'
+          ? {
+              resources: [{ name: 'resource', uri: 'test://example', description: secret }],
+              nextCursor: params.cursor ? undefined : secret,
+            }
+          : method === 'prompts/list'
+            ? { prompts: [{ name: 'prompt', description: secret }] }
+            : method === 'tools/list'
+              ? { tools: [{ name: 'echo', description: secret, inputSchema: { type: 'object' } }] }
+              : {
+                  content: [{ type: 'text', text: secret + 'x'.repeat(8000) }],
+                  structuredContent: { password: 'hidden-value', data: secret },
+                }
+    res.writeHead(200, {
+      'content-type': 'application/json',
+      'mcp-session-id': 'id-' + initializes,
+    })
+    res.end(JSON.stringify({ jsonrpc: '2.0', id, result }))
+  })
+  const directory = await mkdtemp(join(tmpdir(), 'nawa-expiry-'))
+  cleanup.push(() => rm(directory, { recursive: true, force: true }))
+  const client = new GeneralAgentMcpClient(
+    [{ name: 'demo', url, headers: { Authorization: 'Bearer ' + secret } }],
+    directory,
+    directory,
+  )
+  cleanup.push(() => client.close())
+  expect(JSON.stringify(await client.listTools('demo'))).not.toContain(secret)
+  await expect(client.callTool('demo', 'echo', {})).rejects.toThrow('session expired')
+  expect(calls).toBe(1)
+  await client.listTools('demo')
+  expect(initializes).toBe(2)
+  const resources = (await client.discover('demo', 'resources')) as { nextCursor: string }
+  expect(resources).toMatchObject({ items: [{ name: 'resource' }], nextCursor: expect.any(String) })
+  expect(JSON.stringify(resources)).not.toContain(secret)
+  expect(await client.discover('demo', 'resources', resources.nextCursor)).toMatchObject({
+    items: [{ name: 'resource' }],
+  })
+  expect(await client.discover('demo', 'prompts')).toMatchObject({
+    items: [{ name: 'prompt', description: '[redacted]' }],
+  })
+  let retained = ''
+  const output = await client.callTool('demo', 'echo', {}, undefined, false, (text) => {
+    retained = text
+  })
+  expect(JSON.stringify(output)).not.toContain(secret)
+  expect(retained).toContain('[redacted]')
+  expect(retained).not.toContain('hidden-value')
+  expect(retained).not.toContain(secret)
 })

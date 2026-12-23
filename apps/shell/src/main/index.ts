@@ -567,11 +567,24 @@ function currentAutoSaveDefault(): AutoSaveDefault {
 }
 
 /** MCP server settings (persisted in userData/app-settings.json; default off). */
-function currentMcpSettings(): McpSettings {
+function currentMcpSettings(replaceToken?: string | null): McpSettings {
   const saved = readAppSettings(APP_SETTINGS_PATH())
   const port = saved.mcpPort
+  let bearerToken = replaceToken ?? undefined
+  let authLocked = false
+  if (replaceToken === undefined && saved.mcpToken != null) {
+    try {
+      if (typeof saved.mcpToken !== 'string') throw new Error()
+      bearerToken = safeStorage.decryptString(Buffer.from(saved.mcpToken, 'base64'))
+      if (!bearerToken) throw new Error()
+    } catch {
+      authLocked = true
+    }
+  }
   return {
-    enabled: saved.mcpEnabled === true,
+    bearerToken,
+    authLocked,
+    enabled: saved.mcpEnabled === true && !authLocked,
     port:
       typeof port === 'number' && Number.isInteger(port) && port > 0 && port < 65536
         ? port
@@ -2156,15 +2169,33 @@ function registerHomeIpc(): void {
 
   ipcMain.handle(HOME_CHANNELS.getMcpStatus, () => mcpStatus())
 
-  ipcMain.handle(HOME_CHANNELS.setMcpSettings, async (_event, patch: unknown) => {
+  ipcMain.handle(HOME_CHANNELS.setMcpSettings, async (event, patch: unknown) => {
+    if (event.senderFrame !== event.sender.mainFrame || !isSettingsOrShellSender(event.sender))
+      throw new Error('Open Settings to configure MCP.')
     if (!patch || typeof patch !== 'object') return mcpStatus()
     const request = patch as {
       enabled?: unknown
       port?: unknown
       background?: unknown
       logging?: unknown
+      token?: unknown
     }
-    const current = currentMcpSettings()
+    const token = request.token
+    let encrypted: string | null | undefined
+    if (token === null) encrypted = null
+    else if (token !== undefined) {
+      if (typeof token !== 'string' || !/^[-a-zA-Z0-9._~+/=]{16,512}$/.test(token))
+        throw new Error('Invalid bearer token.')
+      if (
+        !safeStorage.isEncryptionAvailable() ||
+        (process.platform === 'linux' &&
+          ['unknown', 'basic_text'].includes(safeStorage.getSelectedStorageBackend()))
+      )
+        throw new Error('Unlock your system keychain first.')
+      encrypted = safeStorage.encryptString(token).toString('base64')
+    }
+    const current = currentMcpSettings(token)
+    if (current.authLocked) throw new Error('Unlock the keychain or replace the MCP bearer token.')
     const enabled = typeof request.enabled === 'boolean' ? request.enabled : current.enabled
     const port =
       typeof request.port === 'number' &&
@@ -2181,9 +2212,16 @@ function registerHomeIpc(): void {
       mcpPort: port,
       mcpBackground: background,
       mcpLogging: logging,
+      ...(encrypted !== undefined && { mcpToken: encrypted }),
     })
     try {
-      return await applyMcpSettings({ enabled, port, background, logging })
+      return await applyMcpSettings({
+        enabled,
+        port,
+        background,
+        logging,
+        bearerToken: current.bearerToken,
+      })
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       return { ...mcpStatus(), error: message }

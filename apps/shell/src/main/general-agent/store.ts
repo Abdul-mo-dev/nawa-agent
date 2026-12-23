@@ -1,3 +1,4 @@
+import { decodeMcpAccess } from '../../shared/specialist'
 import { randomUUID } from 'node:crypto'
 import { TaskScheduler } from './scheduler'
 import { decodeCapabilities, defaultCapabilities } from '../../shared/agent-capabilities'
@@ -78,7 +79,19 @@ export class GeneralAgentStore {
           .some((row) => row.name === 'capabilities')
       )
         this.db.exec('ALTER TABLE specialist_agents ADD COLUMN capabilities TEXT')
-      for (const name of ['specialistName', 'specialistInstructions', 'specialistCapabilities'])
+      if (
+        !this.db
+          .prepare('PRAGMA table_info(specialist_agents)')
+          .all()
+          .some((row) => row.name === 'mcpAccess')
+      )
+        this.db.exec('ALTER TABLE specialist_agents ADD COLUMN mcpAccess TEXT')
+      for (const name of [
+        'specialistName',
+        'specialistInstructions',
+        'specialistCapabilities',
+        'specialistMcpAccess',
+      ])
         if (!chatColumns.has(name)) this.db.exec(`ALTER TABLE chats ADD COLUMN ${name} TEXT`)
       if (!chatColumns.has('cwdKey'))
         this.db.exec("ALTER TABLE chats ADD COLUMN cwdKey TEXT NOT NULL DEFAULT ''")
@@ -248,7 +261,7 @@ export class GeneralAgentStore {
   specialists(): Specialist[] {
     return this.db
       .prepare(
-        'SELECT id,name,instructions,capabilities FROM specialist_agents ORDER BY updatedAt DESC,id',
+        'SELECT id,name,instructions,capabilities,mcpAccess FROM specialist_agents ORDER BY updatedAt DESC,id',
       )
       .all()
       .map((row) => this.decodeSpecialist(row))
@@ -257,6 +270,9 @@ export class GeneralAgentStore {
   private decodeSpecialist(row: Record<string, unknown>): Specialist {
     return {
       ...readSpecialist(row),
+      ...(row.mcpAccess != null && {
+        mcpAccess: decodeMcpAccess(JSON.parse(String(row.mcpAccess))),
+      }),
       id: String(row.id),
       capabilities:
         row.capabilities == null
@@ -265,6 +281,15 @@ export class GeneralAgentStore {
     }
   }
 
+  mcpAccess(chatId: string) {
+    const row = this.db
+      .prepare('SELECT specialistMcpAccess FROM chats WHERE id=? AND deletedAt IS NULL')
+      .get(chatId)
+    if (!row) throw new Error('Conversation unavailable.')
+    return row.specialistMcpAccess == null
+      ? undefined
+      : decodeMcpAccess(JSON.parse(String(row.specialistMcpAccess)))
+  }
   capabilities(chatId: string) {
     const row = this.db
       .prepare(
@@ -282,7 +307,9 @@ export class GeneralAgentStore {
     const row =
       typeof id === 'string' &&
       this.db
-        .prepare('SELECT id,name,instructions,capabilities FROM specialist_agents WHERE id=?')
+        .prepare(
+          'SELECT id,name,instructions,capabilities,mcpAccess FROM specialist_agents WHERE id=?',
+        )
         .get(id)
     if (!row) throw new Error('Agent not found.')
     return this.decodeSpecialist(row)
@@ -292,17 +319,26 @@ export class GeneralAgentStore {
     const { name, instructions } = readSpecialist(input)
     const requested = (input as Specialist).capabilities
     const previous = id === undefined ? undefined : this.specialist(id)
+    const accessInput = (input as Specialist).mcpAccess
+    const mcpAccess = accessInput === undefined ? previous?.mcpAccess : decodeMcpAccess(accessInput)
     const capabilities = decodeCapabilities(
       requested === undefined ? (previous?.capabilities ?? defaultCapabilities) : requested,
     )
     const key = previous?.id ?? randomUUID()
     this.db
       .prepare(
-        `INSERT INTO specialist_agents(id,name,instructions,updatedAt,capabilities) VALUES(?,?,?,?,?)
-      ON CONFLICT(id) DO UPDATE SET name=excluded.name,instructions=excluded.instructions,updatedAt=excluded.updatedAt,capabilities=excluded.capabilities`,
+        `INSERT INTO specialist_agents(id,name,instructions,updatedAt,capabilities,mcpAccess) VALUES(?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET name=excluded.name,instructions=excluded.instructions,updatedAt=excluded.updatedAt,capabilities=excluded.capabilities,mcpAccess=excluded.mcpAccess`,
       )
-      .run(key, name, instructions, Date.now(), JSON.stringify(capabilities))
-    return { id: key, name, instructions, capabilities }
+      .run(
+        key,
+        name,
+        instructions,
+        Date.now(),
+        JSON.stringify(capabilities),
+        mcpAccess ? JSON.stringify(mcpAccess) : null,
+      )
+    return { id: key, name, instructions, capabilities, ...(mcpAccess && { mcpAccess }) }
   }
 
   deleteSpecialist(id: unknown) {
@@ -326,7 +362,7 @@ export class GeneralAgentStore {
     mkdirSync(cwd, { recursive: true, mode: 0o700 })
     this.db
       .prepare(
-        'INSERT INTO chats(id,title,cwd,cwdKey,updatedAt,specialistName,specialistInstructions,specialistCapabilities) VALUES(?,?,?,?,?,?,?,?)',
+        'INSERT INTO chats(id,title,cwd,cwdKey,updatedAt,specialistName,specialistInstructions,specialistCapabilities,specialistMcpAccess) VALUES(?,?,?,?,?,?,?,?,?)',
       )
       .run(
         id,
@@ -337,6 +373,7 @@ export class GeneralAgentStore {
         agent?.name ?? null,
         agent?.instructions ?? null,
         agent ? JSON.stringify(agent.capabilities) : null,
+        agent?.mcpAccess ? JSON.stringify(agent.mcpAccess) : null,
       )
     return id
   }
@@ -844,7 +881,7 @@ export class GeneralAgentStore {
       // Preserve the identity so delayed writes and a repeated legacy import cannot resurrect it.
       this.db
         .prepare(
-          "UPDATE chats SET deletedAt=COALESCE(deletedAt,?),title='Deleted conversation',cwd='',cwdKey='',modelId='',running=0,specialistName=NULL,specialistInstructions=NULL,specialistCapabilities=NULL WHERE id=?",
+          "UPDATE chats SET deletedAt=COALESCE(deletedAt,?),title='Deleted conversation',cwd='',cwdKey='',modelId='',running=0,specialistName=NULL,specialistInstructions=NULL,specialistCapabilities=NULL,specialistMcpAccess=NULL WHERE id=?",
         )
         .run(Date.now(), id)
     })

@@ -1,3 +1,4 @@
+import type { ComputerPolicy, SetupComputer } from './computer-use'
 import type { ResourceSelection } from './resource-selection'
 import type { ActivityStatus } from './directory-activity'
 import type { Specialist, SpecialistDraft } from './specialist'
@@ -72,6 +73,7 @@ export interface AgentToolDetails {
   output?: string
 }
 export interface AgentApproval {
+  computerSteps?: string[]
   repeatable?: boolean
   id: string
   tool: string
@@ -117,7 +119,79 @@ export interface AgentHistoryExport {
   entries: Array<AgentEntry & { input?: string }>
 }
 export type AgentResources = Omit<ResourceSelection, 'opened'> & { readonly opened?: string | null }
+export type McpScope = 'task' | 'conversation' | 'shared'
+export interface RemoteMcpRegistration {
+  oauth?: boolean
+  desktop?: boolean
+  name: string
+  url: string
+  transport: 'http' | 'sse'
+  headers?: Record<string, string>
+}
+export interface LocalMcpRegistration {
+  name: string
+  transport: 'stdio'
+  scope?: McpScope
+  desktop?: boolean
+  source: 'npm' | 'uvx' | 'command'
+  package?: string
+  command?: string
+  args: string[]
+  env?: Record<string, string>
+  autoLaunch: boolean
+}
+export interface LocalMcpStatus {
+  name: string
+  running: boolean
+  autoLaunch: boolean
+}
+export interface McpInventoryItem extends LocalMcpStatus {
+  computer?: ComputerPolicy
+  kind: 'http' | 'sse' | 'stdio'
+  disabled: boolean
+  scope?: McpScope
+  desktop?: boolean
+  owners: string[]
+  endpoint?: string
+  credentials: 'encrypted' | 'plain' | 'none'
+  legacyPackage?: string
+  package?: { source: 'npm' | 'uvx' | 'native'; name: string; version: string }
+  tools: { name: string; description?: string }[]
+  checked?: number
+  diagnostic?: string
+}
+export type McpAction =
+  | SetupComputer
+  | { action: 'stopComputer' }
+  | { action: 'configureComputer'; name: string; computer: ComputerPolicy }
+  | { action: 'setComputerSkill'; name: string; enabled: boolean }
+  | { action: 'stopAll' }
+  | {
+      action: 'stop' | 'test' | 'remove' | 'protect' | 'update' | 'repair' | 'signIn'
+      name: string
+    }
+  | { action: 'enable'; name: string; enabled: boolean }
+  | {
+      action: 'edit'
+      name: string
+      url?: string
+      command?: string
+      args?: string[]
+      credentials?: Record<string, string> | null
+      scope?: McpScope
+      desktop?: boolean
+      transport?: 'http' | 'sse'
+    }
 export interface GeneralAgentApi {
+  pickComputerApp(): Promise<string | undefined>
+  computerStatus(): Promise<{ servers: string[]; shortcut?: string }>
+  mcpInventory(): Promise<{
+    servers: McpInventoryItem[]
+    warnings: string[]
+    platform?: string
+    arch?: string
+  }>
+  manageMcp(input: McpAction): Promise<void>
   startFileTest(
     caps: import('./agent-capabilities').AgentCapability[],
   ): Promise<import('./specialist').FileTest>
@@ -140,6 +214,11 @@ export interface GeneralAgentApi {
   stopCommand(id: string, jobId: string): Promise<void>
   showMcpConfig(): Promise<void>
   checkMcpConfig(): Promise<string[]>
+  registerMcpServer(input: RemoteMcpRegistration | LocalMcpRegistration): Promise<string[]>
+  localMcpServers(): Promise<LocalMcpStatus[]>
+  launchMcpServer(name: string): Promise<LocalMcpStatus[]>
+  stopMcpServer(name: string): Promise<LocalMcpStatus[]>
+  setMcpAutoLaunch(name: string, enabled: boolean): Promise<LocalMcpStatus[]>
   list(): Promise<AgentChatSummary[]>
   query(input?: AgentHistoryQuery): Promise<AgentHistoryList>
   listFolders(input?: Pick<AgentHistoryQuery, 'view'>): Promise<string[]>
@@ -165,7 +244,13 @@ export interface GeneralAgentApi {
   ): Promise<void>
   stop(id: string): Promise<void>
   retrySave(id: string): Promise<void>
-  decide(id: string, approvalId: string, allow: boolean, repeat?: boolean): Promise<void>
+  decide(
+    id: string,
+    approvalId: string,
+    allow: boolean,
+    repeat?: boolean,
+    reviewed?: number[],
+  ): Promise<void>
   onChanged(callback: (id: string) => void): () => void
 }
 declare global {

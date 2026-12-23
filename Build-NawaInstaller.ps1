@@ -68,6 +68,7 @@ try {
     }
     foreach ($relativePath in @(
       'Nawa.exe',
+      'resources/computer-use/hcu.json',
       'resources/native/xlsx-sidecar.exe',
       'resources/ocr/win-ocr.exe',
       'resources/cli/nawa.cjs'
@@ -78,6 +79,15 @@ try {
       }
     }
 
+    $hcuDirectory = Join-Path $unpacked 'resources/computer-use'
+    $hcu = Get-Content -Raw -LiteralPath (Join-Path $hcuDirectory 'hcu.json') | ConvertFrom-Json
+    if ($hcu.arch -ne 'x64') { throw 'Unexpected architecture in the HCU package.' }
+    if (-not ($hcu.PSObject.Properties.Name -contains 'url')) {
+      $payload = Get-Item -LiteralPath (Join-Path $hcuDirectory 'hcu.zip')
+      if ($payload.Length -ne $hcu.bytes -or (Get-FileHash -LiteralPath $payload.FullName -Algorithm SHA256).Hash -ne $hcu.digest) {
+        throw 'Packaged HCU archive failed integrity verification.'
+      }
+    }
     $signature = Get-AuthenticodeSignature -LiteralPath $installer
     Write-Host "Installer: $installer" -ForegroundColor Green
     Write-Host "Signature: $($signature.Status)"

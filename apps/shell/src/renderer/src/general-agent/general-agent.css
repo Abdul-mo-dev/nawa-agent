@@ -160,3 +160,37 @@
     max-height: 52px;
   }
 }
+
+.pi-computer-live {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-6);
+  font-size: 13px;
+}
+.pi-computer-live span::before {
+  content: '';
+  display: inline-block;
+  margin-inline-end: 7px;
+  border-radius: 50%;
+  width: 8px;
+  height: 8px;
+  background: #d08018;
+}
+.pi-computer-steps {
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-6);
+}
+.pi-computer-steps label {
+  display: flex;
+  gap: 8px;
+  align-items: start;
+  padding-block: 6px;
+  cursor: pointer;
+}
+.pi-computer-steps pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -676,12 +676,12 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 28px;
   transition: opacity 120ms;
 }
-.ex-sidebar-wordmark {
-  font-size: 17px;
-  font-weight: 650;
+.ex-sidebar-logo .nawa-brand-logo {
+  display: block;
+  height: 28px;
+  width: auto;
 }
 .ex-sidebar-toggle {
   display: flex;
@@ -724,9 +724,6 @@
   )
   .ex-sidebar-toggle {
   opacity: 1;
-}
-.navigation-collapsed .ex-sidebar-wordmark {
-  display: none;
 }
 body.mac .ex-sidebar-brand {
   margin-top: 28px;

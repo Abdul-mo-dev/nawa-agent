@@ -423,6 +423,7 @@ const homeApi: HomeApi = {
       port?: unknown
       background?: unknown
       logging?: unknown
+      requiresToken?: unknown
       url?: unknown
       capabilities?: unknown
       error?: unknown
@@ -433,6 +434,7 @@ const homeApi: HomeApi = {
       port: typeof r?.port === 'number' ? r.port : 3093,
       background: r?.background === true,
       logging: r?.logging === true,
+      requiresToken: r?.requiresToken === true,
       url: typeof r?.url === 'string' ? r.url : null,
       capabilities: Array.isArray(r?.capabilities)
         ? r.capabilities.filter((c): c is string => typeof c === 'string')
@@ -441,6 +443,7 @@ const homeApi: HomeApi = {
     }
   },
   async setMcpSettings(patch: {
+    token?: string | null
     enabled?: boolean
     port?: number
     background?: boolean
@@ -453,6 +456,7 @@ const homeApi: HomeApi = {
       port?: unknown
       background?: unknown
       logging?: unknown
+      requiresToken?: unknown
       url?: unknown
       capabilities?: unknown
       error?: unknown
@@ -463,6 +467,7 @@ const homeApi: HomeApi = {
       port: typeof r?.port === 'number' ? r.port : 3093,
       background: r?.background === true,
       logging: r?.logging === true,
+      requiresToken: r?.requiresToken === true,
       url: typeof r?.url === 'string' ? r.url : null,
       capabilities: Array.isArray(r?.capabilities)
         ? r.capabilities.filter((c): c is string => typeof c === 'string')

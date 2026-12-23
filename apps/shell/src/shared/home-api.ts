@@ -41,6 +41,7 @@ export interface AutoSaveDefault {
 
 /** local MCP server state (persisted in userData/app-settings.json) */
 export interface McpStatus {
+  requiresToken?: boolean
   running: boolean
   enabled: boolean
   port: number
@@ -298,6 +299,7 @@ export interface HomeApi extends WorkspaceApi {
   getMcpStatus(): Promise<McpStatus>
   /** enable/disable the MCP server and/or change its port/background/logging; applies and persists, returns the new state */
   setMcpSettings(patch: {
+    token?: string | null
     enabled?: boolean
     port?: number
     background?: boolean

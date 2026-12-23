@@ -829,6 +829,11 @@ const config = {
     ],
     extraResources: [
       {
+        from: 'build/computer-use/' + winArch,
+        to: 'computer-use',
+        filter: ['hcu.json', 'hcu.zip'],
+      },
+      {
         from: 'build/offline-license/nawa-license.exe',
         to: 'licensing/nawa-license.exe',
       },
@@ -940,6 +945,8 @@ const config = {
     assertTextRuntimeHasNoImageBackend()
     let licensePolicy = null
     if (context.electronPlatformName === 'win32') {
+      const { prepareHcu } = require('../../tools/build-hcu.cjs')
+      const nawaHcu = await prepareHcu(winArch)
       const { buildLicenseHelper } = require('../../tools/licensing/build.cjs')
       licensePolicy = buildLicenseHelper({
         sign: winSigning ? (file) => signWindowsFile(winSigning, file) : undefined,
@@ -947,6 +954,7 @@ const config = {
       context.packager.config.extraMetadata = {
         ...context.packager.config.extraMetadata,
         nawaOfflineLicense: licensePolicy,
+        nawaHcu,
       }
       // app.asar is the only main-code source; validate its embedded integrity.
       // RunAsNode stays enabled because Nawa's CLI and embedding workers use it.

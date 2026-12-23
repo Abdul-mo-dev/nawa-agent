@@ -1,10 +1,21 @@
-import { app, dialog, ipcMain, shell, type BrowserWindow, type WebContents } from 'electron'
-import { join } from 'node:path'
+import {
+  app,
+  safeStorage,
+  globalShortcut,
+  dialog,
+  ipcMain,
+  shell,
+  type BrowserWindow,
+  type WebContents,
+} from 'electron'
+import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readDesktopAiSettings } from '@nawa/electron-utils/desktop-ai-ipc'
 import { decodeResourceSelection } from '../../shared/resource-selection'
 import { GENERAL_AGENT_CHANGED, GENERAL_AGENT_CHANNEL } from '../../shared/general-agent-api'
-import { prepareAgentMcpConfig, readAgentMcpServers } from './mcp-config'
+import { prepareAgentMcpConfig } from './mcp-config'
+import { McpManagement } from './mcp-management'
+import { sweepMcpResults } from './mcp-results'
 import { generalAgentModel } from './model'
 import { GeneralAgentService } from './service'
 import { GeneralAgentStore } from './store'
@@ -47,6 +58,74 @@ export function registerGeneralAgentIpc(
   let owner: WebContents | undefined
   let ownerDocument = 0
   const fileTest = new FileTestSession(artifactChecks.cli)
+  let management: McpManagement | undefined
+  const directory = () => join(app.getPath('userData'), 'general-agent')
+  const stopKeys = 'CommandOrControl+Alt+Shift+F12'
+  let keysActive = false
+  const stopComputer = async () => {
+    const runtime = management?.runtime
+    if (!runtime) return
+    const chats = new Set(runtime.computerStatus().flatMap((name) => runtime.owners(name)))
+    try {
+      for (const chat of chats) service?.stop(chat)
+    } finally {
+      await runtime.stopComputer()
+    }
+  }
+  const syncShortcut = () => {
+    const servers = management?.runtime.computerStatus() ?? []
+    try {
+      if (servers.length && !keysActive && !shutdownRequested)
+        keysActive = globalShortcut.register(stopKeys, () => {
+          void stopComputer().catch(console.error)
+        })
+      else if ((!servers.length || shutdownRequested) && keysActive) {
+        globalShortcut.unregister(stopKeys)
+        keysActive = false
+      }
+    } catch {
+      // Global shortcuts can be unavailable on some desktops. The chat control remains available.
+    }
+    return {
+      servers,
+      ...(keysActive && {
+        shortcut: process.platform === 'darwin' ? '⌘+⌥+Shift+F12' : 'Ctrl+Alt+Shift+F12',
+      }),
+    }
+  }
+  const mcp = () => {
+    if (management) return management
+    management = new McpManagement(
+      directory(),
+      {
+        isEncryptionAvailable: () => safeStorage.isEncryptionAvailable(),
+        encryptString: (value) => safeStorage.encryptString(value),
+        decryptString: (value) => safeStorage.decryptString(value),
+        getSelectedStorageBackend: () =>
+          process.platform === 'linux' ? safeStorage.getSelectedStorageBackend() : 'system',
+      },
+      (url) => shell.openExternal(url),
+      process.platform !== 'win32'
+        ? undefined
+        : app.isPackaged
+          ? {
+              directory: join(process.resourcesPath, 'computer-use'),
+              packageJson: join(app.getAppPath(), 'package.json'),
+            }
+          : { directory: join(__dirname, '../../build/computer-use', process.arch) },
+    )
+    management.runtime.onComputerChange = syncShortcut
+    return management
+  }
+  const sweep = () => void sweepMcpResults(directory()).catch(() => {})
+  if (typeof app.whenReady === 'function') void app.whenReady().then(sweep)
+  const cleanup = setInterval(sweep, 3600000)
+  const monitor = setInterval(() => {
+    if (keysActive) syncShortcut()
+    if (management?.active) void management.refresh().catch(() => {})
+  }, 2000)
+  cleanup.unref()
+  monitor.unref()
   const preparing = new Map<string, AbortController>()
   const cancelPreparations = (reason: string) => {
     void fileTest.close().catch(console.error)
@@ -57,9 +136,13 @@ export function registerGeneralAgentIpc(
       throw new Error('Wait for this task preparation to finish or stop it first.')
   }
   const stopAll = () => {
-    const pending = [service?.stopAll(), results?.stopAll()].filter(
-      (work): work is Promise<unknown> => work !== undefined,
-    )
+    const hadManualServers = management?.active
+    const closeManual = management?.close()
+    const pending = [
+      service?.stopAll(),
+      results?.stopAll(),
+      hadManualServers ? closeManual : undefined,
+    ].filter((work): work is Promise<unknown> => work !== undefined)
     if (pending.length) return Promise.allSettled(pending)
   }
   let draining = false
@@ -90,6 +173,13 @@ export function registerGeneralAgentIpc(
   })
   app.once('will-quit', () => {
     stopScheduler()
+    clearInterval(cleanup)
+    clearInterval(monitor)
+    if (keysActive) {
+      globalShortcut.unregister(stopKeys)
+      keysActive = false
+    }
+    void management?.close()
     service?.store.close()
   })
   const getService = () =>
@@ -139,7 +229,19 @@ export function registerGeneralAgentIpc(
               reads,
               connected,
             ]),
-            { resultDirectory: turn.sessionDir, servers: turn.mcpServers, artifactChecks },
+            {
+              resultDirectory: turn.sessionDir,
+              servers: turn.mcpServers,
+              artifactChecks,
+              borrowMcp: mcp().runtime.borrow,
+              trackMcp: (client) =>
+                mcp().runtime.track(
+                  client,
+                  basename(turn.sessionDir),
+                  directory(),
+                  turn.mcpServers ?? [],
+                ),
+            },
           )
           try {
             const combined = combineHostTools([
@@ -234,7 +336,7 @@ export function registerGeneralAgentIpc(
       }
       const cwd = folder === undefined ? chat.cwd : (folder ?? active.store.defaultFolder(id))
       const mcpServers = permitted('mcp_list_tools')
-        ? await readAgentMcpServers(join(app.getPath('userData'), 'general-agent'))
+        ? await mcp().snapshot(active.store.mcpAccess(id))
         : []
       preparation.signal.throwIfAborted()
       const [{ createAgentNativeTools }, { GENERAL_AGENT_HOST_TOOL_NAMES }] = await Promise.all([
@@ -333,7 +435,21 @@ export function registerGeneralAgentIpc(
 
   ipcMain.handle(GENERAL_AGENT_CHANNEL, async (event, action: unknown, ...args: unknown[]) => {
     const window = getWindow()
-    const configurationAction = action === 'showMcpConfig' || action === 'checkMcpConfig'
+    const configurationAction =
+      typeof action === 'string' &&
+      [
+        'pickComputerApp',
+        'computerStatus',
+        'mcpInventory',
+        'manageMcp',
+        'showMcpConfig',
+        'checkMcpConfig',
+        'registerMcpServer',
+        'localMcpServers',
+        'launchMcpServer',
+        'stopMcpServer',
+        'setMcpAutoLaunch',
+      ].includes(action)
     if (
       !event.senderFrame ||
       event.senderFrame !== event.sender.mainFrame ||
@@ -346,15 +462,35 @@ export function registerGeneralAgentIpc(
         !isSettingsSender?.(event.sender)
       )
         throw new Error('General agent controls are available only in the Nawa desktop workspace.')
-      if (draining || (shutdownRequested && action !== 'checkMcpConfig'))
+      if (
+        draining ||
+        (shutdownRequested && action !== 'checkMcpConfig' && action !== 'localMcpServers')
+      )
         throw new Error('Nawa is stopping the general agent.')
-      const directory = join(app.getPath('userData'), 'general-agent')
+      if (action === 'computerStatus') return syncShortcut()
+      if (action === 'pickComputerApp') {
+        const selection = await dialog.showOpenDialog({
+          properties: ['openFile'],
+          ...(process.platform === 'win32' && {
+            filters: [{ name: 'Application', extensions: ['exe'] }],
+          }),
+        })
+        return selection.canceled ? undefined : selection.filePaths[0]
+      }
+      if (
+        action === 'manageMcp' &&
+        args[0] &&
+        typeof args[0] === 'object' &&
+        'action' in args[0] &&
+        args[0].action === 'stopComputer'
+      ) {
+        return stopComputer()
+      }
       if (action === 'showMcpConfig') {
-        const file = await prepareAgentMcpConfig(directory)
-        shell.showItemInFolder(file)
+        shell.showItemInFolder(await prepareAgentMcpConfig(directory()))
         return
       }
-      return (await readAgentMcpServers(directory)).map(({ name }) => name)
+      return mcp().handle(action, args[0], args[1])
     }
     if (!window || window.isDestroyed() || window.webContents !== event.sender)
       throw new Error('General agent controls are available only in the Nawa desktop workspace.')
@@ -514,7 +650,7 @@ export function registerGeneralAgentIpc(
       case 'retrySave':
         return active.retrySave(id)
       case 'decide':
-        return active.decide(id, value, option, resources)
+        return active.decide(id, value, option, resources, taskOptions)
       default:
         throw new Error('Unknown general agent action.')
     }

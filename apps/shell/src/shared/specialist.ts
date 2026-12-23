@@ -14,6 +14,32 @@ export interface SpecialistDraft {
   name: string
   instructions: string
   capabilities?: AgentCapability[]
+  mcpAccess?: Record<string, string[] | null>
+}
+
+export function decodeMcpAccess(value: unknown): Record<string, string[] | null> {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    Object.keys(value).length > 128
+  )
+    throw new Error('Invalid MCP permissions.')
+  const access: Record<string, string[] | null> = Object.create(null)
+  for (const [name, tools] of Object.entries(value)) {
+    if (
+      !/^[\w.-]{1,80}$/.test(name) ||
+      !(
+        tools === null ||
+        (Array.isArray(tools) &&
+          tools.length <= 512 &&
+          tools.every((tool) => typeof tool === 'string' && tool.length > 0 && tool.length <= 256))
+      )
+    )
+      throw new Error('Invalid MCP permissions.')
+    access[name] = tools
+  }
+  return access
 }
 
 export interface Specialist extends SpecialistDraft {

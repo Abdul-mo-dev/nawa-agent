@@ -81,9 +81,21 @@ Under **Local HTTP server** the app can run the server itself — an enable swit
 
 ## MCP servers for General Agent
 
-In **Settings → Integrations → General Agent MCP servers**, choose **Show configuration file**. Open the selected `mcp.json` in a text editor. The file belongs to your Nawa desktop profile and applies across General Agent conversations. The sample server starts disabled.
+The **Use skill** checkbox adds optional guidance for each computer-use engine. Choose it during setup or on the installed server card. It starts on for new setups. Changes take effect on the next task without changing access or restarting the server.
 
-Add each server under `mcpServers`. A Streamable HTTP server uses a `url` and optional `headers`. A local stdio server uses an executable `command`, optional `args` and optional `env`. The following example enables DeepWiki.
+Under **Computer use** on Windows, choose **Install recommended engines** for Cua Driver and Playwright. Select the apps Cua may control, then choose **Install and launch**. Open the selected apps first when using background mode. Playwright uses a separate browser profile. Setup downloads missing prerequisites and tests each connection. Existing configurations stay unchanged.
+
+Choose **Set up** to install an individual engine. Windows-MCP, Terminator and Microsoft Hybrid Computer Use can control the current desktop. Windows setup includes both HCU executables. For isolation, use a dedicated desktop.
+
+Review each step in a batch. The default budget is 50 actions per task, including observations. Use **Stop computer use** in chat or the keyboard shortcut shown there to interrupt active tasks. Screen contents and typed text may reach the model. Avoid entering passwords.
+
+In **Settings → Integrations → General Agent MCP servers**, choose **Add MCP server**. Enter the URL and an optional name, select Streamable HTTP or SSE, and supply optional authentication (Bearer token or API key / custom header). Choose **Save server** to register it.
+
+For local servers, choose **Install MCP server**, select npm (Node.js + npm), Python (`uv`), or an installed command, and enter the package or executable, optional arguments, and environment variables. Choose **Install and launch** or **Add and launch**. Use **Launch** and **Stop** to manage the running session. Enable **Launch by General Agent** to allow the agent to start the server when needed. Advanced options are available through **Show configuration file**. The file belongs to your Nawa desktop profile and applies across General Agent conversations.
+
+Use **Test connection** to discover tools. Local sessions close after one task by default. Choose a longer session only when the server should retain state. Select **Exclusive desktop control** for computer-use tools. Use **Repair**, **Update** or **Uninstall** on managed packages. Settings encrypts credentials using the system keychain. For existing plaintext entries, choose **Encrypt credentials**. Browser sign-in requires HTTPS and dynamic client registration. Sign in again if the access token expires.
+
+Add each server under `mcpServers` (or `servers`). A remote server uses a `url` and optional `headers`; add `"type": "sse"` for legacy Server-Sent Events servers, otherwise Streamable HTTP is used. A local stdio server uses an executable `command`, optional `args`, `env` and `cwd`. Set `connectTimeoutMs` or `callTimeoutMs` when a server needs more time. The following example enables DeepWiki.
 
 ```json
 {
@@ -93,6 +105,6 @@ Add each server under `mcpServers`. A Streamable HTTP server uses a `url` and op
 }
 ```
 
-For a local server, an entry can be `{"command":"node","args":["C:/tools/my-server.mjs"]}`. Store each argument separately and use an installed executable. Set `"disabled": true` in an entry to turn it off. Keep the file private if you add credentials to its headers or environment.
+For a local server, an entry can be `{"command":"node","args":["C:/tools/my-server.mjs"]}`. Store each argument separately and use an installed executable. A relative `cwd` resolves from the folder containing `mcp.json`. Set `"disabled": true` in an entry to turn it off. Keep the file private if you add credentials to its headers or environment.
 
 Save the file, then choose **Check configuration** to see the enabled server names. This reads the file locally. Ask General Agent to find tools on a named server in your next message and review its requested actions.

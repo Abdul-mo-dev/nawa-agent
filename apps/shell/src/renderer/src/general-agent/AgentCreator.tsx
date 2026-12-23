@@ -1,3 +1,5 @@
+import { mcpLabels } from './mcp-labels'
+import type { McpInventoryItem } from '../../../shared/general-agent-api'
 import { useEffect, useRef, useState } from 'react'
 import type { AgentStreamHandle } from '@nawa/agent-core'
 import {
@@ -40,6 +42,24 @@ export function AgentCreator({ initial, active, onClose, onSave, onDelete, onOpe
   const fileTest = useFileTest()
   const [caps, setCaps] = useState(initial?.capabilities ?? defaultCapabilities)
   const api = window.nawaGeneralAgent
+  const [access, setAccess] = useState<SpecialistDraft['mcpAccess']>(
+    initial ? initial.mcpAccess : {},
+  )
+  const [servers, setServers] = useState<McpInventoryItem[]>([])
+  const mcp = mcpLabels[lang]
+  useEffect(() => {
+    if (!caps.includes('mcp') || !active) return
+    let live = true
+    void api
+      ?.mcpInventory?.()
+      .then((data) => {
+        if (live) setServers(data.servers.filter((server) => !server.disabled))
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [active, api, caps])
   const [saved, setSaved] = useState(initial)
   const [draft, setDraft] = useState<SpecialistDraft>(initial ?? blank)
   const [build, setBuild] = useState<CreatorMessage[]>([])
@@ -52,6 +72,7 @@ export function AgentCreator({ initial, active, onClose, onSave, onDelete, onOpe
   const [notice, setNotice] = useState('')
   const current = useRef<{ handle?: AgentStreamHandle } | null>(null)
   const dirty =
+    JSON.stringify(access) !== JSON.stringify(saved ? saved.mcpAccess : {}) ||
     JSON.stringify(caps) !== JSON.stringify(saved?.capabilities ?? defaultCapabilities) ||
     draft.name !== (saved?.name ?? '') ||
     draft.instructions !== (saved?.instructions ?? '')
@@ -178,7 +199,12 @@ export function AgentCreator({ initial, active, onClose, onSave, onDelete, onOpe
       let agent = saved
       if (!agent || dirty) {
         agent = await api.saveSpecialist(
-          { name: draft.name, instructions: draft.instructions, capabilities: caps },
+          {
+            name: draft.name,
+            instructions: draft.instructions,
+            capabilities: caps,
+            ...(access && { mcpAccess: access }),
+          },
           saved?.id,
         )
         setSaved(agent)
@@ -331,6 +357,76 @@ export function AgentCreator({ initial, active, onClose, onSave, onDelete, onOpe
                 </label>
               ))}
             </fieldset>
+            {caps.includes('mcp') && (
+              <fieldset disabled={busy || !!confirm}>
+                {access === undefined && (
+                  <button className="set-btn" type="button" onClick={() => setAccess({})}>
+                    {mcp.all} · {mcp.selected}
+                  </button>
+                )}
+                {access && (
+                  <>
+                    <p>
+                      {mcp.selected} · {mcp.choose}
+                    </p>
+                    {servers.map((server) => {
+                      const name = server.name
+                      const enabled = Object.hasOwn(access, name)
+                      const tools = enabled ? access[name] : null
+                      return (
+                        <div key={name}>
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={enabled}
+                              onChange={(e) => {
+                                const next = { ...access }
+                                if (e.target.checked) next[name] = null
+                                else delete next[name]
+                                setAccess(next)
+                              }}
+                            />
+                            {name}
+                          </label>
+                          {enabled && (
+                            <label>
+                              <input
+                                type="checkbox"
+                                checked={tools === null}
+                                onChange={(e) =>
+                                  setAccess({ ...access, [name]: e.target.checked ? null : [] })
+                                }
+                              />
+                              {mcp.allTools}
+                            </label>
+                          )}
+                          {tools &&
+                            [...new Set([...tools, ...server.tools.map((tool) => tool.name)])].map(
+                              (tool) => (
+                                <label key={tool}>
+                                  <input
+                                    type="checkbox"
+                                    checked={tools.includes(tool)}
+                                    onChange={(e) =>
+                                      setAccess({
+                                        ...access,
+                                        [name]: e.target.checked
+                                          ? [...tools, tool]
+                                          : tools.filter((value) => value !== tool),
+                                      })
+                                    }
+                                  />
+                                  {tool}
+                                </label>
+                              ),
+                            )}
+                        </div>
+                      )
+                    })}
+                  </>
+                )}
+              </fieldset>
+            )}
             <p>{labels.scope}</p>
           </details>
         </section>
