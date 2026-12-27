@@ -119,6 +119,8 @@ export async function prepareGeneralAgentContext(
     options?: AgentTaskOptions
     /** Exact registered names captured by main; no capabilities are inferred from a skill's prose. */
     availableTools?: readonly string[]
+    connectionTools?: readonly string[]
+    mcpToolStatus?: (server: string, name: string) => boolean | null
     signal?: AbortSignal
   },
   dependencies: ContextDependencies,
@@ -167,18 +169,21 @@ export async function prepareGeneralAgentContext(
               skill.requirements,
               input.availableTools ?? [],
               connections,
+              input.mcpToolStatus,
             ),
           }
         : {}),
     }),
   )
   return freezeTree({
+    ...(input.connectionTools ? { connectionTools: input.connectionTools } : {}),
     ...(input.specialistPrompt ? { specialistPrompt: input.specialistPrompt } : {}),
     ...(input.capabilities
       ? { capabilities: input.capabilities, nativeTools: input.nativeTools ?? [] }
       : {}),
     snapshot: Object.freeze({
       version: 1 as const,
+      ...(options.computerModelId && { computerModelId: options.computerModelId }),
       taskId: randomUUID(),
       capturedAt: Date.now(),
       cwd: scope?.root ?? input.cwd,

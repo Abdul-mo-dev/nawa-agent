@@ -398,8 +398,7 @@
   border: 0;
   padding: 0;
 }
-.nawa-knowledge-settings summary,
-.set-optional-integration summary {
+.nawa-knowledge-settings summary {
   cursor: pointer;
   color: var(--text-secondary);
   font-size: 13px;
@@ -447,14 +446,6 @@
 .nawa-embedding-model > button {
   flex: none;
   margin-block-end: 10px;
-}
-.set-optional-integration {
-  margin-block-start: 24px;
-  border-top: 1px solid var(--border-subtle);
-  padding-block-start: 16px;
-}
-.set-optional-integration > summary {
-  margin-block-end: 12px;
 }
 .set-knowledge-heading {
   display: flex;
@@ -1335,9 +1326,17 @@
   border-block-start: 1px solid var(--border);
   overflow-wrap: anywhere;
 }
-.set-agent-mcp-card .set-intg-actions { flex-wrap: wrap; }
-.set-agent-mcp-card summary { cursor: pointer; }
-.set-agent-mcp-tools { max-height: 240px; overflow: auto; font-size: 12px; }
+.set-agent-mcp-card .set-intg-actions {
+  flex-wrap: wrap;
+}
+.set-agent-mcp-card summary {
+  cursor: pointer;
+}
+.set-agent-mcp-tools {
+  max-height: 240px;
+  overflow: auto;
+  font-size: 12px;
+}
 
 .set-computer {
   margin-block: 18px;
@@ -1346,8 +1345,13 @@
   border-radius: var(--radius-6);
   overflow-wrap: anywhere;
 }
-.set-computer .set-intg-sub { margin: 0 0 4px; }
-.set-computer-list { display: grid; margin-top: 12px; }
+.set-computer .set-intg-sub {
+  margin: 0 0 4px;
+}
+.set-computer-list {
+  display: grid;
+  margin-top: 12px;
+}
 .set-computer-engine {
   display: flex;
   flex-wrap: wrap;
@@ -1357,8 +1361,12 @@
   padding-block: 12px;
   border-top: 1px solid var(--border-subtle);
 }
-.set-computer-engine:last-child { padding-bottom: 0; }
-.set-computer-engine .set-field-stack { flex: 1 1 240px; }
+.set-computer-engine:last-child {
+  padding-bottom: 0;
+}
+.set-computer-engine .set-field-stack {
+  flex: 1 1 240px;
+}
 .set-computer .set-btn {
   max-width: 100%;
   min-height: 28px;

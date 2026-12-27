@@ -22,12 +22,14 @@ interface ModelTestRequest {
 
 export function ChatModelsEditor({
   settings,
+  savedSettings,
   catalog,
   onChange,
   onTested,
   onGeneralAgentTested,
 }: {
   settings: AiSettings
+  savedSettings?: AiSettings
   catalog: AiCatalogEntry[]
   onChange: (settings: AiSettings) => void
   onTested?: (id: string, tested: NonNullable<AiModelPolicy['tested']>) => void
@@ -413,6 +415,7 @@ export function ChatModelsEditor({
             {expanded === model.id && model.config.model.trim() && (
               <ModelReadiness
                 settings={settings}
+                savedSettings={savedSettings}
                 profileId={model.id}
                 test={agentTests[model.id]}
               />

@@ -1,6 +1,6 @@
 # AI & Models
 
-Open **Settings → AI & Models**. This page manages local llama.cpp runtimes and [saved remote API profiles](remote-models.md) for chat and embeddings. The optional MyAgent integration continues to administer the separate MyAgent service.
+Open **Settings → AI & Models**. This page manages local llama.cpp runtimes and [saved remote API profiles](remote-models.md) for chat and embeddings.
 
 New Windows installations offer a guided download and configuration of the default chat and embedding models and missing runtime dependencies. Existing users can open **Default models and dependencies** on this page. See [Windows installation and runtime setup](runtime-setup.md).
 
@@ -12,7 +12,7 @@ The page shows the selected **Chat model** and **Embedding model** first, follow
 2. Select **Add local model**, choose its chat or embedding role, give it a name, and select an existing GGUF. To get new weights, expand the download section, search public Hugging Face repositories or enter an `owner/repository` ID, list its GGUF files, and download a quantization. Select a downloaded model and **Use model file** to assign it to an existing profile or open a new profile. Restricted repositories requiring authentication are not supported by the downloader.
 3. Expand **Advanced launch options** if you need to change the served alias, context size, GPU layers, CPU threads or command arguments. Each profile needs a unique port. Select **Save profiles** before starting. Model and engine paths must be absolute. Chat profiles used by Nawa need at least 4,096 context tokens.
 4. Select **Start** in the model row. The status remains **Loading model** until `/health` reports ready. **Edit** opens the profile and its logs, which show missing runtime libraries, invalid arguments, unsupported models and memory failures. Startup times out after three minutes; the failed process is stopped.
-5. Select **Use for chat** or **Use for embeddings** after the runtime is running. Saving or starting a profile alone does not change the active connection. The **Default** badge identifies the configured connection; the runtime status describes only the server owned by Nawa. Stop a profile before changing or deleting its configuration. Servers started by MyAgent remain externally managed.
+5. Select **Use for chat** or **Use for embeddings** after the runtime is running. Saving or starting a profile alone does not change the active connection. The **Default** badge identifies the configured connection; the runtime status describes only the server owned by Nawa. Stop a profile before changing or deleting its configuration.
 
 Each profile has editable enabled/disabled argument rows and a command preview. Nawa passes arguments directly to the executable without a shell. The profile owns the model, alias, loopback address, port, context size, GPU layers and embedding pooling switches; extra arguments cannot override these fields. A checkbox optionally starts a saved profile when Nawa opens. Separate profiles run in separate processes and may be started or stopped independently. Closing settings keeps the runtimes alive; quitting Nawa terminates processes it started, leaving other servers alone.
 
@@ -43,6 +43,6 @@ The downloader contacts GitHub and Hugging Face only for explicitly requested ca
 
 Unit tests cover configuration conflicts, process ownership, loading/ready/failed states, busy ports, shutdown, literal argument handling, connection wiring, protected model deletion, checksum failures, cancellation, split models and safe archive extraction. `e2e/local-models.spec.ts` covers the single-page overview, collapsed editors, persistence, the shared embedding editor, Arabic and Japanese layouts, and light/dark themes.
 
-The optional inference scenario uses `NAWA_TEST_LLAMA_SERVER` and `NAWA_TEST_EMBEDDING_MODEL` pointing to an existing executable and embedding GGUF. It verifies normalized vectors through `/v1/embeddings`, RAG connection application, Stop, Restart and process cleanup on exit. It does not download test weights or modify MyAgent's configuration.
+The optional inference scenario uses `NAWA_TEST_LLAMA_SERVER` and `NAWA_TEST_EMBEDDING_MODEL` pointing to an existing executable and embedding GGUF. It verifies normalized vectors through `/v1/embeddings`, RAG connection application, Stop, Restart and process cleanup on exit. It does not download test weights.
 
 Protocol references: [llama-server documentation](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md), [GitHub release assets API](https://docs.github.com/en/rest/releases/assets), [Hugging Face Hub API](https://huggingface.co/docs/hub/api).

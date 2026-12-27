@@ -12,7 +12,7 @@ export interface Archive {
 }
 
 /** Sources are release pins in Nawa code or the packaged app manifest. Never accept a renderer URL. */
-export async function verifiedArchive(
+export async function verifiedDownload(
   label: string,
   release: Archive,
   abort: AbortSignal,
@@ -57,6 +57,15 @@ export async function verifiedArchive(
   if (data.length !== bytes || createHash('sha256').update(data).digest('hex') !== digest)
     throw invalid()
   signal.throwIfAborted()
+  return data
+}
+export async function verifiedArchive(
+  label: string,
+  release: Archive,
+  abort: AbortSignal,
+  bundled?: string,
+) {
+  const data = await verifiedDownload(label, release, abort, bundled)
   await assertZipInflatesWithinLimits(data, {
     maxParts: 4096,
     maxPartBytes: 200 * 1024 * 1024,

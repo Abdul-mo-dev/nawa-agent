@@ -110,7 +110,13 @@ export class McpServerService {
   // ── tool registration ─────────────────────────────────────────────────────
 
   private createSessionServer(): McpServer {
-    const server = new McpServer({ name: NAWA.name, version: this.version })
+    const server = new McpServer(
+      { name: NAWA.name, version: this.version },
+      {
+        instructions:
+          'Nawa desktop MCP over loopback HTTP or SSE. Tools can affect visible tabs and local files. Check the available tools and confirm the target before making changes.',
+      },
+    )
     // a factory gives each connected client its own tool instances (session
     // state lives in their closures); otherwise the fixed set is shared
     const canonical = this.toolsFactory ? this.toolsFactory() : this.tools
@@ -120,6 +126,16 @@ export class McpServerService {
         tool.name,
         {
           description: tool.description,
+          annotations: {
+            readOnlyHint: [
+              'get_app_info',
+              'read_docx',
+              'read_document',
+              'read_sheet',
+              'read_deck',
+              'read_pdf',
+            ].includes(tool.name),
+          },
           ...(tool.inputSchema ? { inputSchema: tool.inputSchema } : {}),
         },
         (async (args: Record<string, unknown>) => {

@@ -11,12 +11,10 @@ import { useI18n } from '../locale'
 import { remoteModelStrings } from '../i18n/strings-remote-models'
 
 export function RagSettings({
-  myAgentOnly = false,
   suspended = false,
   compact = false,
   onDirtyChanged,
 }: {
-  myAgentOnly?: boolean
   suspended?: boolean
   compact?: boolean
   onDirtyChanged?(dirty: boolean): void
@@ -35,7 +33,6 @@ export function RagSettings({
     [notice, setNotice] = useState('')
   const [models, setModels] = useState<string[]>([])
   const busy = working || suspended,
-    remote = settings.backend === 'myagent',
     native = settings.backend === 'native'
   const dirty =
     !!view && (!!key || removeKey || JSON.stringify(settings) !== JSON.stringify(view.settings))
@@ -53,11 +50,14 @@ export function RagSettings({
           ? { kind: 'unsaved', text: s('Unsaved search settings') }
           : null,
   )
+  const unavailable = window.nawaRag
+    ? ''
+    : s('RAG bridge is unavailable. Rebuild and restart Nawa.')
   useEffect(() => {
     let alive = true
     setError('')
     if (!window.nawaRag) {
-      setError(s('RAG bridge is unavailable. Rebuild and restart Nawa.'))
+      setError(unavailable)
       return
     }
     void window.nawaRag
@@ -65,7 +65,7 @@ export function RagSettings({
       .then((result) => {
         if (!alive) return
         setView(result)
-        setSettings(myAgentOnly ? { ...result.settings, backend: 'myagent' } : result.settings)
+        setSettings(result.settings)
       })
       .catch((e) => {
         if (alive) setError(String(e))
@@ -73,7 +73,7 @@ export function RagSettings({
     return () => {
       alive = false
     }
-  }, [retry, myAgentOnly])
+  }, [retry, unavailable])
   const change = <K extends keyof Settings>(field: K, value: Settings[K]) => {
     setSettings((previous) => ({ ...previous, [field]: value }))
     setNotice('')
@@ -83,7 +83,7 @@ export function RagSettings({
   const setBackend = (backend: Settings['backend']) => {
     setSettings((previous) =>
       backend === 'local' && previous.backend !== 'local'
-        ? { ...DEFAULT_RAG_SETTINGS, enabled: previous.enabled, serverUrl: previous.serverUrl }
+        ? { ...DEFAULT_RAG_SETTINGS, enabled: previous.enabled }
         : { ...previous, backend },
     )
     setModels([])
@@ -91,7 +91,7 @@ export function RagSettings({
     setError('')
   }
   const credential = () => (removeKey ? '' : key.trim() ? key : undefined)
-  const perform = async (action: 'save' | 'test' | 'models' | 'generate') => {
+  const perform = async (action: 'save' | 'test' | 'models') => {
     if (busy || !view) return
     setWorking(true)
     setError('')
@@ -116,8 +116,6 @@ export function RagSettings({
               : 'Choose a loaded embedding model.',
           ),
         )
-      } else if (action === 'generate') {
-        setKey(await window.nawaMyAgent.generateKey())
       } else {
         const result = await window.nawaRag.test(settings, credential())
         setNotice(result.message)
@@ -129,7 +127,7 @@ export function RagSettings({
     }
   }
   const textField = (
-    field: 'serverUrl' | 'baseUrl' | 'model' | 'modelRevision' | 'documentPrefix' | 'queryPrefix',
+    field: 'baseUrl' | 'model' | 'modelRevision' | 'documentPrefix' | 'queryPrefix',
     label: string,
     hint?: string,
   ) => (
@@ -194,9 +192,9 @@ export function RagSettings({
   return (
     <section
       className={`nawa-rag-settings${compact ? ' is-compact' : ''}`}
-      aria-label={s(myAgentOnly ? 'MyAgent connection' : 'Embedding settings')}
+      aria-label={s('Embedding settings')}
     >
-      {!myAgentOnly && <h4 className="nawa-settings-heading">{s('File search')}</h4>}
+      <h4 className="nawa-settings-heading">{s('File search')}</h4>
       <label className="nawa-rag-check">
         <input
           type="checkbox"
@@ -206,9 +204,7 @@ export function RagSettings({
         />
         {s('Enable file search')}
       </label>
-      {remote ? (
-        textField('serverUrl', 'MyAgent server URL')
-      ) : native ? (
+      {native ? (
         <div className="nawa-embedding-source">
           <span>{s('Built-in embedding model')}</span>
           <button
@@ -270,27 +266,24 @@ export function RagSettings({
       )}
       <details className="nawa-embedding-advanced">
         <summary>{s('Advanced embedding settings')}</summary>
-        {!myAgentOnly && (
-          <label className="nawa-rag-field" htmlFor={`${id}-backend`}>
-            <span>{s('Search engine')}</span>
-            <select
-              id={`${id}-backend`}
-              className="set-input"
-              aria-label={s('Search engine')}
-              value={settings.backend}
-              disabled={busy}
-              onChange={(e) => setBackend(e.target.value as Settings['backend'])}
-            >
-              <option value="local">llama.cpp</option>
-              <option value="native">{s('Built-in model')}</option>
-              <option value="myagent">MyAgent</option>
-            </select>
-          </label>
-        )}
+        <label className="nawa-rag-field" htmlFor={`${id}-backend`}>
+          <span>{s('Search engine')}</span>
+          <select
+            id={`${id}-backend`}
+            className="set-input"
+            aria-label={s('Search engine')}
+            value={settings.backend}
+            disabled={busy}
+            onChange={(e) => setBackend(e.target.value as Settings['backend'])}
+          >
+            <option value="local">llama.cpp</option>
+            <option value="native">{s('Built-in model')}</option>
+          </select>
+        </label>
         {!native && (
           <>
             <label className="nawa-rag-field" htmlFor={`${id}-key`}>
-              <span>{s(remote ? 'MyAgent service API key' : 'API key (optional)')}</span>
+              <span>{s('API key (optional)')}</span>
               <input
                 id={`${id}-key`}
                 className="set-input"
@@ -317,19 +310,9 @@ export function RagSettings({
                 {s('Remove the stored API key on save')}
               </label>
             )}
-            {remote && (
-              <button
-                type="button"
-                className="set-btn"
-                disabled={busy || removeKey}
-                onClick={() => void perform('generate')}
-              >
-                {s('Generate new service key')}
-              </button>
-            )}
           </>
         )}
-        {!native && !remote && (
+        {!native && (
           <>
             <label className="nawa-rag-check">
               <input
@@ -368,19 +351,15 @@ export function RagSettings({
           </>
         )}
         <div className="nawa-rag-grid">
-          {!native && !remote && (
+          {!native && (
             <>
               {numberField('dimensions', 'Vector dimensions (0 = detect)', 0, 16384)}
               {numberField('maxInputTokens', 'Maximum input tokens', 128, 32768)}
             </>
           )}
-          {!remote && (
-            <>
-              {numberField('chunkTokens', 'Chunk size (tokens)', 64, native ? 384 : 16000)}
-              {numberField('overlapTokens', 'Chunk overlap (tokens)', 0, 1000)}
-            </>
-          )}
-          {!native && !remote && (
+          {numberField('chunkTokens', 'Chunk size (tokens)', 64, native ? 384 : 16000)}
+          {numberField('overlapTokens', 'Chunk overlap (tokens)', 0, 1000)}
+          {!native && (
             <>
               {numberField('batchSize', 'Chunks per request', 1, 64)}
               {numberField('concurrency', 'Concurrent requests', 1, 8)}
@@ -410,7 +389,7 @@ export function RagSettings({
               className="set-btn"
               disabled={busy}
               onClick={() => {
-                setSettings(myAgentOnly ? { ...view.settings, backend: 'myagent' } : view.settings)
+                setSettings(view.settings)
                 setKey('')
                 setRemoveKey(false)
                 setNotice('')

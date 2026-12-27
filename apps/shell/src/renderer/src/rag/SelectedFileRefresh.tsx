@@ -44,8 +44,8 @@ export function SelectedFileRefresh({
   )
 
   const refresh = useCallback(async () => {
-    if (!paths.length || tooMany || !configured) return
     const current = ++sequence.current
+    if (!paths.length || tooMany || !configured) return
     try {
       const values = await window.nawaRag.statuses(paths, false)
       if (alive.current && current === sequence.current) setFiles(values)
@@ -70,7 +70,6 @@ export function SelectedFileRefresh({
     window.addEventListener('nawa:rag-settings-changed', settingsChanged)
     return () => {
       alive.current = false
-      sequence.current++
       off()
       window.removeEventListener('nawa:rag-settings-changed', settingsChanged)
     }
@@ -115,11 +114,7 @@ export function SelectedFileRefresh({
                 disabled={busy || running}
                 onChange={(event) => setConsent(event.target.checked ? consentScope : '')}
               />
-              {s(
-                backend === 'myagent'
-                  ? 'Allow the configured MyAgent service to read and index these files.'
-                  : 'Allow sending file text to the configured embedding endpoint for indexing.',
-              )}
+              {s('Allow sending file text to the configured embedding endpoint for indexing.')}
             </label>
           )}
           <div className="nawa-rag-actions">

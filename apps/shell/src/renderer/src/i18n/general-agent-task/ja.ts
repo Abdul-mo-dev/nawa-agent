@@ -66,6 +66,7 @@ export const ja = {
   requiredCapabilities: '必要な機能',
   tool: 'ツール',
   available: '利用可能',
+  unchecked: '未確認',
   unavailable: '利用不可',
   configured: '設定済み',
   notConfigured: '未設定',

@@ -66,6 +66,28 @@ function detailOf(cause: unknown): string {
     .slice(0, 400)
 }
 
+function ProviderMark({ provider }: { provider: ConnectionProvider }) {
+  return (
+    <svg className="connection-mark" viewBox="0 0 24 24" aria-hidden="true">
+      {provider === 'microsoft' ? (
+        <>
+          <path fill="#f25022" d="M1 1h10.5v10.5H1z" />
+          <path fill="#7fba00" d="M12.5 1H23v10.5H12.5z" />
+          <path fill="#00a4ef" d="M1 12.5h10.5V23H1z" />
+          <path fill="#ffb900" d="M12.5 12.5H23V23H12.5z" />
+        </>
+      ) : (
+        <g fill="none" strokeWidth="4.3">
+          <path stroke="#ea4335" d="M18.6 5.8A9 9 0 0 0 4 8" />
+          <path stroke="#fbbc04" d="M4.1 7.7a9 9 0 0 0 0 8.6" />
+          <path stroke="#34a853" d="M4 16a9 9 0 0 0 14 2.7" />
+          <path stroke="#4285f4" d="M17.8 18.9Q21 16.6 21 12h-9" />
+        </g>
+      )}
+    </svg>
+  )
+}
+
 function ServiceChoices({
   setup,
   value,
@@ -125,14 +147,12 @@ function AddAccount({
   secure,
   copy,
   onConnect,
-  onSetup,
 }: {
   setup: ConnectionProviderSetup
   busy: boolean
   secure: boolean
   copy: ConnectionsCopy
   onConnect(input: ConnectionConnectInput): Promise<ConnectedAccount | undefined>
-  onSetup(provider: ConnectionProvider): void
 }) {
   const [services, setServices] = useState(() => readOnlyServices(setup))
   const tenant = useRef(setup.tenant)
@@ -149,11 +169,12 @@ function AddAccount({
   )
   const provider = PROVIDER_NAMES[setup.provider]
   return (
-    <section className="connection-card" data-new-provider={setup.provider}>
-      <div className="connection-card-heading">
-        <h5>{provider}</h5>
-        {!setup.configured && <span className="connection-state">{copy.setupNeeded}</span>}
-      </div>
+    <section
+      className="connection-connect"
+      data-new-provider={setup.provider}
+      hidden={!setup.configured}
+    >
+      <p className="connection-hint">{copy.readOnlyDefault}</p>
       <ServiceChoices
         setup={setup}
         value={services}
@@ -162,7 +183,6 @@ function AddAccount({
         copy={copy}
       />
       {!services.length && <p className="connection-hint">{copy.atLeastOne}</p>}
-      {!setup.configured && <p className="connection-hint">{copy.setupNeededHelp}</p>}
       <div className="connection-actions">
         <button
           type="button"
@@ -176,11 +196,6 @@ function AddAccount({
         >
           {connectionText(copy.connect, { provider })}
         </button>
-        {!setup.configured && (
-          <button type="button" className="set-btn" onClick={() => onSetup(setup.provider)}>
-            {connectionText(copy.setupProvider, { provider })}
-          </button>
-        )}
       </div>
     </section>
   )
@@ -229,6 +244,7 @@ function AccountCard({
   return (
     <article className="connection-card" data-account-id={account.id} aria-label={name}>
       <div className="connection-card-heading">
+        <ProviderMark provider={account.provider} />
         <div className="connection-identity">
           <h5 dir="auto">{account.displayName || account.email}</h5>
           {account.email && account.displayName !== account.email && (
@@ -450,7 +466,6 @@ function ProviderSetup({
         })
       }}
     >
-      <h5>{provider}</h5>
       <p className="connection-hint">
         {setup.provider === 'google' ? copy.googleSetup : copy.microsoftSetup}
       </p>
@@ -512,7 +527,7 @@ function ProviderSetup({
                 spellCheck={false}
                 onChange={(event) => setSecret(event.target.value)}
               />
-              <small>{copy.secretHint}</small>
+              {setup.hasClientSecret && <small>{copy.secretHint}</small>}
             </label>
             <p className="connection-hint">
               {setup.hasClientSecret ? copy.secretSaved : copy.noSecret}
@@ -562,8 +577,8 @@ export function ConnectionsSettings() {
   const [cancelling, setCancelling] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [setupOpen, setSetupOpen] = useState(false)
-  const setupArea = useRef<HTMLDetailsElement>(null)
+  const [selectedProvider, selectProvider] = useState<ConnectionProvider>()
+  const paneId = useId()
   const live = useRef(false)
   const readSequence = useRef(0)
   const pending = useRef<Operation | null>(null)
@@ -730,18 +745,13 @@ export function ConnectionsSettings() {
   }
   const setupFor = (provider: ConnectionProvider): ConnectionProviderSetup =>
     snapshot?.providers.find((item) => item.provider === provider) ?? EMPTY_SETUPS[provider]
-  const showSetup = (provider: ConnectionProvider) => {
-    setSetupOpen(true)
-    requestAnimationFrame(() =>
-      setupArea.current
-        ?.querySelector<HTMLInputElement>(`[data-setup-provider="${provider}"] input`)
-        ?.focus(),
-    )
-  }
+  const selected = selectedProvider ?? PROVIDERS.find((p) => setupFor(p).configured) ?? 'google'
   return (
     <section className="connections-settings" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
       <h3 className="set-pane-title">{copy.title}</h3>
-      <p className="connection-intro">{copy.intro}</p>
+      {(!snapshot || snapshot.accounts.length > 0) && (
+        <p className="connection-intro">{copy.intro}</p>
+      )}
       {!api ? (
         <p className="connection-hint" role="status">
           {copy.desktopOnly}
@@ -809,60 +819,98 @@ export function ConnectionsSettings() {
                   {operation.kind === 'configure' ? copy.savingSetup : copy.working}
                 </p>
               )}
-              <section className="connection-group" aria-label={copy.yourAccounts}>
-                <h4>{copy.yourAccounts}</h4>
-                {!snapshot.accounts.length && !snapshot.storageError && (
-                  <p className="connection-hint">{copy.noAccounts}</p>
-                )}
-                {snapshot.accounts.map((account) => (
-                  <AccountCard
-                    key={account.id}
-                    account={account}
-                    setup={setupFor(account.provider)}
-                    busy={busy}
-                    secure={storageReady}
-                    copy={copy}
-                    onConnect={connect}
-                    onDisconnect={disconnect}
-                  />
-                ))}
-              </section>
+              {!snapshot.accounts.length && !snapshot.storageError && (
+                <p className="connection-hint connection-empty">{copy.noAccounts}</p>
+              )}
+              {snapshot.accounts.length > 0 && (
+                <section className="connection-group" aria-label={copy.yourAccounts}>
+                  <h4>
+                    {copy.yourAccounts}{' '}
+                    <span className="connection-count">{snapshot.accounts.length}</span>
+                  </h4>
+                  {snapshot.accounts.map((account) => (
+                    <AccountCard
+                      key={account.id}
+                      account={account}
+                      setup={setupFor(account.provider)}
+                      busy={busy}
+                      secure={storageReady}
+                      copy={copy}
+                      onConnect={connect}
+                      onDisconnect={disconnect}
+                    />
+                  ))}
+                </section>
+              )}
               <section className="connection-group" aria-label={copy.addAccount}>
                 <h4>{copy.addAccount}</h4>
-                <p className="connection-hint">{copy.readOnlyDefault}</p>
-                {PROVIDERS.map((provider) => (
-                  <AddAccount
-                    key={provider}
-                    setup={setupFor(provider)}
-                    busy={busy}
-                    secure={storageReady}
-                    copy={copy}
-                    onConnect={connect}
-                    onSetup={showSetup}
-                  />
-                ))}
-                <p className="connection-hint">{copy.permissionNote}</p>
+                <div className="connection-hub">
+                  <div className="connection-providers" role="group" aria-label={copy.addAccount}>
+                    {PROVIDERS.map((provider) => (
+                      <button
+                        type="button"
+                        key={provider}
+                        aria-pressed={provider === selected}
+                        aria-controls={paneId + '-' + provider}
+                        disabled={busy}
+                        onClick={() => selectProvider(provider)}
+                      >
+                        <ProviderMark provider={provider} />
+                        <span>
+                          <strong>{PROVIDER_NAMES[provider]}</strong>
+                          <small dir="auto">
+                            {SERVICES[provider]
+                              .map((service) => (service === 'teams' ? 'Teams' : copy[service]))
+                              .join(' · ')}
+                          </small>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {PROVIDERS.map((provider) => {
+                    const setup = setupFor(provider)
+                    return (
+                      <div
+                        className="connection-provider-pane"
+                        key={provider}
+                        id={paneId + '-' + provider}
+                        hidden={selected !== provider}
+                      >
+                        <AddAccount
+                          setup={setup}
+                          busy={busy}
+                          secure={storageReady}
+                          copy={copy}
+                          onConnect={connect}
+                        />
+                        <details className="connection-setup" open={!setup.configured}>
+                          <summary>
+                            {setup.configured
+                              ? copy.providerSetup
+                              : connectionText(copy.setupProvider, {
+                                  provider: PROVIDER_NAMES[provider],
+                                })}
+                            {!setup.configured && (
+                              <span className="connection-state">{copy.setupNeeded}</span>
+                            )}
+                          </summary>
+                          <ProviderSetup
+                            setup={setup}
+                            busy={busy}
+                            secure={storageReady}
+                            copy={copy}
+                            onSave={configure}
+                          />
+                          {setup.configured && (
+                            <p className="connection-hint">{copy.setupChanges}</p>
+                          )}
+                        </details>
+                      </div>
+                    )
+                  })}
+                </div>
+                <p className="connection-hint connection-privacy">{copy.permissionNote}</p>
               </section>
-              <details
-                ref={setupArea}
-                className="set-disclosure connection-setup"
-                open={setupOpen}
-                onToggle={(event) => setSetupOpen(event.currentTarget.open)}
-              >
-                <summary>{copy.providerSetup}</summary>
-                <p className="connection-hint">{copy.setupIntro}</p>
-                <p className="connection-hint">{copy.setupChanges}</p>
-                {PROVIDERS.map((provider) => (
-                  <ProviderSetup
-                    key={provider}
-                    setup={setupFor(provider)}
-                    busy={busy}
-                    secure={storageReady}
-                    copy={copy}
-                    onSave={configure}
-                  />
-                ))}
-              </details>
             </>
           )}
         </>

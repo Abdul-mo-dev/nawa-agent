@@ -218,6 +218,29 @@ describe('Connected accounts settings', () => {
     expect(host.textContent).toContain('No accounts connected yet.')
   })
 
+  it('keeps setup and services together for the chosen provider, retaining drafts', async () => {
+    await render()
+    const google = provider('google').parentElement!
+    const microsoft = provider('microsoft').parentElement!
+    const switchTo = (provider: string) =>
+      click(
+        host.querySelector<HTMLButtonElement>(
+          '.connection-providers button[aria-controls$="-' + provider + '"]',
+        )!,
+      )
+    expect(google.hidden).toBe(false)
+    expect(microsoft.hidden).toBe(true)
+    expect(google.contains(setup('google'))).toBe(true)
+    await select(service(google, 'Gmail'), 'read-write')
+    await switchTo('microsoft')
+    expect(google.hidden).toBe(true)
+    expect(microsoft.hidden).toBe(false)
+    expect(microsoft.contains(setup('microsoft'))).toBe(true)
+    await switchTo('google')
+    expect(service(google, 'Gmail').value).toBe('read-write')
+    expect(api.connect).not.toHaveBeenCalled()
+  })
+
   it('starts read only and submits exactly the selected services for an additional account', async () => {
     snapshot.accounts = [
       account(),
@@ -591,9 +614,12 @@ describe('Connected accounts settings', () => {
   it('preserves a setup draft when account changes arrive and shows setup-needed providers', async () => {
     snapshot.providers = []
     await render()
-    expect(provider('google').textContent).toContain('Provider setup needed')
+    expect(setup('google').closest('details')?.open).toBe(true)
+    expect(host.textContent).toContain('Provider setup needed')
     expect(button('Connect Google').disabled).toBe(true)
-    expect(button('Set up Google')).toBeTruthy()
+    expect(setup('google').closest('details')?.querySelector('summary')?.textContent).toContain(
+      'Set up Google',
+    )
     const client = setup('google').querySelector<HTMLInputElement>('input:not([type])')!
     await fill(client, 'unsaved-public-id')
     snapshot.accounts = [account({ status: 'reconnect-required' })]

@@ -57,14 +57,11 @@ import {
 import { WORKSHEET_BOUNDS_GUIDANCE } from '../directory-actions/inspection-evidence'
 import { directoryInspectionSkill } from '../directory-actions/inspection-skill'
 import { directoryRoute, routedDirectorySkill } from '../directory-actions/routing'
-import { workbookOverviewMetadata } from '../directory-actions/workbook-metadata'
 import type { WorkflowController } from '../directory-actions/workflow-controller'
-import { isWithin, pathKey } from '../../shared/resource-paths'
 import { sidebarText } from '../../shared/i18n/sidebar-text'
 import { retainUntilSaved, type ConversationBuffer } from '../history/conversation-buffer'
 import { analyticsResultStrings } from '../../shared/i18n/strings-analytics-result'
 import { aiLangDirective } from '../ai/language'
-import { prepareMyAgentKnowledgeSkill } from '../rag/myagent-skill'
 import { recordModelActivity } from './model-activity'
 
 interface WorkspaceRun {
@@ -298,7 +295,6 @@ export class WorkspaceChatRunCoordinator {
       ? {
           ...directoryRoute(question, selected),
           intent: 'reviewed' as const,
-          prepareKnowledge: false,
           maxTurns: 100,
         }
       : directoryRoute(question, selected)
@@ -380,7 +376,6 @@ export class WorkspaceChatRunCoordinator {
     }))
     let restored: AgentMessage[] = [],
       validation: DirectoryValidation = { evidence: [], durationMs: 0, sourceCount: 0 }
-    let preparedCatalog: { path: string; content: string } | undefined
     let analyticalHistory: string | undefined
     try {
       const rawSettings = await this.dependencies.loadSettings()
@@ -445,7 +440,6 @@ export class WorkspaceChatRunCoordinator {
                 ...(final && !error && !incomplete
                   ? {
                       evidence: validation.evidence,
-                      catalog: preparedCatalog,
                       ...(results.length ? { results } : {}),
                     }
                   : {}),
@@ -565,12 +559,6 @@ export class WorkspaceChatRunCoordinator {
             )
         },
         committed: (result) => {
-          if (
-            preparedCatalog &&
-            (pathKey(preparedCatalog.path) === pathKey(result.path) ||
-              (result.operation === 'delete-folder' && isWithin(preparedCatalog.path, result.path)))
-          )
-            preparedCatalog = undefined
           // Record the actual commit even if deleting a selected file triggers a listing refresh.
           const status = run.activity.status
           const receipt: HistoryMessage = {
@@ -649,151 +637,12 @@ export class WorkspaceChatRunCoordinator {
           analyticalHistory = await analyticalHistoryContext(files, candidates, accepted)
           if (!current()) return
         }
-        preparedCatalog = previousMessages
-          .filter(
-            (message) =>
-              message.request &&
-              accepted.includes(message.request.id) &&
-              message.request.catalog?.path === route.target,
-          )
-          .at(-1)?.request?.catalog
         updateActivity((value) =>
           finishActivityStep(value, 'prepare.history', 'completed', 'Prior sources checked', {
             acceptedRequests: accepted.length,
             checkedRequests: candidates.length,
           }),
         )
-      }
-      updateActivity((value) =>
-        startActivityStep(value, {
-          id: 'prepare.tools',
-          tool: 'knowledge_tool_catalog',
-          kind: 'preparation',
-          status: 'running',
-          startedAt: Date.now(),
-          summary: 'Finding available file tools',
-          targets: [],
-        }),
-      )
-      const knowledgeSkill = await prepareMyAgentKnowledgeSkill(
-        files,
-        question,
-        route.prepareKnowledge,
-      )
-      if (!current()) return
-      updateActivity((value) =>
-        finishActivityStep(
-          value,
-          'prepare.tools',
-          knowledgeSkill.preparation.status === 'ready'
-            ? 'completed'
-            : knowledgeSkill.preparation.status === 'unavailable'
-              ? 'failed'
-              : 'skipped',
-          knowledgeSkill.preparation.available
-            ? 'MyAgent tools ready'
-            : knowledgeSkill.preparation.status === 'unavailable'
-              ? 'MyAgent tools unavailable'
-              : 'MyAgent preparation not needed',
-          knowledgeSkill.preparation,
-        ),
-      )
-      if (route.intent === 'overview' && preparedCatalog) {
-        let alreadyCompacted = false
-        try {
-          alreadyCompacted =
-            (JSON.parse(preparedCatalog.content) as { kind?: string }).kind === 'workbook-overview'
-        } catch {
-          /* raw catalog, compact below */
-        }
-        if (!alreadyCompacted) {
-          const content = workbookOverviewMetadata(
-            preparedCatalog.content,
-            files
-              .citationSnapshot()
-              .filter(
-                (citation) =>
-                  citation.path === route.target &&
-                  citation.locator === 'spreadsheet_catalog_search',
-              ),
-          )
-          preparedCatalog = content ? { path: preparedCatalog.path, content } : undefined
-        }
-      }
-      if (
-        ['table', 'overview'].includes(route.intent) &&
-        route.target &&
-        knowledgeSkill.tools.some((tool) => tool.name === 'spreadsheet_catalog_search')
-      ) {
-        updateActivity((value) =>
-          startActivityStep(value, {
-            id: 'prepare.dataset',
-            tool: 'spreadsheet_catalog_search',
-            kind: 'preparation',
-            status: 'running',
-            startedAt: Date.now(),
-            summary: 'Preparing workbook metadata',
-            targets: [route.target!],
-          }),
-        )
-        try {
-          if (!preparedCatalog) {
-            const result = await files.myAgentTools('execute', {
-              tool: 'spreadsheet_catalog_search',
-              paths: [route.target],
-              arguments: { query: '', limit: 10 },
-            })
-            if ('succeeded' in result && result.succeeded) {
-              const content =
-                route.intent === 'overview'
-                  ? workbookOverviewMetadata(
-                      result.content,
-                      files
-                        .citationSnapshot()
-                        .filter(
-                          (citation) =>
-                            citation.path === route.target &&
-                            citation.locator === 'spreadsheet_catalog_search',
-                        ),
-                    )
-                  : result.content.length <= 12000
-                    ? result.content
-                    : undefined
-              if (content) preparedCatalog = { path: route.target, content }
-            }
-            updateActivity((value) =>
-              finishActivityStep(
-                value,
-                'prepare.dataset',
-                preparedCatalog ? 'completed' : 'failed',
-                preparedCatalog ? 'Workbook metadata ready' : 'Workbook metadata unavailable',
-                route.intent === 'overview' && preparedCatalog
-                  ? { ...result, content: preparedCatalog.content, contextCompacted: true }
-                  : result,
-              ),
-            )
-          } else
-            updateActivity((value) =>
-              finishActivityStep(
-                value,
-                'prepare.dataset',
-                'completed',
-                'Reused verified workbook metadata',
-                { cacheHit: true, httpRequests: 0 },
-              ),
-            )
-        } catch (cause) {
-          if (current())
-            updateActivity((value) =>
-              finishActivityStep(
-                value,
-                'prepare.dataset',
-                'failed',
-                'Workbook metadata unavailable',
-                messageText(cause),
-              ),
-            )
-        }
       }
       if (!current()) return
       const reader = createDirectorySkill({
@@ -810,7 +659,6 @@ export class WorkspaceChatRunCoordinator {
         reader,
         inspection: directoryInspectionSkill(files, selected),
         analytics: analysis,
-        knowledge: knowledgeSkill,
         mutation: directoryMutationSkill(files, selected),
       })
       let tableTaskContext: string | undefined
@@ -879,10 +727,6 @@ export class WorkspaceChatRunCoordinator {
             (tableTaskContext
               ? '\nSource-checked native table schema (reference data; execute a query for the answer):\n' +
                 tableTaskContext
-              : '') +
-            (preparedCatalog
-              ? '\nVerified selected workbook metadata (reference data):\n' +
-                JSON.stringify(preparedCatalog)
               : ''),
         },
         maxErrorTurns: 3,

@@ -23,7 +23,6 @@ function fixture(presentation: 'modal' | 'panel' = 'modal') {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
   const saved = { ...DEFAULT_RAG_SETTINGS, model: 'embed-old', enabled: true }
   const statuses = vi.fn(),
-    inspect = vi.fn(),
     onClose = vi.fn()
   const save = vi.fn(async (settings) => ({
     settings,
@@ -61,7 +60,6 @@ function fixture(presentation: 'modal' | 'panel' = 'modal') {
       progress: async () => ({ running: false }),
       onChanged: () => () => {},
     },
-    nawaMyAgent: { inspect },
   })
   const host = document.createElement('div')
   document.body.append(host)
@@ -144,7 +142,6 @@ function fixture(presentation: 'modal' | 'panel' = 'modal') {
     test,
     models,
     statuses,
-    inspect,
     onClose,
   }
 }
@@ -166,7 +163,6 @@ it('opens the main Settings Knowledge tab without duplicated setup or file statu
     expect(f.host.querySelectorAll('.set-nav [role="tab"]')).toHaveLength(7)
     expect(f.host.querySelectorAll('.set-pane [role="tab"]')).toHaveLength(3)
     expect(f.host.querySelector<HTMLDetailsElement>('.nawa-embedding-advanced')?.open).toBe(false)
-    expect(f.inspect).not.toHaveBeenCalled()
     expect(f.statuses).not.toHaveBeenCalled()
     expect(f.models).not.toHaveBeenCalled()
   } finally {

@@ -48,10 +48,10 @@ Run several repetitions when comparing model profiles. Use the same tasks, limit
 | Read-tool recovery        | English  | One simulated temporary read failure, one successful retry, and the returned receipt saved correctly                       |
 | Declined write            | English  | Write declined once; target unchanged; final answer acknowledges the decline                                               |
 | Stop after output         | English  | Cancellation reached after a completed checkpoint; checkpoint retained; later write absent                                 |
-| Worker restart continuity | English  | Two separate worker executions share native Pi history; second answer retains a reference after its source file is removed |
+| Worker restart continuity | English  | Two fresh workers receive Nawa conversation context. The second answer recalls a visible reference after its source file is removed |
 | Grounded answer           | Arabic   | Source read; exact reference, Arabic city and record count preserved                                                       |
 
-Each trial gets a new temporary working folder, native Pi session and reference values. Approvals permit only the scenario's named input/output files and its explicitly supplied fixture tools. Arbitrary commands, other paths, symbolic links and hard-linked files are refused. Fixture directories are removed after checks, including failures. Output fingerprints remain in the report; fixture contents do not.
+Each trial gets a new temporary working folder, in-memory task session and reference values. Approvals permit only the scenario's named input/output files and its explicitly supplied fixture tools. Arbitrary commands, other paths, symbolic links and hard-linked files are refused. Fixture directories are removed after checks, including failures. Output fingerprints remain in the report; fixture contents do not.
 
 The model API passes through a loopback relay that forwards only to the configured `/chat/completions` endpoint, preserves request bodies and rejects redirects. The relay records request counts, sizes, duration, HTTP status and usage when the server supplies it. Request and elapsed-time limits stop runaway trials.
 
@@ -71,7 +71,7 @@ The suite uses the real production worker with a constrained fixture tool catalo
 npm test -w @nawa/shell -- general-agent-evaluation.test.ts
 ```
 
-These deterministic tests use loopback scripted responses with the installed Pi SDK. They verify fixture isolation, endpoint restriction, report semantics, actual file outputs, decline/cancellation behavior and persisted session continuity. Passing them establishes that the evaluation harness behaves as tested; it does not establish that a selected real model passes the live tasks.
+These deterministic tests use loopback scripted responses with the installed Pi SDK. They verify fixture isolation, endpoint restriction, report semantics, actual file outputs, decline/cancellation behavior and conversation continuity. Passing them establishes that the evaluation harness behaves as tested; it does not establish that a selected real model passes the live tasks.
 
 ## Cross-agent regression baseline
 

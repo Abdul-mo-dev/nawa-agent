@@ -5,7 +5,10 @@ const { createInterface } = require('node:readline')
 if (process.env.NAWA_FIXTURE_PID_FILE)
   writeFileSync(process.env.NAWA_FIXTURE_PID_FILE, String(process.pid))
 
-const computerTools = process.env.NAWA_FIXTURE_COMPUTER === '1' ? ['AX', 'GUI', 'run_script'] : []
+const computerTools =
+  process.env.NAWA_FIXTURE_COMPUTER === '1'
+    ? ['get_window_state', 'click', 'run_steps', 'get_session', 'verify_state', 'run_script']
+    : []
 const dynamicTools = process.env.NAWA_FIXTURE_DYNAMIC_TOOLS === '1'
 let toolsChanged = false
 const echoTool = {
@@ -38,16 +41,34 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       break
     case 'tools/list':
       result = {
-        tools: computerTools.length ? computerTools.map(name=>({name,inputSchema:{type:'object'}})) : dynamicTools && toolsChanged ? [echoTool, addedTool] : [echoTool],
+        tools: computerTools.length
+          ? computerTools.map((name) => ({ name, inputSchema: { type: 'object' } }))
+          : dynamicTools && toolsChanged
+            ? [echoTool, addedTool]
+            : [echoTool],
       }
+      if (process.env.NAWA_FIXTURE_PAGED === '1' && !toolsChanged)
+        result.tools.push(
+          ...Array.from({ length: 60 }, (_, i) => ({ ...echoTool, name: 'original_' + i })),
+        )
       break
     case 'tools/call':
-      if (request.params.name !== 'echo' && !computerTools.includes(request.params.name)) throw new Error('Unknown fixture tool')
+      if (request.params.name !== 'echo' && !computerTools.includes(request.params.name))
+        throw new Error('Unknown fixture tool')
       result = {
         content: [
           {
             type: 'text',
-            text: request.params.arguments.message + (process.env.TEST_SUFFIX ?? ''),
+            text:
+              (request.params.name === 'get_window_state'
+                ? 'window_id=' +
+                  request.params.arguments.window_id +
+                  ' pid=' +
+                  request.params.arguments.pid +
+                  ' elements=1 snapshot_id=s00000001 ui_tree_revision=1\n- [0] Edit "Test"\n'
+                : '') +
+              (request.params.arguments.message ?? '') +
+              (process.env.TEST_SUFFIX ?? ''),
           },
         ],
       }

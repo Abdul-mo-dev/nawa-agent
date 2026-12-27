@@ -698,3 +698,278 @@ it('requires the reviewer to acknowledge every computer action in a batch', asyn
   expect(details.input).not.toContain('private input')
   expect(details.output).not.toContain('private screen')
 })
+
+it('projects only completed exchanges from the owning Nawa conversation into the task', async () => {
+  const agent = service(async (turn) => {
+    expect(turn.conversation).toMatchObject([{ question: 'first', answer: 'final answer' }])
+    expect(JSON.stringify(turn.conversation)).not.toContain('private')
+    expect(turn.prompt).not.toContain('private stopped')
+    turn.onText('done')
+  })
+  const id = store.create()
+  const other = store.create()
+  store.start(other, 'private question', '')
+  store.append(other, 'assistant', 'private response')
+  store.finish(other, undefined, 'completed')
+  store.start(id, 'first', '')
+  store.append(id, 'assistant', 'private intermediate')
+  store.append(id, 'tool', 'private result', 'read')
+  store.append(id, 'assistant', 'final answer')
+  store.finish(id, undefined, 'completed')
+  store.start(id, 'private stopped', '')
+  store.append(id, 'assistant', 'private cancelled')
+  store.finish(id, 'Turn stopped.', 'cancelled')
+  agent.send(id, 'next', '')
+  await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
+  expect(store.history(id).entries.at(-1)?.text).toBe('done')
+})
+
+const desktopTask = {
+  model,
+  mcpServers: [
+    {
+      name: 'desktop',
+      command: process.execPath,
+      desktop: true,
+      computer: { engine: 'deskdive' as const, background: false, limit: 10, apps: [] },
+    },
+    { name: 'other', command: process.execPath },
+  ],
+}
+const desktopCall = (id: string, tool = 'desktop_observe', args: Record<string, unknown> = {}) => ({
+  id,
+  name: 'mcp_call_tool',
+  input: { server: 'desktop', tool, arguments: args },
+})
+const stopKey = 'Esc'
+it('keeps delegated desktop consent tied to the parent and stops reusing it after a sensitive action is declined', async () => {
+  const decisions: boolean[] = []
+  const agent = new GeneralAgentService(
+    store,
+    async (turn) => {
+      const child = new AbortController()
+      for (const call of [
+        desktopCall('first'),
+        desktopCall('normal', 'desktop_act', { action: { key: { chord: ['Ctrl', 't'] } } }),
+        desktopCall('sensitive', 'desktop_act', {
+          action: { key: { chord: ['Shift', 'Delete'] } },
+        }),
+        desktopCall('after'),
+      ])
+        decisions.push(await turn.approve(call, child.signal, 'computer'))
+    },
+    () => model,
+    vi.fn(),
+    undefined,
+    {},
+    () => stopKey,
+  )
+  const id = store.create()
+  agent.send(id, 'Use the computer', '', undefined, undefined, desktopTask)
+  await vi.waitFor(() => expect(agent.get(id).approvals[0]?.desktopAccess).toBeDefined())
+  agent.decide(id, agent.get(id).approvals[0].id, true, 'computer')
+  await vi.waitFor(() => expect(agent.get(id).approvals[0]?.details).toContain('Delete'))
+  const review = agent.get(id).approvals[0]
+  expect(review.desktopAccess).toBeUndefined()
+  expect(decisions).toEqual([true, true])
+  agent.decide(id, review.id, false)
+  await vi.waitFor(() => expect(agent.get(id).approvals[0]?.desktopAccess).toBeDefined())
+  expect(agent.get(id).desktopControl).toBeUndefined()
+  agent.stop(id)
+  await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
+  expect(decisions).toEqual([true, true, false, false])
+})
+
+it('reuses task consent only for the selected desktop and discards it on denial and task completion', async () => {
+  const calls = [
+    desktopCall('first'),
+    { id: 'read', name: 'mcp_read_result', input: { resultId: 'screen' } },
+    desktopCall('key', 'desktop_act', { action: { key: 'ctrl+t' } }),
+    desktopCall('observe'),
+    desktopCall('text', 'desktop_act', { action: { text: 'private typing' } }),
+    {
+      id: 'unrelated',
+      name: 'mcp_call_tool',
+      input: { server: 'other', tool: 'Snapshot', arguments: {} },
+    },
+    desktopCall('again'),
+    desktopCall('batch', 'desktop_act', {
+      request_id: '1',
+      workflow: { steps: [{ type_text: 'one' }, { type_text: 'two' }] },
+    }),
+    { id: 'shell', name: 'bash', input: { command: 'echo hi' } },
+  ]
+  const decisions: boolean[] = []
+  const agent = new GeneralAgentService(
+    store,
+    async (turn) => {
+      for (const request of calls) {
+        if (turn.signal.aborted) break
+        const allowed = await turn.approve(request)
+        decisions.push(allowed)
+        turn.onTool({
+          id: request.id,
+          name: request.name,
+          phase: 'end',
+          text: allowed
+            ? JSON.stringify({ resultId: 'screen', data: 'sensitive screen' })
+            : 'denied',
+        })
+      }
+    },
+    () => model,
+    vi.fn(),
+    undefined,
+    {},
+    (_chat, server) => (server === 'desktop' ? stopKey : undefined),
+  )
+  const id = store.create()
+  const start = () => agent.send(id, 'Open a tab and type', '', undefined, undefined, desktopTask)
+  start()
+  const pending = async (count: number) => {
+    await vi.waitFor(() => {
+      expect(decisions).toHaveLength(count)
+      expect(agent.get(id).approvals).toHaveLength(1)
+    })
+    return agent.get(id).approvals[0]
+  }
+  const first = await pending(0)
+  expect(first.foreground).toBe(true)
+  expect(first.desktopAccess).toEqual({ server: 'desktop', shortcut: stopKey, limit: 10 })
+  agent.decide(id, first.id, true, 'computer')
+  const other = await pending(5)
+  expect(agent.get(id).desktopControl).toBe('desktop')
+  expect(other.desktopAccess).toBeUndefined()
+  expect(() => agent.decide(id, other.id, true, 'computer')).toThrow(/live desktop/)
+  agent.decide(id, other.id, false)
+  const again = await pending(6)
+  expect(agent.get(id).desktopControl).toBeUndefined()
+  agent.decide(id, again.id, true, 'computer')
+  const batch = await pending(7)
+  expect(batch.computerSteps).toHaveLength(2)
+  expect(batch.desktopAccess).toBeUndefined()
+  agent.decide(id, batch.id, true, false, [0, 1])
+  const shell = await pending(8)
+  expect(shell.desktopAccess).toBeUndefined()
+  agent.decide(id, shell.id, true)
+  await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
+  expect(agent.get(id).desktopControl).toBeUndefined()
+  const entries = agent.get(id).entries
+  expect(entries.filter((e) => e.activity?.computerGrant === 'reused')).toHaveLength(4)
+  expect(JSON.stringify(entries)).not.toMatch(/private typing|sensitive screen/)
+  start()
+  await pending(9)
+  agent.stop(id)
+  await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
+})
+
+it('expires foreground consent when the harness switches to an approved background app', async () => {
+  const agent = new GeneralAgentService(
+    store,
+    async (turn) => {
+      await turn.approve(desktopCall('first'))
+      await turn.approve({
+        id: 'background',
+        name: 'mcp_call_tool',
+        input: { server: 'cua', tool: 'get_window_state', arguments: {} },
+      })
+      await turn.approve(desktopCall('return'))
+    },
+    () => model,
+    vi.fn(),
+    undefined,
+    {},
+    () => stopKey,
+  )
+  const id = store.create()
+  agent.send(id, 'Switch applications', '', undefined, undefined, {
+    model,
+    mcpServers: [
+      ...desktopTask.mcpServers,
+      {
+        name: 'cua',
+        command: process.execPath,
+        desktop: true,
+        computer: { engine: 'cua', limit: 10, background: true, apps: [process.execPath] },
+      },
+    ],
+  })
+  agent.decide(id, agent.get(id).approvals[0].id, true, 'computer')
+  await vi.waitFor(() => expect(agent.get(id).approvals[0]?.desktopAccess?.server).toBe('cua'))
+  expect(agent.get(id).desktopControl).toBeUndefined()
+  expect(agent.get(id).approvals[0].foreground).toBeUndefined()
+  agent.decide(id, agent.get(id).approvals[0].id, true)
+  await vi.waitFor(() => expect(agent.get(id).approvals[0]?.foreground).toBe(true))
+  agent.decide(id, agent.get(id).approvals[0].id, false)
+  await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
+})
+
+it('requires the live emergency shortcut at grant time and before every reuse', async () => {
+  let active = true
+  const agent = new GeneralAgentService(
+    store,
+    async (turn) => {
+      await turn.approve(desktopCall('first'))
+      active = false
+      await turn.approve(desktopCall('second', 'desktop_act', { action: { text: 'a' } }))
+    },
+    () => model,
+    vi.fn(),
+    undefined,
+    {},
+    () => (active ? stopKey : undefined),
+  )
+  const id = store.create()
+  agent.send(id, 'Click', '', undefined, undefined, desktopTask)
+  const review = agent.get(id).approvals[0]
+  active = false
+  expect(() => agent.decide(id, review.id, true, 'computer')).toThrow(/emergency shortcut/)
+  active = true
+  agent.decide(id, review.id, true, 'computer')
+  await vi.waitFor(() => expect(agent.get(id).approvals).toHaveLength(1))
+  expect(agent.get(id).desktopControl).toBeUndefined()
+  expect(agent.get(id).approvals[0].desktopAccess).toBeUndefined()
+  agent.stop(id)
+  await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
+})
+
+it('requires independent review of nested DeskDive workflows even with task consent', async () => {
+  const agent = new GeneralAgentService(
+    store,
+    async (turn) => {
+      await turn.approve(desktopCall('observe', 'desktop_observe'))
+      await turn.approve(
+        desktopCall('workflow', 'desktop_act', {
+          request_id: '1',
+          workflow: {
+            steps: [{ type_text: { text: 'hello' } }, { press_key: { chord: ['Enter'] } }],
+          },
+        }),
+      )
+    },
+    () => model,
+    vi.fn(),
+    undefined,
+    {},
+    () => stopKey,
+  )
+  const id = store.create()
+  agent.send(id, 'Complete two steps', '', undefined, undefined, {
+    model,
+    mcpServers: [
+      {
+        name: 'desktop',
+        command: process.execPath,
+        desktop: true,
+        computer: { engine: 'deskdive', background: false, limit: 10, apps: [] },
+      },
+    ],
+  })
+  agent.decide(id, agent.get(id).approvals[0].id, true, 'computer')
+  await vi.waitFor(() => expect(agent.get(id).approvals[0]?.computerSteps).toHaveLength(2))
+  const batch = agent.get(id).approvals[0]
+  expect(batch.desktopAccess).toBeUndefined()
+  expect(() => agent.decide(id, batch.id, true, false, [0])).toThrow(/Review each/)
+  agent.decide(id, batch.id, true, false, [0, 1])
+  await vi.waitFor(() => expect(agent.get(id).running).toBe(false))
+})

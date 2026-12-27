@@ -12,4 +12,4 @@ API keys remain separate per profile, including model discovery for two profiles
 
 Chat profiles use the existing protected `userData/ai-settings.json` store. Embedding profiles use `userData/remote-models/embedding-profiles-v1.json`; the selected embedding connection continues to use the canonical RAG settings and protected credential. Application updates keep these files. Regular uninstallation retains them with the rest of Nawa's user data.
 
-Remote API profiles connect to already running services. Nawa's **Local models** section owns the Start/Stop controls for processes that Nawa launches. MyAgent remains a separate integration; its files and running services are not modified by creating these profiles.
+Remote API profiles connect to already running services. Nawa's **Local models** section owns the Start/Stop controls for processes that Nawa launches.

@@ -95,3 +95,13 @@ it('treats absent registrations as unavailable instead of assuming built-in or O
     mcp: [{ name: 'office', available: false }],
   })
 })
+
+it('distinguishes unchecked, denied and discovered MCP operations from local tools', () => {
+  const status = skillRequirementAvailability(
+    { tools: ['read', 'win:Type', 'win:Shortcut', 'web:read', 'missing:x'], mcp: ['win'] },
+    ['read'],
+    ['win', 'web'],
+    (server, name) => (server === 'web' ? null : name === 'Type'),
+  )
+  expect(status.tools.map((t) => t.available)).toEqual([true, true, false, null, false])
+})

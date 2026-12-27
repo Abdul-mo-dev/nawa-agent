@@ -1,3 +1,4 @@
+import { computerLabels } from './computer-labels'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Lang } from '@nawa/i18n'
 import {
@@ -9,6 +10,7 @@ import {
 } from '@nawa/ui'
 import {
   applyChatModel,
+  modelSupportsVision,
   reasoningSelectionsFor,
   type AiReasoningSelection,
   type AiSettings,
@@ -21,7 +23,7 @@ import './agent-task.css'
 export type AgentTaskPreferences = Required<
   Pick<AgentTaskOptions, 'reasoning' | 'projectInstructions' | 'approvalMode'>
 > &
-  Pick<AgentTaskOptions, 'execution'>
+  Pick<AgentTaskOptions, 'execution' | 'computerModelId'>
 export const DEFAULT_AGENT_TASK_PREFERENCES: AgentTaskPreferences = {
   reasoning: 'default',
   projectInstructions: true,
@@ -30,6 +32,7 @@ export const DEFAULT_AGENT_TASK_PREFERENCES: AgentTaskPreferences = {
 
 export function AgentTaskOptionsMenu({
   lang,
+  allowComputerModel,
   modelId,
   loadSettings,
   value,
@@ -41,6 +44,7 @@ export function AgentTaskOptionsMenu({
   onOpenTask,
 }: {
   lang: Lang
+  allowComputerModel?: boolean
   modelId: string
   loadSettings(): Promise<AiSettings>
   value: AgentTaskPreferences
@@ -52,6 +56,8 @@ export function AgentTaskOptionsMenu({
   onOpenTask?: (task: TaskSummary) => void
 }) {
   const t = agentTaskLabels(lang)
+  const computer = computerLabels[lang]
+  const [visionProfiles, setVisionProfiles] = useState<{ id: string; name: string }[]>([])
   const [levels, setLevels] = useState<AiReasoningSelection[]>(['default'])
   const [error, setError] = useState(false)
   const [reasoningReset, setReasoningReset] = useState(false)
@@ -79,6 +85,11 @@ export function AgentTaskOptionsMenu({
         current.current.modelId !== modelId
       )
         return
+      setVisionProfiles(
+        (settings.chatModels ?? [])
+          .filter((profile) => modelSupportsVision(applyChatModel(settings, profile.id)))
+          .map(({ id, name }) => ({ id, name })),
+      )
       setLevels(supported)
       setError(false)
       if (!supported.includes(current.current.value.reasoning)) {
@@ -108,6 +119,7 @@ export function AgentTaskOptionsMenu({
     if (value.reasoning !== 'default') setReasoningReset(false)
   }, [value.reasoning])
   const overrides = [
+    value.computerModelId && computer.computerModel,
     Object.values(execution).some(Boolean) && t.execution,
     value.reasoning !== 'default' && `${t.reasoning}: ${t[value.reasoning]}`,
     !value.projectInstructions && t.instructionsOff,
@@ -177,6 +189,32 @@ export function AgentTaskOptionsMenu({
                 </select>
               </label>
               <p>{t.supportedHint}</p>
+              {allowComputerModel && (visionProfiles.length > 0 || value.computerModelId) && (
+                <>
+                  <label>
+                    <span>{computer.computerModel}</span>
+                    <select
+                      aria-label={computer.computerModel}
+                      value={value.computerModelId ?? ''}
+                      onChange={(e) => onChange({ computerModelId: e.target.value || undefined })}
+                    >
+                      <option value="">{computer.inherit}</option>
+                      {value.computerModelId &&
+                        !visionProfiles.some((p) => p.id === value.computerModelId) && (
+                          <option disabled value={value.computerModelId}>
+                            {value.computerModelId}
+                          </option>
+                        )}
+                      {visionProfiles.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <p>{computer.modelHint}</p>
+                </>
+              )}
               {error && <p role="status">{t.modelError}</p>}
               {error && onOpenModels && (
                 <button

@@ -64,6 +64,7 @@ export const en = {
   requiredCapabilities: 'Required capabilities',
   tool: 'Tool',
   available: 'Available',
+  unchecked: 'Not checked',
   unavailable: 'Unavailable',
   configured: 'Configured',
   notConfigured: 'Not configured',

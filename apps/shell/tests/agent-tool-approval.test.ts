@@ -243,3 +243,18 @@ it('localizes the action while isolating the exact tool and request text', async
   expect(host.querySelector('code')?.getAttribute('dir')).toBe('ltr')
   expect(host.querySelector('details pre')?.getAttribute('dir')).toBe('ltr')
 })
+
+it('offers a distinct opt-in control with the task limit and emergency shortcut', async () => {
+  const approval = request('mcp_call_tool', { server: 'desktop', tool: 'Snapshot', arguments: {} })
+  await render(approval)
+  expect(host.querySelector('.pi-desktop-grant')).toBeNull()
+  await render({
+    ...approval,
+    desktopAccess: { server: 'desktop', limit: 12, shortcut: 'Esc' },
+  })
+  const grant = host.querySelector('.pi-desktop-grant')!
+  expect(grant.textContent).toContain('12')
+  expect(grant.textContent).toContain('Esc')
+  await act(async () => grant.querySelector('button')!.click())
+  expect(onDecision).toHaveBeenCalledWith(true, 'computer')
+})

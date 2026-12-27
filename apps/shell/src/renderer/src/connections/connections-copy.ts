@@ -41,8 +41,6 @@ const en = {
   connect: 'Connect {provider}',
   setupNeeded: 'Provider setup needed',
   setupProvider: 'Set up {provider}',
-  setupNeededHelp:
-    'A developer or administrator needs to configure this provider once. After that, you can connect your account.',
   signingIn: 'Signing in with {provider}…',
   browserInstruction:
     'Complete sign-in in your system browser. Nawa will update here when you finish.',
@@ -64,8 +62,6 @@ const en = {
   teamsPersonal:
     'Teams is unavailable with the personal-accounts-only setup. Choose a work or school account type in provider setup to connect Teams.',
   providerSetup: 'Provider setup',
-  setupIntro:
-    'One-time setup for developers or administrators. People using an already configured app can connect above.',
   setupChanges:
     'Setup changes apply to future sign-ins and reconnections. Existing accounts are not disconnected.',
   googleSetup:
@@ -145,7 +141,6 @@ const ja: ConnectionsCopy = {
   connect: '{provider} に接続',
   setupNeeded: 'プロバイダー設定が必要',
   setupProvider: '{provider} を設定',
-  setupNeededHelp: '開発者または管理者による初回設定が必要です。設定後にアカウントを接続できます。',
   signingIn: '{provider} にサインイン中…',
   browserInstruction:
     'システムのブラウザーでサインインを完了してください。完了すると Nawa の表示が更新されます。',
@@ -167,8 +162,6 @@ const ja: ConnectionsCopy = {
   teamsPersonal:
     '個人アカウント専用の設定では Teams を利用できません。Teams に接続するには、プロバイダー設定で職場または学校に対応するアカウントの種類を選んでください。',
   providerSetup: 'プロバイダー設定',
-  setupIntro:
-    '開発者または管理者が一度だけ行う設定です。設定済みのアプリでは、上からアカウントを接続できます。',
   setupChanges: '変更は今後のサインインと再接続に適用されます。既存の接続は解除されません。',
   googleSetup:
     'Google OAuth の「デスクトップアプリ」クライアントを使用してください。Nawa は一時的なローカルのコールバックでサインインを受け取ります。デスクトップクライアントにはリダイレクト先を手動で登録する必要はありません。',
@@ -244,8 +237,6 @@ const ar: ConnectionsCopy = {
   connect: 'الاتصال بـ {provider}',
   setupNeeded: 'يلزم إعداد المزوّد',
   setupProvider: 'إعداد {provider}',
-  setupNeededHelp:
-    'يلزم أن يضبط المطوّر أو المسؤول هذا المزوّد مرة واحدة. بعد ذلك يمكنك ربط حسابك.',
   signingIn: 'جارٍ تسجيل الدخول إلى {provider}…',
   browserInstruction: 'أكمل تسجيل الدخول في متصفح النظام. ستُحدّث هذه الصفحة في Nawa عند الانتهاء.',
   cancelSignIn: 'إلغاء تسجيل الدخول',
@@ -265,8 +256,6 @@ const ar: ConnectionsCopy = {
   teamsPersonal:
     'لا يتوفر Teams عند إعداد المزوّد للحسابات الشخصية فقط. اختر نوع حساب يدعم العمل أو المدرسة في إعدادات المزوّد لربط Teams.',
   providerSetup: 'إعداد المزوّدين',
-  setupIntro:
-    'إعداد لمرة واحدة يجريه المطوّر أو المسؤول. إذا كان التطبيق مُعدًّا بالفعل، يمكنك ربط حسابك أعلاه.',
   setupChanges:
     'تُطبّق تغييرات الإعداد على عمليات تسجيل الدخول وإعادة الاتصال القادمة. لا يُقطع اتصال الحسابات الحالية.',
   googleSetup:

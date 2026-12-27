@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   applyChatModel,
   modelCapabilityIdentity,
+  modelSupportsVision,
   canReuseModelCapabilityTest,
   type AiGeneralAgentReadiness,
   type AiGeneralAgentTest,
@@ -11,10 +12,12 @@ import { useSidebarText } from './explorer/sidebar-i18n'
 
 export function ModelReadiness({
   settings,
+  savedSettings,
   profileId,
   test,
 }: {
   settings: AiSettings
+  savedSettings?: AiSettings
   profileId: string
   test?: AiGeneralAgentTest | undefined
 }) {
@@ -94,6 +97,18 @@ export function ModelReadiness({
   }
   const observed = view?.test ?? saved
   const providerTest = config.policy?.tested
+  const currentTest =
+    providerTest?.identity === identity && canReuseModelCapabilityTest(config)
+      ? providerTest
+      : undefined
+  const savedProfile = savedSettings?.chatModels?.find((profile) => profile.id === profileId)
+  const pendingVision =
+    savedSettings &&
+    modelSupportsVision(candidate) &&
+    (!savedProfile ||
+      !modelSupportsVision(applyChatModel(savedSettings, profileId)) ||
+      savedProfile.config.policy?.tested?.at !== currentTest?.at ||
+      modelCapabilityIdentity(savedProfile.provider, savedProfile.config) !== identity)
   return (
     <div className="nawa-model-readiness" role="group" aria-label={s('Model readiness')}>
       <p>
@@ -111,6 +126,18 @@ export function ModelReadiness({
               : 'Workspace: not tested.',
         )}
       </p>
+      <p>
+        {s(
+          currentTest?.vision === true
+            ? 'Image understanding passed.'
+            : currentTest?.vision === false
+              ? 'Image understanding was not verified.'
+              : 'Image understanding has not been tested for this configuration.',
+        )}
+      </p>
+      {pendingVision && (
+        <p role="status">{s('Click Save to use this vision setting in new tasks.')}</p>
+      )}
       <p role="status">{s(text)}</p>
       {observed && (
         <>

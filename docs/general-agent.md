@@ -1,6 +1,6 @@
 # General agent chat
 
-General Agent is a desktop assistant for research, scripts, connected services, coding and other multi-step work. Pi chooses tools as the task progresses and sees their actual results. It shares the folder browser and chat panel with Workspace Chat. The desktop shell uses the official Pi coding-agent SDK.
+General Agent is a desktop assistant for research, scripts, connected services, coding and other multi-step work. Nawa owns the conversation and its history. Each accepted message starts a task in the Pi harness. The harness drives the model and tool loop within the task limits. Nawa checks permissions, presents approvals and records the results. It shares the folder browser and chat panel with Workspace Chat. The desktop shell uses the official Pi coding-agent SDK.
 
 ## Start a conversation
 
@@ -10,6 +10,8 @@ General Agent is a desktop assistant for research, scripts, connected services, 
 4. Open **Tools** to attach imported instruction skills and choose a supported reasoning level, project instruction loading, and the approval policy for this task. A working folder remains optional.
 5. Enter the task. By default, inspect each proposed tool and its complete arguments, then choose **Allow once** or **Deny**. The approval shows the requested command, file, query or connected tool first; **Exact tool details** retains every argument and starts expanded for file changes, connected-tool calls and unfamiliar requests. The optional scoped-read policy allows dedicated text and directory reads inside the captured working folder. Expand the activity above the answer to inspect tool steps and results; **Task configuration** contains the accepted settings, instructions, skills and connections. The approval stays available while the activity is collapsed.
 6. Switch chat mode, browse Files or open a document while a task runs. The icon rail continues to indicate a running task or a pending decision. Use the **Conversation history** popover beside the rail to return to an agent conversation. Only one section panel opens at a time; select its active icon again to close it. **Stop task** cancels an active run, including a pending approval. A declined tool is recorded in its turn.
+
+For a connected desktop preset, **Allow computer control for this task** lets the harness complete successive actions without bringing Nawa back to the foreground. Review the [limits and emergency shortcut](general-agent-mcp.md#computer-use) before enabling it.
 
 The composer mode selector changes which chat is displayed. Each mode keeps its own conversation, draft and history. Workspace history retains its folder filter and conversation-management actions; General Agent history lists and searches Pi conversations. Selecting a folder does not send a message or approve a tool. A running task keeps the working folder recorded when it started, so browsing another folder affects a later task.
 
@@ -23,6 +25,16 @@ For a Windows source checkout, use Node.js 22.19 or newer, npm 10 or newer, Rust
 npm ci
 .\Start-NawaShell.ps1
 ```
+
+## Computer Use Specialist
+
+Open **Home → Computer Use** for a dedicated chat. Choose the chat model as usual. Only enabled computer engines appear in this chat. Configure the engines under **Settings → Integrations** before asking for an action. This specialist has no shell, project file tools, account connectors or recursive delegation.
+
+General Agent can also choose **Computer Use** automatically for a browser or desktop request. The model chooses when to delegate. For a guaranteed computer-only session, open the dedicated chat. Delegation shares the original task's budget, cancellation and approvals. You can inspect the proposed assignment before sending it to the specialist.
+
+In General Agent's task options, **Computer specialist model** lets you choose a saved vision profile. By default the specialist uses the chat model. With a separate profile, only the specialist has access to the computer engines. The selected profile receives the approved assignment, supplied reference context and computer results, including screenshots. The parent receives a summary. The choice is saved for this conversation and can be reset to **Use chat model**.
+
+See [computer setup and supervision](general-agent-mcp.md#computer-use) for engine selection, permissions and stopping control.
 
 ## Create a specialist
 
@@ -62,7 +74,7 @@ Inputs and outputs are limited to 16 MiB per file, with 48 MiB of combined input
 | Implement a change          | Pi can write a file or apply an edit. The approval shows the proposed arguments.                                                                                                                                             |
 | Execute a command or script | Pi uses its PowerShell tool on Windows and Bash tool on Linux/macOS. It can call installed programs such as Git, npm, Node.js or Python. A local script uses the interpreter and dependencies available to the Nawa account. |
 | Verify a result             | Pi receives command output and failures, then can request further checks. The transcript shows tool activity and assistant text.                                                                                             |
-| Continue later              | Nawa reopens the visible conversation and Pi restores its native session, including tool calls and results.                                                                                                                  |
+| Continue later              | Nawa reopens the conversation and passes recent completed exchanges to a fresh task. Approved memory tools retrieve earlier details.                                                                                                                  |
 
 ### Web research and connected services
 
@@ -72,7 +84,7 @@ Connect Google and Microsoft accounts under **Settings → Connections** for Gma
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `web_search`        | Find public sources with Nawa's configured search provider and existing fallbacks. Results include titles, URLs and snippets.                                                                   |
 | `web_fetch`         | Read a public HTTP or HTTPS page. Returns its final URL, title, extracted text and links. HTML is read statically.                                                                              |
-| `mcp_list_tools`    | With no arguments, list the MCP servers enabled in this desktop profile. Supply a server name to connect and discover tools and their input schemas. Large catalogs and schemas support paging. |
+| `mcp_list_tools`    | List enabled servers, search cached names or inspect a live server. Small catalogs show all permitted names. Request a tool by exact name for its full schema. |
 | `mcp_call_tool`     | Invoke one server tool with the selected server, tool name and arguments shown in the approval. Its result or error goes back to Pi.                                                            |
 | `mcp_read_result`   | Read another bounded page of a stored large MCP result, using the opaque result ID returned by the original call. It does not rerun that call.                                                  |
 | `mcp_search_result` | Find a literal phrase in the stored result and return bounded snippets and offsets for further reading.                                                                                         |
@@ -107,6 +119,8 @@ nawa-required-mcp: documents
 
 Compare original sources and cite the evidence used in the report.
 ```
+
+For an individual remote operation, put a qualified name such as `cua-driver:hotkey` in `nawa-required-tools`. A permitted cached match is available. A disabled operation or an absent name in a complete inventory is unavailable. Missing or partial inventories can leave a requirement unchecked. Use live discovery to confirm it before acting.
 
 Use exact tool names and exact MCP server names from the configured tools; names are case-sensitive. Each field accepts up to 16 names. The activity card shows whether each required tool was registered for the accepted task and each required MCP server was configured. It does not test connectivity or credentials, infer requirements from prose, or add permissions. Missing requirements do not block submission: the agent receives the availability snapshot and can explain a limitation or use an available alternative. Skills without these fields remain valid. Requirement declarations and their availability are stored alongside the original skill-body hash, so later configuration changes do not rewrite task history.
 
@@ -155,7 +169,7 @@ Workspace Chat resolves local references against the files selected for that req
 
 ## Models and execution scope
 
-A local llama.cpp server needs a model and chat template that support tool calling. Save its OpenAI-compatible base URL, such as `http://127.0.0.1:8080/v1`, and the alias the server actually exposes. Set its context and output limits to fit the running server. For local OpenAI-compatible profiles with at most 8,192 context tokens, Nawa scales Pi’s output reserve to the available context. This allows a 4,096-token profile to produce an ordinary reply. Pi can also use supported remote API profiles. Model credentials are resolved in Electron main and passed privately to the worker. Results and file contents from approved tools can become context for the active model. Choosing a different provider for a later turn can send previous conversation context to that provider.
+A local llama.cpp server needs a model and chat template that support tool calling. Save its OpenAI-compatible base URL, such as `http://127.0.0.1:8080/v1`, and the alias the server actually exposes. Set its context and output limits to fit the running server. For local OpenAI-compatible profiles, Nawa scales Pi’s output reserve to the available context. This allows a 4,096-token profile to produce an ordinary reply. Pi can also use supported remote API profiles. Model credentials are resolved in Electron main and passed privately to the worker. Results and file contents from approved tools can become context for the active model. Choosing a different provider for a later turn can send previous conversation context to that provider.
 
 In **Settings → AI & Models**, use **Test model** on a saved profile to test the Workspace provider route and the actual General Agent Pi route. The results are shown separately. The Pi test uses a temporary folder, one synthetic tool call and a generated receipt that the model must consume. It does not read user documents or permit unrelated tools. **Stop test** cancels the Pi phase. Opening settings or a conversation never starts a model request automatically.
 
@@ -205,9 +219,15 @@ Up to three commands can run concurrently and up to 64 can start per task, inclu
 
 Ask the agent to save an architecture decision, a file reference, or a resolved error as a project note. Review the exact text before approving `save_project_note`. Each approved `search_project_memory` call returns matching notes from active chats using the same working folder identity. Notes stay with their source chat. Archiving or trashing that chat hides them and purging deletes them. Excerpts already shared with another chat can remain there.
 
+## Task and conversation boundaries
+
+Nawa assembles each task from the current request, a bounded excerpt of up to eight completed exchanges in the same conversation, recent reference labels and the selected task context. Tool outputs, approval decisions and hidden model messages are excluded from those exchanges. Earlier messages grant no authority. A task can use approved memory tools to look up receipts or earlier work.
+
+The harness estimates space for tool schemas from the model window, instructions, recent exchanges, prompt and output allowance. When necessary, `select_task_tools` lets the model look up descriptions and activate a smaller group of permitted tools. Activating a group replaces the previous selection. Each call still goes through approval and execution checks. Account operations are limited to locally connected services and their granted access when the task starts. Account discovery stays available to agents with the Connections capability. Changed grants are checked again at execution.
+
 ## Task outcomes and receipts
 
-General Agent can delegate up to three focused subtasks during one turn using `delegate_task`. Research, coding review, data analysis and document drafting specialists use separate Pi sessions and return findings to the parent. They receive the task and reference context in the approved arguments, have at most six model requests and a 90-second deadline, and can use only explicitly available scoped reads (plus public web tools for research) under the normal approval rules. Specialists cannot execute shell commands, write files or delegate again. The parent reviews results before performing any approved action. Completed receipts remain available if the parent reaches its request limit.
+General Agent can delegate up to three focused subtasks during one turn using `delegate_task`. Research, coding review, data analysis and document drafting specialists use separate Pi sessions and return findings to the parent. They receive the task and reference context in the approved arguments, have at most six model requests and a 90-second deadline, and can use only explicitly available scoped reads (plus public web tools for research) under the normal approval rules. These four roles cannot execute shell commands, write files or delegate again. The Computer Use role can act through approved computer MCPs and uses the parent task deadline and budgets. It can change files through application controls. The parent reviews its reported outcome before continuing. The parent, its specialists and any verification repair share the task request and output budgets. A specialist receives only its approved assignment and reference context. Completed receipts remain available if the parent reaches its request limit.
 
 The activity heading separates the run's lifecycle from the requested result. **Finished · result not verified** means the model loop ended; Nawa has not recorded an independent check that the user's goal was achieved. Successful command exits and statements in an answer do not change that verification state. Failed, stopped and interrupted runs retain their own lifecycle labels.
 
@@ -229,7 +249,7 @@ Automatic recording checks readability and fingerprints up to 64 MiB. Before a s
 
 ## History and recovery
 
-Under the shell's user-data directory, `history/conversations.sqlite3` stores conversation metadata, user messages, assistant text, task context, tool receipts, decisions and drafts. Draft text and bounded composer settings share one revision-checked write, so a stale save cannot mix a new message with older choices. Legacy drafts without settings remain readable. Legacy `general-agent/chats.sqlite3` data is migrated into the shared database. `general-agent/sessions/<chat-id>/history.jsonl` stores the model session. `general-agent/work/<chat-id>/` is the automatic working folder. Reopening a chat restores its transcript and unfinished draft. Each previous turn keeps its recorded working folder, including for inline artifact resolution. Tool arguments and output are loaded when their step is expanded. Older sessions remain readable when timing or task-context metadata is unavailable.
+Under the shell's user-data directory, `history/conversations.sqlite3` stores conversation metadata, user messages, assistant text, task context, tool receipts, decisions and drafts. Draft text and bounded composer settings share one revision-checked write, so a stale save cannot mix a new message with older choices. Legacy drafts without settings remain readable. Legacy `general-agent/chats.sqlite3` data is migrated into the shared database. Pi keeps the task session and compaction in memory. Existing `general-agent/sessions/<chat-id>/history.jsonl` files are left untouched and are no longer replayed or updated. `general-agent/work/<chat-id>/` is the automatic working folder. Reopening a chat restores its transcript and unfinished draft. Each previous turn keeps its recorded working folder, including for inline artifact resolution. Tool arguments and output are loaded when their step is expanded. Older sessions remain readable when timing or task-context metadata is unavailable.
 
 Reloading the trusted shell preserves backend-owned runs and pending approvals. Quitting the application cancels and drains active work. After an unexpected shutdown the transcript marks an interrupted run; inspect its files and receipts before retrying. A completed command's effects survive cancellation or a restart. Retry saving only retries persistence, never the model or an already executed tool.
 
@@ -257,7 +277,7 @@ From the repository root:
 ```powershell
 npm test -w @nawa/shell -- general-agent
 npm run build:all
-npm run test:e2e -- general-agent-pi.spec.ts chat-inline-response.spec.ts
+npm run test:e2e -- general-agent-conversation.spec.ts general-agent-pi.spec.ts chat-inline-response.spec.ts
 ```
 
-The focused tests cover model selection, IPC trust, recovery, approval and denial, mid-command cancellation, session continuation and renderer behavior. Outcome tests distinguish explicit model retry recovery from unrelated tool success and retain unresolved evidence. The Electron acceptance test starts a loopback model fixture, asks the real Pi SDK to execute a platform command, checks that its file does not exist before approval, then checks the file and the output returned to Pi.
+The focused tests cover model selection, IPC trust, recovery, approval and denial, mid-command cancellation, conversation continuity and renderer behavior. Outcome tests distinguish explicit model retry recovery from unrelated tool success and retain unresolved evidence. The Electron conversation test checks approval before a local MCP server starts, redaction, continuity between tasks and isolation across chats. The command test checks that its file does not exist before approval, then verifies the file and the output returned to Pi.

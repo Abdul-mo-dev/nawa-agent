@@ -32,6 +32,7 @@ import { GeneralAgentResults } from './output-results'
 import type { ArtifactCheckOptions } from './output-checks'
 import type { AgentConnections } from '../connections/types'
 import { ConnectionError } from '../connections/errors'
+import { decodeMcpAccess } from '../../shared/specialist'
 import { allowedTool } from '../../shared/agent-capabilities'
 import { fileEngines } from './file-engines'
 import { FileTestSession } from './file-test'
@@ -60,8 +61,8 @@ export function registerGeneralAgentIpc(
   const fileTest = new FileTestSession(artifactChecks.cli)
   let management: McpManagement | undefined
   const directory = () => join(app.getPath('userData'), 'general-agent')
-  const stopKeys = 'CommandOrControl+Alt+Shift+F12'
-  let keysActive = false
+  const stopKey = 'Escape'
+  let stopKeyActive = false
   const stopComputer = async () => {
     const runtime = management?.runtime
     if (!runtime) return
@@ -75,21 +76,21 @@ export function registerGeneralAgentIpc(
   const syncShortcut = () => {
     const servers = management?.runtime.computerStatus() ?? []
     try {
-      if (servers.length && !keysActive && !shutdownRequested)
-        keysActive = globalShortcut.register(stopKeys, () => {
+      if (servers.length && !stopKeyActive && !shutdownRequested)
+        stopKeyActive = globalShortcut.register(stopKey, () => {
           void stopComputer().catch(console.error)
         })
-      else if ((!servers.length || shutdownRequested) && keysActive) {
-        globalShortcut.unregister(stopKeys)
-        keysActive = false
+      else if ((!servers.length || shutdownRequested) && stopKeyActive) {
+        globalShortcut.unregister(stopKey)
+        stopKeyActive = false
       }
     } catch {
       // Global shortcuts can be unavailable on some desktops. The chat control remains available.
     }
     return {
       servers,
-      ...(keysActive && {
-        shortcut: process.platform === 'darwin' ? '⌘+⌥+Shift+F12' : 'Ctrl+Alt+Shift+F12',
+      ...(stopKeyActive && {
+        shortcut: 'Esc',
       }),
     }
   }
@@ -105,14 +106,6 @@ export function registerGeneralAgentIpc(
           process.platform === 'linux' ? safeStorage.getSelectedStorageBackend() : 'system',
       },
       (url) => shell.openExternal(url),
-      process.platform !== 'win32'
-        ? undefined
-        : app.isPackaged
-          ? {
-              directory: join(process.resourcesPath, 'computer-use'),
-              packageJson: join(app.getAppPath(), 'package.json'),
-            }
-          : { directory: join(__dirname, '../../build/computer-use', process.arch) },
     )
     management.runtime.onComputerChange = syncShortcut
     return management
@@ -121,7 +114,7 @@ export function registerGeneralAgentIpc(
   if (typeof app.whenReady === 'function') void app.whenReady().then(sweep)
   const cleanup = setInterval(sweep, 3600000)
   const monitor = setInterval(() => {
-    if (keysActive) syncShortcut()
+    if (stopKeyActive) syncShortcut()
     if (management?.active) void management.refresh().catch(() => {})
   }, 2000)
   cleanup.unref()
@@ -175,9 +168,9 @@ export function registerGeneralAgentIpc(
     stopScheduler()
     clearInterval(cleanup)
     clearInterval(monitor)
-    if (keysActive) {
-      globalShortcut.unregister(stopKeys)
-      keysActive = false
+    if (stopKeyActive) {
+      globalShortcut.unregister(stopKey)
+      stopKeyActive = false
     }
     void management?.close()
     service?.store.close()
@@ -211,13 +204,30 @@ export function registerGeneralAgentIpc(
           { downloadDirectory: join(turn.sessionDir, 'connected-files') },
         )
         try {
+          // A separately selected model owns the computer connections exclusively.
+          // Without an override, both Pi sessions use the same task client.
+          const servers = turn.computerModel
+            ? turn.mcpServers?.filter((s) => !s.computer)
+            : turn.mcpServers
+          const computerServers = turn.mcpServers?.filter((s) => s.computer) ?? []
+          const mcpOptions = (selected: typeof turn.mcpServers) => ({
+            resultDirectory: turn.sessionDir,
+            servers: selected,
+            borrowMcp: mcp().runtime.borrow,
+            trackMcp: (client: import('./mcp-client').GeneralAgentMcpClient) =>
+              mcp().runtime.track(client, basename(turn.sessionDir), directory(), selected ?? []),
+          })
           const hostTools = createGeneralAgentHostTools(
             join(app.getPath('userData'), 'general-agent'),
             turn.cwd,
             readDesktopAiSettings,
             turn.model.vision,
             combineHostTools([
-              createAgentNativeTools(turn.cwd, turn.signal),
+              createAgentNativeTools(
+                turn.cwd,
+                turn.signal,
+                allowedTool(turn.context?.capabilities, 'open_documents'),
+              ),
               fileEngines(
                 turn.cwd,
                 artifactChecks.cli,
@@ -229,29 +239,31 @@ export function registerGeneralAgentIpc(
               reads,
               connected,
             ]),
-            {
-              resultDirectory: turn.sessionDir,
-              servers: turn.mcpServers,
-              artifactChecks,
-              borrowMcp: mcp().runtime.borrow,
-              trackMcp: (client) =>
-                mcp().runtime.track(
-                  client,
-                  basename(turn.sessionDir),
-                  directory(),
-                  turn.mcpServers ?? [],
-                ),
-            },
+            { ...mcpOptions(servers), artifactChecks },
           )
+          const dedicated =
+            turn.computerModel && computerServers.length
+              ? createGeneralAgentHostTools(
+                  directory(),
+                  turn.cwd,
+                  readDesktopAiSettings,
+                  true,
+                  undefined,
+                  mcpOptions(computerServers),
+                )
+              : undefined
           try {
             const combined = combineHostTools([
               hostTools,
               turn.hostTools,
-              createDelegationTools(turn, hostTools),
+              createDelegationTools(turn, hostTools, dedicated ?? hostTools),
             ])
-            const permitted = (name: string) => allowedTool(turn.context?.capabilities, name)
+            const permitted = (name: string) =>
+              allowedTool(turn.context?.capabilities, name) &&
+              (!name.startsWith('connections_') || !!turn.context?.connectionTools?.includes(name))
             await runPiTurn({
               ...turn,
+              mcpServers: servers,
               hostTools: {
                 definitions: combined.definitions.filter((tool) => permitted(tool.name)),
                 execute(request, signal) {
@@ -262,7 +274,7 @@ export function registerGeneralAgentIpc(
               },
             })
           } finally {
-            await hostTools.close()
+            await Promise.all([hostTools.close(), dedicated?.close()])
           }
         } finally {
           await scoped?.close()
@@ -282,6 +294,17 @@ export function registerGeneralAgentIpc(
       },
       applicationRunCoordinator(app.getPath('userData')),
       artifactChecks,
+      (chat, server) => {
+        const runtime = management?.runtime
+        if (!runtime?.owners(server).includes(chat)) return
+        const status = syncShortcut()
+        if (!status.shortcut || !status.servers.includes(server)) return
+        try {
+          return globalShortcut.isRegistered(stopKey) ? status.shortcut : undefined
+        } catch {
+          return undefined
+        }
+      },
     ))
   async function startTask(
     id: string,
@@ -312,7 +335,15 @@ export function registerGeneralAgentIpc(
       throw new Error('Invalid model profile.')
     if (typeof value !== 'string' || !value.trim() || value.length > 128_000)
       throw new Error('Enter a task of up to 128,000 characters.')
-    const model = generalAgentModel(readDesktopAiSettings(), modelId, id, options.reasoning)
+    const settings = readDesktopAiSettings()
+    const model = generalAgentModel(settings, modelId, id, options.reasoning)
+    if (options.computerModelId && capabilities)
+      throw new Error('Choose the chat model directly for a standalone specialist.')
+    const computerModel = options.computerModelId
+      ? generalAgentModel(settings, options.computerModelId, id)
+      : undefined
+    if (computerModel && !computerModel.vision)
+      throw new Error('Select a vision model for delegated computer use.')
     if (explicitFolder && snapshot?.opened !== null && !authorizeWorkspaceFolder)
       throw new Error('Workspace folder selection is unavailable.')
     const preparation = new AbortController()
@@ -335,9 +366,11 @@ export function registerGeneralAgentIpc(
         preparation.signal.throwIfAborted()
       }
       const cwd = folder === undefined ? chat.cwd : (folder ?? active.store.defaultFolder(id))
-      const mcpServers = permitted('mcp_list_tools')
-        ? await mcp().snapshot(active.store.mcpAccess(id))
+      const configured = permitted('mcp_list_tools')
+        ? await mcp().snapshot(active.store.mcpAccess(id), (computerModel ?? model).vision)
         : []
+      const mcpServers =
+        chat.builtinRole === 'computer' ? configured.filter((s) => s.computer) : configured
       preparation.signal.throwIfAborted()
       const [{ createAgentNativeTools }, { GENERAL_AGENT_HOST_TOOL_NAMES }] = await Promise.all([
         import('../mcp/app-mcp'),
@@ -354,6 +387,11 @@ export function registerGeneralAgentIpc(
         'edit',
         process.platform === 'win32' ? 'powershell' : 'bash',
       ].filter(permitted)
+      const { connectionToolNames } = await import('../connections/agent-tools')
+      const { permitsTool } = await import('./computer-use')
+      const connectionTools = permitted('connections_list_accounts')
+        ? connectionToolNames(connections).filter(permitted)
+        : []
       let availableTools: string[]
       try {
         availableTools = [
@@ -361,7 +399,8 @@ export function registerGeneralAgentIpc(
           ...fileEngines(cwd, artifactChecks.cli, capabilities).definitions.map(
             (tool) => tool.name,
           ),
-          ...GENERAL_AGENT_HOST_TOOL_NAMES,
+          ...GENERAL_AGENT_HOST_TOOL_NAMES.filter((name) => !name.startsWith('connections_')),
+          ...connectionTools,
           ...(createAgentNativeTools(cwd, preparation.signal)?.definitions.map(
             (tool) => tool.name,
           ) ?? []),
@@ -384,6 +423,13 @@ export function registerGeneralAgentIpc(
           options,
           signal: preparation.signal,
           availableTools,
+          connectionTools,
+          mcpToolStatus(server, name) {
+            const config = mcpServers.find((item) => item.name === server)
+            if (!config || !permitsTool(config, name)) return false
+            if (config.catalog?.some((item) => item.name === name)) return true
+            return config.catalogComplete ? false : null
+          },
         },
         {
           skills: (ids) => new ChatSkillsStore(app.getPath('userData')).snapshots(ids),
@@ -393,7 +439,12 @@ export function registerGeneralAgentIpc(
       preparation.signal.throwIfAborted()
       assertCurrentDocument()
       if (draining || shutdownRequested) throw new Error('Nawa is stopping the general agent.')
-      return active.send(id, value, modelId, snapshot, folder, { model, context, mcpServers })
+      return active.send(id, value, modelId, snapshot, folder, {
+        model,
+        context,
+        mcpServers,
+        computerModel,
+      })
     } finally {
       if (preparing.get(id) === preparation) preparing.delete(id)
     }
@@ -467,7 +518,11 @@ export function registerGeneralAgentIpc(
         (shutdownRequested && action !== 'checkMcpConfig' && action !== 'localMcpServers')
       )
         throw new Error('Nawa is stopping the general agent.')
-      if (action === 'computerStatus') return syncShortcut()
+      if (action === 'computerStatus') {
+        const status = syncShortcut()
+        const deskDive = await management?.runtime.deskDiveSupervision()
+        return deskDive ? { ...status, deskDive } : status
+      }
       if (action === 'pickComputerApp') {
         const selection = await dialog.showOpenDialog({
           properties: ['openFile'],
@@ -543,7 +598,20 @@ export function registerGeneralAgentIpc(
     if (action === 'approveFileTest') return fileTest.approve(args[0], args[1])
     if (action === 'closeFileTest') return fileTest.close(args[0])
     if (action === 'specialists') return active.store.specialists()
-    if (action === 'saveSpecialist') return active.store.saveSpecialist(args[0], args[1])
+    if (action === 'saveSpecialist') {
+      const draft = args[0]
+      if (
+        draft &&
+        typeof draft === 'object' &&
+        'mcpAccess' in draft &&
+        draft.mcpAccess !== undefined &&
+        (!('capabilities' in draft) ||
+          draft.capabilities === undefined ||
+          (Array.isArray(draft.capabilities) && draft.capabilities.includes('mcp')))
+      )
+        await mcp().validateSpecialistAccess(decodeMcpAccess(draft.mcpAccess))
+      return active.store.saveSpecialist(draft, args[1])
+    }
     if (action === 'deleteSpecialist') return active.store.deleteSpecialist(args[0])
     if (action === 'startSpecialist') {
       if (typeof args[0] !== 'string') throw new Error('Invalid agent ID.')

@@ -5,7 +5,6 @@ import { registerRagIpc } from '../rag/service'
 import { registerRemoteEmbeddingIpc } from '../remote-models/ipc'
 import { registerAnalyticsIpc } from '../analytics/service'
 import { PreparedFileRefresh } from '../prepared-files/refresh'
-import { registerMyAgentSettingsIpc } from '../myagent/service'
 import type { AnalyticsReadAction } from '../../shared/analytics-api'
 import { FILE_SEARCH_CHANNEL } from '../../shared/file-search-api'
 import { convertWorkflowFile, reviewWorkflowFile } from './workflow-cli'
@@ -58,10 +57,6 @@ export function registerDirectoryActionsIpc(options: {
   const isSettingsClient = (sender: WebContents) =>
     options.isHomeSender(sender) || options.isSettingsSender?.(sender) === true
   registerRemoteEmbeddingIpc(isSettingsClient, rag)
-  registerMyAgentSettingsIpc({
-    isHomeSender: isSettingsClient,
-    connection: () => rag.myAgentConnection(),
-  })
   const analytics = registerAnalyticsIpc({
     ...options,
     onPrepared: async (folder, sources) => {
@@ -157,8 +152,6 @@ export function registerDirectoryActionsIpc(options: {
         rag.searchSelected(owner, paths, query, signal, () =>
           search.selected(owner, paths, query, signal),
         ),
-      myAgentTools: (paths, sessionId, action, payload, signal) =>
-        rag.toolsSelected(paths, sessionId, action, payload, signal),
       analytics: (owner, paths, action, payload, signal, preparation) =>
         analytics.selected(owner, paths, action, payload, signal, preparation),
       review: reviewFileChanges,
@@ -232,11 +225,6 @@ export function registerDirectoryActionsIpc(options: {
       case 'analytics': {
         if (typeof args[1] !== 'string') throw new Error('Invalid analytical action.')
         return m.analyticsData(owner, id(), args[1] as AnalyticsReadAction, args[2])
-      }
-      case 'myAgentTools': {
-        if (args[1] !== 'catalog' && args[1] !== 'execute')
-          throw new Error('Invalid MyAgent tool action.')
-        return m.myAgentTools(owner, id(), args[1], args[2])
       }
       case 'searchContents': {
         if (typeof args[1] !== 'string') throw new Error('Invalid search query.')
@@ -399,14 +387,6 @@ export function registerDirectoryActionsIpc(options: {
           'verify',
           { sources: source.analytics },
           new AbortController().signal,
-        )
-      if (source.myAgent)
-        await rag.toolsSelected(
-          [source.path],
-          'source-recheck',
-          'verify',
-          { sources: [source.myAgent] },
-          AbortSignal.timeout(7500),
         )
     },
     relocate: async (oldPath: string, newPath: string, directory: boolean) => {

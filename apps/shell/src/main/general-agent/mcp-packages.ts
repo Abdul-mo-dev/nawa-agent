@@ -1,12 +1,6 @@
+import { installDeskDive } from './deskdive-install'
 import { installCua } from './cua-install'
-import {
-  installHcu,
-  npmCli,
-  portableNode,
-  portableUv,
-  windowsBrowser,
-  type HcuLocation,
-} from './computer-runtime'
+import { npmCli, portableNode, windowsBrowser } from './computer-runtime'
 import { engines, type Engine } from '../../shared/computer-use'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -78,21 +72,6 @@ async function npmRunner(cwd: string, signal: AbortSignal, managed: boolean) {
   } catch (error) {
     if (!managed || !win || signal.aborted) throw error
     return portableNode(cwd, signal)
-  }
-}
-
-async function uvRunner(cwd: string, signal: AbortSignal, managed: boolean) {
-  try {
-    const uv = await find('uv')
-    if (managed && win) {
-      const match = /^uv (\d+)\.(\d+)/.exec(await run(uv, ['--version'], cwd, signal))
-      if (!match || (+match[1] === 0 && +match[2] < 9))
-        throw configError('A newer uv version is required.')
-    }
-    return uv
-  } catch (error) {
-    if (!managed || !win || signal.aborted) throw error
-    return portableUv(cwd, signal)
   }
 }
 
@@ -199,14 +178,13 @@ export async function installPackage(
   bin: unknown,
   signal: AbortSignal,
   engine?: Engine,
-  hcu?: HcuLocation,
 ) {
   if (
     (source !== 'npm' && source !== 'uvx' && source !== 'native') ||
     typeof spec !== 'string' ||
     (source === 'native' &&
-      spec !== 'cua-driver' &&
-      !(engine === 'hcu' && spec === engines.hcu.server))
+      !(engine === 'cua' && spec === engines.cua.server) &&
+      !(engine === 'deskdive' && spec === engines.deskdive.server))
   )
     throw configError('Invalid package.')
   const match = (source === 'npm' ? npmPattern : pythonPattern).exec(spec.trim())
@@ -228,17 +206,16 @@ export async function installPackage(
     let browser: string | undefined
     let executable = typeof bin === 'string' ? bin : ''
     const prefix: string[] = []
-    if (source === 'native') {
-      const isHcu = packageName === engines.hcu.server
-      command = isHcu ? await installHcu(cwd, signal, hcu) : await installCua(cwd, signal)
-      version = (isHcu ? engines.hcu : engines.cua).version
-      executable = isHcu ? 'computer-use' : 'cua-driver'
+    if (source === 'native' && engine === 'deskdive') {
+      command = await installDeskDive(cwd, signal)
+      version = engines.deskdive.version
+      executable = 'deskdive'
+    } else if (source === 'native') {
+      command = await installCua(cwd, signal)
+      version = engines.cua.version
+      executable = 'cua-driver'
     } else if (source === 'npm') {
-      const runner = await npmRunner(
-        cwd,
-        signal,
-        engine === 'playwright' || engine === 'terminator',
-      )
+      const runner = await npmRunner(cwd, signal, engine === 'playwright')
       command = runner.command
       const { cli } = runner
       await writeFile(join(cwd, 'package.json'), '{"private":true}')
@@ -250,9 +227,7 @@ export async function installPackage(
           '--prefix',
           cwd,
           '--no-audit',
-          ...(engine === 'playwright' || packageName === 'terminator-mcp-agent'
-            ? ['--ignore-scripts', '--include=optional']
-            : []),
+          ...(engine === 'playwright' ? ['--ignore-scripts', '--include=optional'] : []),
           '--no-fund',
           '--save-exact',
           '--',
@@ -282,27 +257,12 @@ export async function installPackage(
       prefix.push(entry)
       if (win && engine === 'playwright') browser = await playwrightBrowser(cwd, command, signal)
     } else {
-      const uv = await uvRunner(cwd, signal, engine === 'windows')
-      const env =
-        engine === 'windows'
-          ? { ...process.env, UV_PYTHON_INSTALL_DIR: join(cwd, 'python') }
-          : process.env
+      const uv = await find('uv')
+      const env = process.env
       const venv = join(cwd, 'venv')
       const scripts = join(venv, win ? 'Scripts' : 'bin')
       const python = join(scripts, win ? 'python.exe' : 'python')
-      await run(
-        uv,
-        [
-          'venv',
-          ...(packageName.toLowerCase().replaceAll('_', '-') === 'windows-mcp'
-            ? ['--python', '3.14']
-            : []),
-          venv,
-        ],
-        cwd,
-        signal,
-        env,
-      )
+      await run(uv, ['venv', venv], cwd, signal, env)
       await run(uv, ['pip', 'install', '--python', python, spec.trim()], cwd, signal, env)
       const metadata = await run(
         uv,

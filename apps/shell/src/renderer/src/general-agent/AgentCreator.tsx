@@ -1,3 +1,4 @@
+import { computerPrerequisites } from '../../../shared/computer-use'
 import { mcpLabels } from './mcp-labels'
 import type { McpInventoryItem } from '../../../shared/general-agent-api'
 import { useEffect, useRef, useState } from 'react'
@@ -76,6 +77,16 @@ export function AgentCreator({ initial, active, onClose, onSave, onDelete, onOpe
     JSON.stringify(caps) !== JSON.stringify(saved?.capabilities ?? defaultCapabilities) ||
     draft.name !== (saved?.name ?? '') ||
     draft.instructions !== (saved?.instructions ?? '')
+  const invalidTools =
+    caps.includes('mcp') &&
+    servers.some((server) => {
+      const selected = access?.[server.name]
+      const policy = server.computer
+      return (
+        policy &&
+        selected?.some((tool) => computerPrerequisites(policy.engine, tool, selected).length > 0)
+      )
+    })
   const valid = !!draft.name.trim() && !!draft.instructions.trim()
   const busy = !!pending || working
 
@@ -290,13 +301,17 @@ export function AgentCreator({ initial, active, onClose, onSave, onDelete, onOpe
               <span role="status">{notice}</span>
               <button
                 className="set-btn primary"
-                disabled={busy || !valid || !dirty}
+                disabled={busy || !valid || !dirty || invalidTools}
                 onClick={() => void commit('save')}
               >
                 {t.save}
               </button>
               {saved && !dirty && (
-                <button className="set-btn" disabled={busy} onClick={() => void commit('start')}>
+                <button
+                  className="set-btn"
+                  disabled={busy || invalidTools}
+                  onClick={() => void commit('start')}
+                >
                   {t.start}
                 </button>
               )}
@@ -333,7 +348,7 @@ export function AgentCreator({ initial, active, onClose, onSave, onDelete, onOpe
               onChange={(event) => change({ ...draft, instructions: event.target.value })}
             />
           </label>
-          <details className="creator-caps">
+          <details className="creator-caps" open={invalidTools || undefined}>
             <summary>
               {labels.capabilities} · {caps.length}/{capabilityKeys.length}
             </summary>
@@ -400,6 +415,23 @@ export function AgentCreator({ initial, active, onClose, onSave, onDelete, onOpe
                               {mcp.allTools}
                             </label>
                           )}
+                          {tools &&
+                            server.computer &&
+                            tools.map((tool) => {
+                              const missing = computerPrerequisites(
+                                server.computer!.engine,
+                                tool,
+                                tools,
+                              )
+                              return missing.length ? (
+                                <p key={tool} role="alert">
+                                  <bdi>{tool}</bdi> {mcp.requires} <bdi>{missing.join(', ')}</bdi>.{' '}
+                                  {mcp.removeAction}
+                                </p>
+                              ) : null
+                            })}
+                          {tools && !server.checked && <p>{mcp.unchecked}</p>}
+                          {tools && server.catalogComplete === false && <p>{mcp.partial}</p>}
                           {tools &&
                             [...new Set([...tools, ...server.tools.map((tool) => tool.name)])].map(
                               (tool) => (

@@ -163,10 +163,12 @@ export function renamedFileName(currentPath: string, typedName: string): string 
 
 export function TabBar({
   folderTabsRef,
+  agentTab,
   settingsTab,
   schedulerTab,
 }: {
   folderTabsRef?: (element: HTMLDivElement | null) => void
+  agentTab?: { active: boolean; label: string; onActivate(): void; onClose(): void }
   settingsTab?: { active: boolean; onActivate(): void; onClose(): void }
   schedulerTab?: { active: boolean; label: string; onActivate(): void; onClose(): void }
 }) {
@@ -427,6 +429,7 @@ export function TabBar({
 
   // keep the active tab in view — new tabs open at the far end of the strip
   const pages = [
+    ...(agentTab ? [{ ...agentTab, id: 'agent', icon: 'Sparkle' as const }] : []),
     ...(schedulerTab ? [{ ...schedulerTab, id: 'scheduler', icon: 'Calendar' as const }] : []),
     ...(settingsTab
       ? [{ ...settingsTab, id: 'settings', icon: 'Settings' as const, label: t('settings') }]

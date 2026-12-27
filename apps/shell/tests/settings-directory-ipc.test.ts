@@ -9,7 +9,6 @@ const state = vi.hoisted(() => ({
   rag: vi.fn(),
   analytics: vi.fn(),
   remote: vi.fn(),
-  myAgent: vi.fn(),
   searchSettings: vi.fn(),
   searchSave: vi.fn(),
   searchIndex: vi.fn(),
@@ -39,7 +38,6 @@ vi.mock('../src/main/directory-file-index/service', () => ({
 vi.mock('../src/main/rag/service', () => ({ registerRagIpc: state.rag }))
 vi.mock('../src/main/analytics/service', () => ({ registerAnalyticsIpc: state.analytics }))
 vi.mock('../src/main/remote-models/ipc', () => ({ registerRemoteEmbeddingIpc: state.remote }))
-vi.mock('../src/main/myagent/service', () => ({ registerMyAgentSettingsIpc: state.myAgent }))
 vi.mock('../src/main/prepared-files/refresh', () => ({
   PreparedFileRefresh: class {
     start() {}
@@ -110,13 +108,10 @@ it('propagates Settings authority only to configuration services and leaves dire
     expect.objectContaining({ isHomeSender, isSettingsSender }),
   )
   const remoteSender = state.remote.mock.calls[0][0]
-  const myAgentSender = state.myAgent.mock.calls[0][0].isHomeSender
   for (const trusted of [home, settings]) {
     expect(remoteSender(trusted)).toBe(true)
-    expect(myAgentSender(trusted)).toBe(true)
   }
   expect(remoteSender(other)).toBe(false)
-  expect(myAgentSender(other)).toBe(false)
   const fileSearch = state.handlers.get(FILE_SEARCH_CHANNEL)!
   const event = { sender: settings, senderFrame: settings.mainFrame }
   await expect(fileSearch(event, 'settings')).resolves.toEqual({

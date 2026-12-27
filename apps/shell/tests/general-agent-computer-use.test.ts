@@ -1,14 +1,13 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { readFile } from 'node:fs/promises'
 import { it, expect } from 'vitest'
 import {
-  checkHcuRuntime,
+  describeCuaTool,
   computerRegistration,
   parseComputer,
   inspectComputerCall,
   computerEnvironment,
 } from '../src/main/general-agent/computer-use'
+import { deskDiveRelease } from '../src/main/general-agent/deskdive-install'
 import { cuaRelease } from '../src/main/general-agent/cua-install'
 import { computerImage } from '../src/main/general-agent/computer-image'
 import { imageCanvasRuntime, decodeStillImage } from '../src/main/image-runtime'
@@ -27,11 +26,9 @@ const serverFor = (engine: Engine) => ({
 })
 
 it.each([
+  ['deskdive', 'deskdive'],
   ['cua', 'desktop-automation'],
   ['playwright', 'browser-automation'],
-  ['hcu', 'visual-computer-use'],
-  ['windows', 'windows-control'],
-  ['terminator', 'workflow-automation'],
 ] as const)(
   'selects the built-in skill for %s only within the approved engine scope',
   (engine, name) => {
@@ -57,6 +54,23 @@ it.each([
     expect(() => parseComputer({ ...active.computer, skill: 'untrusted content' })).toThrow(/skill/)
   },
 )
+
+it('keeps unavailable actions out of the specialist computer skill', () => {
+  const server = serverFor('deskdive')
+  const active = { ...server, computer: { ...server.computer, skill: true } }
+  const request = { id: 'catalog', name: 'mcp_list_tools', input: { server: server.name } }
+  for (const limits of [
+    { allowedTools: ['desktop_act', 'desktop_observe'] },
+    { visionUnavailable: true },
+  ]) {
+    const skill = computerSkillForRequest([{ ...active, ...limits }], request)
+    expect(skill?.body).toContain('desktop_observe')
+    expect(skill?.body).not.toContain('desktop_act')
+  }
+  expect(
+    computerSkillForRequest([{ ...active, allowedTools: ['desktop_act'] }], request),
+  ).toBeUndefined()
+})
 
 it('validates grants and restricts installs to reviewed commands and releases', () => {
   const computer = serverFor('cua').computer
@@ -87,29 +101,12 @@ it('validates grants and restricts installs to reviewed commands and releases', 
     scope: 'task',
     args: expect.arrayContaining(['--isolated']),
   })
-  expect(() =>
-    computerRegistration({ ...serverFor('hcu'), command: 'bad', autoLaunch: false }),
-  ).toThrow()
+  expect(parseComputer({ ...computer, background: false }).background).toBe(true)
   if (process.platform === 'win32')
     expect(computerRegistration({ ...serverFor('cua'), autoLaunch: true })).toMatchObject({
       args: ['mcp', '--legacy-mcp'],
       source: 'native',
     })
-})
-it('launches HCU in stdio mode and checks the companion executable before Windows discovery', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'nawa-hcu-'))
-  try {
-    const command = join(folder, 'computer-use.exe')
-    const provider = join(folder, 'computer-use-windows-provider.exe')
-    const preset = computerRegistration({ ...serverFor('hcu'), command, autoLaunch: true })
-    expect(preset).toMatchObject({ command, args: ['mcp'], scope: 'task', desktop: true })
-    await expect(checkHcuRuntime(command)).rejects.toThrow('computer-use-windows-provider.exe')
-    await writeFile(provider, 'fixture')
-    await expect(checkHcuRuntime(command)).resolves.toBeUndefined()
-    await expect(checkHcuRuntime(provider)).rejects.toThrow('Choose computer-use.exe')
-  } finally {
-    await rm(folder, { recursive: true, force: true })
-  }
 })
 
 it('creates an isolated expiring Cua permission manifest and removes it after use', async () => {
@@ -133,6 +130,28 @@ it('creates an isolated expiring Cua permission manifest and removes it after us
   }
   await expect(readFile(path)).rejects.toMatchObject({ code: 'ENOENT' })
 })
+it('advertises only window-scoped background input even for previously unrestricted Cua installs', () => {
+  const properties = {
+    scope: { enum: ['window', 'desktop'] },
+    delivery_mode: { enum: ['background', 'foreground'] },
+    foreground_fallback: { type: 'boolean' },
+    target: {
+      properties: { kind: { enum: ['window', 'desktop'] }, display_id: { type: 'string' } },
+    },
+  }
+  describeCuaTool({ name: 'click', inputSchema: { type: 'object', properties } })
+  expect(properties).not.toHaveProperty('foreground_fallback')
+  expect(properties).toMatchObject({
+    scope: { enum: ['window'] },
+    delivery_mode: { enum: ['background'] },
+    target: { properties: { kind: { enum: ['window'] } } },
+  })
+  const server = serverFor('cua')
+  server.computer.background = false
+  expect(() => inspectComputerCall(server, 'click', { delivery_mode: 'foreground' })).toThrow(
+    /background/,
+  )
+})
 it('guards nested foreground actions and specialist permissions', () => {
   const server = serverFor('cua')
   const step = { tool: 'click', args: { delivery_mode: 'background' } }
@@ -144,6 +163,7 @@ it('guards nested foreground actions and specialist permissions', () => {
     { delivery_mode: 'foreground' },
     { foreground_fallback: true },
     { target: { scope: 'desktop' } },
+    { capture_scope: 'desktop' },
   ]) {
     expect(() => inspectComputerCall(server, 'run_steps', { steps: [{ ...step, args }] })).toThrow(
       /background/,
@@ -155,23 +175,7 @@ it('guards nested foreground actions and specialist permissions', () => {
   expect(() => inspectComputerCall(server, 'launch_app', {})).toThrow()
   expect(() => inspectComputerCall(serverFor('playwright'), 'browser_evaluate', {})).toThrow()
 })
-it('allows explicit Terminator steps and rejects workflow references and nested scripts', () => {
-  const run = (args: Record<string, unknown>) =>
-    inspectComputerCall(serverFor('terminator'), 'execute_sequence', args)
-  const step = { tool_name: 'click_element', arguments: { selector: 'button' } }
-  expect(run({ steps: [step, step] }).cost).toBe(2)
-  expect(() => run({ steps: [step], url: 'file:///workflow.ts' })).toThrow()
-  expect(() => run({ steps: [{ ...step, steps: [step] }] })).toThrow()
-  expect(() => run({ steps: [{ ...step, tool_name: 'run_script' }] })).toThrow()
-})
-it('distinguishes HCU observations from mixed actions', () => {
-  const server = serverFor('hcu')
-  expect(inspectComputerCall(server, 'AX', { mode: 'find' }).observation).toBe(true)
-  expect(inspectComputerCall(server, 'AX', { mode: 'act' }).observation).toBe(false)
-  expect(
-    inspectComputerCall(server, 'GUI', { actions: [{ type: 'screenshot' }, { type: 'click' }] }),
-  ).toEqual({ observation: false, cost: 2 })
-})
+
 it('returns the crop transform and never substitutes a full image for an invalid crop', async () => {
   const runtime = await imageCanvasRuntime()
   const data = (await runtime.createCanvas(2048, 1024).encode('png')).toString('base64')
@@ -185,4 +189,43 @@ it('returns the crop transform and never substitutes a full image for an invalid
   })
   expect((await decodeStillImage(Buffer.from(result!.data, 'base64'))).width).toBe(1536)
   expect(await computerImage(data, { ...region, x: 49 }, 500000)).toBeUndefined()
+})
+
+it('pins the reviewed native DeskDive assets and setup arguments', () => {
+  const computer = serverFor('deskdive').computer
+  expect(computerRegistration({ name: 'deskdive', computer, autoLaunch: true })).toMatchObject({
+    package: 'deskdive',
+    source: 'native',
+    args: ['mcp', '--review-policy', 'standard'],
+    desktop: true,
+    scope: 'task',
+  })
+  for (const [platform, arch] of [
+    ['win32', 'x64'],
+    ['linux', 'x64'],
+    ['linux', 'arm64'],
+    ['darwin', 'x64'],
+    ['darwin', 'arm64'],
+  ]) {
+    const release = deskDiveRelease(platform, arch)
+    expect(release.url).toContain(
+      '/lymvista/DeskDive/releases/download/v' + engines.deskdive.version + '/',
+    )
+    expect(release.digest).toMatch(/^[a-f0-9]{64}$/)
+    expect(release.bytes).toBeGreaterThan(0)
+  }
+  expect(() => deskDiveRelease('win32', 'arm64')).toThrow()
+})
+it('bounds DeskDive workflows, blocks and implicit actions', () => {
+  const server = serverFor('deskdive')
+  const check = (args: Record<string, unknown>) => inspectComputerCall(server, 'desktop_act', args)
+  const steps = Array(12).fill({ click: {} })
+  expect(check({ request_id: '1', workflow: { steps } })).toEqual({ observation: false, cost: 12 })
+  expect(check({ update: { block: steps.slice(0, 3) } }).cost).toBe(3)
+  expect(() => check({ update: { block: steps } })).toThrow()
+  expect(() => check({ request_id: '2', workflow: { steps: [...steps, ...steps] } })).toThrow()
+  expect(() => check({ update: { block: steps }, action: { text: 'x' } })).toThrow()
+  expect(() => check({ workflow: { steps } })).toThrow(/request_id/)
+  expect(() => check({ update: { semantic_action: { intent: 'launch_app' } } })).toThrow()
+  expect(() => inspectComputerCall(server, 'session_status', { take_command: true })).toThrow()
 })

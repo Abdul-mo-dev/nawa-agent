@@ -1,6 +1,9 @@
+import { engines, deskDiveTools } from '../../shared/computer-use'
+import { ComputerEvidence } from './computer-evidence'
 import type { Region } from './computer-image'
 import {
-  checkHcuRuntime,
+  describeCuaTool,
+  describeDeskDiveTool,
   computerEnvironment,
   inspectComputerCall,
   permitsTool,
@@ -33,16 +36,42 @@ import { McpResultStore } from './mcp-results'
 const RESULT_CHARS = 6_000
 const PAGE_CHARS = 3_200
 
-type ServerPage = { id: string; tools: Tool[]; nextCursor?: string; version: number }
+type ServerPage = {
+  id: string
+  tools: Tool[]
+  version: number
+  nextCursor?: string
+  continued: boolean
+  seen: Set<string>
+}
+const MAX_CATALOG_TOOLS = 512
+const MAX_UPSTREAM_PAGES = 32
+const MAX_CATALOG_CHARS = 4 * 1024 * 1024
+export type McpCatalog = {
+  tools: { name: string; description?: string }[]
+  checked: number
+  complete: boolean
+}
 type ConnectionTransport = StdioClientTransport | StreamableHTTPClientTransport | SSEClientTransport
 export type Connection = {
   client: Client
   transport: ConnectionTransport
   ready: Promise<void>
   callTimeout: number
-  lifecycle: { closed: boolean; catalogVersion: number }
+  lifecycle: { closed: boolean; catalogVersion: number; deskDiveActive?: boolean }
   borrowed?: boolean
+  borrowedVersion?: number
   page?: ServerPage
+}
+
+function isHandoff(metadata: unknown) {
+  const status = metadata as
+    { state?: string; supervision?: { review?: { local_resume_required?: boolean } } } | undefined
+  return (
+    status?.state === 'reviewing' ||
+    status?.state === 'paused' ||
+    status?.supervision?.review?.local_resume_required === true
+  )
 }
 
 type ModelImage = { type: 'image'; mimeType: string; data: string }
@@ -74,6 +103,7 @@ async function modelResult(
   retainText?: (text: string) => void,
   desktop = false,
   region?: Region,
+  validateImage = false,
 ) {
   const images: ModelImage[] = []
   let remaining = IMAGE_BUDGET
@@ -89,7 +119,7 @@ async function modelResult(
       if (
         item.type !== 'image' ||
         ++count > 2 ||
-        (!region && item.data.length <= (IMAGE_BUDGET * 4) / 3) ||
+        (!validateImage && !region && item.data.length <= (IMAGE_BUDGET * 4) / 3) ||
         !supportedRaster(item.mimeType, item.data)
       )
         continue
@@ -137,12 +167,12 @@ async function modelResult(
             sourceRegion: preview.transform,
           }
         }
-        if (region)
+        if (region || validateImage)
           return {
             type: item.type,
             mimeType: item.mimeType,
             binaryOmitted: true,
-            reason: 'Invalid or unsupported screenshot region.',
+            reason: 'Invalid or unsupported screenshot or region.',
           }
         const bytes =
           Math.floor((item.data.length * 3) / 4) -
@@ -250,14 +280,30 @@ export class GeneralAgentMcpClient {
   private readonly revoked = new Set<string>()
   private readonly actions = new Map<string, number>()
   private readonly inUse = new Set<string>()
-  private readonly discoveryPages = new Map<string, { id: string; cursor: string }>()
+  private readonly discoveryPages = new Map<
+    string,
+    {
+      id: string
+      cursor?: string
+      items: { name: string; description?: string; uri?: string }[]
+      connection: Connection
+    }
+  >()
+  private readonly evidence = new ComputerEvidence()
+  private evidenceServer?: string
   private readonly observations = new Set<string>()
   private readonly opening = new Map<string, Promise<Connection>>()
   private readonly redactors = new Map<string, (text: string) => string>()
+  availability?: (server: AgentMcpServer) => {
+    availability: 'busy' | 'another-conversation' | 'launch-required' | 'connected' | 'on-demand'
+    reason?: string
+    launchRequired?: string
+  }
   onAcquire?: (server: AgentMcpServer, signal: AbortSignal) => Promise<Connection | undefined>
   onComputerConnected?: () => void
   onRelease?: () => Promise<void>
-  onCatalog?: (server: AgentMcpServer, tools: Tool[], reset: boolean) => void
+  onCatalog?: (server: AgentMcpServer, catalog?: McpCatalog) => void
+  onControl?: (server: AgentMcpServer) => void
   private requireServer(name: string) {
     this.stopped.signal.throwIfAborted()
     const server = this.servers.find((item) => item.name === name)
@@ -287,12 +333,24 @@ export class GeneralAgentMcpClient {
     throw transportError(name, operation, error)
   }
   async revoke(name: string) {
+    if (this.evidenceServer === name) this.evidence.clear()
     this.revoked.add(name)
     const current = this.connections.get(name)
     this.connections.delete(name)
     if (current && !current.borrowed) await this.disconnect(current)
   }
   private async disconnect(entry: Connection) {
+    if (entry.lifecycle.deskDiveActive && !entry.lifecycle.closed) {
+      // The task signal may already be aborted. Release inputs before closing stdio,
+      // even if the server is attached to a longer-lived local daemon.
+      entry.lifecycle.deskDiveActive = false
+      await entry.client
+        .callTool({ name: 'session_stop', arguments: {} }, CompatibilityCallToolResultSchema, {
+          timeout: 1200,
+          signal: AbortSignal.timeout(1200),
+        })
+        .catch(() => {})
+    }
     entry.lifecycle.closed = true
     const { transport, client } = entry
     if (transport instanceof StreamableHTTPClientTransport && transport.sessionId)
@@ -311,50 +369,98 @@ export class GeneralAgentMcpClient {
     for (const server of servers) this.redactors.set(server.name, redactor(server))
   }
 
-  searchTools(query: string) {
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-    return this.servers
-      .filter((server) => !this.revoked.has(server.name))
+  resetComputerEvidence() {
+    this.evidence.clear()
+  }
+
+  invalidateCatalog(name: string) {
+    const server = this.servers.find((s) => s.name === name)
+    if (!server) return
+    delete server.catalog
+    delete server.catalogComplete
+    const entry = this.connections.get(name)
+    if (entry) delete entry.page
+  }
+  private cached(server: AgentMcpServer) {
+    const entry = this.connections.get(server.name)
+    if (
+      entry &&
+      (entry.page?.version ?? entry.borrowedVersion ?? entry.lifecycle.catalogVersion) !==
+        entry.lifecycle.catalogVersion
+    )
+      return undefined
+    return server.catalog?.filter((tool) => permitsTool(server, tool.name))
+  }
+
+  searchTools(query: string, name?: string) {
+    if (name) this.requireServer(name)
+    const term = query.trim().toLowerCase()
+    const words = term.split(/\s+/).filter(Boolean)
+    const matches = this.servers
+      .filter((server) => !this.revoked.has(server.name) && (!name || name === server.name))
       .flatMap((server) =>
-        (server.catalog ?? [])
-          .filter((tool) =>
-            words.some((word) =>
-              (tool.name + ' ' + tool.description + ' ' + server.name).toLowerCase().includes(word),
-            ),
-          )
-          .map((tool) => ({ server: server.name, ...tool })),
+        (this.cached(server) ?? []).map((tool) => ({ server: server.name, ...tool })),
       )
-      .slice(0, 12)
+    const score = (t: (typeof matches)[number]) => {
+      const label = t.name.toLowerCase()
+      if (label === term) return 4
+      if (label.includes(term)) return 3
+      if (words.some((w) => label.includes(w))) return 2
+      const text = (t.server + ' ' + (t.description ?? '')).toLowerCase()
+      return words.some((w) => text.includes(w)) ? 1 : 0
+    }
+    return matches
+      .map((tool) => ({ tool, score: score(tool) }))
+      .filter((x) => x.score)
+      .sort((a, b) => b.score - a.score)
+      .map((x) => x.tool)
+  }
+
+  private catalogSummary(server: AgentMcpServer) {
+    const cached = this.cached(server)
+    if (!cached) return { status: 'unchecked', complete: false }
+    const names = cached.slice(0, 32).map((t) => t.name)
+    return {
+      status: server.catalogComplete ? (cached.length ? 'checked' : 'empty') : 'partial',
+      tools: names,
+      loaded: cached.length,
+      complete: server.catalogComplete === true && cached.length === names.length,
+      ...(server.catalogComplete && { total: cached.length }),
+      source: 'cache',
+    }
   }
 
   listServers() {
     return this.servers
       .filter((server) => !this.revoked.has(server.name))
       .map((server) => ({
-        ...(server.catalog?.length && {
-          tools: server.catalog.slice(0, 6).map((tool) => tool.name),
-        }),
+        ...this.catalogSummary(server),
         name: server.name,
         ...(server.desktop && { category: 'desktop', requiresObservation: true }),
         ...(server.computer && {
           category: server.desktop ? 'desktop' : 'browser',
           engine: server.computer.engine,
-          guidance: {
-            cua: 'Use list_windows and get_window_state first. Use current element tokens in selected apps. For run_steps use explicit {tool,args} items.',
-            playwright:
-              'Use browser_snapshot for current targets. This isolated browser has a separate sign-in.',
-            hcu: 'Dedicated desktop only. Use AX apps, observe or find before act. Use GUI screenshot or zoom for visual checks.',
-            windows: 'Check the visible desktop using Snapshot or Screenshot first.',
-            terminator:
-              'Check get_window_tree first. For execute_sequence supply only steps with tool_name and arguments.',
-          }[server.computer.engine],
+          mode: engines[server.computer.engine].mode,
+          guidance: server.visionUnavailable
+            ? 'DeskDive visual input requires a vision model. Switch models before requesting desktop control.'
+            : server.allowedTools
+              ? 'Use only listed tools. Observe the target before acting and verify each action. Stop if observation is unavailable.'
+              : {
+                  deskdive:
+                    'Foreground only with explicit approval. This controls the visible mouse and keyboard. Check session_status, then desktop_observe before desktop_act. Use one action, e.g. {action:{text:"test"}}. Observe again after input. Physical takeover and confirmations require the user. Use session_stop to halt.',
+                  cua: 'Preferred for approved running Windows apps. Background only. Stop if unavailable. Use list_windows and get_window_state first. Read get_window_state before every input. Match pid and window_id or use a fresh element_token. For run_steps use explicit {tool,args} items.',
+                  playwright:
+                    'Use browser_snapshot for current targets. This isolated browser has a separate sign-in.',
+                }[server.computer.engine],
           backgroundOnly: server.computer.background,
           remaining: server.computer.limit - (this.actions.get(server.name) ?? 0),
           ...(server.computer.apps.length && { applications: server.computer.apps }),
         }),
-        ...('command' in server && server.autoLaunch === false && !this.borrow?.(server)
-          ? { launchRequired: 'Start this server in Settings before using its tools.' }
-          : {}),
+        ...(this.availability
+          ? this.availability(server)
+          : 'command' in server && server.autoLaunch === false && !this.borrow?.(server)
+            ? { launchRequired: 'Start this server in Settings before using its tools.' }
+            : {}),
       }))
   }
 
@@ -408,7 +514,12 @@ export class GeneralAgentMcpClient {
       this.requireServer(name)
       connectSignal.throwIfAborted()
       if (shared) {
-        entry = { ...shared, page: undefined, borrowed: true }
+        entry = {
+          ...shared,
+          page: undefined,
+          borrowed: true,
+          borrowedVersion: shared.lifecycle.catalogVersion,
+        }
         this.connections.set(name, entry)
       }
     }
@@ -420,14 +531,10 @@ export class GeneralAgentMcpClient {
       // Some servers announce a changed catalog even without advertising the capability.
       client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
         lifecycle.catalogVersion++
+        delete config.catalog
+        delete config.catalogComplete
+        this.onCatalog?.(config)
       })
-      if (
-        process.platform === 'win32' &&
-        config.computer?.engine === 'hcu' &&
-        'command' in config &&
-        config.args?.[0] === 'mcp'
-      )
-        await checkHcuRuntime(config.command)
       const environment = config.computer ? await computerEnvironment(config.computer) : undefined
       if (connectSignal.aborted || this.revoked.has(name)) {
         await environment?.cleanup?.()
@@ -508,6 +615,174 @@ export class GeneralAgentMcpClient {
     return entry
   }
 
+  // One approved discovery collects upstream pages. Presenting the result to a
+  // model is a separate operation and must never shrink the Settings inventory.
+  private async collect(
+    server: AgentMcpServer,
+    entry: Connection,
+    signal?: AbortSignal,
+    previous?: ServerPage,
+  ) {
+    const version = entry.lifecycle.catalogVersion
+    const clean = this.redactors.get(server.name)!
+    const seen = new Set(previous?.seen)
+    const tools: Tool[] = []
+    const names = new Set(previous ? server.catalog?.map((t) => t.name) : [])
+    let size = 0
+    let cursor = previous?.nextCursor
+    const lifetime = this.signal(signal, entry.callTimeout)
+    for (let i = 0; i < MAX_UPSTREAM_PAGES; i++) {
+      lifetime.throwIfAborted()
+      if (cursor) {
+        if (seen.has(cursor) || seen.size >= 1024)
+          throw new Error(
+            'MCP catalog pagination stopped. The server repeated a cursor or exceeded the page limit.',
+          )
+        seen.add(cursor)
+      }
+      const page = await entry.client
+        .listTools(cursor ? { cursor } : {}, { signal: lifetime, timeout: entry.callTimeout })
+        .catch((error: unknown) => this.failed(server.name, 'tool discovery', entry, error))
+      this.requireServer(server.name)
+      lifetime.throwIfAborted()
+      if (version !== entry.lifecycle.catalogVersion)
+        throw new Error('MCP catalog changed. List tools again.')
+      for (const item of page.tools) {
+        if (!permitsTool(server, item.name)) continue
+        const name = clean(item.name)
+        if (names.has(name)) continue
+        names.add(name)
+        const schema = JSON.stringify(item.inputSchema, (_, value) =>
+          typeof value === 'string' ? clean(value) : value,
+        )
+        size += schema.length + name.length + Math.min(512, item.description?.length ?? 0) + 200
+        if (size > MAX_CATALOG_CHARS)
+          throw new Error(
+            'MCP tool catalog exceeds the discovery size limit. Narrow the server tool selection.',
+          )
+        const tool: Tool = {
+          name,
+          title: item.title && clean(item.title).slice(0, 200),
+          description: item.description && clean(item.description).slice(0, 512),
+          inputSchema: JSON.parse(schema),
+        }
+        if (server.computer?.engine === 'cua') describeCuaTool(tool, server.allowedTools)
+        if (server.computer?.engine === 'deskdive') describeDeskDiveTool(tool)
+        tools.push(tool)
+      }
+      cursor = page.nextCursor
+      if (!cursor || tools.length >= MAX_CATALOG_TOOLS) break
+    }
+    const batch = {
+      id: randomUUID(),
+      tools,
+      version,
+      continued: !!previous,
+      seen,
+      nextCursor: cursor,
+    }
+    entry.page = batch
+    const existing = previous ? (server.catalog ?? []) : []
+    const summaries = tools.map((t) => ({
+      name: t.name,
+      description: t.description?.slice(0, 300),
+    }))
+    server.catalog = [...existing, ...summaries].slice(0, MAX_CATALOG_TOOLS)
+    server.catalogComplete = !cursor && existing.length + tools.length <= MAX_CATALOG_TOOLS
+    this.onCatalog?.(server, {
+      tools: server.catalog,
+      checked: Date.now(),
+      complete: server.catalogComplete,
+    })
+    return batch
+  }
+
+  private async deskDiveStatus(entry: Connection, signal?: AbortSignal) {
+    const result = await entry.client.callTool(
+      { name: 'session_status', arguments: {} },
+      CompatibilityCallToolResultSchema,
+      { timeout: 5000, signal: this.signal(signal, 5000) },
+    )
+    if (result.isError) throw new Error('MCP DeskDive status check failed.')
+    return result.structuredContent as
+      | {
+          state?: string
+          host_capabilities?: {
+            operations?: { observe?: boolean; act?: boolean; workflow_v1?: boolean }
+            intervention?: boolean
+          }
+          supervision?: {
+            confirmation_available?: boolean
+            review?: { review_policy?: string; local_resume_required?: boolean }
+          }
+        }
+      | undefined
+  }
+
+  // Only a coarse supervision state leaves main. Never open a connection for a UI poll.
+  async deskDiveSupervision(name: string) {
+    const entry = this.shareConnection(name)
+    if (!entry || !permitsTool(this.requireServer(name), 'session_status')) return
+    const status = await this.deskDiveStatus(entry, AbortSignal.timeout(600))
+    if (status?.state === 'reviewing') {
+      if (this.evidenceServer === name) this.evidence.clear()
+      return 'reviewing' as const
+    }
+    if (status?.state === 'paused' || status?.supervision?.review?.local_resume_required) {
+      if (this.evidenceServer === name) this.evidence.clear()
+      return 'paused' as const
+    }
+  }
+
+  private async checkDeskDive(entry: Connection, signal?: AbortSignal, workflow = false) {
+    const status = await this.deskDiveStatus(entry, signal)
+    const capabilities = status?.host_capabilities
+    if (
+      capabilities?.operations?.observe !== true ||
+      capabilities.operations.act !== true ||
+      capabilities.intervention !== true ||
+      status?.supervision?.confirmation_available !== true
+    )
+      throw new Error(
+        'MCP DeskDive requires a visible desktop, input monitoring, screen access and a working confirmation overlay.',
+      )
+    if (status.supervision.review?.review_policy !== 'standard')
+      throw new Error(
+        'MCP DeskDive needs Standard review. Restart the local owner with that policy.',
+      )
+    if (workflow && capabilities.operations.workflow_v1 !== true)
+      throw new Error('MCP DeskDive workflows are unavailable on this desktop.')
+    if (
+      status.supervision.review.local_resume_required ||
+      !['ready', 'running'].includes(status.state ?? '')
+    )
+      throw new Error(
+        'MCP DeskDive is paused or awaiting local review. Wait for the user and observe again.',
+      )
+  }
+
+  async inventory(name: string, signal?: AbortSignal): Promise<McpCatalog> {
+    const server = this.requireServer(name)
+    const entry = await this.connection(name, signal)
+    const page = await this.collect(server, entry, signal)
+    if (server.computer?.engine === 'deskdive') {
+      if (
+        deskDiveTools.some(
+          (tool) => permitsTool(server, tool) && !page.tools.some((t) => t.name === tool),
+        )
+      )
+        throw new Error(
+          'MCP incomplete DeskDive tool catalog. Repair or update the managed engine.',
+        )
+      if (permitsTool(server, 'session_status')) await this.checkDeskDive(entry, signal)
+    }
+    return {
+      tools: server.catalog ?? [],
+      complete: server.catalogComplete === true,
+      checked: Date.now(),
+    }
+  }
+
   async listTools(
     name: string,
     cursor?: string,
@@ -532,86 +807,72 @@ export class GeneralAgentMcpClient {
         !Number.isSafeInteger(offset) ||
         offset < 0 ||
         offset >= page.tools.length
-      ) {
+      )
         throw new Error('MCP catalog page expired. List tools again without a cursor.')
-      }
-    } else if (!page || cursor || !tool || !page.tools.some((item) => item.name === tool)) {
-      if (cursor !== undefined && (!page?.nextCursor || cursor !== 'server:' + page.id))
+    } else if (cursor) {
+      if (!page?.nextCursor || cursor !== 'server:' + page.id)
         throw new Error('Invalid MCP tool cursor.')
-      const version = entry.lifecycle.catalogVersion
-      const result = await entry.client
-        .listTools(cursor ? { cursor: page!.nextCursor } : {}, {
-          signal: this.signal(signal, entry.callTimeout),
-          timeout: entry.callTimeout,
-        })
-        .catch((error: unknown) => this.failed(name, 'tool discovery', entry, error))
-      const clean = this.redactors.get(name)!
-      const tools = result.tools
-        .filter((tool) => permitsTool(server, tool.name))
-        .map((tool) => ({
-          ...tool,
-          name: clean(tool.name),
-          title: tool.title && clean(tool.title),
-          description: tool.description && clean(tool.description),
-          inputSchema: JSON.parse(
-            JSON.stringify(tool.inputSchema, (_, value) =>
-              typeof value === 'string' ? clean(value) : value,
-            ),
-          ),
-        }))
-      server.catalog = [
-        ...(cursor ? (server.catalog ?? []) : []),
-        ...tools.map((tool) => ({ name: tool.name, description: tool.description?.slice(0, 300) })),
-      ].slice(0, 512)
-      this.onCatalog?.(server, tools, !cursor)
-      page = { id: randomUUID(), tools, nextCursor: result.nextCursor, version }
-      entry.page = page
+      page = await this.collect(server, entry, signal, page)
+    } else if (!page || !tool || (!page.tools.some((t) => t.name === tool) && page.continued)) {
+      page = await this.collect(server, entry, signal)
     }
-    let chars = 0
+    const remote = page.nextCursor ? 'server:' + page.id : undefined
+    if (tool) {
+      const match = page.tools.find((t) => t.name === tool)
+      if (!match) return { tools: [], complete: !remote, ...(remote && { nextCursor: remote }) }
+      const { inputSchema, ...summary } = match
+      const schema = JSON.stringify(inputSchema)
+      if (schemaOffset >= schema.length)
+        throw new Error('Schema offset exceeds the tool schema length.')
+      if (!schemaOffset && schema.length + JSON.stringify(summary).length <= PAGE_CHARS)
+        return { tools: [match], complete: true }
+      const end = Math.min(schemaOffset + PAGE_CHARS - 640, schema.length)
+      return {
+        tools: [
+          {
+            ...summary,
+            schemaOffset,
+            schemaJson: schema.slice(schemaOffset, end),
+            ...(end < schema.length && { nextSchemaOffset: end }),
+          },
+        ],
+        complete: end === schema.length,
+      }
+    }
+    // Keep inline schemas for small servers. Otherwise publish short summaries
+    // first, so a large schema cannot conceal later operations.
+    const inline = JSON.stringify(page.tools).length <= PAGE_CHARS
+    const summaries = page.tools.map((t) => ({
+      name: t.name,
+      title: t.title,
+      description: t.description?.slice(0, 96),
+    }))
+    const namesOnly = page.tools.length <= 24 && JSON.stringify(summaries).length > PAGE_CHARS
     const tools = []
+    let chars = 0
     for (; offset < page.tools.length; offset++) {
-      const current = page.tools[offset]
-      if (tool && current.name !== tool) continue
-      const summary = {
-        name: current.name,
-        ...(current.title ? { title: current.title.slice(0, 200) } : {}),
-        description: current.description?.slice(0, 512),
-      }
-      const schema = JSON.stringify(current.inputSchema)
-      const size = JSON.stringify(summary).length + schema.length
-      let item
-      if (size <= PAGE_CHARS) {
-        item = { ...summary, inputSchema: current.inputSchema }
-      } else if (tool) {
-        if (schemaOffset >= schema.length)
-          throw new Error('Schema offset exceeds the tool schema length.')
-        const end = Math.min(schemaOffset + PAGE_CHARS - 640, schema.length)
-        item = {
-          ...summary,
-          schemaOffset,
-          schemaJson: schema.slice(schemaOffset, end),
-          ...(end < schema.length ? { nextSchemaOffset: end } : {}),
-        }
-      } else {
-        item = {
-          ...summary,
-          schemaCharacters: schema.length,
-          hint: 'Pass this exact tool name to read its schema.',
-        }
-      }
-      const length = JSON.stringify(item).length
+      const t = page.tools[offset]
+      const item = inline ? t : namesOnly ? { name: t.name } : summaries[offset]
+      const length = JSON.stringify(item).length + 1
       if (tools.length && chars + length > PAGE_CHARS) break
       tools.push(item)
       chars += length
-      if (tool) return { tools }
     }
-    const nextCursor =
-      offset < page.tools.length
-        ? `page:${page.id}:${offset}`
-        : page.nextCursor
-          ? `server:${page.id}`
-          : undefined
-    return { tools, ...(nextCursor ? { nextCursor } : {}) }
+    const nextCursor = offset < page.tools.length ? 'page:' + page.id + ':' + offset : remote
+    return {
+      tools,
+      complete: !nextCursor,
+      source: 'live',
+      ...(server.catalogComplete && { total: server.catalog?.length }),
+      ...(!inline && {
+        hint: 'Request an exact tool name for its input schema. Follow nextSchemaOffset until complete.',
+      }),
+      ...(nextCursor && {
+        nextCursor,
+        reason: offset < page.tools.length ? 'response-size' : 'upstream-batch',
+        more: 'Continue with this cursor before reporting missing tools.',
+      }),
+    }
   }
 
   async callTool(
@@ -638,11 +899,13 @@ export class GeneralAgentMcpClient {
         'A screenshot region requires a vision model, a computer-use server and a valid rectangle.',
       )
     const { observation, cost } = inspectComputerCall(config, name, args ?? {})
+    const deskDive = config.computer?.engine === 'deskdive'
+    const cua = config.computer?.engine === 'cua'
+    const genericDesktop = config.desktop && !config.computer
     const controlled = !!(config.desktop || config.computer)
     if (controlled) {
-      if (this.inUse.has(server))
-        throw new Error('Wait for the previous computer action to finish.')
-      if (config.desktop && this.observations.has(server) && !observation)
+      if (this.inUse.size) throw new Error('Wait for the previous computer action to finish.')
+      if (genericDesktop && this.observations.has(server) && !observation)
         throw new Error(
           'Observe the desktop after the last action before continuing. Request a snapshot or read the current window state.',
         )
@@ -651,13 +914,36 @@ export class GeneralAgentMcpClient {
         throw new Error(
           'Computer action limit reached. Review the current state and start a new task.',
         )
-      this.actions.set(server, count)
+      if (this.evidenceServer !== server) {
+        this.evidence.clear()
+        this.evidenceServer = server
+      }
       this.inUse.add(server)
     }
     try {
       const entry = await this.connection(server, signal)
       this.requireServer(server)
-      if (config.desktop && !observation) this.observations.add(server)
+      if (cua) this.evidence.checkCua(entry, name, args)
+      if (deskDive && name === 'desktop_act') {
+        this.evidence.takeDeskDive(entry, !!args.workflow)
+        if (!permitsTool(config, 'session_status'))
+          throw new Error('DeskDive needs session_status permission before acting.')
+        const beforeStatus = this.evidence.generation
+        await this.checkDeskDive(entry, signal, !!args.workflow)
+        if (beforeStatus !== this.evidence.generation)
+          throw new Error('DeskDive handoff requires a fresh desktop_observe.')
+        this.requireServer(server)
+      }
+      this.onControl?.(config)
+      if (deskDive) {
+        if (name === 'desktop_act' || name === 'desktop_observe' || name === 'overlay_annotate')
+          entry.lifecycle.deskDiveActive = true
+        if (name === 'desktop_observe' || name === 'session_stop' || name === 'session_resume')
+          this.evidence.clear()
+      }
+      const generation = this.evidence.generation
+      if (controlled) this.actions.set(server, (this.actions.get(server) ?? 0) + cost)
+      if (genericDesktop && !observation) this.observations.add(server)
       const result = await entry.client
         .callTool({ name, arguments: args }, CompatibilityCallToolResultSchema, {
           signal: this.signal(signal, entry.callTimeout),
@@ -674,11 +960,39 @@ export class GeneralAgentMcpClient {
         retainText,
         controlled,
         region,
+        cua || deskDive,
       )
       this.requireServer(server)
-      if (config.desktop && !output.isError && (observation || output.images?.length))
+      const hasImage = !!output.images?.length
+      if (cua || deskDive) {
+        const raw = 'content' in result && Array.isArray(result.content) ? result.content : []
+        const text = raw.find((item) => item.type === 'text')?.text ?? ''
+        if (cua) this.evidence.recordCua(entry, name, args, text, hasImage, output.isError)
+        if (deskDive) {
+          let metadata: unknown =
+            'structuredContent' in result ? result.structuredContent : undefined
+          if (!metadata && text.startsWith('{')) {
+            try {
+              metadata = JSON.parse(text)
+            } catch {
+              /* No coverage metadata. */
+            }
+          }
+          if (output.isError || isHandoff(metadata)) this.evidence.clear()
+          else if (name === 'session_stop') entry.lifecycle.deskDiveActive = false
+          else if (
+            hasImage &&
+            (observation || (name === 'desktop_act' && args.return_observation === true))
+          )
+            this.evidence.recordDeskDive(entry, generation, name, args, region, metadata)
+        }
+      }
+      if (genericDesktop && !output.isError && (observation || hasImage))
         this.observations.delete(server)
       return output
+    } catch (error) {
+      if (cua || deskDive) this.evidence.clear()
+      throw error
     } finally {
       this.inUse.delete(server)
     }
@@ -695,33 +1009,45 @@ export class GeneralAgentMcpClient {
       throw new Error('Only explicitly permitted tools are available for this agent.')
     const entry = await this.connection(name, signal)
     const pageKey = name + '/' + kind
-    const page = this.discoveryPages.get(pageKey)
-    if (cursor !== undefined && cursor !== page?.id)
+    const page = cursor ? this.discoveryPages.get(pageKey) : undefined
+    if (cursor !== undefined && (cursor !== page?.id || page?.connection !== entry))
       throw new Error('Invalid MCP discovery cursor.')
-    const params = cursor ? { cursor: page!.cursor } : {}
+    const params = page?.cursor ? { cursor: page.cursor } : {}
     const options = { signal: this.signal(signal, entry.callTimeout), timeout: entry.callTimeout }
     const caps = entry.client.getServerCapabilities()
     if (!caps?.[kind]) return { items: [] }
     try {
-      const { items, cursor: remoteCursor } =
-        kind === 'resources'
-          ? await entry.client
-              .listResources(params, options)
-              .then((result) => ({ items: result.resources, cursor: result.nextCursor }))
-          : await entry.client
-              .listPrompts(params, options)
-              .then((result) => ({ items: result.prompts, cursor: result.nextCursor }))
-      const nextCursor = remoteCursor ? randomUUID() : undefined
-      if (nextCursor && remoteCursor)
-        this.discoveryPages.set(pageKey, { id: nextCursor, cursor: remoteCursor })
+      options.signal.throwIfAborted()
+      let items = page?.items ?? []
+      let remoteCursor = page?.cursor
+      if (!items.length) {
+        const response =
+          kind === 'resources'
+            ? await entry.client
+                .listResources(params, options)
+                .then((r) => ({ items: r.resources, cursor: r.nextCursor }))
+            : await entry.client
+                .listPrompts(params, options)
+                .then((r) => ({ items: r.prompts, cursor: r.nextCursor }))
+        this.requireServer(name)
+        remoteCursor = response.cursor
+        items = response.items.map((item) => ({
+          name: item.name.slice(0, 160),
+          description: item.description?.slice(0, 320),
+          ...('uri' in item && { uri: String(item.uri).slice(0, 512) }),
+        }))
+      }
+      const nextCursor = items.length > 64 || remoteCursor ? randomUUID() : undefined
+      if (nextCursor)
+        this.discoveryPages.set(pageKey, {
+          id: nextCursor,
+          items: items.slice(64),
+          cursor: remoteCursor,
+          connection: entry,
+        })
       else this.discoveryPages.delete(pageKey)
-      const summaries = items.slice(0, 64).map((item) => ({
-        name: item.name.slice(0, 160),
-        description: item.description?.slice(0, 320),
-        ...('uri' in item && { uri: String(item.uri).slice(0, 512) }),
-      }))
       return sanitizeResult(
-        { items: summaries, nextCursor, ...(items.length > 64 && { truncated: true }) },
+        { items: items.slice(0, 64), nextCursor, ...(items.length > 64 && { truncated: true }) },
         this.redactors.get(name)!,
       )
     } catch (error) {
@@ -740,6 +1066,7 @@ export class GeneralAgentMcpClient {
   async close(): Promise<void> {
     const open = [...this.connections.values()].filter((entry) => !entry.borrowed)
     this.stopped.abort()
+    this.discoveryPages.clear()
     this.connections.clear()
     await Promise.all([this.results.close(), ...open.map((entry) => this.disconnect(entry))])
     await this.onRelease?.()

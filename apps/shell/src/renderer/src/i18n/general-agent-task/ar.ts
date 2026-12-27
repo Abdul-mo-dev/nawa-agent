@@ -65,6 +65,7 @@ export const ar = {
   requiredCapabilities: 'القدرات المطلوبة',
   tool: 'الأداة',
   available: 'متوفرة',
+  unchecked: 'لم يتم التحقق',
   unavailable: 'غير متوفرة',
   configured: 'مُعدّ',
   notConfigured: 'غير مُعدّ',

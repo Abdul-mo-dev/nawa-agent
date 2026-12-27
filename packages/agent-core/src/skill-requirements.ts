@@ -5,7 +5,7 @@ export interface SkillRequirements {
 }
 
 export interface SkillRequirementAvailability {
-  readonly tools: readonly { readonly name: string; readonly available: boolean }[]
+  readonly tools: readonly { readonly name: string; readonly available: boolean | null }[]
   readonly mcp: readonly { readonly name: string; readonly available: boolean }[]
 }
 
@@ -36,14 +36,22 @@ export function skillRequirementAvailability(
   requirements: SkillRequirements,
   tools: readonly string[],
   connections: readonly string[],
+  mcpToolStatus?: (server: string, tool: string) => boolean | null,
 ): SkillRequirementAvailability {
   const availableTools = new Set(tools)
   const configuredServers = new Set(connections)
   return Object.freeze({
     tools: Object.freeze(
-      requirements.tools.map((name) =>
-        Object.freeze({ name, available: availableTools.has(name) }),
-      ),
+      requirements.tools.map((name) => {
+        let available: boolean | null = availableTools.has(name)
+        const separator = name.indexOf(':')
+        if (!available && separator > 0 && separator < name.length - 1) {
+          const server = name.slice(0, separator)
+          if (configuredServers.has(server))
+            available = mcpToolStatus ? mcpToolStatus(server, name.slice(separator + 1)) : null
+        }
+        return Object.freeze({ name, available })
+      }),
     ),
     mcp: Object.freeze(
       requirements.mcp.map((name) =>

@@ -8,6 +8,7 @@ import {
 
 /** User choices apply to one accepted task. Only IDs cross the renderer boundary. */
 export interface AgentTaskOptions {
+  computerModelId?: string
   execution?: ExecutionOptions
   reasoning?: AiReasoningSelection
   skillIds?: readonly string[]
@@ -22,8 +23,8 @@ export interface ExecutionOptions {
   verify?: string
   repair?: boolean
 }
-export type AgentPreferences = Required<Omit<AgentTaskOptions, 'execution'>> &
-  Pick<AgentTaskOptions, 'execution'>
+export type AgentPreferences = Required<Omit<AgentTaskOptions, 'execution' | 'computerModelId'>> &
+  Pick<AgentTaskOptions, 'execution' | 'computerModelId'>
 
 export function decodeExecution(value: unknown): ExecutionOptions | undefined {
   if (value === undefined) return
@@ -69,6 +70,7 @@ export interface AgentContextSource {
 
 /** Safe, durable display metadata. Instruction bodies and credentials stay out of this record. */
 export interface AgentTaskContext {
+  computerModelId?: string
   execution?: ExecutionOptions
   version: 1
   taskId: string
@@ -87,6 +89,7 @@ export interface AgentTaskContext {
 export interface AgentRuntimeContext {
   capabilities?: readonly import('./agent-capabilities').AgentCapability[]
   nativeTools?: readonly string[]
+  connectionTools?: readonly string[]
   specialistPrompt?: string
   snapshot: AgentTaskContext
   skills: Array<{
@@ -109,9 +112,14 @@ export function decodeAgentTaskOptions(value: unknown): AgentPreferences {
   if (
     Object.keys(input).some(
       (key) =>
-        !['reasoning', 'skillIds', 'projectInstructions', 'approvalMode', 'execution'].includes(
-          key,
-        ),
+        ![
+          'reasoning',
+          'skillIds',
+          'projectInstructions',
+          'approvalMode',
+          'execution',
+          'computerModelId',
+        ].includes(key),
     )
   )
     throw new Error('Unknown general agent task option.')
@@ -138,8 +146,18 @@ export function decodeAgentTaskOptions(value: unknown): AgentPreferences {
     throw new Error('Choose up to four distinct imported skills.')
   if (input.projectInstructions !== undefined && typeof input.projectInstructions !== 'boolean')
     throw new Error('Invalid project instruction setting.')
+  const computerModelId = input.computerModelId
+  if (
+    computerModelId !== undefined &&
+    (typeof computerModelId !== 'string' ||
+      !computerModelId.trim() ||
+      computerModelId.includes('\0') ||
+      computerModelId.length > 120)
+  )
+    throw new Error('Invalid computer model profile.')
   const execution = decodeExecution(input.execution)
   return Object.freeze({
+    ...(computerModelId ? { computerModelId } : {}),
     ...(execution ? { execution } : {}),
     reasoning: reasoning as AiReasoningSelection,
     skillIds: Object.freeze([...ids]) as readonly string[],

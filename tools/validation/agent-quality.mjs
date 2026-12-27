@@ -14,7 +14,7 @@ mkdirSync(directory, { recursive: true })
 const groups = [
   ['shared', 'agent-core', []],
   ['model-policy', 'ai-provider', ['model-policy', 'general-agent-observation']],
-  ['workspace', 'shell', ['directory-', 'workspace-', 'analytics-', 'myagent-skill']],
+  ['workspace', 'shell', ['directory-', 'workspace-', 'analytics-']],
   [
     'general',
     'shell',

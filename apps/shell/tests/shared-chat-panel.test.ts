@@ -7,8 +7,6 @@ import { defaultAiSettings } from '@nawa/ai-provider'
 import { WorkspaceChat } from '../src/renderer/src/WorkspaceChat'
 import { GeneralAgentChat } from '../src/renderer/src/general-agent/GeneralAgentChat'
 import { WorkspaceControlPanel } from '../src/renderer/src/explorer/WorkspaceControlPanel'
-import { ShellNavigation } from '../src/renderer/src/navigation/ShellNavigation'
-import { toggleShellPanel, type ShellPanel } from '../src/renderer/src/navigation/shell-panel-state'
 import type { ChatMode } from '../src/renderer/src/explorer/chat-mode'
 import type { ConversationRecord, HistorySave } from '../src/shared/conversation-api'
 import type { WorkspaceRunSnapshot, WorkspaceRunStart } from '../src/shared/workspace-run-api'
@@ -30,7 +28,7 @@ function App({
 }: { navigationReady?: boolean; initialFolder?: string | null; drawer?: boolean } = {}) {
   const [mode, setMode] = useState<ChatMode>('workspace')
   const [folder, setFolder] = useState(initialFolder)
-  const [section, setSection] = useState<ShellPanel>(null)
+  const [section, setSection] = useState<string | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const historyAnchor = useRef<HTMLButtonElement>(null)
   return createElement(
@@ -39,23 +37,57 @@ function App({
     createElement(
       'aside',
       { className: 'fixture-navigation' },
-      createElement(ShellNavigation, {
-        panel: section,
-        chatActive: true,
-        historyOpen,
-        historyAnchor,
-        onTogglePanel: (requested) => {
-          setHistoryOpen(false)
-          setSection((previous) => toggleShellPanel(previous, requested))
-        },
-        onShowChat: () => {
-          setSection(null)
-          setHistoryOpen(false)
-        },
-        onToggleHistory: () => setHistoryOpen((previous) => !previous),
-        onOpenSettings: openSettings,
-        onHelp: vi.fn(),
-      }),
+      createElement(
+        'nav',
+        { className: 'ex-quick-nav ex-shell-rail nawa-shell-rail' },
+        createElement(
+          'button',
+          {
+            type: 'button',
+            'data-testid': 'shell-destination-files',
+            'aria-label': 'Files',
+            'aria-expanded': section === 'files',
+            'aria-controls': 'shell-section-panel',
+            onClick: () => {
+              setHistoryOpen(false)
+              setSection((previous) => (previous === 'files' ? null : 'files'))
+            },
+          },
+          'Files',
+        ),
+        createElement(
+          'button',
+          {
+            type: 'button',
+            'data-testid': 'shell-show-chat',
+            'aria-label': 'Chat',
+            'aria-pressed': true,
+            onClick: () => {
+              setSection(null)
+              setHistoryOpen(false)
+            },
+          },
+          'Chat',
+        ),
+        createElement(
+          'button',
+          {
+            type: 'button',
+            'data-testid': 'shell-destination-history',
+            'aria-label': 'Conversation history',
+            'aria-haspopup': 'dialog',
+            'aria-expanded': historyOpen,
+            ref: historyAnchor,
+            onClick: () => setHistoryOpen((previous) => !previous),
+          },
+          'Conversation history',
+        ),
+        createElement(
+          'button',
+          { type: 'button', 'aria-label': 'Settings', onClick: openSettings },
+          'Settings',
+        ),
+      ),
       createElement('aside', { id: 'shell-section-panel', hidden: section === null }, section),
       createElement('button', { onClick: () => setMode('workspace') }, 'Workspace Agent'),
       createElement('button', { onClick: () => setMode('agent') }, 'General Agent'),

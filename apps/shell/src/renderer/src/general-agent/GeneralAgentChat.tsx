@@ -248,6 +248,7 @@ export function GeneralAgentChat({
   const handledRequest = useRef<number | undefined>(undefined)
   const chooseRef = useRef<(id: string | null) => void>(() => {})
   const active = !!chat?.running
+  const [deskDiveState, setDeskDiveState] = useState<'paused' | 'reviewing'>()
   const [stopShortcut, setStopShortcut] = useState<string>()
   const [computer, setComputer] = useState<string[]>([])
   useEffect(() => {
@@ -256,8 +257,9 @@ export function GeneralAgentChat({
     const update = () =>
       void api
         .computerStatus()
-        .then(({ servers: names, shortcut }) => {
+        .then(({ servers: names, shortcut, deskDive }) => {
           if (!live) return
+          setDeskDiveState(deskDive)
           setStopShortcut(shortcut)
           setComputer((previous) => (previous.join(',') === names.join(',') ? previous : names))
         })
@@ -408,6 +410,7 @@ export function GeneralAgentChat({
             reasoning: context.reasoning.requested,
             projectInstructions: context.projectInstructions,
             approvalMode: context.approvalMode,
+            computerModelId: context.computerModelId,
           })
       }
     }
@@ -784,6 +787,7 @@ export function GeneralAgentChat({
           skillIds: context?.skills.map((skill) => skill.id) ?? [],
           projectInstructions: context?.projectInstructions ?? true,
           approvalMode: context?.approvalMode ?? 'ask',
+          computerModelId: context?.computerModelId,
           ...(context?.execution ? { execution: context.execution } : {}),
         },
         resources: user.activity?.resources ?? { files: [], directories: [] },
@@ -999,7 +1003,9 @@ export function GeneralAgentChat({
               (user.activity.checkpoint ||
                 user.activity.verification ||
                 (user.activity.usage && user.activity.context?.execution) ||
-                activity.steps.some((step) => step.commandGrant === 'reused')) && (
+                activity.steps.some(
+                  (step) => step.commandGrant === 'reused' || step.computerGrant === 'reused',
+                )) && (
                 <details className="pi-progress">
                   <summary>
                     {task.progress}
@@ -1030,7 +1036,9 @@ export function GeneralAgentChat({
                     </p>
                   )}
                   {activity.steps
-                    .filter((step) => step.commandGrant === 'reused')
+                    .filter(
+                      (step) => step.commandGrant === 'reused' || step.computerGrant === 'reused',
+                    )
                     .map((step) => (
                       <p key={step.id}>
                         {task.reused} · {step.tool}
@@ -1181,7 +1189,21 @@ export function GeneralAgentChat({
       {computer.length > 0 && (
         <div className="pi-computer-live" role="status">
           <span>
-            {computerLabels[lang].live} · <bdi>{computer.join(', ')}</bdi>
+            {chat?.desktopControl ? computerLabels[lang].taskActive : computerLabels[lang].live} ·{' '}
+            <bdi>{chat?.desktopControl ?? computer.join(', ')}</bdi>
+            {chat?.computerProgress && computer.includes(chat.computerProgress.server) && (
+              <>
+                {' · '}
+                <bdi>{chat.computerProgress.tool}</bdi>
+                {chat.computerProgress.windowId && (
+                  <>
+                    {' '}
+                    · {computerLabels[lang].window} <bdi>{chat.computerProgress.windowId}</bdi>
+                  </>
+                )}
+              </>
+            )}
+            {deskDiveState && <> · {computerLabels[lang][deskDiveState]}</>}
           </span>
           <button
             type="button"
@@ -1239,7 +1261,7 @@ export function GeneralAgentChat({
               onDecision={(allow, repeat, reviewed) =>
                 void perform(async () => {
                   if (reviewed) await api.decide(chat.id, approval.id, allow, false, reviewed)
-                  else if (repeat) await api.decide(chat.id, approval.id, allow, true)
+                  else if (repeat) await api.decide(chat.id, approval.id, allow, repeat)
                   else await api.decide(chat.id, approval.id, allow)
                   await refresh(chat.id)
                 })
@@ -1278,6 +1300,7 @@ export function GeneralAgentChat({
             <AgentTaskOptionsMenu
               lang={lang}
               modelId={model}
+              allowComputerModel={!chat?.specialistName}
               loadSettings={loadSettings}
               value={taskOptions}
               onOpenTask={(selectedTask) => {

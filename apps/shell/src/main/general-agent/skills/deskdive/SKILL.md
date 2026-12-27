@@ -1,0 +1,7 @@
+---
+name: deskdive
+description: Use DeskDive for a visible desktop task while the user supervises.
+---
+Input requires a vision model. Check session_status and get an attached screenshot with desktop_observe. Stop if the image is missing or unusable. Verify the intended window before using desktop_act. Use one action per call, such as {"action":{"key":{"chord":["Ctrl","t"]}}} or {"action":{"text":"test"}}. For a single click use {"action":{"click":{"button":"left","count":1,"target":{"point":{"x":0.5,"y":0.5}}}}} with the actual target in normalized full source coordinates. Use the live schema for other gestures. Observe after acting, or request return_observation with a vision model. Observe again after a pause, review or focus change. The user can press Esc for an emergency stop.
+Never click a consent prompt. Pause for local confirmation, credentials, takeover, focus changes or uncertainty. session_resume only checks local state. Check status and observe again before continuing. Never replay an uncertain input.
+Use a workflow only for explicit, reviewed sequences in one window with workflow_v1, a fresh full desktop_observe without cropping or differential updates and an increasing decimal string request_id. Keep sends, destructive changes and permission decisions separate. For a lost reply, check the result by ID. Use overlay_annotate for guidance, and session_stop to stop control.

@@ -1,9 +1,13 @@
+export function supportsDeskDive(platform: string, arch: string) {
+  return (
+    (platform === 'win32' && arch === 'x64') ||
+    ((platform === 'darwin' || platform === 'linux') && (arch === 'arm64' || arch === 'x64'))
+  )
+}
 export const engines = {
-  cua: { name: 'Cua Driver', server: 'cua-driver', version: '0.79.3' },
-  playwright: { name: 'Playwright', server: 'playwright', version: '0.0.88' },
-  hcu: { name: 'Microsoft Hybrid Computer Use', server: 'hybrid-computer-use', version: '1.0.1' },
-  windows: { name: 'Windows-MCP', server: 'windows-mcp', version: '0.9.1' },
-  terminator: { name: 'Terminator', server: 'terminator', version: '0.24.28' },
+  cua: { name: 'Cua Driver', server: 'cua-driver', version: '0.79.3', mode: 'background' },
+  deskdive: { name: 'DeskDive', server: 'deskdive', version: '0.5.1', mode: 'foreground' },
+  playwright: { name: 'Playwright', server: 'playwright', version: '0.0.88', mode: 'browser' },
 } as const
 
 export type Engine = keyof typeof engines
@@ -18,10 +22,29 @@ export type SetupComputer = {
   action: 'setupComputer'
   name: string
   computer: ComputerPolicy
-  command?: string
   autoLaunch: boolean
 }
 
+export const deskDiveTools = [
+  'desktop_observe',
+  'desktop_act',
+  'session_status',
+  'session_stop',
+  'session_resume',
+  'overlay_annotate',
+]
+export const cuaInputs = [
+  'click',
+  'double_click',
+  'right_click',
+  'set_value',
+  'type_text',
+  'press_key',
+  'hotkey',
+  'scroll',
+  'drag',
+  'move_cursor',
+]
 export const cuaTools = [
   'start_session',
   'end_session',
@@ -30,63 +53,30 @@ export const cuaTools = [
   'get_window_state',
   'get_accessibility_tree',
   'verify_state',
-  'set_value',
   'zoom',
-  'click',
-  'double_click',
-  'right_click',
-  'scroll',
-  'drag',
-  'move_cursor',
-  'type_text',
-  'press_key',
-  'hotkey',
+  ...cuaInputs,
   'run_steps',
 ]
-export const windowsTools = [
-  'Snapshot',
-  'Screenshot',
-  'DisplayInventory',
-  'ControlStatus',
-  'WaitFor',
-  'Click',
-  'Type',
-  'Scroll',
-  'Move',
-  'Shortcut',
-  'App',
-]
-export const terminatorTools = [
-  'get_applications_and_windows_list',
-  'get_window_tree',
-  'capture_screenshot',
-  'validate_element',
-  'wait_for_element',
-  'activate_element',
-  'click_element',
-  'type_into_element',
-  'press_key',
-  'invoke_element',
-  'scroll_element',
-  'select_option',
-  'set_selected',
-  'set_value',
-  'mouse_drag',
-  'open_application',
-  'delay',
-  'execute_sequence',
-  'stop_execution',
-]
+export function computerPrerequisites(engine: Engine, tool: string, selection: readonly string[]) {
+  const missing: string[] = []
+  if (engine === 'deskdive' && tool === 'desktop_act') {
+    for (const name of ['desktop_observe', 'session_status'])
+      if (!selection.includes(name)) missing.push(name)
+  }
+  if (engine === 'cua' && (tool === 'run_steps' || cuaInputs.includes(tool))) {
+    if (!selection.includes('get_window_state')) missing.push('get_window_state')
+    if (tool === 'run_steps' && !selection.some((n) => cuaInputs.includes(n)))
+      missing.push(cuaInputs.join(' / '))
+  }
+  return missing
+}
+
 export function engineTools(policy: ComputerPolicy) {
   switch (policy.engine) {
+    case 'deskdive':
+      return deskDiveTools
     case 'cua':
-      return policy.background ? cuaTools : [...cuaTools, 'launch_app']
-    case 'windows':
-      return windowsTools
-    case 'hcu':
-      return ['AX', 'GUI']
-    case 'terminator':
-      return terminatorTools
+      return cuaTools
     case 'playwright':
       return [
         'browser_navigate',

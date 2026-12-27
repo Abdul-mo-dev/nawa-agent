@@ -20,7 +20,10 @@ export type AgentMcpServer = {
   desktop?: boolean
   computer?: ComputerPolicy
   allowedTools?: string[]
+  /** Task-only capability. Never read from a server configuration. */
+  visionUnavailable?: true
   revision?: number
+  catalogComplete?: boolean
   catalog?: { name: string; description?: string }[]
 } & (
   | {
@@ -145,6 +148,16 @@ function document(text: string) {
         ? ['servers']
         : ['mcp', 'servers']
   return { servers, path }
+}
+
+// Keep retired presets on disk so unrelated settings edits are lossless. Never start them as generic servers.
+export function retiredComputer(entry: unknown) {
+  return (
+    record(entry) &&
+    record(entry.computer) &&
+    typeof entry.computer.engine === 'string' &&
+    ['windows', 'terminator', 'hcu'].includes(entry.computer.engine)
+  )
 }
 
 function parseConfig(config: unknown, directory: string): AgentMcpServer[] {
@@ -314,7 +327,7 @@ export async function loadMcpConfig(directory: string, vault?: McpVault, strict 
     if (text !== undefined) entries = document(text).servers
     for (const [name, raw] of Object.entries(entries)) {
       try {
-        if (record(raw) && raw.disabled === true) continue
+        if (retiredComputer(raw) || (record(raw) && raw.disabled === true)) continue
         const entry = record(raw) ? unlock(name, raw, vault) : raw
         const [server] = parseConfig({ servers: { [name]: entry } }, directory)
         if (servers.length >= 128) throw configError('At most 128 enabled servers are supported.')
@@ -399,7 +412,7 @@ export async function changeMcpEntry(
     ready = parseConfig({ servers: { [name]: unlocked } }, directory)[0]
     if (
       Object.entries(servers).filter(
-        ([key, item]) => key !== name && record(item) && !item.disabled,
+        ([key, item]) => key !== name && record(item) && !item.disabled && !retiredComputer(item),
       ).length >= 128
     )
       throw configError('At most 128 enabled servers are supported.')
@@ -416,7 +429,7 @@ export async function changeMcpEntry(
   } else patch([], stored)
   if (Buffer.byteLength(data) > maxConfigBytes) throw configError('mcp.json exceeds 256 KiB.')
   const names = Object.entries(document(data).servers)
-    .filter(([, entry]) => record(entry) && !entry.disabled)
+    .filter(([, entry]) => record(entry) && !entry.disabled && !retiredComputer(entry))
     .map(([key]) => key)
   const temporary = join(directory, '.mcp-' + randomUUID() + '.tmp')
   try {

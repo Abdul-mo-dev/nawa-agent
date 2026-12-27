@@ -78,7 +78,7 @@ nawa convert report.docx --to pdf
 nawa docs check report.docx --json
 ```
 
-[Settings → Integrations](packages/cli/README.md) offers skill installation and MCP setup for external assistants. Nawa's directory and file chats use their own native tools; directory chat can additionally use the optional MyAgent backend.
+[Settings → Integrations](packages/cli/README.md) offers skill installation and MCP setup for external assistants. Nawa's directory and file chats use their own native tools.
 
 **Settings → Connections** manages built-in Google and Microsoft account access for desktop General Agent. See [provider setup, supported operations and access controls](docs/connections.md).
 

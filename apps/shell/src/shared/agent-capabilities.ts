@@ -33,7 +33,9 @@ const groups: Record<AgentCapability, string[]> = {
     'read_attachment',
     'read_file',
     'list_directory',
-    'search_files',
+    // Only the list of already selected files. Content search across
+    // folders, analytics and remote knowledge stay outside specialist Read.
+    'list_files',
     'record_output',
     'check_output',
     'search_project_memory',

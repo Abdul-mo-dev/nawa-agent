@@ -29,7 +29,6 @@ import type {
   AgentChatSummary,
   AgentHistoryQuery,
 } from '../../apps/shell/src/shared/general-agent-api'
-import { snapshot as myAgentSnapshot } from '../../apps/shell/tests/fixtures/myagent-settings'
 import {
   applyChatModel,
   modelCapabilityIdentity,
@@ -102,7 +101,6 @@ let settings = {
 }
 let rag = { ...DEFAULT_RAG_SETTINGS, backend: 'local', model: 'local-embedding', enabled: true }
 let analytics = { ...DEFAULT_ANALYTICS_SETTINGS }
-const serverSnapshot = clone(myAgentSnapshot)
 const now = Date.now()
 const draftStore = new Map<string, ConversationDraft>()
 const readDraft = (id: string): ConversationDraft =>
@@ -212,13 +210,11 @@ const state = {
   compares: 0,
   cancelScans: 0,
   scenario: 'read',
-  catalogCalls: 0,
   executionCalls: 0,
   commits: 0,
   addFolderRequests: 0,
   ragProgressCalls: 0,
   analyticsProgressCalls: 0,
-  catalogUnavailable: false,
   holdCapture: false,
   holdFirstModel: false,
   staleCitation: false,
@@ -307,7 +303,6 @@ const activateFixtureTab = (id: string) => {
 const runSources = new Map<string, Map<string, any>>()
 const streamListeners = new Set<(chunk: any) => void>()
 const turns = new Map<string, number>()
-let releaseTool: (() => void) | undefined
 let releaseCapture: (() => void) | undefined
 let releaseModel: (() => void) | undefined
 let changeSelection: ((files: string[], directories: string[]) => void) | undefined
@@ -477,25 +472,20 @@ const stream = async (request: any) => {
     return
   }
   if (state.scenario.startsWith('overview')) {
-    if (state.scenario === 'overview-missing' && turn <= 2)
+    if (turn === 1)
       emit({
         type: 'tool-call',
         toolCall: {
           id: crypto.randomUUID(),
-          name: turn === 1 ? 'discover_file_tools' : 'inspect_file',
-          input: turn === 1 ? { capability: 'reading' } : { path: surveySource.path },
+          name: 'inspect_file',
+          input: { path: surveySource.path },
         },
       })
-    else {
-      const citation = JSON.stringify(request.messages).match(/RAG:[a-z\d-]+/i)?.[0]
+    else
       emit({
         type: 'delta',
-        text:
-          state.scenario === 'overview-missing'
-            ? 'The saved workbook contains questions about safety and neighbors.'
-            : `The indexed sheets Survey 1 and Survey 2 contain questions about safety and neighbor interaction. [Survey source](${citation})`,
+        text: 'The saved workbook contains questions about safety and neighbors.',
       })
-    }
     emit({ type: 'done' })
     return
   }
@@ -507,11 +497,8 @@ const stream = async (request: any) => {
         type: 'tool-call',
         toolCall: {
           id: crypto.randomUUID(),
-          name: state.scenario === 'listing' ? 'list_directory' : 'spreadsheet_query_sql',
-          input:
-            state.scenario === 'listing'
-              ? { path: '.' }
-              : { sql: 'SELECT COUNT(*) FROM revenue', _nawaFiles: [folder + '\\revenue.xlsx'] },
+          name: state.scenario === 'listing' ? 'list_directory' : 'inspect_file',
+          input: state.scenario === 'listing' ? { path: '.' } : { path: source.path },
         },
       })
     } else {
@@ -519,18 +506,12 @@ const stream = async (request: any) => {
         emit({ type: 'error', error: 'Fixture failed after commentary' })
         return
       }
-      const tools = request.messages
-        .filter((message: any) => message.role === 'tool')
-        .flatMap((message: any) => message.results)
-      const result = tools.length ? JSON.parse(tools.at(-1).output) : {}
       emit({
         type: 'delta',
         text:
           state.scenario === 'listing'
             ? 'revenue.xlsx'
-            : state.scenario === 'citation'
-              ? `The count is 99. [Source](${result.citations[0].id}) [Unregistered](RAG:unknown)`
-              : 'The workbook contains 99 data rows.',
+            : 'The selected workbook contains revenue data.',
       })
     }
     emit({ type: 'done' })
@@ -551,28 +532,10 @@ const stream = async (request: any) => {
         input: { path: folder + '\\revenue.xlsx', instruction: 'Format the revenue table' },
       },
     })
-  else if (!native && state.scenario !== 'edit' && turn === 1) {
-    for (let i = 0; i < 2; i++)
-      emit({
-        type: 'tool-call',
-        toolCall: {
-          id: crypto.randomUUID(),
-          name: 'discover_knowledge_tools',
-          input: { scope: 'selected', query: 'spreadsheet' },
-        },
-      })
-  } else if (!native && state.scenario !== 'edit' && turn === 2)
+  else if (!native && state.scenario !== 'edit' && turn === 1)
     emit({
       type: 'tool-call',
-      toolCall: {
-        id: crypto.randomUUID(),
-        name: 'use_knowledge_tool',
-        input: {
-          tool: 'spreadsheet_query_sql',
-          paths: [folder + '\\revenue.xlsx'],
-          arguments: { sql: 'SELECT COUNT(*) FROM revenue' },
-        },
-      },
+      toolCall: { id: crypto.randomUUID(), name: 'inspect_file', input: { path: source.path } },
     })
   else {
     const declined = JSON.stringify(request.messages).includes('user declined')
@@ -584,25 +547,16 @@ const stream = async (request: any) => {
           : 'The approved changes were saved.'
         : state.scenario === 'fail'
           ? 'The file needs a refresh before I can calculate the total.'
-          : 'The selected table contains **99 rows**.'
+          : 'The selected workbook contains revenue data.'
     for (const character of text) emit({ type: 'delta', text: character })
   }
   emit({ type: 'done' })
 }
 const source = {
   path: folder + '\\revenue.xlsx',
-  server: 'http://127.0.0.1:5187',
-  documentId: 'doc',
   contentHash: 'a'.repeat(64),
-  indexRevision: 'v1',
-  datasetRevision: 'table-v1',
 }
-const surveySource = { ...source, path: folder + '\\Survey data.xlsx', documentId: 'survey' }
-const definition = {
-  name: 'spreadsheet_query_sql',
-  description: 'Query the selected workbook',
-  inputSchema: { type: 'object', properties: { sql: { type: 'string' } }, required: ['sql'] },
-}
+const surveySource = { ...source, path: folder + '\\Survey data.xlsx' }
 let proposal: any
 Object.assign(window, {
   sidebarFixture: {
@@ -617,7 +571,6 @@ Object.assign(window, {
         providers: { ...settings.providers, custom: { ...settings.providers.custom, model } },
       }
     },
-    release: () => releaseTool?.(),
     releaseCapture: () => releaseCapture?.(),
     releaseModel: () => releaseModel?.(),
     resolveWorkspaceModelTest: () => releaseWorkspaceModelTest?.(),
@@ -946,22 +899,20 @@ Object.assign(window, {
         evidence: sources.map((value) => ({
           path: value.path,
           hash: value.contentHash,
-          myAgent: value,
         })),
         sourceCount: sources.length,
         durationMs: 2,
-        httpRequests: sources.length ? 1 : 0,
       }
     },
     restoreEvidence: async (_run: string, requests: any[]) => {
       if (state.rejectHistory) return []
       for (const request of requests)
         for (const value of request.evidence)
-          if (value.myAgent) runSources.get(_run)?.set(value.path, value.myAgent)
+          runSources.get(_run)?.set(value.path, { path: value.path, contentHash: value.hash })
       return requests.map((request) => request.id)
     },
     inspect: async (run: string, path: string) => {
-      runSources.get(run)?.set(path, surveySource)
+      runSources.get(run)?.set(path, { ...source, path })
       return {
         id: 'inspection',
         path,
@@ -973,93 +924,6 @@ Object.assign(window, {
       }
     },
     checkCitation: async () => !state.staleCitation,
-    myAgentTools: async (_run: string, action: string, payload: any) => {
-      state.toolRequests.push({ action, payload: clone(payload) })
-      if (action === 'catalog') {
-        if (state.holdCapture)
-          await new Promise<void>((resolve) => {
-            releaseCapture = resolve
-          })
-        state.catalogCalls++
-        if (state.catalogUnavailable)
-          throw new Error('MyAgent tool API not found (HTTP 404). Rebuild and restart MyAgent.')
-        const definitions =
-          state.scenario === 'count' || state.scenario.startsWith('overview')
-            ? [
-                definition,
-                {
-                  name: 'spreadsheet_catalog_search',
-                  description: 'Dataset catalog',
-                  inputSchema: {
-                    type: 'object',
-                    properties: { query: { type: 'string' }, limit: { type: 'number' } },
-                  },
-                },
-              ]
-            : [definition]
-        if (state.scenario.startsWith('overview'))
-          definitions.push({
-            name: 'spreadsheet_describe_dataset',
-            description: 'Describe dataset',
-            inputSchema: { type: 'object', properties: { datasetId: { type: 'string' } } },
-          } as any)
-        return {
-          available: true,
-          tools: definitions,
-          initialTools: payload.initial ? definitions : [],
-          total: definitions.length,
-          nextOffset: null,
-          sources: [],
-          files: [{ path: source.path, status: 'unchecked', documentId: 'doc' }],
-          warnings: [],
-          diagnostics: { httpRequests: 1, durationMs: 2 },
-        }
-      }
-      state.executionCalls++
-      if (state.scenario === 'slow')
-        await new Promise<void>((resolve) => {
-          releaseTool = resolve
-        })
-      const target = payload.paths?.[0] === surveySource.path ? surveySource : source
-      runSources.get(_run)?.set(target.path, target)
-      const datasets =
-        state.scenario === 'overview-missing'
-          ? []
-          : target === surveySource
-            ? [1, 2].map((n) => ({
-                Id: `survey-${n}`,
-                SqlObjectName: `survey_sql_${n}`,
-                DisplayName: `Logical survey ${n}`,
-                SheetNames: [`Survey ${n}`],
-                ColumnNames: ['Safety perception', 'Neighbor interaction'],
-                ColumnCount: 2,
-                SchemaSignature: 'Large repeated schema '.repeat(1000),
-              }))
-            : [
-                {
-                  Id: 'table',
-                  SqlObjectName: 'revenue',
-                  RowCount: 99,
-                  ColumnNames: ['id', 'amount'],
-                },
-              ]
-      return {
-        tool: payload.tool,
-        succeeded: state.scenario !== 'fail',
-        sources: [target],
-        warnings: [],
-        content:
-          state.scenario === 'fail'
-            ? ''
-            : payload.tool === 'spreadsheet_catalog_search'
-              ? JSON.stringify({ datasets })
-              : JSON.stringify({
-                  rows: [{ count: 99 }],
-                  apiKey: 'fixture-secret-must-be-redacted',
-                }),
-        error: state.scenario === 'fail' ? 'revenue.xlsx needs indexing/refresh.' : null,
-      }
-    },
     propose: async (_run: string, input: any) => {
       proposal = {
         ...input,
@@ -1310,71 +1174,6 @@ Object.assign(window, {
       }),
     cancel: async () => {
       running = false
-    },
-  },
-  nawaMyAgent: {
-    documentTools: async (request: { query: string; offset: number; extensions?: string[] }) => {
-      state.toolCatalogRequests.push(clone(request))
-      const names = [
-        'pdf_read_pages',
-        'spreadsheet_analyze_text',
-        'spreadsheet_catalog_search',
-        'spreadsheet_query_sql',
-      ]
-        .filter((name) => !request.extensions || !name.startsWith('pdf_'))
-        .filter((name) => name.includes(request.query))
-      return {
-        serverUrl: serverSnapshot.serverUrl,
-        checkedAt: new Date().toISOString(),
-        filtered: !!request.extensions,
-        total: names.length,
-        nextOffset: request.offset + 2 < names.length ? request.offset + 2 : null,
-        tools: names.slice(request.offset, request.offset + 2).map((name) => ({
-          name,
-          description: 'Use selected, indexed document snapshots.',
-          inputSchema: { type: 'object', properties: { documentId: { type: 'string' } } },
-        })),
-      }
-    },
-    inspect: async () => clone(serverSnapshot),
-    local: async () => ({
-      settings: {
-        mode: 'process',
-        serverPath: 'C:\\MyAgent\\MyAgent.Server.exe',
-        configurationDirectory: 'C:\\MyAgent\\server',
-      },
-      serviceState: 'not-installed',
-      processId: null,
-    }),
-    diagnostics: async () => {
-      state.readinessChecks++
-      return {
-        serverUrl: serverSnapshot.serverUrl,
-        checkedAt: new Date().toISOString(),
-        health: clone(serverSnapshot.health),
-        readiness: {
-          ready: true,
-          status: 'Provider available',
-          providerAvailable: true,
-          startsOnDemand: false,
-          model: 'fixture-chat',
-        },
-        warnings: [],
-      }
-    },
-    saveConfiguration: async (_url: string, _revision: string, patch: any) => {
-      state.serverSaves++
-      serverSnapshot.configuration = {
-        ...serverSnapshot.configuration!,
-        provider: { ...serverSnapshot.configuration!.provider, ...patch.provider },
-        rag: { ...serverSnapshot.configuration!.rag, ...patch.rag },
-      }
-      return {
-        snapshot: clone(serverSnapshot),
-        restartRequired: true,
-        restartRequiredSettings: ['MyAgent.Rag.Indexing'],
-        applied: false,
-      }
     },
   },
   nawaAnalytics: {

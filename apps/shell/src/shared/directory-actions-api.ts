@@ -167,11 +167,6 @@ export function directoryCommitText(result: DirectoryCommit): string {
   return `${label}: ${result.path}${result.destination ? ` → ${result.destination}` : ''}${result.backupPath ? `\nOriginal backup: ${result.backupPath}` : ''}${result.warnings?.length ? `\n${result.warnings.join('\n')}` : ''}`
 }
 export interface DirectoryActionsApi {
-  myAgentTools?(
-    run: string,
-    action: 'catalog' | 'execute',
-    payload: unknown,
-  ): Promise<import('./myagent-tools-api').MyAgentToolResponse>
   analytics?(run: string, action: AnalyticsReadAction, payload: unknown): Promise<unknown>
   searchContents(run: string, query: string, paths?: string[]): Promise<FileSearchResult>
   readFile(run: string, path: string, offset?: number, maxChars?: number): Promise<DirectoryRead>

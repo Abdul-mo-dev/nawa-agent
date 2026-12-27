@@ -53,4 +53,4 @@ The downloadable assets are pinned in [assets.ts](../apps/shell/src/main/runtime
 - [LibreOffice licenses](https://www.libreoffice.org/about-us/licenses/): upstream licensing applies to the separately downloaded converter. It is not added to Nawa's shipped npm runtime; the permissive-only npm dependency gate is unchanged.
 - [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist): distributed and installed under Microsoft's terms.
 
-Automatic dependency installation currently targets Windows x64 and ARM64. macOS and Linux retain their existing model connections and platform installation workflows. MyAgent remains optional and separately managed; this setup does not install or modify MyAgent.Server.
+Automatic dependency installation currently targets Windows x64 and ARM64. macOS and Linux retain their existing model connections and platform installation workflows.

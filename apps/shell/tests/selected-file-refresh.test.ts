@@ -117,7 +117,7 @@ it('keeps an admitted refresh tied to its original selection and resets consent 
           createElement(SelectedFileRefresh, {
             folder,
             selectedFiles,
-            backend: 'myagent',
+            backend: 'local',
             configured: true,
             progress: null,
             onProgress,
@@ -164,19 +164,40 @@ it('keeps an admitted refresh tied to its original selection and resets consent 
 
 it('allows an explicit native indexing action without a repeated consent checkbox', async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
-  const folder = 'C:\\Docs', path = folder + '\\a.txt'
+  const folder = 'C:\\Docs',
+    path = folder + '\\a.txt'
   const indexSelected = vi.fn(async () => ({ running: true, folder }))
   statusApis(async () => [{ path, status: 'not-indexed', chunks: 0 }])
   Object.assign(window.nawaRag, { indexSelected })
-  const host = document.createElement('div'), root = createRoot(host)
+  const host = document.createElement('div'),
+    root = createRoot(host)
   document.body.append(host)
   try {
-    await act(async () => root.render(createElement(LocaleProvider, { initial: 'en' },
-      createElement(SelectedFileRefresh, { folder, selectedFiles: [path], backend: 'native', configured: true, progress: null, onProgress: vi.fn() }))))
+    await act(async () =>
+      root.render(
+        createElement(
+          LocaleProvider,
+          { initial: 'en' },
+          createElement(SelectedFileRefresh, {
+            folder,
+            selectedFiles: [path],
+            backend: 'native',
+            configured: true,
+            progress: null,
+            onProgress: vi.fn(),
+          }),
+        ),
+      ),
+    )
     expect(host.querySelector('input[type=checkbox]')).toBeNull()
-    const refresh = [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Refresh selected files')!
+    const refresh = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent === 'Refresh selected files',
+    )!
     expect(refresh.disabled).toBe(false)
     await act(async () => refresh.click())
     expect(indexSelected).toHaveBeenCalledWith(folder, [path], true)
-  } finally { act(() => root.unmount()); host.remove() }
+  } finally {
+    act(() => root.unmount())
+    host.remove()
+  }
 })

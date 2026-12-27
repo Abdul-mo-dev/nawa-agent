@@ -25,6 +25,12 @@ export const en = {
   'API output parameter': 'API output parameter',
   Automatic: 'Automatic',
   'Test image understanding': 'Test image understanding',
+  'Image understanding passed.': 'Image understanding passed.',
+  'Image understanding was not verified.': 'Image understanding was not verified.',
+  'Image understanding has not been tested for this configuration.':
+    'Image understanding has not been tested for this configuration.',
+  'Click Save to use this vision setting in new tasks.':
+    'Click Save to use this vision setting in new tasks.',
   No: 'No',
   Yes: 'Yes',
   'Advanced model settings': 'Advanced model settings',

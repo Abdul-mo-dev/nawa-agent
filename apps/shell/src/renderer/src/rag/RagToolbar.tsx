@@ -119,9 +119,8 @@ export function RagToolbar({
       setBusy(false)
     }
   }
-  const remote = settings?.settings.backend === 'myagent'
   const native = settings?.settings.backend === 'native'
-  const configured = settings?.settings.enabled && (remote || native || !!settings?.settings.model)
+  const configured = settings?.settings.enabled && (native || !!settings?.settings.model)
   const running = progress?.running === true
   const status = error
     ? 'Check needs attention'
@@ -157,17 +156,13 @@ export function RagToolbar({
         </summary>
         <p>
           <strong>
-            {remote
-              ? 'MyAgent · '
-              : native
-                ? 'Nawa on-device model'
-                : settings?.settings.model
-                  ? settings.settings.model + ' · '
-                  : ''}
+            {native
+              ? 'Nawa on-device model'
+              : settings?.settings.model
+                ? settings.settings.model + ' · '
+                : ''}
           </strong>
-          {!native && (
-            <bdi>{remote ? settings?.settings.serverUrl : settings?.settings.baseUrl}</bdi>
-          )}
+          {!native && <bdi>{settings?.settings.baseUrl}</bdi>}
         </p>
         {status === 'Needs setup' && (
           <p role="status">{s('Configure and enable file search in Setup.')}</p>
@@ -213,11 +208,9 @@ export function RagToolbar({
               onChange={(e) => setConsent(e.target.checked)}
             />
             {s(
-              remote
-                ? 'I allow the configured MyAgent server to index this directory using its configured processing services.'
-                : native
-                  ? 'I allow this directory’s extracted text to be stored in the unencrypted local index and embedded on this device.'
-                  : 'I allow this directory’s extracted text to be sent to the configured embedding endpoint and stored in the unencrypted local index.',
+              native
+                ? 'I allow this directory’s extracted text to be stored in the unencrypted local index and embedded on this device.'
+                : 'I allow this directory’s extracted text to be sent to the configured embedding endpoint and stored in the unencrypted local index.',
             )}
           </label>
           <div className="nawa-rag-actions">
@@ -239,17 +232,11 @@ export function RagToolbar({
             disabled={busy || running}
             onClick={() => setClear(true)}
           >
-            {s(remote ? 'Forget file mappings' : 'Clear index')}
+            {s('Clear index')}
           </button>
           {clear && (
-            <div role="group" aria-label={s(remote ? 'Forget file mappings' : 'Clear index')}>
-              <p>
-                {s(
-                  remote
-                    ? 'Forget this directory’s MyAgent mappings? Shared server documents, source files and conversations are kept.'
-                    : 'Clear these records? Source files and conversations are kept.',
-                )}
-              </p>
+            <div role="group" aria-label={s('Clear index')}>
+              <p>{s('Clear these records? Source files and conversations are kept.')}</p>
               <button
                 className="set-btn danger"
                 disabled={busy}

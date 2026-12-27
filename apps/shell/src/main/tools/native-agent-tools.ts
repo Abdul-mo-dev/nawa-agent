@@ -21,6 +21,7 @@ const LIVE = new Set([
 ])
 export function nativeAgentTools(
   tools: readonly McpToolDefinition[],
+  canListDocuments = true,
 ): NonNullable<PiTurn['hostTools']> {
   const native = new ToolRegistry(
     tools
@@ -29,7 +30,7 @@ export function nativeAgentTools(
           FILE_CREATE.has(name) ||
           FILE_READ.has(name) ||
           LIVE.has(name) ||
-          name === 'open_documents',
+          (canListDocuments && name === 'open_documents'),
       )
       .map((tool) => {
         const shape = { ...tool.inputSchema }
@@ -44,9 +45,14 @@ export function nativeAgentTools(
           shape.document = z
             .string()
             .min(1)
-            .describe('Exact open tab ID or path returned by open_documents')
-          description +=
-            ' Explicitly identify the open document; use open_documents to discover its tab ID.'
+            .describe(
+              canListDocuments
+                ? 'Exact open tab ID or path returned by open_documents'
+                : 'Known open tab ID or full path',
+            )
+          description += canListDocuments
+            ? ' Explicitly identify the open document. Use open_documents to discover its tab ID.'
+            : ' Use a known open tab ID or full path. Ask for the target if it is unknown.'
         }
         if (tool.name === 'open_documents') {
           shape.action = z.enum(['list', 'read'])

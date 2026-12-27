@@ -14,6 +14,7 @@ import { basename, dirname, join, sep } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createConnectionAgentTools,
+  connectionToolNames,
   CONNECTION_AGENT_TOOL_NAMES,
 } from '../src/main/connections/agent-tools'
 import { ConnectionError } from '../src/main/connections/errors'
@@ -538,4 +539,35 @@ describe('connected file extraction', () => {
       expect(await readdir(outside)).toEqual([])
     },
   )
+})
+
+it('limits task advertising to connected service grants without exposing account data', () => {
+  const account: ConnectedAccount = {
+    provider: 'google',
+    id: 'hidden',
+    displayName: 'private',
+    email: 'hidden',
+    status: 'connected',
+    connectedAt: '',
+    updatedAt: '',
+    services: [
+      { service: 'gmail', access: 'read' },
+      { service: 'google-drive', access: 'read-write' },
+    ],
+  }
+  const get = () => connectionToolNames({ list: () => [account] })
+  expect(get()).toContain('connections_read_mail')
+  expect(get()).toContain('connections_upload_file')
+  expect(get()).not.toContain('connections_send_mail')
+  expect(get()).not.toContain('connections_list_teams')
+  account.status = 'reconnect-required'
+  expect(get()).toEqual(['connections_list_accounts'])
+  expect(connectionToolNames()).toEqual(get())
+  expect(
+    connectionToolNames({
+      list: () => {
+        throw Error('offline')
+      },
+    }),
+  ).toEqual(get())
 })

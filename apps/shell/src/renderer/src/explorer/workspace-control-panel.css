@@ -254,9 +254,6 @@ html[data-ai-panel-side='right'] .nawa-workspace-control-panel.is-drawer {
   inset-inline-start: auto;
   inset-inline-end: 12px;
 }
-.nawa-workspace-control-panel.is-expanded {
-  width: calc(100vw - 24px);
-}
 .nawa-panel-theme :is(.set-input, .set-dd) {
   width: 100%;
   max-width: 100%;

@@ -10,7 +10,6 @@ import {
 import { createDirectorySkill, type DirectorySkillApi } from '../../application/ai/directory-skill'
 import { directoryInspectionSkill } from '../../application/directory-actions/inspection-skill'
 import { analyticsSkill } from '../../application/analytics/skill'
-import { myAgentKnowledgeSkill } from '../../application/rag/myagent-skill'
 import { ToolRegistry } from '../tools/registry'
 
 export interface ResourceToolDependencies {
@@ -78,7 +77,6 @@ export function createSelectedResourceTools(
     attachments,
     directoryInspectionSkill(client, selection),
     { ...analysis, tools: analysis.tools.filter((tool) => workspaceAnalyticsReads.has(tool.name)) },
-    myAgentKnowledgeSkill(client),
   ]
   const registry = new ToolRegistry(
     skills.flatMap((skill) =>

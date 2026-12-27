@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Op } from '../src/renderer/edit-ops'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
+import { createPdfSkill } from '../src/renderer/ai/pdf-skill'
 import { AGENT_TOOLS, executePdfTool, type PdfAiDeps } from '../src/renderer/ai/tools'
 import type { SearchIndex } from '../src/renderer/search'
 import type { FormValueInput, PageImageRef } from '../src/shared/ipc'
@@ -2880,4 +2881,21 @@ describe('file-level page operations', () => {
     expect(result.isError).toBe(true)
     expect(result.output).toContain('boom')
   })
+})
+
+it('updates PDF instructions and tool definitions when the document becomes read-only', () => {
+  let locked = false
+  const skill = createPdfSkill(makeDeps({ readOnly: () => locked }))
+  const names = () => skill.tools.map((t) => t.name)
+  expect(names()).toContain('apply_ops')
+  locked = true
+  expect(names()).toContain('read_pages')
+  expect(names()).not.toContain('apply_ops')
+  expect(names()).not.toContain('insert_image')
+  expect(skill.systemPrompt).not.toContain('edit_text')
+  expect(skill.tools.find((tool) => tool.name === 'image_search')?.description).not.toContain(
+    'insert_image',
+  )
+  locked = false
+  expect(names()).toContain('edit_text')
 })

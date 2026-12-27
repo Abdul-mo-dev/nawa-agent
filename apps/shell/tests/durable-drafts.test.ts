@@ -227,6 +227,21 @@ it('stores and reloads the complete agent draft atomically and keeps text-only c
   expect(store.getDraft(record.id).agent).toBeUndefined()
 })
 
+it('persists and clears a delegated computer model profile independently of the chat model', async () => {
+  const { store, api, record } = fixture()
+  const buffer = await DraftBuffer.load(record.id, api)
+  const draft = agentSettings()
+  buffer.replace('Desktop request', {
+    ...draft,
+    options: { ...draft.options, computerModelId: 'eyes' },
+  })
+  await buffer.flush()
+  expect(store.getDraft(record.id).agent.options.computerModelId).toBe('eyes')
+  buffer.replace('Desktop request', draft)
+  await buffer.flush()
+  expect(store.getDraft(record.id).agent).toEqual(draft)
+})
+
 it('preserves newer metadata-only edits when an accepted task consumes its original draft', async () => {
   const { store, api, record } = fixture()
   const buffer = await DraftBuffer.load(record.id, api)

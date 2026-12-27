@@ -59,7 +59,7 @@ const api: GeneralAgentApi = {
     reviewed
       ? invoke('decide', id, approvalId, allow, false, reviewed)
       : repeat
-        ? invoke('decide', id, approvalId, allow, true)
+        ? invoke('decide', id, approvalId, allow, repeat)
         : invoke('decide', id, approvalId, allow),
   tasks: () => invoke('tasks'),
   recovery: (id, turnId) => invoke('recovery', id, turnId),

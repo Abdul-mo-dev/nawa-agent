@@ -26,30 +26,10 @@ export function isLoopback(url: URL): boolean {
     /^127\.\d+\.\d+\.\d+$/.test(url.hostname)
   )
 }
-/** The shared-files adapter only targets a server on this machine. */
-export function myAgentUrl(base: string): string {
-  const url = new URL(base)
-  if (
-    !['http:', 'https:'].includes(url.protocol) ||
-    !isLoopback(url) ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash ||
-    !['', '/'].includes(url.pathname)
-  ) {
-    throw new Error(
-      'Use a localhost MyAgent server URL without credentials or a path, for example http://127.0.0.1:5187.',
-    )
-  }
-  return url.origin
-}
 export function credentialScope(s: RagSettings): string {
-  return s.backend === 'myagent'
-    ? `myagent:${myAgentUrl(s.serverUrl)}`
-    : s.backend === 'native'
-      ? 'native:multilingual-e5-small'
-      : `local:${embeddingUrl(s.baseUrl).origin}`
+  return s.backend === 'native'
+    ? 'native:multilingual-e5-small'
+    : `local:${embeddingUrl(s.baseUrl).origin}`
 }
 export function validateSettings(raw: unknown): RagSettings {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw))
@@ -57,19 +37,10 @@ export function validateSettings(raw: unknown): RagSettings {
   const r = raw as Record<string, unknown>,
     s = { ...DEFAULT_RAG_SETTINGS }
   // Existing installations retain their local index until explicitly switched.
-  if (
-    r.backend !== undefined &&
-    r.backend !== 'native' &&
-    r.backend !== 'local' &&
-    r.backend !== 'myagent'
-  )
+  if (r.backend !== undefined && r.backend !== 'native' && r.backend !== 'local')
     throw new Error('Invalid RAG backend.')
   // Settings created before backend selection retain their original local endpoint.
-  s.backend = r.backend === 'myagent' ? 'myagent' : r.backend === 'native' ? 'native' : 'local'
-  if (r.serverUrl !== undefined && typeof r.serverUrl !== 'string')
-    throw new Error('Invalid MyAgent server URL.')
-  s.serverUrl = typeof r.serverUrl === 'string' ? r.serverUrl.trim() : s.serverUrl
-  if (s.backend === 'myagent') s.serverUrl = myAgentUrl(s.serverUrl)
+  s.backend = r.backend === 'native' ? 'native' : 'local'
   for (const key of ['enabled', 'allowRemote'] as const) {
     if (typeof r[key] !== 'boolean') throw new Error(`Invalid ${key}.`)
     s[key] = r[key]
@@ -134,7 +105,6 @@ export function validateSettings(raw: unknown): RagSettings {
 }
 /** A new model, prefix or parsing policy cannot silently reuse incompatible vectors. */
 export function profileId(s: RagSettings): string {
-  if (s.backend === 'myagent') return hashText(credentialScope(s))
   if (s.backend === 'native')
     return hashText(
       JSON.stringify({

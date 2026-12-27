@@ -1,3 +1,5 @@
+import { computerInstructions } from '../../shared/computer-specialist'
+import type { createTaskBudget } from './task-budget'
 import { Worker } from 'node:worker_threads'
 import type { ResourceSelection } from '../../shared/resource-selection'
 import { chatOutputGuidance } from '../../shared/chat-output-guidance'
@@ -58,12 +60,22 @@ interface HostResult {
 }
 
 export interface PiTurn {
+  taskBudget?: ReturnType<typeof createTaskBudget>
+  /** A bounded snapshot from Nawa. No raw worker transcript is reused. */
+  conversation?: readonly {
+    question: string
+    answer: string
+    startedAt: number
+    finishedAt: number
+  }[]
+  /** Optional fixture observer, never persisted or used to approve calls. */
+  onProposals?: (proposals: string[]) => void
   prompt: string
   cwd: string
   sessionDir: string
   model: PiModel
   signal: AbortSignal
-  approve: (request: PiApproval, signal?: AbortSignal) => Promise<boolean>
+  approve: (request: PiApproval, signal?: AbortSignal, scope?: 'computer') => Promise<boolean>
   onText: (delta: string) => void
   onTool: (event: PiToolEvent) => void
   onModel?: (event: PiModelEvent) => void
@@ -73,7 +85,9 @@ export interface PiTurn {
   /** Captured in main; MCP credentials are not transferred to the model worker. */
   mcpServers?: AgentMcpServer[]
   /** A delegated specialist has only its explicitly supplied host tools. */
-  specialist?: 'research' | 'coding' | 'analysis' | 'documents'
+  specialist?: 'research' | 'coding' | 'analysis' | 'documents' | 'computer'
+  /** Main-only credentials for an explicitly selected specialist model. */
+  computerModel?: PiModel
   hostTools?: {
     definitions: { name: string; description: string; parameters: object }[]
     execute: (request: PiApproval, signal: AbortSignal) => Promise<string | HostResult>
@@ -81,6 +95,7 @@ export interface PiTurn {
 }
 
 type WorkerEvent =
+  | { kind: 'proposals'; proposals: string[] }
   | { kind: 'usage'; tokens: number }
   | { kind: 'approve'; request: PiApproval }
   | { kind: 'invoke'; id: string; name: string }
@@ -98,9 +113,11 @@ export async function runPiTurn({
   onTool,
   onModel,
   onUsage,
+  onProposals,
   hostTools,
   resources: _resources,
   mcpServers,
+  computerModel: _computerModel,
   ...workerData
 }: PiTurn): Promise<void> {
   signal.throwIfAborted()
@@ -113,7 +130,13 @@ export async function runPiTurn({
     ),
   )
   const worker = new Worker(workerPath, {
-    workerData: { ...workerData, chatOutputGuidance, hostTools: definitions },
+    workerData: {
+      ...workerData,
+      computerInstructions: workerData.specialist === 'computer' ? computerInstructions : undefined,
+      observeProposals: !!onProposals,
+      chatOutputGuidance,
+      hostTools: definitions,
+    },
     env: workerEnvironment,
   })
   const approved = new Map<string, PiApproval>()
@@ -133,7 +156,7 @@ export async function runPiTurn({
     } catch {
       /* An exited worker still has host calls to drain. */
     }
-    // Give Pi time to kill its shell process tree and persist its final session event.
+    // Give Pi time to kill its shell process tree and finish reporting task events.
     deadline = setTimeout(() => void worker.terminate(), 10_000)
     deadline.unref()
   }
@@ -155,6 +178,9 @@ export async function runPiTurn({
       worker.on('message', (message: WorkerEvent) => {
         try {
           switch (message.kind) {
+            case 'proposals':
+              onProposals?.(message.proposals)
+              break
             case 'usage':
               onUsage?.(message.tokens)
               break

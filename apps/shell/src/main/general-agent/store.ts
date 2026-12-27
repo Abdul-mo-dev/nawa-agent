@@ -1,3 +1,4 @@
+import { COMPUTER_SPECIALIST_ID, computerSpecialist } from '../../shared/computer-specialist'
 import { decodeMcpAccess } from '../../shared/specialist'
 import { randomUUID } from 'node:crypto'
 import { TaskScheduler } from './scheduler'
@@ -28,12 +29,13 @@ import type {
 import { summarizeAgentOutcome } from '../../shared/general-agent-outcome'
 import type { ChatArtifactReceipt } from '../../shared/chat-artifacts'
 
-const summaryColumns = 'id, title, cwd, modelId, updatedAt, archivedAt, trashedAt, specialistName'
+const summaryColumns =
+  'id, title, cwd, modelId, updatedAt, archivedAt, trashedAt, specialistName, builtinRole'
 export const MAX_VIEW = 2_000_000
 const PAGE_SIZE = 60
 const MAX_PAGE_ENTRIES = 1000
 
-/** Stores Nawa's visible receipts. Pi keeps its native model/tool context separately. */
+/** Nawa owns the conversation, accepted task boundaries and execution receipts. */
 export class GeneralAgentStore {
   readonly scheduler: TaskScheduler
   private readonly db: DatabaseSync
@@ -87,6 +89,7 @@ export class GeneralAgentStore {
       )
         this.db.exec('ALTER TABLE specialist_agents ADD COLUMN mcpAccess TEXT')
       for (const name of [
+        'builtinRole',
         'specialistName',
         'specialistInstructions',
         'specialistCapabilities',
@@ -356,13 +359,18 @@ export class GeneralAgentStore {
 
   create(specialistId?: string) {
     // Snapshot the reviewed definition. Later edits cannot change existing chats or schedules.
-    const agent = specialistId === undefined ? undefined : this.specialist(specialistId)
+    const builtin = specialistId === COMPUTER_SPECIALIST_ID
+    const agent = builtin
+      ? computerSpecialist
+      : specialistId === undefined
+        ? undefined
+        : this.specialist(specialistId)
     const id = randomUUID()
     const cwd = join(this.directory, 'work', id)
     mkdirSync(cwd, { recursive: true, mode: 0o700 })
     this.db
       .prepare(
-        'INSERT INTO chats(id,title,cwd,cwdKey,updatedAt,specialistName,specialistInstructions,specialistCapabilities,specialistMcpAccess) VALUES(?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO chats(id,title,cwd,cwdKey,updatedAt,specialistName,specialistInstructions,specialistCapabilities,specialistMcpAccess,builtinRole) VALUES(?,?,?,?,?,?,?,?,?,?)',
       )
       .run(
         id,
@@ -374,6 +382,7 @@ export class GeneralAgentStore {
         agent?.instructions ?? null,
         agent ? JSON.stringify(agent.capabilities) : null,
         agent?.mcpAccess ? JSON.stringify(agent.mcpAccess) : null,
+        builtin ? 'computer' : null,
       )
     return id
   }
@@ -881,7 +890,7 @@ export class GeneralAgentStore {
       // Preserve the identity so delayed writes and a repeated legacy import cannot resurrect it.
       this.db
         .prepare(
-          "UPDATE chats SET deletedAt=COALESCE(deletedAt,?),title='Deleted conversation',cwd='',cwdKey='',modelId='',running=0,specialistName=NULL,specialistInstructions=NULL,specialistCapabilities=NULL,specialistMcpAccess=NULL WHERE id=?",
+          "UPDATE chats SET deletedAt=COALESCE(deletedAt,?),title='Deleted conversation',cwd='',cwdKey='',modelId='',running=0,specialistName=NULL,specialistInstructions=NULL,specialistCapabilities=NULL,specialistMcpAccess=NULL,builtinRole=NULL WHERE id=?",
         )
         .run(Date.now(), id)
     })

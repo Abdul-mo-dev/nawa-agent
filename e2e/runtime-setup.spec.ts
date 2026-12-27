@@ -237,7 +237,7 @@ for (const locale of [
 test('default models install from verified cached assets, activate both connections, and retain launch commands', async () => {
   test.skip(
     !process.env.NAWA_TEST_DEFAULT_MODEL_ROOT,
-    'Set a local MyAgent model-cache root to verify full-sized default model files.',
+    'Set a local model-cache root to verify full-sized default model files.',
   )
   test.setTimeout(360000)
   if (process.env.NAWA_TEST_DEFAULT_MODEL_INFERENCE === '1') test.setTimeout(600000)
@@ -313,7 +313,6 @@ test('default models install from verified cached assets, activate both connecti
       documentPrefix: 'title: none | text: ',
       queryPrefix: 'task: search result | query: ',
     })
-    expect(JSON.stringify(result.setup.profiles)).not.toContain('MyAgent')
     const command = JSON.parse(await readFile(join(setupRoot, 'chat.command.json'), 'utf8'))
     expect(command.arguments).toContain(join(modelsRoot, DEFAULT_CHAT_ASSET.name))
     expect(command.arguments).toContain('--jinja')

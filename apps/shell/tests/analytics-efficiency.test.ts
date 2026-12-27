@@ -82,7 +82,6 @@ async function runAnalysis(
       reader: part(['list_files']),
       inspection: part(['inspect_file', 'query_file']),
       analytics: analyticsSkill({ analytics, cancel() {} }),
-      knowledge: part(['discover_knowledge_tools']),
       mutation: part(['update_file']),
     },
   )

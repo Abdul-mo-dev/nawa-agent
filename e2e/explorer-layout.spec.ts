@@ -183,10 +183,8 @@ test('Explorer shell keeps folder tabs, chat, settings, and native editors in th
     await expect(page.locator('.explorer')).toHaveAttribute('data-chat-side', 'left')
     const leftChat = (await chatPanel.boundingBox())!
     expect(leftChat.x + leftChat.width).toBeLessThanOrEqual((await browser.boundingBox())!.x)
-    await chatPanel.locator('.nawa-workspace-expand').click()
-    await expect.poll(async () => (await chatPanel.boundingBox())!.width).toBeGreaterThan(1400)
-    await expect(chatPanel).toHaveAttribute('aria-modal', 'true')
-    await chatPanel.locator('.nawa-workspace-expand').click()
+    await expect(chatPanel.locator('.nawa-workspace-expand')).toHaveCount(0)
+    await expect(chatPanel).not.toHaveAttribute('aria-modal', 'true')
     await chatPanel.locator('.nawa-chat-options-button').click()
     await page.getByRole('menuitem', { name: 'Move AI panel to the right', exact: true }).click()
     await expect(page.locator('.explorer')).toHaveAttribute('data-chat-side', 'right')
@@ -306,9 +304,9 @@ test('Explorer shell keeps folder tabs, chat, settings, and native editors in th
     await expect(page.locator('.ex-navigation-folders')).toBeHidden()
     await page.getByTestId('shell-show-chat').click()
     await expect(chatPanel).toBeVisible()
-    await chatPanel.locator('.nawa-workspace-expand').click()
-    await expect.poll(async () => (await chatPanel.boundingBox())!.width).toBeGreaterThan(790)
-    await chatPanel.locator('.nawa-workspace-expand').click()
+    await expect(chatPanel.locator('.nawa-workspace-expand')).toHaveCount(0)
+    const compactChat = (await chatPanel.boundingBox())!
+    expect(compactChat.width).toBeLessThan(820)
     await chatPanel.locator('.ai-panel-collapse').click()
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

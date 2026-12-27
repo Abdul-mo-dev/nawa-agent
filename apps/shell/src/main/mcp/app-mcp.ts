@@ -207,14 +207,14 @@ function buildTools(agent?: { cwd: string; signal: AbortSignal }): McpToolDefini
 }
 
 /** Local agent uses the same native tool implementations without a loopback server. */
-export function createAgentNativeTools(cwd: string, signal: AbortSignal) {
+export function createAgentNativeTools(cwd: string, signal: AbortSignal, canListDocuments = true) {
   if (!deps) return undefined
   const tools = buildTools({ cwd, signal }).filter(
     (tool) =>
       deps?.cliRunner ||
       !['create_docx', 'create_xlsx', 'create_pptx', 'read_docx'].includes(tool.name),
   )
-  const native = nativeAgentTools(tools)
+  const native = nativeAgentTools(tools, canListDocuments)
   return {
     definitions: native.definitions,
     execute(request: Parameters<typeof native.execute>[0], callSignal: AbortSignal) {

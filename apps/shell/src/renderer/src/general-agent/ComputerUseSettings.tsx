@@ -1,5 +1,10 @@
 import { useState } from 'react'
-import { engines, type Engine, type ComputerPolicy } from '../../../shared/computer-use'
+import {
+  engines,
+  supportsDeskDive,
+  type Engine,
+  type ComputerPolicy,
+} from '../../../shared/computer-use'
 import type { McpAction, McpInventoryItem } from '../../../shared/general-agent-api'
 import { useI18n } from '../locale'
 import { computerLabels } from './computer-labels'
@@ -41,10 +46,8 @@ export function ComputerSetup({
   close,
   cancel,
   automatic = false,
-  withBrowser = false,
 }: Props & {
   automatic?: boolean
-  withBrowser?: boolean
   engine: Engine
   item?: McpInventoryItem
   close: () => void
@@ -56,9 +59,7 @@ export function ComputerSetup({
   const [policy, setPolicy] = useState<ComputerPolicy>(
     item?.computer ?? { engine, apps: [], limit: 50, background: engine === 'cua', skill: true },
   )
-  const [browserSkill, setBrowserSkill] = useState(true)
   const [installing, setInstalling] = useState<Engine>()
-  const [command, setCommand] = useState('')
   const [autoLaunch, setAuto] = useState(true)
   const [error, setError] = useState('')
   async function submit() {
@@ -67,28 +68,12 @@ export function ComputerSetup({
       if (await act({ action: 'configureComputer', name: item.name, computer: policy })) close()
       return
     }
-    const policies: ComputerPolicy[] = [policy]
-    if (withBrowser)
-      policies.push({
-        engine: 'playwright',
-        limit: policy.limit,
-        background: false,
-        apps: [],
-        skill: browserSkill,
-      })
     try {
-      for (const computer of policies) {
-        setInstalling(computer.engine)
-        const ok = await act({
-          action: 'setupComputer',
-          name: engines[computer.engine].server,
-          computer,
-          autoLaunch,
-          ...(command && { command }),
-        })
-        if (!ok) return
-      }
-      close()
+      setInstalling(engine)
+      if (
+        await act({ action: 'setupComputer', name: selected.server, computer: policy, autoLaunch })
+      )
+        close()
     } finally {
       setInstalling(undefined)
     }
@@ -98,8 +83,7 @@ export function ComputerSetup({
       setError('')
       const path = await window.nawaGeneralAgent.pickComputerApp()
       if (!path) return
-      if (engine === 'hcu') setCommand(path)
-      else setPolicy((p) => ({ ...p, apps: [...new Set([...p.apps, path])] }))
+      setPolicy((p) => ({ ...p, apps: [...new Set([...p.apps, path])] }))
     } catch {
       setError(l.failed)
     }
@@ -114,13 +98,9 @@ export function ComputerSetup({
     >
       <fieldset disabled={busy}>
         <bdi className="set-field-label">
-          {selected.name}{' '}
-          {item?.package?.version ??
-            (engine === 'hcu' && (command || !automatic) ? '' : selected.version)}
-          {withBrowser && ' + Playwright ' + engines.playwright.version}
+          {selected.name} {item?.package?.version ?? selected.version}
         </bdi>
         <div className="set-field-desc">{l[engine]}</div>
-        {withBrowser && <div className="set-field-desc">{l.playwright}</div>}
         {automatic && !item && <div className="set-field-desc">{l.automatic}</div>}
         {!item && (
           <div className="set-field-stack">
@@ -130,68 +110,37 @@ export function ComputerSetup({
               disabled={busy}
               onChange={(skill) => setPolicy((p) => ({ ...p, skill }))}
             />
-            {withBrowser && (
-              <ComputerSkillOption
-                engine="playwright"
-                enabled={browserSkill}
-                disabled={busy}
-                onChange={setBrowserSkill}
-              />
-            )}
             <div className="set-field-desc">{l.skillHelp}</div>
           </div>
         )}
         {engine === 'cua' && (
-          <>
-            <label className="set-agent-mcp-checkbox">
-              <input
-                type="checkbox"
-                checked={policy.background}
-                onChange={(e) => setPolicy({ ...policy, background: e.target.checked })}
-              />
-              {l.background}
-            </label>
-            <div className="set-field-stack">
-              <span className="set-field-label">{l.apps}</span>
-              <span className="set-field-desc">{l.selected}</span>
-              {policy.apps.map((path) => (
-                <div className="set-intg-actions" key={path}>
-                  <bdi dir="ltr">{path}</bdi>
-                  <button
-                    type="button"
-                    className="set-btn"
-                    onClick={() =>
-                      setPolicy({ ...policy, apps: policy.apps.filter((app) => app !== path) })
-                    }
-                  >
-                    {mcpLabels[lang].remove}
-                  </button>
-                </div>
-              ))}
-              <div>
+          <div className="set-field-stack">
+            <span className="set-field-label">{l.apps}</span>
+            <span className="set-field-desc">{l.selected}</span>
+            {policy.apps.map((path) => (
+              <div className="set-intg-actions" key={path}>
+                <bdi dir="ltr">{path}</bdi>
                 <button
                   type="button"
                   className="set-btn"
-                  disabled={policy.apps.length >= 32}
-                  onClick={() => void choose()}
+                  onClick={() =>
+                    setPolicy({ ...policy, apps: policy.apps.filter((app) => app !== path) })
+                  }
                 >
-                  {l.add}
+                  {mcpLabels[lang].remove}
                 </button>
               </div>
-            </div>
-          </>
-        )}
-        {engine === 'hcu' && !item && (
-          <div className="set-intg-actions">
-            <button type="button" className="set-btn" onClick={() => void choose()}>
-              {l.binary}
-            </button>
-            {command && <bdi>{command}</bdi>}
-            {automatic && command && (
-              <button type="button" className="set-btn" onClick={() => setCommand('')}>
-                {l.useManaged}
+            ))}
+            <div>
+              <button
+                type="button"
+                className="set-btn"
+                disabled={policy.apps.length >= 32}
+                onClick={() => void choose()}
+              >
+                {l.add}
               </button>
-            )}
+            </div>
           </div>
         )}
         <label className="set-field-stack">
@@ -223,19 +172,9 @@ export function ComputerSetup({
       <div className="set-intg-actions">
         <button
           className="set-btn primary"
-          disabled={
-            busy ||
-            (engine === 'cua' && !policy.apps.length) ||
-            (engine === 'hcu' && !item && !automatic && !command)
-          }
+          disabled={busy || (engine === 'cua' && !policy.apps.length)}
         >
-          {installing
-            ? l.working + ' ' + engines[installing].name
-            : item
-              ? l.save
-              : command || (engine === 'hcu' && !automatic)
-                ? l.connect
-                : l.install}
+          {installing ? l.working + ' ' + engines[installing].name : item ? l.save : l.install}
         </button>
         <button
           className="set-btn"
@@ -259,17 +198,13 @@ export function ComputerUseSettings({
   cancel,
 }: Props & { inventory: McpInventoryItem[]; platform: string; arch: string; cancel: () => void }) {
   const l = computerLabels[useI18n().lang]
-  const [selected, setSelected] = useState<Engine | 'recommended'>()
+  const [setup, setSelected] = useState<Engine>()
   const automatic = platform === 'win32' && (arch === 'x64' || arch === 'arm64')
   const installed = (engine: Engine) =>
     inventory.some((item) => item.name === engines[engine].server)
-  const missing = (['cua', 'playwright'] as const).filter((engine) => !installed(engine))
-  const setup = selected === 'recommended' ? missing[0] : selected
-  const choices = (Object.keys(engines) as Engine[]).filter(
-    (engine) =>
-      engine === 'playwright' ||
-      engine === 'hcu' ||
-      (platform === 'win32' && (engine !== 'cua' || arch === 'x64' || arch === 'arm64')),
+  const deskDive = supportsDeskDive(platform, arch)
+  const choices = (Object.keys(engines) as Engine[]).filter((engine) =>
+    engine === 'cua' ? automatic : engine === 'deskdive' ? deskDive : true,
   )
   return (
     <section className="set-computer">
@@ -279,8 +214,7 @@ export function ComputerUseSettings({
         <ComputerSetup
           key={setup}
           engine={setup}
-          automatic={automatic}
-          withBrowser={selected === 'recommended' && missing.length === 2}
+          automatic={automatic || setup === 'deskdive'}
           busy={busy}
           act={act}
           close={() => setSelected(undefined)}
@@ -288,36 +222,20 @@ export function ComputerUseSettings({
         />
       ) : (
         <div className="set-computer-list">
-          {automatic && missing.length > 0 && (
-            <div className="set-computer-engine">
-              <div className="set-field-stack">
-                <strong className="set-field-label" dir="ltr">
-                  {missing.map((engine) => engines[engine].name).join(' + ')}
-                </strong>
-                <span className="set-field-desc">{l.recommendedHelp}</span>
-              </div>
-              <button
-                className="set-btn primary"
-                disabled={busy}
-                onClick={() => setSelected('recommended')}
-              >
-                {l.recommended}
-              </button>
-            </div>
-          )}
           {choices.map((engine) => {
             const entry = engines[engine]
             const configured = installed(engine)
             return (
               <div className="set-computer-engine" key={engine}>
                 <div className="set-field-stack">
-                  <strong className="set-field-label" dir="ltr">
-                    {entry.name}
+                  <strong className="set-field-label">
+                    {l[entry.mode]} · <bdi>{entry.name}</bdi>
+                    {engine === 'cua' && !configured && ' · ' + l.recommended}
                   </strong>
                   <span className="set-field-desc">{l[engine]}</span>
                 </div>
                 <button
-                  className="set-btn"
+                  className={engine === 'cua' && !configured ? 'set-btn primary' : 'set-btn'}
                   aria-label={(configured ? l.installed : l.setup) + ' ' + entry.name}
                   disabled={busy || configured}
                   onClick={() => setSelected(engine)}

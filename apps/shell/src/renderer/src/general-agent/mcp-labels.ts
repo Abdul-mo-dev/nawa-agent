@@ -1,5 +1,7 @@
 export const mcpLabels = {
   en: {
+    requires: 'requires',
+    removeAction: 'Select the required tools or clear the action.',
     test: 'Test connection',
     stop: 'Stop all',
     enable: 'Enable',
@@ -18,6 +20,8 @@ export const mcpLabels = {
     shared: 'Share across conversations',
     search: 'Search tools',
     tools: 'Tools',
+    partial: 'Partial list. Test the connection to refresh.',
+    unchecked: 'Tool list not checked yet.',
     signIn: 'Sign in with browser',
     keep: 'Keep credentials',
     clear: 'Remove credentials',
@@ -38,6 +42,8 @@ export const mcpLabels = {
     cancel: 'Cancel',
   },
   ja: {
+    requires: 'に必要なツール',
+    removeAction: '必要なツールを選ぶか、操作の選択を解除してください。',
     test: '接続をテスト',
     stop: 'すべて停止',
     enable: '有効化',
@@ -56,6 +62,8 @@ export const mcpLabels = {
     shared: '会話間で共有',
     search: 'ツールを検索',
     tools: 'ツール',
+    partial: '一部のみ表示中です。接続をテストして更新してください。',
+    unchecked: 'ツールは未確認です。',
     signIn: 'ブラウザでログイン',
     keep: '認証情報を保持',
     clear: '認証情報を削除',
@@ -76,6 +84,8 @@ export const mcpLabels = {
     cancel: 'キャンセル',
   },
   ar: {
+    requires: 'يتطلب',
+    removeAction: 'حدّد الأدوات المطلوبة أو ألغِ تحديد الإجراء.',
     test: 'اختبار الاتصال',
     stop: 'إيقاف الكل',
     enable: 'تفعيل',
@@ -94,6 +104,8 @@ export const mcpLabels = {
     shared: 'المشاركة بين المحادثات',
     search: 'البحث في الأدوات',
     tools: 'الأدوات',
+    partial: 'قائمة جزئية. اختبر الاتصال لتحديثها.',
+    unchecked: 'لم تُفحص الأدوات بعد.',
     signIn: 'تسجيل الدخول بالمتصفح',
     keep: 'الاحتفاظ ببيانات الاعتماد',
     clear: 'حذف بيانات الاعتماد',

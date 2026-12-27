@@ -72,7 +72,7 @@ export const ar = {
   profiles: 'ملفات التشغيل المحلية',
   engine: 'المحرك',
   models: 'النماذج',
-  intro: 'شغّل نماذج المحادثة والتضمين محلياً باستخدام llama.cpp. يبقى MyAgent تكاملاً مستقلاً.',
+  intro: 'شغّل نماذج المحادثة والتضمين محلياً باستخدام llama.cpp.',
   executable: 'ملف llama-server التنفيذي',
   browse: 'استعراض',
   save: 'حفظ ملفات التشغيل',

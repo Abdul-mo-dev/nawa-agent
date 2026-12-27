@@ -13,7 +13,6 @@ const mocks = vi.hoisted(() => ({
   statuses: vi.fn(),
   clear: vi.fn(),
   search: vi.fn(),
-  tools: vi.fn(),
   worker: vi.fn(),
   handle: vi.fn(),
   once: vi.fn(),
@@ -52,25 +51,14 @@ vi.mock('node:worker_threads', () => ({
     }
   },
 }))
-vi.mock('../src/main/rag/myagent', () => ({
-  MyAgentRag: class {
-    test = mocks.test
-    index = mocks.index
-    indexSelected = mocks.indexSelected
-    statuses = mocks.statuses
-    clear = mocks.clear
-    search = mocks.search
-    tools = mocks.tools
-  },
-}))
 import { RagService, registerRagIpc } from '../src/main/rag/service'
 import { profileId } from '../src/main/rag/config'
 const workspace = join(tmpdir(), 'nawa-rag-service-fixture', 'Documents')
 const selectedFile = join(workspace, 'file.txt')
 const outsideFile = join(tmpdir(), 'nawa-rag-service-fixture', 'Elsewhere', 'file.txt')
-const settings = { ...DEFAULT_RAG_SETTINGS, backend: 'myagent' as const, model: '', enabled: true }
-const saved = (backend: 'local' | 'myagent' = 'myagent') => ({
-  settings: { ...settings, backend, model: backend === 'local' ? 'embedding-model' : '' },
+const settings = { ...DEFAULT_RAG_SETTINGS, model: 'embedding-model', enabled: true }
+const saved = () => ({
+  settings,
   encryptedKey: Buffer.from('private-service-key').toString('base64'),
 })
 const service = () => new RagService({ roots: async () => [workspace], isHomeSender: () => true })
@@ -168,7 +156,7 @@ it('exposes setup failures for only the selected files and clears them after a s
 })
 
 it('retains fatal worker failures after completion and while another file is indexed', async () => {
-  mocks.readFile.mockResolvedValue(JSON.stringify(saved('local')))
+  mocks.readFile.mockResolvedValue(JSON.stringify(saved()))
   const s = service(),
     other = join(workspace, 'other.txt')
   const request = vi
@@ -203,13 +191,13 @@ it('retains fatal worker failures after completion and while another file is ind
 
 it('does not leak failed-attempt diagnostics into a different embedding profile or cleared scope', async () => {
   const s = service()
-  mocks.indexSelected.mockRejectedValueOnce(new Error('MyAgent authentication failed.'))
+  mocks.indexSelected.mockRejectedValueOnce(new Error('Embedding authentication failed.'))
   mocks.statuses.mockResolvedValue([{ path: selectedFile, status: 'not-indexed', chunks: 0 }])
   try {
     await s.indexSelected(1, workspace, [selectedFile], true)
     await vi.waitFor(() => expect(s.progress().running).toBe(false))
     expect((await s.statuses([selectedFile]))[0].status).toBe('failed')
-    await s.save({ ...settings, serverUrl: 'http://127.0.0.1:5999' }, '')
+    await s.save({ ...settings, modelRevision: 'new' }, '')
     expect((await s.statuses([selectedFile]))[0].error).toBeUndefined()
     expect(s.progress().files).toBeUndefined()
     await s.save(settings, '')
@@ -319,21 +307,40 @@ it('does not enroll or resume a selected indexing job after the user stops it', 
   s.stop()
 })
 beforeEach(() => {
+  vi.restoreAllMocks()
   vi.clearAllMocks()
+  vi.spyOn(RagService.prototype as never, 'request').mockImplementation((async (
+    _slot: unknown,
+    job: Record<string, unknown>,
+    signal: AbortSignal,
+    report: unknown,
+  ) => {
+    const { settings, apiKey, paths, folder } = job
+    switch (job.action) {
+      case 'index':
+        return paths
+          ? mocks.indexSelected(settings, apiKey, folder, paths, signal, report)
+          : mocks.index(settings, apiKey, folder)
+      case 'statuses':
+        return mocks.statuses(settings, paths, apiKey, job.verify)
+      case 'test':
+        return mocks.test(settings, apiKey)
+      case 'retrieve':
+        return mocks.search(settings, paths, job.query)
+      case 'clear':
+        return mocks.clear()
+      case 'recover':
+        return
+      default:
+        throw Error('Unexpected worker action')
+    }
+  }) as never)
   mocks.readFile.mockResolvedValue(JSON.stringify(saved()))
   mocks.test.mockResolvedValue({ dimensions: 0, message: 'Connected' })
   mocks.index.mockResolvedValue({ running: false, embedded: 1 })
   mocks.indexSelected.mockResolvedValue({ running: false, embedded: 1 })
   mocks.statuses.mockResolvedValue([])
   mocks.clear.mockResolvedValue(undefined)
-  mocks.tools.mockResolvedValue({
-    available: true,
-    tools: [],
-    sources: [],
-    warnings: [],
-    total: 0,
-    nextOffset: null,
-  })
   mocks.search.mockResolvedValue({
     hits: [{ path: selectedFile, sourceHash: 'verified-hash' }],
     warnings: [],
@@ -341,7 +348,7 @@ beforeEach(() => {
   })
 })
 it('discovers local models using the protected endpoint credential and rejects an unapproved remote endpoint', async () => {
-  mocks.readFile.mockResolvedValue(JSON.stringify(saved('local')))
+  mocks.readFile.mockResolvedValue(JSON.stringify(saved()))
   const fetcher = vi
     .spyOn(globalThis, 'fetch')
     .mockResolvedValue(new Response(JSON.stringify({ data: [{ id: 'embedding-model' }] })))
@@ -358,7 +365,7 @@ it('discovers local models using the protected endpoint credential and rejects a
     await expect(
       s.models({ ...DEFAULT_RAG_SETTINGS, baseUrl: 'http://192.168.1.2:8081/v1' }),
     ).rejects.toThrow(/loopback|remote/i)
-    await expect(s.models({ ...DEFAULT_RAG_SETTINGS, backend: 'myagent' })).rejects.toThrow(
+    await expect(s.models({ ...DEFAULT_RAG_SETTINGS, backend: 'native' })).rejects.toThrow(
       /llama.cpp endpoint/,
     )
     await expect(
@@ -369,10 +376,10 @@ it('discovers local models using the protected endpoint credential and rejects a
     fetcher.mockRestore()
   }
 })
-it('routes MyAgent operations without starting embedding workers or returning credentials', async () => {
+it('routes indexing and search through the local worker without returning credentials', async () => {
   const s = service(),
     view = await s.settings()
-  expect(view.settings.backend).toBe('myagent')
+  expect(view.settings.backend).toBe('local')
   expect(JSON.stringify(view)).not.toContain('private-service-key')
   await s.test(settings)
   expect(mocks.test).toHaveBeenCalledWith(settings, 'private-service-key')
@@ -383,19 +390,48 @@ it('routes MyAgent operations without starting embedding workers or returning cr
   const fallback = vi.fn()
   expect(
     await s.searchSelected(1, [selectedFile], 'question', new AbortController().signal, fallback),
-  ).toMatchObject({ backend: 'myagent' })
+  ).toMatchObject({ backend: 'local-rag' })
   expect(mocks.search).toHaveBeenCalled()
   expect(fallback).not.toHaveBeenCalled()
   expect(mocks.worker).not.toHaveBeenCalled()
 })
-it('does not forward a stored embedding credential to MyAgent when switching backends', async () => {
-  mocks.readFile.mockResolvedValue(JSON.stringify(saved('local')))
+it('disables a retired connection without reusing its endpoint or key', async () => {
+  const raw = {
+    ...saved(),
+    settings: {
+      ...settings,
+      backend: 'retired',
+      serverUrl: 'http://localhost:5123',
+      allowRemote: true,
+    },
+  }
+  mocks.readFile.mockResolvedValue(JSON.stringify(raw))
   const s = service()
-  await expect(s.test(settings)).rejects.toThrow('backend or endpoint changed')
-  await expect(s.save(settings)).rejects.toThrow('backend or endpoint changed')
+  const views = await Promise.all([s.settings(), s.settings()])
+  expect(views[0]).toMatchObject({ settings: DEFAULT_RAG_SETTINGS, hasKey: false })
+  expect(mocks.writeFile).toHaveBeenCalledOnce()
+  expect(JSON.parse(mocks.writeFile.mock.calls[0][1])).toEqual({
+    settings: DEFAULT_RAG_SETTINGS,
+    encryptedKey: '',
+  })
+  expect(mocks.worker).not.toHaveBeenCalled()
+  await expect(s.save(raw.settings)).rejects.toThrow('Invalid RAG backend')
+})
+it('preserves the active embedding endpoint and key while dropping a legacy setting', async () => {
+  mocks.readFile.mockResolvedValue(
+    JSON.stringify({ ...saved(), settings: { ...settings, serverUrl: 'unused' } }),
+  )
+  const view = await service().settings()
+  expect(view.hasKey).toBe(true)
+  expect(JSON.parse(mocks.writeFile.mock.calls[0][1])).toEqual(saved())
+})
+it('requires a fresh credential when switching embedding endpoints', async () => {
+  const s = service()
+  const changed = { ...settings, baseUrl: 'http://127.0.0.1:5999/v1' }
+  await expect(s.test(changed)).rejects.toThrow('backend or endpoint changed')
+  await expect(s.save(changed)).rejects.toThrow('backend or endpoint changed')
   expect(mocks.test).not.toHaveBeenCalled()
-  await s.save(settings, 'replacement-service-key')
-  expect(mocks.writeFile).toHaveBeenCalled()
+  await s.save(changed, 'replacement-key')
   expect((await s.settings()).hasKey).toBe(true)
 })
 it('requires directory consent and uses the original fallback when RAG is disabled', async () => {
@@ -429,10 +465,10 @@ it('routes only explicit selected files with consent and protects against empty 
   expect(mocks.index).not.toHaveBeenCalled()
   expect(mocks.worker).not.toHaveBeenCalled()
   await s.statuses(paths, true)
-  expect(mocks.statuses).toHaveBeenCalledWith(settings, paths, 'private-service-key', true)
+  expect(mocks.statuses).toHaveBeenCalledWith(settings, paths, '', true)
 })
 it('routes selected-file refresh to the native worker for local RAG', async () => {
-  mocks.readFile.mockResolvedValue(JSON.stringify(saved('local')))
+  mocks.readFile.mockResolvedValue(JSON.stringify(saved()))
   const s = service(),
     paths = [selectedFile]
   const request = vi
@@ -453,7 +489,7 @@ it('routes selected-file refresh to the native worker for local RAG', async () =
   )
   expect(mocks.indexSelected).not.toHaveBeenCalled()
 })
-it('switches from MyAgent to on-device embeddings without carrying its service key', async () => {
+it('switches to on-device embeddings without carrying the endpoint key', async () => {
   const s = service(),
     native = { ...DEFAULT_RAG_SETTINGS, backend: 'native' as const, enabled: true }
   const request = vi
@@ -474,36 +510,4 @@ it('switches from MyAgent to on-device embeddings without carrying its service k
     }),
   )
   expect(mocks.test).not.toHaveBeenCalled()
-})
-it('routes tools through the main-process credential and disables them with local or disabled RAG', async () => {
-  const s = service(),
-    signal = new AbortController().signal
-  await s.toolsSelected([], 'session', 'catalog', {}, signal)
-  expect(mocks.tools).toHaveBeenCalledWith(
-    settings,
-    'private-service-key',
-    [],
-    'session',
-    'catalog',
-    {},
-    signal,
-  )
-  await s.save({ ...settings, enabled: false })
-  expect(await s.toolsSelected([], 'session', 'catalog', {}, signal)).toMatchObject({
-    available: false,
-  })
-  await expect(s.toolsSelected([], 'session', 'execute', {}, signal)).rejects.toThrow(
-    'Enable the MyAgent',
-  )
-  expect(mocks.tools).toHaveBeenCalledTimes(1)
-})
-it('rejects tool results if the backend is disabled during the request', async () => {
-  const s = service()
-  mocks.tools.mockImplementationOnce(async () => {
-    await s.save({ ...settings, enabled: false })
-    return { sources: [] }
-  })
-  await expect(
-    s.toolsSelected([], 'session', 'catalog', {}, new AbortController().signal),
-  ).rejects.toThrow('settings changed')
 })

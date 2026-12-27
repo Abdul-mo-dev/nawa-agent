@@ -346,6 +346,7 @@ describe('mcp server', () => {
     const client2 = new Client({ name: 'test3', version: '0' })
     await client2.connect(b)
     try {
+      expect(client2.getInstructions()).toContain('Compact schemas')
       const { tools } = await client2.listTools()
       const props = tools.find((t) => t.name === 'slides_apply')!.inputSchema.properties as Record<
         string,

@@ -21,7 +21,6 @@
 - [Local llama.cpp setup](LOCAL_LLAMA_CPP.md)
 - [Local knowledge](LOCAL_KNOWLEDGE.md)
 - [Table analysis](DATA_ANALYSIS.md)
-- [Optional MyAgent integration](MYAGENT_RAG.md)
 - [Tool and model compatibility review](TOOLS_AND_MODEL_COMPATIBILITY_REVIEW.md)
 
 ## Installation and development

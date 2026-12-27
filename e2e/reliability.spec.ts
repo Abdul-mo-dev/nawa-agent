@@ -321,15 +321,14 @@ test('every editor and preview supports wide resizing and sidebar colors in Arab
           .evaluate((element) => element.getBoundingClientRect().width),
       )
       .toBeGreaterThan(720)
-    await launched.page.locator('.nawa-workspace-expand').click()
+    await expect(launched.page.locator('.nawa-workspace-expand')).toHaveCount(0)
     await expect
       .poll(() =>
         launched.page
           .locator('.nawa-workspace-control-panel')
           .evaluate((element) => element.getBoundingClientRect().width / window.innerWidth),
       )
-      .toBeGreaterThan(0.9)
-    await launched.page.locator('.nawa-workspace-expand').click()
+      .toBeLessThan(1)
     for (const [source, host] of [
       ['test-files/legacy-office/document-sample.docx', 'docs'],
       ['test-files/spreadsheet-chat/source/binary.xlsx', 'sheets'],

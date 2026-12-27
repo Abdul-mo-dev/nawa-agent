@@ -80,6 +80,7 @@ export function agentTurns(chat: AgentChat): AgentTurn[] {
             : (step?.status ?? 'incomplete'),
         decision: step?.decision,
         commandGrant: step?.commandGrant,
+        computerGrant: step?.computerGrant,
         revision: step?.revision,
         policyApproval: step?.policyApproval,
         action: step?.action,

@@ -429,7 +429,7 @@ describe('evaluation runner through the installed Pi SDK with scripted replies',
       index === 0
         ? { name: 'read', args: { path: 'ticket.txt' } }
         : index === 1
-          ? 'Read and retained.'
+          ? 'Read and retained: ' + nonce(body)
           : nonce(body),
     )
     const report = await evaluatePiTask(config, task('session-continuity-after-worker-restart'), 1)

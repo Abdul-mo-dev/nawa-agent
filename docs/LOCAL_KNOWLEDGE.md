@@ -1,6 +1,6 @@
 # On-device file knowledge and analysis
 
-Nawa extracts, OCRs and indexes selected local files itself. New embedding settings use **llama.cpp**, with the model served by your local embedding server. MyAgent.Server is optional. Existing saved profiles are preserved; the built-in model remains available under advanced settings.
+Nawa extracts, OCRs and indexes selected local files itself. New embedding settings use **llama.cpp**, with the model served by your local embedding server. The built-in model remains available under advanced settings.
 
 ## Use it
 
@@ -25,18 +25,12 @@ The index stores extracted text and vectors in Nawa's user-data folder without e
 
 ## Tables and SQL
 
-For calculations, select CSV, TSV, JSON, JSONL/NDJSON, XLSX or XLSM files and ask the chat directly. It uses Ready local SQLite tables, preparing them when the saved preparation settings allow it. If preparation is disabled or a table needs a population or formula decision, it reports that blocker. **More → Prepare & export** explicitly reviews eligible selected tables and exports a SQLite database. Neither path needs the file-search index or MyAgent. Numerical conclusions require a native `query_data`, `analyze_data` or `query_sql` result with source coverage and a visible receipt ID; RAG hits and previews cannot establish totals. When the reviewed grain is only “One source data record,” Nawa reports the mechanical record/nonblank/distinct count and makes a requested business-entity interpretation conditional. `query_sql` accepts parameterized read-only SELECT/WITH queries and enforces the selected-dataset scope. See [Data analysis](DATA_ANALYSIS.md) for review rules, numeric precision and population coverage.
+For calculations, select CSV, TSV, JSON, JSONL/NDJSON, XLSX or XLSM files and ask the chat directly. It uses Ready local SQLite tables, preparing them when the saved preparation settings allow it. If preparation is disabled or a table needs a population or formula decision, it reports that blocker. **More → Prepare & export** explicitly reviews eligible selected tables and exports a SQLite database. Neither path needs the file-search index. Numerical conclusions require a native `query_data`, `analyze_data` or `query_sql` result with source coverage and a visible receipt ID; RAG hits and previews cannot establish totals. When the reviewed grain is only “One source data record,” Nawa reports the mechanical record/nonblank/distinct count and makes a requested business-entity interpretation conditional. `query_sql` accepts parameterized read-only SELECT/WITH queries and enforces the selected-dataset scope. See [Data analysis](DATA_ANALYSIS.md) for review rules, numeric precision and population coverage.
 
 Grouped calculations can compute more groups than should be printed in chat. Nawa reports the complete input/group coverage, shows a concise bounded preview, and states “showing X of Y” when rows are omitted. It does not reconstruct a typed aggregate with raw SQL pagination or imply that a displayed subset is the complete result. Narrow the group/filter or explicitly request a full result export when every high-cardinality row is needed.
 
 ## Current boundaries
 
-| Capability                                                                            | Nawa native file engine                    | Optional MyAgent backend               |
-| ------------------------------------------------------------------------------------- | ------------------------------------------ | -------------------------------------- |
-| Extraction, OCR, embeddings and hybrid search                                         | Yes, for supported selected files          | Yes                                    |
-| Saved-file Office/PDF inspection                                                      | Native read tools                          | Server readers also available          |
-| Reviewed tables, read-only SQL and statistics                                         | Native tools; no MyAgent connection needed | Separate exploratory spreadsheet tools |
-| Image scene interpretation and server visual readers                                  | No; OCR recognizes text only               | Available when configured              |
-| Saved server text classification, retained result paging and the full 46-tool catalog | No                                         | Available when configured              |
+Nawa uses native readers for Office and PDF inspection, OCR for text extraction, hybrid search for passages and reviewed SQLite tables for statistics. OCR recognizes text only.
 
 Native ingestion does not currently parse XLS, XLSB, ODS, RTF, DOT, PPS or POT files; convert them to XLSX, DOCX, PPTX or PDF before indexing. ODT and ODP text extraction is supported. On Linux, image and scanned-page OCR is unavailable until a local OCR helper is supplied.

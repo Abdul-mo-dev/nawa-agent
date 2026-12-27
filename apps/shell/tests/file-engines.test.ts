@@ -189,3 +189,13 @@ it.skipIf(!existsSync(entry))(
   },
   90000,
 )
+
+it('limits file format guidance and sheet fields to enabled engines', () => {
+  const { definitions } = fileEngines(cwd, cli, ['read', 'word'])
+  const read = definitions.find((t) => t.name === 'file_read')!
+  expect(read.description).toContain('.docx')
+  expect(JSON.stringify(read)).not.toMatch(/xlsx|pptx|"sheet"|"range"/i)
+  const guide = definitions.find((t) => t.name === 'file_guide')!
+  expect(JSON.stringify(guide)).toContain('word')
+  expect(JSON.stringify(guide)).not.toMatch(/excel|slides/)
+})

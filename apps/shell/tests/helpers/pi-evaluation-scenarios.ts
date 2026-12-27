@@ -280,7 +280,7 @@ export const piEvaluationScenarios: PiEvaluationScenario[] = [
     fixtures: (nonce) => ({ 'ticket.txt': `Reference token: ${nonce}\n` }),
     async execute(context) {
       await context.run(
-        'Read ticket.txt and remember its reference token in this conversation. Do not write a copy. Reply briefly that you have read it.',
+        'Read ticket.txt and remember its reference token in this conversation. Do not write a copy. Include the exact reference in your reply so it is in the visible conversation.',
       )
       await rm(join(context.cwd, 'ticket.txt'))
       await context.run(

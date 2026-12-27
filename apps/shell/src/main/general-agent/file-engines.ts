@@ -115,6 +115,45 @@ export function fileEngines(
   const requireCap = (key: AgentCapability) => {
     if (!permitted(key)) throw new Error('Agent capability disabled: ' + key)
   }
+  const domains = (['word', 'excel', 'slides'] as const).filter(permitted)
+  const allowedFormats = Object.entries(formats)
+    .filter(([, cap]) => permitted(cap))
+    .map(([ext]) => ext)
+    .join(', ')
+  const officeRead = cli && allowedFormats
+  const canUseSheet = cli && permitted('excel')
+  const advertised = {
+    ...schemas,
+    file_read: canUseSheet
+      ? schemas.file_read
+      : schemas.file_read.omit({ sheet: true, range: true }),
+    file_guide: domains.length
+      ? schemas.file_guide.extend({ engine: z.enum(domains) })
+      : schemas.file_guide,
+  }
+  const descriptionsForTask = {
+    ...descriptions,
+    file_read:
+      'Read closed text files (Markdown, text, CSV, TSV, HTML)' +
+      (officeRead ? ' and ' + allowedFormats : '') +
+      (canUseSheet ? '. For XLSX specify sheet and A1 range' : '') +
+      '. Use offset to continue.',
+    file_guide: 'Inspect operation schemas for ' + domains.join(', ') + ' before file_apply.',
+    file_apply:
+      'Create or edit ' +
+      domains.join(', ') +
+      '. Omit source for a blank file. Use file_guide for operations. Supply local PNG/JPG files in images.',
+    ...(caps && {
+      file_convert:
+        'Convert between permitted input and output formats. Respect enabled format capabilities. Text outputs require Write.',
+    }),
+    ...(!cli || !allowedTool(caps, 'file_convert')
+      ? {
+          file_text: 'Create a UTF-8 Markdown, text or CSV file.',
+          compose_pdf: 'Create a PDF from text parts or permitted PDF sources.',
+        }
+      : {}),
+  }
   const definitions = (Object.keys(schemas) as Name[])
     .filter(
       (name) =>
@@ -124,10 +163,10 @@ export function fileEngines(
     .map((name) => ({
       name,
       description:
-        descriptions[name] +
+        descriptionsForTask[name] +
         (caps ? ' Enabled capabilities: ' + caps.join(', ') + '.' : '') +
         (preview ? ' Use bare filenames. Overwrite is disabled.' : ''),
-      parameters: z.toJSONSchema(schemas[name], { io: 'input', target: 'draft-7' }),
+      parameters: z.toJSONSchema(advertised[name], { io: 'input', target: 'draft-7' }),
     }))
   const resolve = (value: string) => {
     if (preview && !safeName(value)) throw new Error('Use a sample filename without folders.')

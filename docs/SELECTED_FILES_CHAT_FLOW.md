@@ -57,11 +57,11 @@ Count requests recognize common “how many” misspellings, including “how ma
 | “Why did sales decline?”                            | Analysis plus relevant document search             | Measured change and any supporting explanation                |
 | “Update this file”                                  | File-action tools                                  | A reviewed proposal and confirmed action receipt              |
 
-For a named workbook overview, Nawa can prepare metadata through optional MyAgent tools before the first model call. Most questions begin with local capabilities and discover optional server tools on demand.
+For workbook overviews, Nawa uses its local inspection tools. Questions about counts and aggregates use native analysis.
 
 ## 4. Check earlier answers before reusing them
 
-For content questions, Nawa checks eligible completed answers from the same selection context. It verifies that their files remain accessible and that recorded source hashes and applicable dataset or server revisions are current.
+For content questions, Nawa checks eligible completed answers from the same selection context. It verifies that their files remain accessible and that recorded source hashes and applicable dataset revisions are current.
 
 Accepted evidence can support follow-up questions and reuse existing table identities. Changed or unavailable evidence is excluded from restored answer context. Earlier user requests remain reference information; they do not become new file actions.
 
@@ -111,17 +111,13 @@ Calculations operate on the relevant included table population and filters. A re
 
 Typed aggregate tools support exact integer and decimal arithmetic. General SQL must respect stored decimal scales; SQLite `AVG` and floating-point math are approximate. Saved formula caches require the applicable policy decision and are not recalculated by ingestion.
 
-### Optional MyAgent tools
-
-When the MyAgent backend is enabled, Nawa can discover and invoke its document and knowledge tools. Content execution requires suitable current server indexing for the targeted files. Native reading and native table analysis can operate independently of that server.
-
 ## 6. Verify the draft and its sources
 
 Text may stream while the request is still running. Completion follows these checks:
 
 1. **Evidence checks:** relevant routes require a direct read for exact saved content and a native analytical receipt for numerical conclusions. Recognized quote patterns, including Unicode quotation marks, are checked against collected direct text. Receipt checks also follow executed analytical tools when intent routing did not classify a calculation. Arabic, Japanese and Chinese patterns supplement English routing and claim checks; these checks are not a universal semantic proof of arbitrary prose. Analytical answers must show their primary result ID and account for truncated grouped output.
 2. **Correction:** a failed draft check can trigger one corrective model turn. Persistent missing evidence prevents successful completion.
-3. **Source consistency:** Nawa rechecks collected file evidence and applicable native dataset generations or MyAgent source revisions. Mixed or changed revisions produce a verification error.
+3. **Source consistency:** Nawa rechecks collected file evidence and applicable native dataset generations. Mixed or changed revisions produce a verification error.
 
 Verification covers source consistency and the implemented evidence checks. OCR quality, source-data errors and business interpretation still require their documented qualifications.
 
@@ -141,7 +137,7 @@ Index is a separate preparation action. It does not submit a question or call th
 
 Successfully prepared selected files are enrolled in background refresh. Nawa persists only those exact paths and the embedding profile used for their search index. Directory notifications trigger checks, with a 30-second polling fallback. Saves must settle for at least 1.5 seconds before refresh; unchanged content is reused. Tables and search refresh independently, without chat-model calls. Compatible table refresh retains reviewed row meaning, units, keys, types and exclusions for full validation. Increasing decimal precision does not discard exact values. Changed column bindings, previously unresolved policies, formula caches and ambiguous populations require a decision; automatic approval still follows the saved mode. Files added beside an indexed file are not automatically enrolled, and changing the embedding connection/profile requires an explicit Index action before background search may use it.
 
-Changed or unavailable sources cannot supply current evidence. Source hashes and table generations are checked again when analysis is run and before its answer is accepted. Cache cleanup requires two missing-file observations at least five seconds apart and a successful listing of an authorized ancestor; a disconnected root or access error retains the cache. A file recreated at an enrolled path can be refreshed again. Nawa never deletes shared MyAgent server documents during this local cleanup. Clear removes that engine's background enrollment, and Stop pauses background work for that engine until an explicit selected-file Index/refresh action. Existing chat messages and exported SQLite snapshots remain historical.
+Changed or unavailable sources cannot supply current evidence. Source hashes and table generations are checked again when analysis is run and before its answer is accepted. Cache cleanup requires two missing-file observations at least five seconds apart and a successful listing of an authorized ancestor; a disconnected root or access error retains the cache. A file recreated at an enrolled path can be refreshed again. Clear removes that engine's background enrollment, and Stop pauses background work for that engine until an explicit selected-file Index/refresh action. Existing chat messages and exported SQLite snapshots remain historical.
 
 For the selection captured when Index is clicked, Nawa starts two independent operations:
 

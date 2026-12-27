@@ -1,6 +1,5 @@
 import { computerRegistration, parseComputer } from './computer-use'
-import type { HcuLocation } from './computer-runtime'
-import { engines } from '../../shared/computer-use'
+import { engines, computerPrerequisites } from '../../shared/computer-use'
 import type { McpInventoryItem } from '../../shared/general-agent-api'
 import { GeneralAgentMcpClient } from './mcp-client'
 import {
@@ -8,6 +7,7 @@ import {
   changeMcpEntry,
   configError,
   loadMcpConfig,
+  retiredComputer,
   readAgentMcpServers,
   record,
   registrationEntry,
@@ -40,7 +40,6 @@ export class McpManagement {
     readonly directory: string,
     private vault: McpVault,
     private browse: (url: string) => Promise<void>,
-    private hcu?: HcuLocation,
   ) {
     this.runtime.beforeAcquire = () => this.refresh()
   }
@@ -63,10 +62,35 @@ export class McpManagement {
     return read
   }
 
-  async snapshot(access?: Access) {
+  async validateSpecialistAccess(access: Access) {
+    const { entries } = await this.refresh()
+    for (const [name, selection] of Object.entries(access)) {
+      const entry = entries[name]
+      if (!selection || !record(entry) || entry.disabled === true || !entry.computer) continue
+      const policy = tryComputer(entry.computer)
+      if (!policy) continue
+      for (const tool of selection) {
+        const missing = computerPrerequisites(policy.engine, tool, selection)
+        if (missing.length)
+          throw configError(
+            name +
+              ' / ' +
+              tool +
+              ' requires ' +
+              missing.join(', ') +
+              '. Select the prerequisites or remove the action.',
+          )
+      }
+    }
+  }
+  async snapshot(access?: Access, vision = true) {
     const { servers } = await this.refresh()
     return this.runtime.snapshot(
-      servers.flatMap((server) => {
+      servers.flatMap((saved) => {
+        const server =
+          !vision && saved.computer?.engine === 'deskdive'
+            ? { ...saved, visionUnavailable: true as const }
+            : saved
         if (!access) return [server]
         if (!Object.hasOwn(access, server.name)) return []
         const allowedTools = access[server.name]
@@ -83,7 +107,7 @@ export class McpManagement {
     const { entries, warnings, servers: active } = await this.refresh()
     const servers: McpInventoryItem[] = []
     for (const [name, raw] of Object.entries(entries)) {
-      if (!record(raw) || !/^[\w.-]{1,80}$/.test(name)) continue
+      if (retiredComputer(raw) || !record(raw) || !/^[\w.-]{1,80}$/.test(name)) continue
       const catalog = this.runtime.catalog.get(name)
       const owners = this.runtime.owners(name)
       const endpoint = typeof raw.url === 'string' ? URL.parse(raw.url) : undefined
@@ -114,6 +138,7 @@ export class McpManagement {
         ...(pkg && { package: { source: pkg.source, name: pkg.name, version: pkg.version } }),
         tools: catalog?.tools ?? [],
         checked: catalog?.checked,
+        catalogComplete: catalog?.complete,
         diagnostic:
           this.runtime.diagnostics.get(name) ??
           (raw.disabled !== true && !active.some((server) => server.name === name)
@@ -236,18 +261,10 @@ export class McpManagement {
       this.directory,
       this.runtime.borrow,
     )
-    const tools: McpInventoryItem['tools'] = []
     try {
-      let cursor: string | undefined
-      for (let i = 0; i < 32 && tools.length < 512; i++) {
-        const page = await client.listTools(server.name, cursor, signal)
-        tools.push(...page.tools.map(({ name, description }) => ({ name, description })))
-        cursor = page.nextCursor
-        if (!cursor) break
-      }
-      if (server.computer && !tools.length)
+      const catalog = await client.inventory(server.name, signal)
+      if (server.computer && !catalog.tools.length)
         throw configError('No compatible computer-use tools found.')
-      const catalog = { tools: tools.slice(0, 512), checked: Date.now() }
       if (publish) this.runtime.catalog.set(server.name, catalog)
       return catalog
     } finally {
@@ -380,16 +397,7 @@ export class McpManagement {
             }
           }
           const engine = entry.computer ? parseComputer(entry.computer).engine : undefined
-          const pkg = await installPackage(
-            this.directory,
-            name,
-            source,
-            spec,
-            bin,
-            signal,
-            engine,
-            this.hcu,
-          )
+          const pkg = await installPackage(this.directory, name, source, spec, bin, signal, engine)
           installed = pkg.managed
           return {
             ...entry,

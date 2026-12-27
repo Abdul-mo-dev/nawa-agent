@@ -230,7 +230,13 @@ describe('MCP surface over Streamable HTTP (/mcp)', () => {
     const client = await connect()
     try {
       // ── 1. handshake + tools/list ──────────────────────────────────────────
-      const listed = (await client.listTools()).tools.map((t) => t.name).sort()
+      expect(client.getInstructions()).toContain('Nawa desktop')
+      const catalog = (await client.listTools()).tools
+      expect(catalog.find((t) => t.name === 'get_app_info')?.annotations?.readOnlyHint).toBe(true)
+      expect(catalog.find((t) => t.name === 'open_documents')?.annotations?.readOnlyHint).toBe(
+        false,
+      )
+      const listed = catalog.map((t) => t.name).sort()
       expect(listed).toEqual(DEFAULT_NAMES)
       expect(mcpStatus().capabilities).toEqual(['docs', 'slides', 'sheets', 'pdf'])
 

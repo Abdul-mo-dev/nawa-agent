@@ -18,7 +18,7 @@ import { AnalyticsBadge, useAnalyticsStatuses } from '../analytics/AnalyticsStat
 import type { SelectedFileActions } from './IndexSelectedButton'
 import { fileChatSelection, fileIndexAction } from './file-chat-actions'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { activeSession, useAgentSessions } from '../navigation/ShellNavigation'
+import { activeSession, useAgentSessions } from '../navigation/agent-sessions'
 import { TaskScheduler, schedulerLabels } from '../general-agent/TaskScheduler'
 import { useWorkspaceRuns } from '../chat/useWorkspaceRuns'
 import '../navigation/navigation.css'
@@ -97,10 +97,12 @@ const PAGE_SIZE = 200
 const CHAT_FOLDER_KEY = 'nawa.shell.chat-folder.v1'
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
+type PageView = 'files' | 'agent' | 'scheduler' | 'settings'
+
 export function ExplorerHome({ editorTab }: Props) {
   const { lang, dateLocale, t: homeText } = useI18n()
   const { s, dir } = useSidebarText()
-  const [pageView, setPageView] = useState<'files' | 'agent' | 'scheduler' | 'settings'>(() =>
+  const [pageView, setPageView] = useState<PageView>(() =>
     initialChatMode() === 'agent' ? 'agent' : 'files',
   )
   const { side: chatSide } = useAiPanelPrefs()
@@ -129,12 +131,44 @@ export function ExplorerHome({ editorTab }: Props) {
   }, [chatOpen])
   const [settingsTarget, setSettingsTarget] = useState<SettingsTarget | null>(null)
   const [settingsVisited, setSettingsVisited] = useState(false)
-  const settingsReturn = useRef<{ page: 'files' | 'agent' | 'scheduler'; tabId?: string }>({
-    page: 'files',
-  })
   const [schedulerVisited, setSchedulerVisited] = useState(false)
   const schedulerTitle = schedulerLabels[lang].title
-  const schedulerReturn = useRef<{ page: 'files' | 'agent'; tabId?: string }>({ page: 'files' })
+  const pageReturns = useRef<
+    Record<Exclude<PageView, 'files'>, { page: PageView; tabId?: string }>
+  >({
+    agent: { page: 'files' },
+    scheduler: { page: 'files' },
+    settings: { page: 'files' },
+  })
+  // Record the page beneath a page tab, skipping writes that would make the
+  // tab return targets loop back on themselves when switching between open tabs.
+  const recordPageReturn = useCallback(
+    (target: Exclude<PageView, 'files'>, from: PageView, tabId?: string) => {
+      let cursor: PageView | undefined = from
+      const visited = new Set<PageView>()
+      while (cursor && !visited.has(cursor)) {
+        if (cursor === target) return
+        visited.add(cursor)
+        cursor = cursor === 'files' ? undefined : pageReturns.current[cursor].page
+      }
+      pageReturns.current[target] = {
+        page: from,
+        tabId: from === 'files' ? tabId : undefined,
+      }
+    },
+    [],
+  )
+  // Closing a page tab rewrites every return pointing at it to its fallback so
+  // the remaining page tabs can still be closed without cycling.
+  const closePageReturn = useCallback((closed: Exclude<PageView, 'files'>) => {
+    const fallback = pageReturns.current[closed]
+    pageReturns.current[closed] = { page: 'files' }
+    for (const page of ['agent', 'scheduler', 'settings'] as const) {
+      if (page !== closed && pageReturns.current[page].page === closed)
+        pageReturns.current[page] = { ...fallback }
+    }
+    return fallback
+  }, [])
   const settingsCloseRef = useRef<() => void>(null)
   const pendingSettingsClose = useRef<SettingsCloseRequest | null>(null)
   const settingsState = useRef<SettingsWindowState>({
@@ -154,19 +188,16 @@ export function ExplorerHome({ editorTab }: Props) {
   }, [])
   const openSettings = useCallback(
     (section?: SettingsSection | SettingsTarget) => {
-      if (pageView !== 'settings') {
-        settingsReturn.current = {
-          page: pageView,
-          tabId: pageView === 'files' ? editorTab?.id : undefined,
-        }
-      }
+      // Switching back to a Settings tab already beneath another page tab keeps
+      // the original return target so closing the tabs cannot cycle.
+      if (pageView !== 'settings') recordPageReturn('settings', pageView, editorTab?.id)
       setSettingsTarget(typeof section === 'string' ? { section } : (section ?? null))
       setSettingsVisited(true)
       setPageView('settings')
       setHistoryOpen(false)
       if (editorTab) void window.aiOfficeTabs.activate('home').catch(console.error)
     },
-    [pageView, editorTab],
+    [pageView, editorTab, recordPageReturn],
   )
   const requestSettingsClose = () => {
     if (pageView !== 'settings' && (settingsState.current.dirty || settingsState.current.busy))
@@ -178,8 +209,8 @@ export function ExplorerHome({ editorTab }: Props) {
     pendingSettingsClose.current = null
     publishSettingsState({ ...settingsState.current, busy: false, dirty: false })
     setSettingsVisited(false)
+    const previous = closePageReturn('settings')
     if (pageView === 'settings') {
-      const previous = settingsReturn.current
       setPageView(previous.page)
       if (previous.tabId && !pending)
         void window.aiOfficeTabs.activate(previous.tabId).catch(console.error)
@@ -445,10 +476,14 @@ export function ExplorerHome({ editorTab }: Props) {
     setChatOpen(true)
     void window.aiOfficeTabs.activate('home').catch(failure)
   }
-  const closeAssistant = () => setChatOpen(false)
+  const closeAssistant = () => {
+    setChatOpen(false)
+    if (location.kind === 'home') setWorkspaceLanding(true)
+  }
   const openScheduler = () => {
-    if (pageView === 'files' || pageView === 'agent')
-      schedulerReturn.current = { page: pageView, tabId: editorTab?.id }
+    // Switching back to a Scheduler tab already beneath another page tab keeps
+    // the original return target so closing the tabs cannot cycle.
+    if (pageView !== 'scheduler') recordPageReturn('scheduler', pageView, editorTab?.id)
     setHistoryOpen(false)
     setSchedulerVisited(true)
     setPageView('scheduler')
@@ -456,8 +491,7 @@ export function ExplorerHome({ editorTab }: Props) {
   }
   const closeScheduler = () => {
     setSchedulerVisited(false)
-    const previous = schedulerReturn.current
-    if (settingsReturn.current.page === 'scheduler') settingsReturn.current = previous
+    const previous = closePageReturn('scheduler')
     if (pageView === 'scheduler') {
       setPageView(previous.page)
       if (previous.tabId) void window.aiOfficeTabs.activate(previous.tabId).catch(failure)
@@ -467,12 +501,28 @@ export function ExplorerHome({ editorTab }: Props) {
     setHistoryOpen(open)
   }, [])
   const openAgent = (id?: string | null) => {
+    if (pageView !== 'agent') recordPageReturn('agent', pageView, editorTab?.id)
     if (id !== undefined) setAgentRequest((prev) => ({ key: (prev?.key ?? 0) + 1, id }))
     setChatMode('agent')
     setAgentOpened(true)
     setPageView('agent')
     setHistoryOpen(false)
     void window.aiOfficeTabs.activate('home').catch(failure)
+  }
+  const leaveAgent = () => {
+    const previous = pageReturns.current.agent
+    setChatMode('workspace')
+    setPageView(previous.page)
+    if (previous.tabId) void window.aiOfficeTabs.activate(previous.tabId).catch(failure)
+  }
+  const closeAgent = () => {
+    setAgentOpened(false)
+    setChatMode('workspace')
+    const previous = closePageReturn('agent')
+    if (pageView === 'agent') {
+      setPageView(previous.page)
+      if (previous.tabId) void window.aiOfficeTabs.activate(previous.tabId).catch(failure)
+    }
   }
 
   const enterAgent = (id?: string | null) => {
@@ -523,6 +573,7 @@ export function ExplorerHome({ editorTab }: Props) {
             rootFor(saved.path, result)
           ) {
             setChatFolder(saved.path)
+            setWorkspaceLanding(false)
             setHistory({
               entries: [{ kind: 'home' }, { kind: 'folder', path: saved.path }],
               index: 1,
@@ -631,8 +682,16 @@ export function ExplorerHome({ editorTab }: Props) {
     }
   }, [location.kind, revision, starredGroup])
   const navigate = useCallback(
-    (next: Location, options?: { preserveFilter?: boolean; clearSelection?: boolean }) => {
+    (
+      next: Location,
+      options?: {
+        preserveFilter?: boolean
+        clearSelection?: boolean
+        workspaceLanding?: boolean
+      },
+    ) => {
       setPageView('files')
+      setWorkspaceLanding(options?.workspaceLanding ?? next.kind === 'home')
       void window.aiOfficeTabs.activate('home').catch(failure)
       setHistory((old) => visit(old, next))
       if (next.kind === 'folder') setChatFolder(next.path)
@@ -649,6 +708,7 @@ export function ExplorerHome({ editorTab }: Props) {
     if (next < 0 || next >= history.entries.length) return
     const target = history.entries[next]
     if (target.kind === 'folder') setChatFolder(target.path)
+    setWorkspaceLanding(target.kind === 'home')
     setPageView('files')
     setHistory((old) => ({ ...old, index: next }))
     anchor.current = null
@@ -1464,7 +1524,10 @@ export function ExplorerHome({ editorTab }: Props) {
     .map((item) => item.path)
   const selectChatFiles = () => {
     setPageView('files')
-    if (chatModeRef.current === 'agent') setChatOpen(false)
+    if (chatModeRef.current === 'agent') {
+      setChatOpen(false)
+      if (location.kind === 'home') setWorkspaceLanding(true)
+    }
     void window.aiOfficeTabs.activate('home').catch(failure)
     setTimeout(() => explorer.current?.querySelector<HTMLElement>('.ex-file-list')?.focus(), 0)
   }
@@ -1478,7 +1541,6 @@ export function ExplorerHome({ editorTab }: Props) {
 
   const showLocation = (next: Location) => {
     setChatMode('workspace')
-    setWorkspaceLanding(next.kind === 'home')
     navigate(next)
   }
   const selectFolderTab = (id: string) => {
@@ -1598,6 +1660,16 @@ export function ExplorerHome({ editorTab }: Props) {
       >
         <TabBar
           folderTabsRef={setFolderTabsTarget}
+          agentTab={
+            agentOpened
+              ? {
+                  active: pageView === 'agent',
+                  label: agentLabels.agent,
+                  onActivate: () => openAgent(),
+                  onClose: closeAgent,
+                }
+              : undefined
+          }
           schedulerTab={
             schedulerVisited
               ? {
@@ -1618,6 +1690,19 @@ export function ExplorerHome({ editorTab }: Props) {
               : undefined
           }
         />
+        <header className="ex-agent-ribbon" hidden={pageView !== 'agent'}>
+          <button
+            type="button"
+            className="ex-command ex-agent-back"
+            data-testid="shell-agent-back"
+            title={t('back')}
+            onClick={leaveAgent}
+          >
+            <Icon name="left" />
+            <span>{t('back')}</span>
+          </button>
+          <span className="ex-agent-ribbon-title">{agentLabels.agent}</span>
+        </header>
         {!editorActive && (
           <>
             <div className="ex-address-row" hidden={pageView !== 'files'}>
@@ -1997,6 +2082,7 @@ export function ExplorerHome({ editorTab }: Props) {
                 data-testid="shell-show-chat"
                 aria-current={
                   showFiles &&
+                  chatOpen &&
                   !showHome &&
                   location.kind !== 'recent' &&
                   location.kind !== 'starred'
@@ -2378,6 +2464,7 @@ export function ExplorerHome({ editorTab }: Props) {
           />
         )}
         <WorkspaceControlPanel
+          id={pageView === 'agent' ? 'shell-agent-page' : undefined}
           presentation={pageView === 'agent' ? 'main' : 'inspector'}
           historyPanel={historyPanel}
           mode={pageView === 'agent' ? 'agent' : 'workspace'}
@@ -2434,7 +2521,7 @@ export function ExplorerHome({ editorTab }: Props) {
               onNavigateToFolder={(path) => {
                 if (path === null) {
                   setChatFolder(null)
-                  navigate({ kind: 'home' }, { clearSelection: true })
+                  navigate({ kind: 'home' }, { clearSelection: true, workspaceLanding: false })
                   return true
                 }
                 if (!rootFor(path, roots)) {

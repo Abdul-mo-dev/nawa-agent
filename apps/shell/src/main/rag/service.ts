@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile, rm } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { app, ipcMain, safeStorage, type WebContents } from 'electron'
-import type { MyAgentToolAction, MyAgentToolResponse } from '../../shared/myagent-tools-api'
 import workerPath from './worker?modulePath'
 import {
   RAG_CHANNEL,
@@ -24,7 +23,6 @@ import {
   within,
 } from '../directory-actions/file-safety'
 import { validateSettings, credentialScope, profileId } from './config'
-import { MyAgentRag } from './myagent'
 import { EmbeddingClient } from './embedding'
 import { confirmedMissing } from '../prepared-files/source'
 interface Options {
@@ -78,8 +76,6 @@ export class RagService {
   private activeRequests = 0
   private readonly directory = join(app.getPath('userData'), 'rag')
   private readonly databasePath = join(this.directory, 'content-v1.sqlite3')
-  private readonly mappingPath = join(this.directory, 'myagent-files-v1.json')
-  private remote?: MyAgentRag
   constructor(private options: Options) {}
   private fileKey(path: string): string {
     return process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path)
@@ -110,9 +106,6 @@ export class RagService {
         files: this.state.files.filter((file) => !within(folder, file.path)),
       }
   }
-  private myAgent(): MyAgentRag {
-    return (this.remote ??= new MyAgentRag(this.mappingPath, () => this.options.roots()))
-  }
   private changed(): void {
     for (const [id, client] of this.clients) {
       if (client.isDestroyed()) this.clients.delete(id)
@@ -133,20 +126,44 @@ export class RagService {
       if (mainFrame) revoke()
     })
   }
+  private loading?: Promise<Saved>
   private async load(): Promise<Saved> {
+    if (this.saved) return this.saved
+    this.loading ??= this.loadSettings().finally(() => {
+      this.loading = undefined
+    })
+    return this.loading
+  }
+  private async loadSettings(): Promise<Saved> {
     if (this.saved) return this.saved
     try {
       const raw = JSON.parse(
         await readFile(join(this.directory, 'settings-v1.json'), 'utf8'),
       ) as Saved
       if (typeof raw.encryptedKey !== 'string') throw new Error('Invalid protected embedding key.')
-      return (this.saved = {
-        settings: validateSettings(raw.settings),
-        encryptedKey: raw.encryptedKey,
-      })
+      // Old profiles included a separate document-server URL. Never transfer
+      // an unsupported backend's credentials or consent to an embedding endpoint.
+      const legacy = raw.settings && typeof raw.settings === 'object' && 'serverUrl' in raw.settings
+      const backend: unknown = raw.settings?.backend
+      const retired = legacy && backend !== undefined && backend !== 'local' && backend !== 'native'
+      const next: Saved = retired
+        ? { settings: { ...DEFAULT_RAG_SETTINGS }, encryptedKey: '' }
+        : { settings: validateSettings(raw.settings), encryptedKey: raw.encryptedKey }
+      if (legacy) await this.persist(next)
+      return (this.saved = next)
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
       return (this.saved = { settings: { ...DEFAULT_RAG_SETTINGS }, encryptedKey: '' })
+    }
+  }
+  private async persist(next: Saved) {
+    await mkdir(this.directory, { recursive: true })
+    const tmp = join(this.directory, 'settings-' + randomUUID() + '.tmp')
+    try {
+      await writeFile(tmp, JSON.stringify(next, null, 2), { mode: 0o600, flag: 'wx' })
+      await rename(tmp, join(this.directory, 'settings-v1.json'))
+    } finally {
+      await rm(tmp, { force: true }).catch(() => undefined)
     }
   }
   private async key(settings?: RagSettings, replacement?: string): Promise<string> {
@@ -175,18 +192,7 @@ export class RagService {
     return {
       settings: saved.settings,
       hasKey: !!saved.encryptedKey,
-      databasePath: saved.settings.backend === 'myagent' ? this.mappingPath : this.databasePath,
-    }
-  }
-  /** Main-process administration shares the protected connection used by RAG. */
-  async myAgentConnection(): Promise<{ serverUrl: string; apiKey: string; timeoutMs: number }> {
-    const { settings } = await this.load()
-    if (settings.backend !== 'myagent')
-      throw new Error('Save the MyAgent connection before managing its server.')
-    return {
-      serverUrl: settings.serverUrl,
-      apiKey: await this.key(settings),
-      timeoutMs: settings.timeoutMs,
+      databasePath: this.databasePath,
     }
   }
   async save(raw: unknown, replacement?: string): Promise<RagSettingsView> {
@@ -194,6 +200,7 @@ export class RagService {
       if (this.indexing) throw new Error('Stop indexing before changing embedding settings.')
       this.settingsBusy = true
       try {
+        await this.loading
         const settings = validateSettings(raw),
           key = await this.key(settings, replacement)
         if (
@@ -208,14 +215,7 @@ export class RagService {
           settings,
           encryptedKey: key ? safeStorage.encryptString(key).toString('base64') : '',
         }
-        await mkdir(this.directory, { recursive: true })
-        const tmp = join(this.directory, `settings-${randomUUID()}.tmp`)
-        try {
-          await writeFile(tmp, JSON.stringify(next, null, 2), { mode: 0o600, flag: 'wx' })
-          await rename(tmp, join(this.directory, 'settings-v1.json'))
-        } finally {
-          await rm(tmp, { force: true }).catch(() => undefined)
-        }
+        await this.persist(next)
         const previousProfile = this.saved ? profileId(this.saved.settings) : null
         this.saved = next
         if (previousProfile && previousProfile !== profileId(settings)) this.state = blankProgress()
@@ -392,8 +392,6 @@ export class RagService {
   }
   async test(raw: unknown, replacement?: string): Promise<{ dimensions: number; message: string }> {
     const settings = validateSettings(raw)
-    if (settings.backend === 'myagent')
-      return this.myAgent().test(settings, await this.key(settings, replacement))
     if (settings.backend === 'local' && !settings.model)
       throw new Error('Enter the embedding model ID/alias first.')
     return (await this.request(this.reader, {
@@ -492,33 +490,21 @@ export class RagService {
       this.recordProgress(p, profileId(saved.settings))
       this.changed()
     }
-    const done =
-      saved.settings.backend === 'myagent'
-        ? paths
-          ? this.myAgent().indexSelected(
-              saved.settings,
-              apiKey,
-              folder,
-              paths,
-              abort.signal,
-              report,
-            )
-          : this.myAgent().index(saved.settings, apiKey, folder, recursive, abort.signal, report)
-        : this.request(
-            this.indexer,
-            {
-              action: 'index',
-              folder,
-              recursive,
-              roots: [],
-              settings: saved.settings,
-              apiKey,
-              ...(paths ? { paths } : {}),
-            },
-            abort.signal,
-            report,
-            id,
-          )
+    const done = this.request(
+      this.indexer,
+      {
+        action: 'index',
+        folder,
+        recursive,
+        roots: [],
+        settings: saved.settings,
+        apiKey,
+        ...(paths ? { paths } : {}),
+      },
+      abort.signal,
+      report,
+      id,
+    )
     this.indexing = { owner, id, abort, done }
     void done
       .then(
@@ -576,13 +562,12 @@ export class RagService {
             ),
           }
           this.recordProgress(this.state, profileId(saved.settings))
-          if (saved.settings.backend !== 'myagent')
-            await this.request(this.reader, {
-              action: 'recover',
-              roots: [],
-              settings: saved.settings,
-              apiKey: '',
-            }).catch(() => undefined)
+          await this.request(this.reader, {
+            action: 'recover',
+            roots: [],
+            settings: saved.settings,
+            apiKey: '',
+          }).catch(() => undefined)
         },
       )
       .finally(() => {
@@ -604,22 +589,14 @@ export class RagService {
   }
   async statuses(paths: string[], verify = false): Promise<RagFileStatus[]> {
     const settings = (await this.load()).settings
-    const values =
-      settings.backend === 'myagent'
-        ? await this.myAgent().statuses(
-            settings,
-            paths,
-            verify ? await this.key(settings) : '',
-            verify,
-          )
-        : ((await this.request(this.reader, {
-            action: 'statuses',
-            roots: [],
-            settings,
-            apiKey: '',
-            paths,
-            verify,
-          })) as RagFileStatus[])
+    const values = (await this.request(this.reader, {
+      action: 'statuses',
+      roots: [],
+      settings,
+      apiKey: '',
+      paths,
+      verify,
+    })) as RagFileStatus[]
     const profile = profileId(settings)
     return values.map((value) => {
       const failure = this.failures.get(this.fileKey(value.path))
@@ -634,14 +611,6 @@ export class RagService {
   }
   async clear(folder: string): Promise<void> {
     if (this.indexing) throw new Error('Stop indexing before clearing a folder index.')
-    const settings = (await this.load()).settings
-    if (settings.backend === 'myagent') {
-      await this.myAgent().clear(settings, folder)
-      this.clearFailures(folder)
-      await this.options.onCleared?.(folder)
-      this.changed()
-      return
-    }
     await this.request(this.reader, {
       action: 'clear',
       roots: [],
@@ -657,16 +626,13 @@ export class RagService {
   async relocate(oldPath: string, newPath: string, directory: boolean): Promise<void> {
     if (this.indexing) await this.indexing.done.catch(() => undefined)
     const { settings } = await this.load()
-    if (settings.backend === 'myagent')
-      await this.myAgent().relocate(settings, oldPath, newPath, directory)
-    else
-      await this.request(this.reader, {
-        action: 'relocate',
-        relocation: { oldPath, newPath, directory },
-        roots: [],
-        settings,
-        apiKey: '',
-      })
+    await this.request(this.reader, {
+      action: 'relocate',
+      relocation: { oldPath, newPath, directory },
+      roots: [],
+      settings,
+      apiKey: '',
+    })
     this.changed()
   }
   async refreshPrepared(
@@ -697,17 +663,11 @@ export class RagService {
   async removePrepared(path: string, signal: AbortSignal): Promise<void> {
     if (this.indexing) throw new Error('Wait for active indexing before pruning search data.')
     const { settings } = await this.load()
-    if (settings.backend === 'myagent') {
-      signal.throwIfAborted()
-      if (!(await confirmedMissing(await this.options.roots(), path)))
-        throw new Error('Source deletion is not confirmed.')
-      await this.myAgent().forgetFile(settings, path)
-    } else
-      await this.request(
-        this.reader,
-        { action: 'prune', roots: [], settings, apiKey: '', paths: [path] },
-        signal,
-      )
+    await this.request(
+      this.reader,
+      { action: 'prune', roots: [], settings, apiKey: '', paths: [path] },
+      signal,
+    )
     this.changed()
   }
   async searchSelected(
@@ -722,27 +682,18 @@ export class RagService {
     if (paths.length > 256) throw new Error('Select at most 256 files for one retrieval request.')
     const roots = await this.options.roots()
     for (const path of paths) await regularFile(roots, path)
-    const result =
-      saved.settings.backend === 'myagent'
-        ? await this.myAgent().search(
-            saved.settings,
-            await this.key(saved.settings),
-            paths,
-            query,
-            signal,
-          )
-        : ((await this.request(
-            this.reader,
-            {
-              action: 'retrieve',
-              roots,
-              paths,
-              query,
-              settings: saved.settings,
-              apiKey: await this.key(saved.settings),
-            },
-            signal,
-          )) as FileSearchResult)
+    const result = (await this.request(
+      this.reader,
+      {
+        action: 'retrieve',
+        roots,
+        paths,
+        query,
+        settings: saved.settings,
+        apiKey: await this.key(saved.settings),
+      },
+      signal,
+    )) as FileSearchResult
     if (profileId((await this.load()).settings) !== profileId(saved.settings))
       throw new Error(
         'Embedding settings changed during retrieval. Retry with the current profile.',
@@ -758,48 +709,8 @@ export class RagService {
     return {
       ...result,
       localSourcesVerified: true,
-      backend: saved.settings.backend === 'myagent' ? 'myagent' : 'local-rag',
+      backend: 'local-rag',
     }
-  }
-  async toolsSelected(
-    paths: string[],
-    sessionId: string,
-    action: MyAgentToolAction,
-    payload: unknown,
-    signal: AbortSignal,
-  ): Promise<MyAgentToolResponse> {
-    const saved = await this.load()
-    if (!saved.settings.enabled || saved.settings.backend !== 'myagent') {
-      if (action !== 'catalog')
-        throw new Error(
-          'Enable the MyAgent backend in File search settings to use its document tools.',
-        )
-      return {
-        available: false,
-        disabled: true,
-        tools: [],
-        total: 0,
-        nextOffset: null,
-        sources: [],
-        warnings: [
-          'Enable the MyAgent backend in File search settings. Nawa native inspection and reviewed-table tools remain available.',
-        ],
-      }
-    }
-    const result = await this.myAgent().tools(
-      saved.settings,
-      await this.key(saved.settings),
-      paths,
-      sessionId,
-      action,
-      payload,
-      signal,
-    )
-    const current = (await this.load()).settings
-    if (!current.enabled || profileId(current) !== profileId(saved.settings))
-      throw new Error('MyAgent settings changed during tool execution. Start a new request.')
-    signal.throwIfAborted()
-    return result
   }
   stop(): void {
     this.stopped = true

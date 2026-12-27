@@ -60,14 +60,14 @@ const definitions = (regions: boolean, servers?: readonly AgentMcpServer[]) => [
   {
     name: 'mcp_list_tools',
     description:
-      'Use server "*" or omit server to list configured servers. Use an exact server name to discover live tools, resources or prompts. A query without a server searches cached tools. Leave cursor and tool empty for the first page. Use a returned cursor for another page, or tool and schemaOffset for a specific input schema.',
+      'Use server "*" to list configured servers. For a live catalog use the exact server name and leave tool and cursor empty. Follow nextCursor until complete. Request tool by exact name for its schema and follow nextSchemaOffset. Use kind search with a query for cached matches only. Resources and prompts are metadata only.',
     parameters: parameters({
       server: servers ? { type: 'string', enum: ['*', ...servers.map((s) => s.name)] } : server,
       cursor: { type: 'string' },
       tool: { type: 'string' },
       schemaOffset: { type: 'integer', minimum: 0 },
       query: { type: 'string', maxLength: 120 },
-      kind: { type: 'string', enum: ['tools', 'resources', 'prompts'] },
+      kind: { type: 'string', enum: ['tools', 'search', 'resources', 'prompts'] },
     }),
   },
   {
@@ -82,6 +82,13 @@ const definitions = (regions: boolean, servers?: readonly AgentMcpServer[]) => [
         server,
         tool: { type: 'string', minLength: 1 },
         arguments: { type: 'object', additionalProperties: true },
+        ...(servers?.some((s) => s.computer) && {
+          requireConfirmation: {
+            type: 'boolean',
+            description:
+              'Set true to request separate human review for a sensitive desktop action. This flag is handled by Nawa.',
+          },
+        }),
         ...(regions && {
           imageRegion: {
             type: 'object',
@@ -152,7 +159,7 @@ export function createGeneralAgentHostTools(
     trackMcp?: (client: GeneralAgentMcpClient) => void
     borrowMcp?: ConstructorParameters<typeof GeneralAgentMcpClient>[3]
   } = {},
-): NonNullable<PiTurn['hostTools']> & { close(): Promise<void> } {
+): NonNullable<PiTurn['hostTools']> & { close(): Promise<void>; resetComputerEvidence(): void } {
   let client: GeneralAgentMcpClient | undefined
   let pendingClient: Promise<GeneralAgentMcpClient> | undefined
   let closed = false
@@ -184,6 +191,9 @@ export function createGeneralAgentHostTools(
   const nativeNames = new Set(native?.definitions.map((tool) => tool.name) ?? [])
   return {
     definitions: registry.list(),
+    resetComputerEvidence() {
+      client?.resetComputerEvidence()
+    },
     async execute({ id, name, input }, signal) {
       signal.throwIfAborted()
       if (closed) throw new Error('General Agent tools expired when their task finished.')
@@ -250,17 +260,30 @@ export function createGeneralAgentHostTools(
             // Some providers fill every optional field, even on first-page discovery.
             const cursor = input.cursor === '' ? undefined : (input.cursor as string | undefined)
             const tool = input.tool === '' ? undefined : (input.tool as string | undefined)
-            if (input.server === undefined || input.server === '*') {
+            const target = input.server === '*' ? undefined : (input.server as string | undefined)
+            const query = typeof input.query === 'string' ? input.query.trim() : ''
+            if (input.kind === 'search' || (input.server === undefined && query)) {
+              if (!query || tool || input.schemaOffset)
+                throw new Error('Supply a search query without a tool or schema offset.')
+              const start = cursor?.match(/^search:(\d+)$/)
+              if (cursor && !start) throw new Error('Invalid MCP search cursor.')
+              const offset = Number(start?.[1] ?? 0)
+              const matches = mcp.searchTools(query, target)
+              if (!Number.isSafeInteger(offset) || offset > matches.length)
+                throw new Error('Invalid MCP search offset.')
+              const more = offset + 12 < matches.length
+              return JSON.stringify({
+                source: 'cache',
+                matches: matches.slice(offset, offset + 12),
+                total: matches.length,
+                complete: !more,
+                ...(more && { nextCursor: 'search:' + (offset + 12) }),
+                hint: 'Cached matches only. Check the live catalog before concluding a tool is unavailable.',
+              })
+            }
+            if (!target) {
               if (cursor !== undefined || tool !== undefined || (input.schemaOffset ?? 0) !== 0)
                 throw new Error('Supply the server name to look up tools or use a cursor.')
-              if (
-                input.server === undefined &&
-                typeof input.query === 'string' &&
-                input.query.trim()
-              ) {
-                const matches = mcp.searchTools(input.query)
-                if (matches.length) return JSON.stringify(matches)
-              }
               const servers = mcp.listServers()
               return JSON.stringify(
                 servers.length

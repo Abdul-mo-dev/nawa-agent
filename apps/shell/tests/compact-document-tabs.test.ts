@@ -145,6 +145,31 @@ it('includes the Settings tab in keyboard navigation and routes its close action
   expect(onClose).toHaveBeenCalledOnce()
 })
 
+it('includes the General Agent tab in keyboard navigation and routes its close action', async () => {
+  const onActivate = vi.fn(),
+    onClose = vi.fn(),
+    settings = vi.fn()
+  await act(async () =>
+    root.render(
+      createElement(TabBar, {
+        agentTab: { active: true, label: 'General agent', onActivate, onClose },
+        settingsTab: { active: false, onActivate: settings, onClose: vi.fn() },
+      }),
+    ),
+  )
+  const agent = host.querySelector<HTMLElement>('[data-testid="shell-agent-tab"]')!
+  expect(agent.getAttribute('aria-selected')).toBe('true')
+  expect(agent.getAttribute('aria-label')).toBe('General agent')
+  expect(agent.getAttribute('aria-controls')).toBe('shell-agent-page')
+  expect(agent.querySelector('.tab-title')?.textContent).toBe('General agent')
+  key(agent, 'ArrowRight')
+  expect(settings).toHaveBeenCalledOnce()
+  key(agent, 'Enter')
+  expect(onActivate).toHaveBeenCalledOnce()
+  act(() => agent.querySelector<HTMLButtonElement>('.tab-close')!.click())
+  expect(onClose).toHaveBeenCalledOnce()
+})
+
 it('keeps inline rename available from the file tab with F2', async () => {
   await act(async () => root.render(createElement(TabBar)))
   const file = host.querySelector<HTMLElement>('.tab-document')!

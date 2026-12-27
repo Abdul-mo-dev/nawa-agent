@@ -27,6 +27,7 @@ const key = (value: AgentDraftSettings | undefined) =>
     value.options.projectInstructions,
     value.options.approvalMode,
     value.options.execution,
+    value.options.computerModelId,
     value.options.skillIds,
     value.resources && [
       'opened' in value.resources,

@@ -544,13 +544,7 @@ test('Pi selected-resource adapter exposes shared read skills and denies unselec
   )
   try {
     const names = host.definitions.map((tool) => tool.name)
-    for (const name of [
-      'list_files',
-      'search_contents',
-      'inspect_file',
-      'query_sql',
-      'discover_knowledge_tools',
-    ])
+    for (const name of ['list_files', 'search_contents', 'inspect_file', 'query_sql'])
       assert.ok(names.includes(name), name)
     for (const name of ['prepare_data', 'propose_table_policy', 'export_sqlite', 'update_file'])
       assert.ok(!names.includes(name), name)

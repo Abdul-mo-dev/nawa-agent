@@ -56,62 +56,7 @@ Result receipts retain executed SQL, parameters, source versions and available p
 
 When a source changes, prepare/refresh it again before reusing results. Unavailable files and unresolved tables must be named; a calculation over the Ready subset must not be presented as complete coverage of the selection. Selecting a folder never grants the chat access to all children.
 
-## 3. Optional MyAgent analysis
-
-See [MyAgent connection and indexing setup](MYAGENT_RAG.md) for full configuration instructions.
-
-1. Start a compatible MyAgent.Server and ensure its configured shared folders include the source files.
-2. In **Settings → Knowledge → Advanced embedding settings**, select MyAgent, configure the server URL and service API key, and enable/test/save the connection. Optional server administration lives under **Settings → Integrations → MyAgent server (optional)**.
-3. For text classification, also configure MyAgent's model/provider under the model settings. Nawa's chat model does not configure the server's classification model.
-4. Select individual files in the main panel and click **Index** at the top of chat. It starts embeddings through the saved search connection and separately prepares supported tables for native analysis using the saved approval mode.
-5. Hover or focus the files' Search and Analysis icons to check progress and readiness. Click Index again for changed or failed files. Additional retry and table-review controls are in the main file panel’s **More actions**.
-6. Keep the intended files selected and ask in Chat. Nawa native table approval is not required for ordinary MyAgent SQL.
-
-```mermaid
-flowchart TD
-    START["Start MyAgent and configure shared folders"] --> SETUP["Settings > Knowledge<br/>Save enabled MyAgent connection"]
-    SETUP --> FILES["Main file panel<br/>Select individual files"]
-    FILES --> CHECK["Check selected files"]
-    CHECK --> READY{"Current index verified?"}
-    READY -->|No| CONSENT["Click Index in chat"]
-    CONSENT --> CHECK
-    READY -->|Yes| ASK["Ask in Chat"]
-    ASK --> KIND{"Question type"}
-    KIND -->|Counts, groups or joins| CAT["spreadsheet_catalog_search"]
-    CAT --> SQL["Describe schema if needed<br/>spreadsheet_query_sql"]
-    SQL --> NUM["Answer with indexed-row coverage<br/>and extraction policies"]
-    KIND -->|Meaning-based text categories| MODEL["Configure MyAgent classification model"]
-    MODEL --> DESCRIBE["spreadsheet_describe_dataset<br/>Choose text and grouping columns"]
-    DESCRIBE --> CLASSIFY["spreadsheet_analyze_text<br/>Classify eligible rows and save analysisId"]
-    CLASSIFY --> SAVED["spreadsheet_analysis_list / query<br/>Reuse labels, counts and evidence"]
-    CLASSIFY --> PAUSE["If interrupted: retain analysisId"]
-    PAUSE --> RESUME["Resume compatible saved analysis"]
-    RESUME --> CLASSIFY
-    NUM --> CHANGE{"Source changed or reindexed?"}
-    SAVED --> CHANGE
-    CHANGE -->|Yes| CHECK
-    CHANGE -->|No| FOLLOWUP["Ask a follow-up within the same file scope"]
-```
-
-### Spreadsheet SQL
-
-Example: “Using MyAgent, count distinct nonempty employee IDs in the selected workbook and group them by department. Report blanks, duplicate IDs and any import truncation.”
-
-MyAgent runs read-only SQL over server-indexed tables. It supports exploratory filters, groups and joins without Nawa's explicit review step. Results can include hidden rows and saved formula caches, and numeric columns may use floating point. Neither engine recalculates workbook formulas.
-
-Check whether extraction limits truncated input rows or columns. A complete SQL aggregate covers the indexed table, which may be smaller than the original workbook. Output truncation limits displayed results; it is separate from input truncation.
-
-### Text classification
-
-Example: “Classify every eligible description in the selected support-ticket workbook as Billing, Login, Delivery or Other. Count categories by department and show uncertain rows with source quotes.”
-
-The assistant describes the dataset, chooses the text column, starts `spreadsheet_analyze_text`, then queries the saved `analysisId`. Categories can be supplied by you or discovered from a sample. Classification processes eligible rows in batches and saves derived labels on MyAgent; it does not edit the workbook.
-
-Ask for eligible, processed, blank, uncertain and failed-row counts. A completed analysis should account for all eligible rows with no failed rows. A category-discovery sample can miss rare categories, and model labels still require judgment. For multi-label analyses, category percentages can exceed 100% in total.
-
-Use follow-up prompts such as “Show uncertain rows with verbatim evidence” or “Resume the saved analysis.” Interrupted progress can be resumed through its `analysisId`; resume is an explicit request, not automatic background continuation. New classification criteria or changed source revisions require a new compatible analysis.
-
-## 4. Refresh, verify and troubleshoot
+## 3. Refresh, verify and troubleshoot
 
 Before accepting an answer, check the engine used, selected-file coverage, row population, filters, units, formula warnings and source references. Count records with analytical tools; retrieved search hits or preview rows cannot establish a whole-file total.
 
@@ -123,7 +68,6 @@ Before accepting an answer, check the engine used, selected-file coverage, row p
 | Approval asks for confirmation again                    | A policy edit cleared it. Select the confirmation checkbox after the final edit.                                                                                                                                                                                      |
 | Approval stays disabled while idle                      | Restart Nawa with the current build. The current review UI disables approval only during validation.                                                                                                                                                                  |
 | `Cannot find module ... worker-*.js`                    | Restart Nawa from a complete current build so its main process and worker artifacts belong to the same build. Retry the operation.                                                                                                                                    |
-| MyAgent reports **Needs indexing** or **Needs refresh** | Select the files and click **Index** at the top of chat.                                                                                                                                                                                                              |
 | SQL totals differ from native totals                    | Compare grain, boundaries, hidden rows, exclusions, formula-cache policy, import limits and numeric types.                                                                                                                                                            |
 | Classification is interrupted                           | List saved analyses and resume the compatible `analysisId`; inspect failed and uncertain rows.                                                                                                                                                                        |
 | A source file changes                                   | Files prepared through selected-file Index refresh automatically after saving settles. Other imports need a manual refresh. Newly imported native generations must be validated under the saved approval mode; do not reuse stale receipts or classification results. |
@@ -134,5 +78,3 @@ Selecting a folder, importing it, or indexing it never authorizes Chat to read a
 
 - [Native import and table-review UI](../apps/shell/src/renderer/src/analytics/AnalyticsToolbar.tsx)
 - [Native analysis tools and calculation rules](../apps/shell/src/renderer/src/analytics/skill.ts)
-- [MyAgent tool routing and usage rules](../apps/shell/src/renderer/src/rag/myagent-skill.ts)
-- [MyAgent connection, indexing and source freshness](MYAGENT_RAG.md)

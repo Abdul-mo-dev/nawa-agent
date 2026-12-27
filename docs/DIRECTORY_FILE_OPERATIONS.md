@@ -37,4 +37,4 @@ npm run build -w @nawa/shell
 
 Verified on 2026-09-28: 107 tests passed across eight focused shell suites, including 21 filesystem tests. The activity browser harness passed all new action/approval scenarios and existing directory-chat scenarios. Shell type checking, the production build and `git diff --check` passed. The browser used synthetic provider/IPC responses; filesystem behavior was exercised separately against real temporary files. No real user documents were changed.
 
-Restart Nawa to load the updated main process, preload and renderer. No MyAgent server update is required. Case-only renames, folder rename/move/copy, and unbounded batch operations are outside this implementation.
+Restart Nawa to load the updated main process, preload and renderer. Case-only renames, folder rename/move/copy, and unbounded batch operations are outside this implementation.

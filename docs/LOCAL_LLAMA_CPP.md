@@ -29,8 +29,8 @@ This is a conservative starting profile for the supplied Q4_K_M model and llama.
 Run this in PowerShell when starting your server. An existing server on port 8082 must first be stopped through the application or terminal that owns it.
 
 ```powershell
-$llamaServer = 'C:\Users\abdul\AppData\Roaming\MyAgent\llamabinaries\b10107_llama-b10107-bin-win-cuda-12.4-x64\llama-server.exe'
-$chatModel = 'C:\Users\abdul\AppData\Roaming\MyAgent\server\models\InternScience\Agents-A1-4B-Q4_K_M-GGUF\Agents-A1-4B-Q4_K_M.gguf'
+$llamaServer = 'C:\llama.cpp\llama-server.exe'
+$chatModel = 'C:\models\Agents-A1-4B-Q4_K_M.gguf'
 $llamaArgs = @(
     '--host', '127.0.0.1', '--port', '8082',
     '--alias', 'Agent-A1-4B', '-m', $chatModel,
@@ -85,7 +85,7 @@ The chat model and embedding model are separate. Configure a suitable embedding 
 
 On a 4 GB GPU, prefer running the embedding server on the CPU (`-ngl 0`) to avoid having two models compete for GPU memory. Test embedding requests in Knowledge settings; the embedding model's pooling and query/document prefixes must match that model. See [Local knowledge](LOCAL_KNOWLEDGE.md) for setup and format coverage.
 
-Native table preparation and analytical queries can work without embeddings or MyAgent.Server. Retrieval locates relevant passages; direct readers verify exact saved content; native analytical queries establish numerical results. See the [selected-files question-to-answer flow](SELECTED_FILES_CHAT_FLOW.md).
+Native table preparation and analytical queries can work without embeddings. Retrieval locates relevant passages; direct readers verify exact saved content; native analytical queries establish numerical results. See the [selected-files question-to-answer flow](SELECTED_FILES_CHAT_FLOW.md).
 
 ## Verification in this workspace
 

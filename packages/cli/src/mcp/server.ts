@@ -97,7 +97,17 @@ export async function createMcpServer(
   const typed = opts.compactSchemas ? undefined : await (typedSchemas ??= loadTypedSchemas())
   const server = new McpServer(
     { name: 'Nawa', version: VERSION },
-    { instructions: remote ? remoteInstructions(ctx.transfer?.baseUrl ?? '') : INSTRUCTIONS },
+    {
+      instructions: [
+        'Nawa CLI file tools over ' +
+          (remote ? 'HTTP' : 'stdio') +
+          '. ' +
+          (typed
+            ? 'Typed operation schemas are enabled.'
+            : 'Compact schemas are enabled. Consult the operation guides before constructing edits.'),
+        remote ? remoteInstructions(ctx.transfer?.baseUrl ?? '') : INSTRUCTIONS,
+      ].join('\n'),
+    },
   )
 
   for (const tool of resolveTools(registry)) {

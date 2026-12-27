@@ -142,6 +142,7 @@ export function directoryToolAllowed(
     return name !== 'merge_attached_workbooks' || workflow.sources.length > 0
   if (name === 'read_attachment') return workflow.sources.length > 0
   if (MEDIA_TOOLS.has(name)) return workflow.network && workflow.media
+  if (kind === 'html' && name === 'search_images') return workflow.network
   if (NETWORK_TOOLS.has(name)) return workflow.network
   return false
 }
@@ -151,5 +152,21 @@ export function directoryTools(
   tools: AgentToolDef[],
   workflow?: DirectoryWorkflowOptions,
 ): AgentToolDef[] {
-  return tools.filter((tool) => directoryToolAllowed(kind, mode, tool.name, workflow))
+  const available = tools.filter((tool) => directoryToolAllowed(kind, mode, tool.name, workflow))
+  if (kind !== 'slides') return available
+  return available.map((tool) => {
+    if (tool.name === 'image_search')
+      return {
+        ...tool,
+        description:
+          'Search slide imagery. Returns candidate image URLs for deck generation. Direct image insertion is unavailable in staged editing.',
+      }
+    if (tool.name === 'generate_image')
+      return {
+        ...tool,
+        description:
+          'Generate imagery for deck generation. Returns a URL. Direct image insertion and replacement are unavailable in staged editing.',
+      }
+    return tool
+  })
 }

@@ -164,40 +164,25 @@ describe('Settings → Integrations', () => {
     return { manageMcp, pickComputerApp }
   }
 
-  it('installs both recommendations with separate grants after the user chooses an app', async () => {
+  it('offers three modes with Cua first and installs foreground control only when selected', async () => {
     const { manageMcp } = computerSettings()
     await openIntegrations({ status: async () => baseStatus() })
-    await click(buttonWithText('Install recommended engines'))
-    const skills = Array.from(host.querySelectorAll<HTMLLabelElement>('label')).filter((label) =>
-      label.textContent?.includes('Use skill'),
+    const buttons = Array.from(
+      host.querySelectorAll<HTMLButtonElement>('.set-computer-engine button'),
     )
-    expect(skills).toHaveLength(2)
-    expect(skills[0].textContent).toContain('Desktop Automation')
-    expect(skills[1].textContent).toContain('Browser Automation')
-    await click(skills[1].querySelector('input')!)
-    expect(buttonWithText('Install and launch')?.disabled).toBe(true)
-    await click(buttonWithText('Choose application'))
-    await click(buttonWithText('Install and launch'))
-    expect(manageMcp.mock.calls.map(([input]) => input)).toEqual([
-      {
-        action: 'setupComputer',
-        name: 'cua-driver',
-        autoLaunch: true,
-        computer: {
-          engine: 'cua',
-          limit: 50,
-          background: true,
-          apps: ['C:/Apps/Editor.exe'],
-          skill: true,
-        },
-      },
-      {
-        action: 'setupComputer',
-        name: 'playwright',
-        autoLaunch: true,
-        computer: { engine: 'playwright', limit: 50, background: false, apps: [], skill: false },
-      },
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Set up Cua Driver',
+      'Set up DeskDive',
+      'Set up Playwright',
     ])
+    await click(buttons[1])
+    await click(buttonWithText('Install and launch'))
+    expect(manageMcp).toHaveBeenCalledExactlyOnceWith({
+      action: 'setupComputer',
+      name: 'deskdive',
+      autoLaunch: true,
+      computer: { engine: 'deskdive', limit: 50, background: false, apps: [], skill: true },
+    })
   })
 
   it('lets an existing installation opt into a skill without enabling or launching its server', async () => {
@@ -215,41 +200,14 @@ describe('Settings → Integrations', () => {
     })
   })
 
-  it('leaves existing recommendations alone even if disabled', async () => {
-    const { manageMcp, pickComputerApp } = computerSettings(['cua-driver'])
+  it('sets up the browser independently of disabled desktop engines', async () => {
+    const { manageMcp, pickComputerApp } = computerSettings(['deskdive'])
     await openIntegrations({ status: async () => baseStatus() })
-    await click(buttonWithText('Install recommended engines'))
+    await click(host.querySelector<HTMLButtonElement>('[aria-label="Set up Playwright"]')!)
     await click(buttonWithText('Install and launch'))
     expect(pickComputerApp).not.toHaveBeenCalled()
     expect(manageMcp).toHaveBeenCalledTimes(1)
     expect(manageMcp).toHaveBeenCalledWith(expect.objectContaining({ name: 'playwright' }))
-  })
-
-  it('stops a recommended installation if the first setup fails', async () => {
-    const { manageMcp } = computerSettings()
-    manageMcp.mockRejectedValueOnce(new Error('General Agent MCP configuration: Launch cancelled.'))
-    await openIntegrations({ status: async () => baseStatus() })
-    await click(buttonWithText('Install recommended engines'))
-    await click(buttonWithText('Choose application'))
-    await click(buttonWithText('Install and launch'))
-    expect(manageMcp).toHaveBeenCalledTimes(1)
-    expect(host.textContent).toContain('Launch cancelled.')
-  })
-
-  it('uses managed HCU by default on Windows without asking for an executable', async () => {
-    const { manageMcp, pickComputerApp } = computerSettings()
-    await openIntegrations({ status: async () => baseStatus() })
-    await click(
-      host.querySelector<HTMLButtonElement>('[aria-label="Set up Microsoft Hybrid Computer Use"]')!,
-    )
-    await click(buttonWithText('Install and launch'))
-    expect(pickComputerApp).not.toHaveBeenCalled()
-    expect(manageMcp).toHaveBeenCalledWith({
-      action: 'setupComputer',
-      name: 'hybrid-computer-use',
-      autoLaunch: true,
-      computer: { engine: 'hcu', background: false, apps: [], limit: 50, skill: true },
-    })
   })
 
   it('requires an application grant for Cua and submits a bounded setup from Settings', async () => {

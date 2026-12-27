@@ -1,7 +1,8 @@
+import { permitsTool } from './computer-use'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { GeneralAgentMcpClient } from './mcp-client'
+import { GeneralAgentMcpClient, type McpCatalog } from './mcp-client'
 import type { AgentMcpServer } from './mcp-config'
 
 type LocalServer = Extract<AgentMcpServer, { command: string }>
@@ -25,8 +26,24 @@ function connectionSettings<T extends { computer?: AgentMcpServer['computer'] }>
 }
 
 function sameServer(a: LocalServer, b: LocalServer) {
-  const { autoLaunch: _a, allowedTools: _ta, revision: _ra, catalog: _ca, ...left } = a
-  const { autoLaunch: _b, allowedTools: _tb, revision: _rb, catalog: _cb, ...right } = b
+  const {
+    autoLaunch: _a,
+    visionUnavailable: _va,
+    allowedTools: _ta,
+    revision: _ra,
+    catalog: _ca,
+    catalogComplete: _cca,
+    ...left
+  } = a
+  const {
+    autoLaunch: _b,
+    visionUnavailable: _vb,
+    allowedTools: _tb,
+    revision: _rb,
+    catalog: _cb,
+    catalogComplete: _ccb,
+    ...right
+  } = b
   return isDeepStrictEqual(
     structuredClone(connectionSettings(left)),
     structuredClone(connectionSettings(right)),
@@ -44,19 +61,17 @@ export class ManualMcpSessions {
   private readonly current = new Map<string, AgentMcpServer>()
   private readonly leases = new Map<string, GeneralAgentMcpClient>()
   private readonly desktop = new Map<string, GeneralAgentMcpClient>()
-  readonly catalog = new Map<
-    string,
-    { tools: { name: string; description?: string }[]; checked: number }
-  >()
+  readonly catalog = new Map<string, McpCatalog>()
   readonly diagnostics = new Map<string, string>()
 
   snapshot(servers: AgentMcpServer[]) {
     return servers.map((server) => ({
       ...server,
       revision: this.epochs.get(server.name) ?? 0,
+      catalogComplete: this.catalog.get(server.name)?.complete,
       catalog: this.catalog
         .get(server.name)
-        ?.tools.filter((tool) => !server.allowedTools || server.allowedTools.includes(tool.name)),
+        ?.tools.filter((tool) => permitsTool(server, tool.name)),
     }))
   }
 
@@ -89,6 +104,11 @@ export class ManualMcpSessions {
     return [...owners]
   }
 
+  private invalidate(name: string) {
+    this.catalog.delete(name)
+    for (const client of this.tasks.keys()) client.invalidateCatalog(name)
+  }
+
   track(
     client: GeneralAgentMcpClient,
     chat: string,
@@ -97,20 +117,50 @@ export class ManualMcpSessions {
   ) {
     const task = { chat, servers: new Set(servers.map((server) => server.name)) }
     this.tasks.set(client, task)
-    client.onCatalog = (server, tools, reset) => {
-      if (server.allowedTools || server.revision !== (this.epochs.get(server.name) ?? 0)) return
-      if (!this.tasks.has(client)) return
-      const previous = reset ? [] : (this.catalog.get(server.name)?.tools ?? [])
-      this.catalog.set(server.name, {
-        checked: Date.now(),
-        tools: [
-          ...previous,
-          ...tools.map((tool) => ({
-            name: tool.name,
-            description: tool.description?.slice(0, 300),
-          })),
-        ].slice(0, 512),
-      })
+    client.onCatalog = (server, catalog) => {
+      if (server.revision !== (this.epochs.get(server.name) ?? 0) || !this.tasks.has(client)) return
+      if (!catalog) this.invalidate(server.name)
+      else if (!server.allowedTools && !server.visionUnavailable)
+        this.catalog.set(server.name, catalog)
+    }
+    client.availability = (server) => {
+      const name = server.name,
+        session = this.sessions.get(name)
+      if (session?.conversation && session.conversation !== chat)
+        return {
+          availability: 'another-conversation',
+          reason:
+            'This session belongs to another conversation. Stop it in Settings before switching.',
+        }
+      if (this.leases.has(name) && this.leases.get(name) !== client)
+        return {
+          availability: 'busy',
+          reason: 'Another task is using this session. Wait for it to finish.',
+        }
+      if (
+        server.desktop &&
+        !server.computer?.background &&
+        [...this.desktop.values()].some((owner) => owner !== client)
+      )
+        return {
+          availability: 'busy',
+          reason: 'Another task reserves the foreground desktop. Wait for the task to finish.',
+        }
+      if (client.shareConnection(name) || this.running(name)) return { availability: 'connected' }
+      if ('command' in server && server.autoLaunch === false)
+        return {
+          availability: 'launch-required',
+          launchRequired: 'Start this server in Settings before using its tools.',
+        }
+      return { availability: 'on-demand' }
+    }
+    client.onControl = (server) => {
+      if (!server.desktop || server.computer?.background) return
+      if (!this.tasks.has(client) || (server.revision ?? 0) !== (this.epochs.get(server.name) ?? 0))
+        throw new Error('Server was stopped or changed. Start a new task.')
+      if ([...this.desktop.values()].some((owner) => owner !== client))
+        throw new Error('Another task controls the desktop. Wait for it to finish.')
+      this.desktop.set(server.name, client)
     }
     client.onComputerConnected = () => this.onComputerChange?.()
     client.onAcquire = async (server, signal) => {
@@ -128,11 +178,6 @@ export class ManualMcpSessions {
         throw new Error('This session is in use by another task.')
       if ('command' in server && server.autoLaunch === false && !this.running(name))
         throw new Error('Launch this server in Settings first.')
-      if (server.desktop && !server.computer?.background) {
-        if ([...this.desktop.values()].some((owner) => owner !== client))
-          throw new Error('Another task controls the desktop. Wait for it to finish.')
-        this.desktop.set(name, client)
-      }
       if (
         !('command' in server) ||
         (!session && server.scope !== 'conversation' && server.scope !== 'shared')
@@ -169,11 +214,22 @@ export class ManualMcpSessions {
   }
 
   computerStatus() {
+    // Idle conversation sessions keep their owner but must release the global Esc key.
+    const active = [...this.tasks.keys()]
     return [...this.current.values()]
       .filter(
-        (server) => (server.desktop || server.computer) && this.owners(server.name).length > 0,
+        (server) =>
+          (server.desktop || server.computer) &&
+          active.some((client) => client.shareConnection(server.name)),
       )
       .map((server) => server.name)
+  }
+
+  async deskDiveSupervision() {
+    for (const [name, client] of this.desktop) {
+      if (this.current.get(name)?.computer?.engine === 'deskdive')
+        return client.deskDiveSupervision(name).catch(() => undefined)
+    }
   }
 
   async stopComputer() {
@@ -241,17 +297,18 @@ export class ManualMcpSessions {
     this.sessions.set(server.name, entry)
     entry.ready = (async () => {
       try {
-        let page = await client.listTools(server.name, undefined, signal)
-        if (server.computer) {
-          for (let i = 1; !page.tools.length && page.nextCursor && i < 32; i++)
-            page = await client.listTools(server.name, page.nextCursor, signal)
-          if (!page.tools.length) throw new Error('No compatible computer-use tools found.')
+        client.onCatalog = (_, catalog) => {
+          if (!catalog && this.sessions.get(server.name) === entry) this.invalidate(server.name)
         }
-        if (!server.allowedTools)
-          this.catalog.set(server.name, {
-            tools: page.tools.map(({ name, description }) => ({ name, description })),
-            checked: Date.now(),
-          })
+        const catalog = await client.inventory(server.name, signal)
+        if (server.computer && !catalog.tools.length)
+          throw new Error('No compatible computer-use tools found.')
+        if (
+          !server.allowedTools &&
+          !server.visionUnavailable &&
+          this.sessions.get(server.name) === entry
+        )
+          this.catalog.set(server.name, catalog)
         if (this.sessions.get(server.name) !== entry) throw new Error('Launch cancelled.')
         entry.running = true
       } catch (error) {

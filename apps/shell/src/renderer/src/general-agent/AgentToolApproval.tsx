@@ -178,7 +178,7 @@ export function AgentToolApproval({
   approval: AgentApproval
   cwd: string
   disabled?: boolean
-  onDecision: (allow: boolean, repeat?: boolean, reviewed?: number[]) => void
+  onDecision: (allow: boolean, repeat?: boolean | 'computer', reviewed?: number[]) => void
   onError: (message: string) => void
 }) {
   const { lang } = useI18n()
@@ -238,6 +238,35 @@ export function AgentToolApproval({
           <pre className="pi-approval-target" dir="ltr" aria-label={ux[action.label]}>
             {action.target}
           </pre>
+        )}
+        {approval.foreground && (
+          <p>
+            <strong>{computerLabels[lang].foregroundNotice}</strong>
+          </p>
+        )}
+        {approval.desktopAccess && (
+          <div className="pi-desktop-grant">
+            <strong>
+              <bdi>{visibleText(approval.desktopAccess.server)}</bdi>
+            </strong>
+            <p>
+              {computerLabels[lang].controlNotice.replace(
+                '{limit}',
+                String(approval.desktopAccess.limit),
+              )}
+            </p>
+            <p>
+              {computerLabels[lang].stop} · <kbd dir="ltr">{approval.desktopAccess.shortcut}</kbd>
+            </p>
+            <button
+              type="button"
+              className="ex-secondary"
+              disabled={disabled}
+              onClick={() => onDecision(true, 'computer')}
+            >
+              {computerLabels[lang].allowTask}
+            </button>
+          </div>
         )}
         {!Object.hasOwn(connectedActions, approval.tool) &&
           !['readHistory', 'otherChats', 'semanticHistory'].includes(action.label) && (

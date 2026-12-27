@@ -3,8 +3,7 @@ export const RAG_CHANNEL = 'nawa:rag:v1'
 export const RAG_CHANGED = 'nawa:rag:changed'
 export type RagState = 'not-indexed' | 'embedding' | 'embedded' | 'stale' | 'failed' | 'unavailable'
 export interface RagSettings {
-  backend: 'native' | 'local' | 'myagent'
-  serverUrl: string
+  backend: 'native' | 'local'
   enabled: boolean
   baseUrl: string
   model: string
@@ -25,7 +24,6 @@ export interface RagSettings {
 }
 export const DEFAULT_RAG_SETTINGS: RagSettings = {
   backend: 'local',
-  serverUrl: 'http://127.0.0.1:5187',
   enabled: false,
   baseUrl: 'http://127.0.0.1:8081/v1',
   model: '',
@@ -59,7 +57,7 @@ export interface RagFileStatus {
   warnings?: string[]
   partial?: boolean
   verified?: boolean
-  /** Native format catalog. External MyAgent adapters may have different support. */
+  /** Formats supported by the native indexer. */
   unsupported?: boolean
 }
 export interface RagProgress {

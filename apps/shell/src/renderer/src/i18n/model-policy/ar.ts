@@ -27,6 +27,12 @@ export const ar = {
   'API output parameter': 'معلمة حد الإخراج',
   Automatic: 'تلقائي',
   'Test image understanding': 'اختبار فهم الصور',
+  'Image understanding passed.': 'نجح اختبار فهم الصور.',
+  'Image understanding was not verified.': 'تعذر التحقق من فهم الصور.',
+  'Image understanding has not been tested for this configuration.':
+    'لم يُختبر فهم الصور بهذا الإعداد بعد.',
+  'Click Save to use this vision setting in new tasks.':
+    'انقر على «حفظ» لاستخدام إعداد الرؤية هذا في المهام الجديدة.',
   No: 'لا',
   Yes: 'نعم',
   'Advanced model settings': 'إعدادات النموذج المتقدمة',

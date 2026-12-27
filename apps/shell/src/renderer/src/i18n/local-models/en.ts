@@ -71,8 +71,7 @@ export const en = {
   profiles: 'Local profiles',
   engine: 'Engine',
   models: 'Models',
-  intro:
-    'Run local chat and embedding models with llama.cpp. MyAgent remains a separate integration.',
+  intro: 'Run local chat and embedding models with llama.cpp.',
   executable: 'llama-server executable',
   browse: 'Browse',
   save: 'Save profiles',

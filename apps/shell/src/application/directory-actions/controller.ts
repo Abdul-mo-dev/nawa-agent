@@ -1,7 +1,6 @@
 import { directoryImportGuidance } from '../../shared/file-capabilities'
 // Modified for Nawa: product branding and upgrade compatibility.
 import type { FileSearchResult } from '../../shared/file-search-api'
-import type { MyAgentToolResponse } from '../../shared/myagent-tools-api'
 import type { AnalyticsReadAction, AnalyticsResult } from '../../shared/analytics-api'
 import type { WorkflowController } from './workflow-controller'
 import {
@@ -43,33 +42,6 @@ import { isWithin, pathKey } from '../../shared/resource-paths'
 import { agentPolicyOf, type AiSettings } from '@nawa/ai-provider/browser'
 import type { ApprovalView } from '../../shared/agent-run-contracts'
 export type { ApprovalView } from '../../shared/agent-run-contracts'
-
-function citationExcerpt(content: string): string {
-  try {
-    const parsed = JSON.parse(content),
-      rows = parsed.result?.Rows ?? parsed.Rows ?? parsed.rows
-    if (Array.isArray(rows))
-      return (
-        rows
-          .slice(0, 8)
-          .map((row) =>
-            row && typeof row === 'object'
-              ? Object.entries(row)
-                  .slice(0, 8)
-                  .map(
-                    ([key, value]) =>
-                      `${key}: ${typeof value === 'object' ? JSON.stringify(value) : value}`,
-                  )
-                  .join(' · ')
-              : String(row),
-          )
-          .join('\n') + (rows.length > 8 ? '\n[Excerpt: first 8 rows]' : '')
-      )
-  } catch {
-    /* Document excerpts can be ordinary text. */
-  }
-  return content
-}
 
 function actionFingerprint(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value)
@@ -132,7 +104,6 @@ export class DirectoryActionClient {
   private child: AgentLoop | null = null
   private stopWorkflowPoll: (() => void) | null = null
   private cancelled = false
-  private catalogCache = new Map<string, Promise<MyAgentToolResponse>>()
   private abortChild: (() => void) | null = null
   private citations = new Map<string, DirectoryCitation>()
   private receipts: DirectoryCommit[] = []
@@ -165,7 +136,6 @@ export class DirectoryActionClient {
   cancel(): void {
     this.cancelled = true
     this.options.approvals.cancel()
-    this.catalogCache.clear()
     this.stopWorkflowPoll?.()
     this.stopWorkflowPoll = null
     this.options.workflow?.clear()
@@ -257,68 +227,6 @@ export class DirectoryActionClient {
         hit.chunks = [{ citation: citation.id, locator: citation.locator, text }]
       }
     }
-    return result
-  }
-  async myAgentTools(
-    action: 'catalog' | 'execute',
-    payload: unknown,
-  ): Promise<MyAgentToolResponse> {
-    const execute = this.options.api.myAgentTools
-    if (!execute) throw new Error('MyAgent tool bridge unavailable. Rebuild and restart Nawa.')
-    const run = await this.run()
-    this.check()
-    const key =
-      action === 'catalog' && payload && typeof payload === 'object'
-        ? JSON.stringify(
-            Object.fromEntries(Object.entries(payload).sort(([a], [b]) => a.localeCompare(b))),
-          )
-        : null
-    let pending = key ? this.catalogCache.get(key) : undefined
-    const cacheHit = !!pending
-    if (!pending) {
-      pending = execute(run, action, payload)
-      if (key) {
-        if (this.catalogCache.size >= 32)
-          this.catalogCache.delete(this.catalogCache.keys().next().value!)
-        this.catalogCache.set(key, pending)
-        void pending.catch(() => {
-          if (this.catalogCache.get(key) === pending) this.catalogCache.delete(key)
-        })
-      }
-    }
-    const result = structuredClone(await pending)
-    if (cacheHit && 'tools' in result) {
-      result.cacheHit = true
-      result.diagnostics = { httpRequests: 0, durationMs: 0 }
-    }
-    if (key && 'available' in result && !result.available) this.catalogCache.delete(key)
-    this.check()
-    if ('succeeded' in result && result.succeeded && result.sources[0]) {
-      this.addEvidence({
-        path: result.sources[0].path,
-        sourceHash: result.sources[0].contentHash,
-        sourcePaths: result.sources.map((source) => source.path),
-        text: JSON.stringify({
-          tool: result.tool,
-          sources: result.sources,
-          content: result.content,
-          warnings: result.warnings,
-          coverage: result.coverage,
-        }),
-      })
-    }
-    if ('succeeded' in result && result.succeeded)
-      Object.assign(result, {
-        citations: result.sources.slice(0, 32).map((source) =>
-          this.addCitation({
-            id: `RAG:${crypto.randomUUID()}`,
-            path: source.path,
-            sourceHash: source.contentHash,
-            locator: result.tool,
-            excerpt: citationExcerpt(result.content),
-          }),
-        ),
-      })
     return result
   }
   async readFile(path: string, offset = 0, maxChars = 12000) {
@@ -754,7 +662,6 @@ export class DirectoryActionClient {
         ...(await this.options.api.commit(id, this.options.approvals.confirmation)),
         proposalHash,
       }
-      this.catalogCache.clear()
       const affected = (path: string) =>
         result.operation !== 'copy' &&
         (pathKey(path) === pathKey(result.path) ||

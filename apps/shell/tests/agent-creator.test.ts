@@ -1,3 +1,4 @@
+import { COMPUTER_SPECIALIST_ID } from '../src/shared/computer-specialist'
 import { it, expect } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -73,8 +74,13 @@ it('keeps specialist definitions across restarts and isolates existing chats fro
     store.deleteSpecialist(scoped.id)
     const agent = store.saveSpecialist(role)
     const chat = store.create(agent.id)
+    const computer = store.create(COMPUTER_SPECIALIST_ID)
     store.close()
     store = new GeneralAgentStore(directory)
+    expect(store.summary(computer).builtinRole).toBe('computer')
+    expect(store.capabilities(computer)).toEqual(['mcp'])
+    expect(store.specialistPrompt(computer)).toContain('Computer Use Specialist')
+    expect(store.summary(chat).builtinRole).toBeNull()
     expect(store.specialists()).toEqual([agent])
     expect(store.capabilities(restrictedChat)).toEqual([])
     expect(store.capabilities(chat)).toEqual(['read', 'word', 'excel', 'slides', 'pdf'])

@@ -83,9 +83,9 @@ Under **Local HTTP server** the app can run the server itself — an enable swit
 
 The **Use skill** checkbox adds optional guidance for each computer-use engine. Choose it during setup or on the installed server card. It starts on for new setups. Changes take effect on the next task without changing access or restarting the server.
 
-Under **Computer use** on Windows, choose **Install recommended engines** for Cua Driver and Playwright. Select the apps Cua may control, then choose **Install and launch**. Open the selected apps first when using background mode. Playwright uses a separate browser profile. Setup downloads missing prerequisites and tests each connection. Existing configurations stay unchanged.
+Under **Computer use**, set up each mode separately. For Windows apps, choose **Cua Driver**, select the applications it may control and open them first. Input stays in the background. Choose **Playwright** for websites in a separate browser profile.
 
-Choose **Set up** to install an individual engine. Windows-MCP, Terminator and Microsoft Hybrid Computer Use can control the current desktop. Windows setup includes both HCU executables. For isolation, use a dedicated desktop.
+Choose **DeskDive** for visible desktop control. It can move your pointer and type. Switching to DeskDive requires separate approval. Choose **Allow computer control for this task** to approve individual actions through that engine until the task ends. Press **Esc** when shown in chat to stop computer use.
 
 Review each step in a batch. The default budget is 50 actions per task, including observations. Use **Stop computer use** in chat or the keyboard shortcut shown there to interrupt active tasks. Screen contents and typed text may reach the model. Avoid entering passwords.
 

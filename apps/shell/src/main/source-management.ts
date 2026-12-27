@@ -247,7 +247,6 @@ export function registerSourceManagement(options: {
                     path: value.path,
                   }),
                 ),
-                myAgent: source.myAgent ? { ...source.myAgent, path: value.path } : undefined,
               })
             } catch (error) {
               state = /changed|generation|revision/i.test(String(error)) ? 'changed' : 'unavailable'

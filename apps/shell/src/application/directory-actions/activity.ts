@@ -64,12 +64,9 @@ export function activityTargets(input: unknown): string[] {
   const args = input as Record<string, unknown>
   return [
     ...new Set(
-      [
-        args.path,
-        args.directory,
-        ...(Array.isArray(args.paths) ? args.paths : []),
-        ...(Array.isArray(args._nawaFiles) ? args._nawaFiles : []),
-      ].filter((path): path is string => typeof path === 'string'),
+      [args.path, args.directory, ...(Array.isArray(args.paths) ? args.paths : [])].filter(
+        (path): path is string => typeof path === 'string',
+      ),
     ),
   ]
     .slice(0, 6)
@@ -77,9 +74,7 @@ export function activityTargets(input: unknown): string[] {
 }
 
 export function activityToolName(call: AgentToolCall): string {
-  return call.name === 'use_knowledge_tool' && typeof call.input?.tool === 'string'
-    ? call.input.tool
-    : call.name
+  return call.name
 }
 
 export function startActivityStep(
@@ -153,8 +148,8 @@ export function activityFacts(output: unknown): Record<string, unknown> | undefi
     facts.sources = sources.slice(0, 12).map((source) => ({
       path: String(source.path ?? '').slice(0, 500),
       hash: source.contentHash ?? source.sourceHash ?? source.hash,
-      indexRevision: source.indexRevision ?? source.myAgent?.indexRevision,
-      datasetRevision: source.datasetRevision ?? source.myAgent?.datasetRevision,
+      indexRevision: source.indexRevision,
+      datasetRevision: source.datasetRevision,
     }))
   }
   if (Array.isArray(value.warnings))

@@ -121,7 +121,9 @@ export function McpInventoryRow({
                   ? t('intgAgentMcpStopped')
                   : item.endpoint),
           local && l[item.scope ?? 'task'],
-          item.computer?.background ? computerLabels[lang].background : item.desktop && l.desktop,
+          item.computer
+            ? computerLabels[lang][engines[item.computer.engine].mode]
+            : item.desktop && l.desktop,
           item.computer && computerLabels[lang].budget + ' · ' + item.computer.limit,
           item.credentials === 'encrypted' && l.encrypted,
           item.checked && l.tested + ' ' + new Date(item.checked).toLocaleString(lang),
@@ -303,6 +305,7 @@ export function McpInventoryRow({
         <details>
           <summary>
             {l.tools} · {item.tools.length}
+            {item.catalogComplete === false && ' · ' + l.partial}
           </summary>
           <input
             className="set-input"

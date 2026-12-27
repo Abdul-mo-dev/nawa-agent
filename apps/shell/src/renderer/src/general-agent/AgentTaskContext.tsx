@@ -30,7 +30,8 @@ function ContextSources({
                   <span className="agent-task-secondary">{t.requiredCapabilities}</span>
                   {source.availability.tools.map(({ name, available }) => (
                     <span key={`tool:${name}`}>
-                      {t.tool}: <bdi>{name}</bdi> · {available ? t.available : t.unavailable}
+                      {t.tool}: <bdi>{name}</bdi> ·{' '}
+                      {available === null ? t.unchecked : available ? t.available : t.unavailable}
                     </span>
                   ))}
                   {source.availability.mcp.map(({ name, available }) => (

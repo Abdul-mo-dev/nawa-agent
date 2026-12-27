@@ -70,7 +70,6 @@ import type { StringKey, TFunc } from './locale'
 import type { AiCatalogEntry, DocTheme, UiTheme } from '../../shared/home-api'
 import { ProviderLogo } from './provider-logos'
 import { IntegrationsPane, skillUpdateDue } from './IntegrationsPane'
-import { MyAgentSettings } from './myagent/MyAgentSettings'
 import { LocalModelsSettings } from './local-models/LocalModelsSettings'
 import { KnowledgeSettings } from './KnowledgeSettings'
 import { AppearanceSettings } from './appearance/AppearanceSettings'
@@ -814,6 +813,7 @@ export function AiModelPane({ t, embedded = false }: { t: TFunc; embedded?: bool
         </details>
         <ChatModelsEditor
           settings={settings}
+          savedSettings={baseline ?? undefined}
           catalog={catalog}
           onChange={(next) => {
             setSettings(next)
@@ -1671,7 +1671,6 @@ export function SettingsModal({
   const [visited, setVisited] = useState<Set<SettingsSection>>(
     () => new Set([target?.section ?? initialSection]),
   )
-  const [myAgentVisited, setMyAgentVisited] = useState(false)
   const [embeddingRequest, setEmbeddingRequest] = useState(0)
   const [activities, setActivities] = useState<Record<string, PanelActivity>>({})
   const [preferenceError, setPreferenceError] = useState<'saveError' | 'loadError' | null>(null)
@@ -1775,11 +1774,7 @@ export function SettingsModal({
     if (source === 'media-settings') return 'aiMedia'
     if (source === 'analysis-settings') return 'knowledge'
     if (source === 'appearance-settings') return 'general'
-    if (
-      ['myagent-settings', 'integrations', 'agent-mcp-settings', 'mcp-server-settings'].includes(
-        source,
-      )
-    )
+    if (['integrations', 'agent-mcp-settings', 'mcp-server-settings'].includes(source))
       return 'integrations'
     return 'aiModel'
   }
@@ -2153,12 +2148,7 @@ export function SettingsModal({
                 {visited.has('aiModel') && (
                   <LocalModelsSettings
                     chat={<AiModelPane t={t} embedded />}
-                    applyBlocked={
-                      !!activities.settings ||
-                      !!activities['search-settings'] ||
-                      activities['myagent-settings']?.kind === 'busy'
-                    }
-                    embeddingSuspended={activities['myagent-settings']?.kind === 'busy'}
+                    applyBlocked={!!activities.settings || !!activities['search-settings']}
                     openEmbeddingRequest={embeddingRequest}
                   />
                 )}
@@ -2428,25 +2418,6 @@ export function SettingsModal({
                 <PanelVisibility.Provider value={visible && section === 'integrations'}>
                   {visited.has('integrations') && (
                     <IntegrationsPane t={t} onStatus={onIntegrationStatus} />
-                  )}
-                  {visited.has('integrations') && (
-                    <details
-                      className="set-optional-integration"
-                      onToggle={(event) => {
-                        if (event.currentTarget.open) setMyAgentVisited(true)
-                      }}
-                    >
-                      <summary>{s('MyAgent server (optional)')}</summary>
-                      {myAgentVisited && (
-                        <MyAgentSettings
-                          hideConnection
-                          connectionPending={
-                            !!activities['search-settings']?.dirty ||
-                            ['unsaved', 'busy'].includes(activities['search-settings']?.kind ?? '')
-                          }
-                        />
-                      )}
-                    </details>
                   )}
                 </PanelVisibility.Provider>
               </div>

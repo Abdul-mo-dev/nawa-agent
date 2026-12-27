@@ -12,8 +12,91 @@ import type { SettingsTarget } from '../src/shared/settings-window-api'
 import type { TabSummary } from '../src/shared/tabs-api'
 
 vi.mock('../src/renderer/src/TabBar', () => ({
-  TabBar: ({ folderTabsRef }: { folderTabsRef: (element: HTMLDivElement | null) => void }) =>
-    createElement('header', { className: 'tab-bar' }, createElement('div', { ref: folderTabsRef })),
+  TabBar: ({
+    folderTabsRef,
+    agentTab,
+    schedulerTab,
+    settingsTab,
+  }: {
+    folderTabsRef: (element: HTMLDivElement | null) => void
+    agentTab?: { active: boolean; label: string; onActivate(): void; onClose(): void }
+    schedulerTab?: { active: boolean; label: string; onActivate(): void; onClose(): void }
+    settingsTab?: { active: boolean; onActivate(): void; onClose(): void }
+  }) =>
+    createElement(
+      'header',
+      { className: 'tab-bar' },
+      createElement('div', { ref: folderTabsRef }),
+      agentTab
+        ? createElement(
+            'button',
+            {
+              type: 'button',
+              'data-testid': 'fixture-agent-tab',
+              'aria-selected': agentTab.active,
+              onClick: agentTab.onActivate,
+            },
+            agentTab.label,
+          )
+        : null,
+      agentTab
+        ? createElement(
+            'button',
+            {
+              type: 'button',
+              'data-testid': 'fixture-close-agent',
+              onClick: agentTab.onClose,
+            },
+            'Close Agent',
+          )
+        : null,
+      schedulerTab
+        ? createElement(
+            'button',
+            {
+              type: 'button',
+              'data-testid': 'fixture-scheduler-tab',
+              'aria-selected': schedulerTab.active,
+              onClick: schedulerTab.onActivate,
+            },
+            schedulerTab.label,
+          )
+        : null,
+      schedulerTab
+        ? createElement(
+            'button',
+            {
+              type: 'button',
+              'data-testid': 'fixture-close-scheduler',
+              onClick: schedulerTab.onClose,
+            },
+            'Close Scheduler',
+          )
+        : null,
+      settingsTab
+        ? createElement(
+            'button',
+            {
+              type: 'button',
+              'data-testid': 'fixture-settings-tab',
+              'aria-selected': settingsTab.active,
+              onClick: settingsTab.onActivate,
+            },
+            'Settings',
+          )
+        : null,
+      settingsTab
+        ? createElement(
+            'button',
+            {
+              type: 'button',
+              'data-testid': 'fixture-close-settings',
+              onClick: settingsTab.onClose,
+            },
+            'Close Settings Tab',
+          )
+        : null,
+    ),
 }))
 
 vi.mock('../src/renderer/src/WorkspaceChat', () => ({
@@ -21,6 +104,7 @@ vi.mock('../src/renderer/src/WorkspaceChat', () => ({
     scopePaths: string[]
     folder: string | null
     onOpenModels?: () => void
+    onNavigateToFolder?: (path: string | null) => boolean
   }) =>
     createElement(
       'div',
@@ -30,12 +114,23 @@ vi.mock('../src/renderer/src/WorkspaceChat', () => ({
       },
       createElement('textarea', { 'aria-label': 'Fixture chat draft', defaultValue: '' }),
       createElement('button', { onClick: props.onOpenModels }, 'Manage models'),
+      createElement(
+        'button',
+        { onClick: () => props.onNavigateToFolder?.(null) },
+        'Clear chat folder',
+      ),
     ),
 }))
 
 vi.mock('../src/renderer/src/SettingsModal', () => ({
-  SettingsModal: (props: { visible: boolean; target?: SettingsTarget | null; onClose(): void }) =>
-    createElement(
+  SettingsModal: (props: {
+    visible: boolean
+    target?: SettingsTarget | null
+    closeRequestRef?: { current: (() => void) | null }
+    onClose(): void
+  }) => {
+    if (props.closeRequestRef) props.closeRequestRef.current = props.onClose
+    return createElement(
       'div',
       {
         className: 'set-panel-host',
@@ -43,7 +138,8 @@ vi.mock('../src/renderer/src/SettingsModal', () => ({
         'data-target': JSON.stringify(props.target),
       },
       createElement('button', { onClick: props.onClose }, 'Close Settings'),
-    ),
+    )
+  },
 }))
 vi.mock('../src/renderer/src/general-agent/GeneralAgentChat', () => ({
   GeneralAgentChat: (props: { onSelectFiles(): void }) =>
@@ -336,6 +432,184 @@ it('opens the scheduler from the sidebar and manages a task without losing a dra
   expect(page.textContent).toContain('No scheduled tasks')
 })
 
+it('restores the Home landing dashboard when navigating back from a folder', async () => {
+  localStorage.removeItem(LAST_LOCATION_KEY)
+  await render()
+  const home = host.querySelector<HTMLButtonElement>('[data-testid="shell-destination-home"]')!
+  const workspace = host.querySelector<HTMLButtonElement>('[data-testid="shell-show-chat"]')!
+  const panel = host.querySelector<HTMLElement>('.nawa-workspace-control-panel')!
+  expect(home.getAttribute('aria-current')).toBe('page')
+  expect(workspace.hasAttribute('aria-current')).toBe(false)
+  expect(host.querySelector('.ex-home-dashboard')).not.toBeNull()
+  expect(panel.hidden).toBe(true)
+  const rootRow = [...host.querySelectorAll<HTMLElement>('.ex-tree-row')].find(
+    (node) => node.dataset.path === folder,
+  )!
+  await act(async () => rootRow.click())
+  expect(host.querySelector('.ex-home-dashboard')).toBeNull()
+  expect(panel.hidden).toBe(false)
+  const back = host.querySelector<HTMLButtonElement>('button[aria-label="Back"]')!
+  expect(back.disabled).toBe(false)
+  await act(async () => back.click())
+  expect(home.getAttribute('aria-current')).toBe('page')
+  expect(workspace.hasAttribute('aria-current')).toBe(false)
+  expect(host.querySelector('.ex-home-dashboard')).not.toBeNull()
+  expect(panel.hidden).toBe(true)
+})
+
+it('marks Workspace Agent current only while its inspector is open', async () => {
+  await render()
+  const workspace = host.querySelector<HTMLButtonElement>('[data-testid="shell-show-chat"]')!
+  const panel = host.querySelector<HTMLElement>('.nawa-workspace-control-panel')!
+  expect(workspace.getAttribute('aria-current')).toBe('page')
+  await act(async () => host.querySelector<HTMLButtonElement>('.ai-panel-collapse')!.click())
+  expect(panel.hidden).toBe(true)
+  expect(workspace.hasAttribute('aria-current')).toBe(false)
+  await act(async () => workspace.click())
+  expect(panel.hidden).toBe(false)
+  expect(workspace.getAttribute('aria-current')).toBe('page')
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[data-testid="shell-destination-recent"]')!.click(),
+  )
+  expect(panel.hidden).toBe(false)
+  expect(workspace.hasAttribute('aria-current')).toBe(false)
+})
+
+it('keeps workspace chat visible when a folderless conversation opens Home', async () => {
+  await render()
+  const panel = host.querySelector<HTMLElement>('.nawa-workspace-control-panel')!
+  expect(panel.hidden).toBe(false)
+  await act(async () =>
+    [...host.querySelectorAll<HTMLButtonElement>('button')]
+      .find((button) => button.textContent === 'Clear chat folder')!
+      .click(),
+  )
+  const home = host.querySelector<HTMLButtonElement>('[data-testid="shell-destination-home"]')!
+  const workspace = host.querySelector<HTMLButtonElement>('[data-testid="shell-show-chat"]')!
+  expect(panel.hidden).toBe(false)
+  expect(home.hasAttribute('aria-current')).toBe(false)
+  expect(workspace.getAttribute('aria-current')).toBe('page')
+  await act(async () => host.querySelector<HTMLButtonElement>('.ai-panel-collapse')!.click())
+  expect(panel.hidden).toBe(true)
+  expect(home.getAttribute('aria-current')).toBe('page')
+  expect(workspace.hasAttribute('aria-current')).toBe(false)
+})
+
+it('returns from Scheduler to Settings and falls back to Files after Settings closes', async () => {
+  vi.stubGlobal('nawaGeneralAgent', {
+    list: async () => [],
+    onChanged: () => () => {},
+    schedules: async () => [],
+  })
+  await render()
+  const clickTestId = (id: string) =>
+    act(async () => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click())
+  await clickTestId('shell-destination-settings')
+  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('settings')
+  await clickTestId('shell-destination-scheduler')
+  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('scheduler')
+  await clickTestId('fixture-close-scheduler')
+  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('settings')
+  expect(host.querySelector('#shell-scheduler-page')).toBeNull()
+  expect(host.querySelector<HTMLElement>('#shell-settings-page')!.hidden).toBe(false)
+  await clickTestId('shell-destination-scheduler')
+  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('scheduler')
+  await clickTestId('fixture-close-settings')
+  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('scheduler')
+  expect(host.querySelector('#shell-settings-page')).toBeNull()
+  await clickTestId('fixture-close-scheduler')
+  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('files')
+  expect(host.querySelector('#shell-scheduler-page')).toBeNull()
+  expect(host.querySelector('[data-testid="fixture-scheduler-tab"]')).toBeNull()
+  expect(host.querySelector('[data-testid="fixture-settings-tab"]')).toBeNull()
+})
+
+it('keeps Settings closable after its underlying Scheduler tab closes', async () => {
+  vi.stubGlobal('nawaGeneralAgent', {
+    list: async () => [],
+    onChanged: () => () => {},
+    schedules: async () => [],
+  })
+  await render()
+  const clickTestId = (id: string) =>
+    act(async () => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click())
+  await clickTestId('shell-destination-scheduler')
+  await clickTestId('shell-destination-settings')
+  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('settings')
+  await clickTestId('fixture-close-scheduler')
+  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('settings')
+  expect(host.querySelector('#shell-scheduler-page')).toBeNull()
+  await clickTestId('fixture-close-settings')
+  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('files')
+  expect(host.querySelector('#shell-settings-page')).toBeNull()
+})
+
+it('opens Workspace Agent beside its folder instead of a full-window panel', async () => {
+  localStorage.removeItem(LAST_LOCATION_KEY)
+  vi.stubGlobal('nawaGeneralAgent', { list: async () => [], onChanged: () => () => {} })
+  await render()
+  const body = host.querySelector<HTMLElement>('.ex-desktop-body')!
+  const panel = host.querySelector<HTMLElement>('.nawa-workspace-control-panel')!
+  expect(host.querySelector('.ex-home-dashboard')).not.toBeNull()
+  expect(panel.hidden).toBe(true)
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[data-testid="shell-show-chat"]')!.click(),
+  )
+  expect(host.querySelector('.ex-home-dashboard')).toBeNull()
+  expect(host.querySelector<HTMLElement>('.ex-desktop-center')!.hidden).toBe(false)
+  expect(panel.hidden).toBe(false)
+  expect(panel.classList.contains('nawa-main-chat')).toBe(false)
+  expect(panel.classList.contains('is-expanded')).toBe(false)
+  expect(panel.querySelector('.nawa-workspace-expand')).toBeNull()
+  expect(body.classList.contains('showing-chat')).toBe(true)
+  expect(body.classList.contains('showing-agent')).toBe(false)
+})
+
+it('keeps Workspace Agent docked after returning from General Agent', async () => {
+  vi.stubGlobal('nawaGeneralAgent', { list: async () => [], onChanged: () => () => {} })
+  await render()
+  const body = host.querySelector<HTMLElement>('.ex-desktop-body')!
+  const panel = host.querySelector<HTMLElement>('.nawa-workspace-control-panel')!
+  const clickTestId = (id: string) =>
+    act(async () => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click())
+  expect(panel.classList.contains('nawa-main-chat')).toBe(false)
+  expect(body.classList.contains('showing-chat')).toBe(true)
+  await clickTestId('shell-destination-chat')
+  expect(panel.classList.contains('nawa-main-chat')).toBe(true)
+  expect(body.classList.contains('showing-agent')).toBe(true)
+  expect(panel.querySelector('.nawa-workspace-expand')).toBeNull()
+  await clickTestId('shell-agent-back')
+  expect(panel.hidden).toBe(false)
+  expect(panel.classList.contains('nawa-main-chat')).toBe(false)
+  expect(panel.classList.contains('is-expanded')).toBe(false)
+  expect(body.classList.contains('showing-chat')).toBe(true)
+  expect(body.classList.contains('showing-agent')).toBe(false)
+  expect(host.querySelector<HTMLElement>('.ex-desktop-center')!.hidden).toBe(false)
+})
+
+it('keeps both sidebar logo variants mounted across collapse and expand', async () => {
+  await render()
+  const brand = host.querySelector<HTMLElement>('[data-testid="shell-window-brand"]')!
+  const variants = () =>
+    [...brand.querySelectorAll<HTMLImageElement>('img.nawa-brand-logo')].map((image) => ({
+      className: image.className,
+      src: image.getAttribute('src'),
+    }))
+  const initial = variants()
+  expect(initial).toHaveLength(2)
+  expect(initial[0].className).toContain('is-wide')
+  expect(initial[0].className).not.toContain('is-inactive')
+  expect(initial[1].className).toContain('is-mark')
+  expect(initial[1].className).toContain('is-inactive')
+  await act(async () => host.querySelector<HTMLButtonElement>('.ex-sidebar-toggle')!.click())
+  expect(host.querySelector('.explorer')!.classList.contains('navigation-collapsed')).toBe(true)
+  const collapsed = variants()
+  expect(collapsed[0].className).toContain('is-inactive')
+  expect(collapsed[1].className).not.toContain('is-inactive')
+  expect(collapsed[0].src).toBe(initial[0].src)
+  expect(collapsed[1].src).toBe(initial[1].src)
+})
+
 it('uses adjacent Workspace Agent and General Agent destinations and preserves both drafts', async () => {
   vi.stubGlobal('nawaGeneralAgent', { list: async () => [], onChanged: () => () => {} })
   await render()
@@ -365,6 +639,56 @@ it('uses adjacent Workspace Agent and General Agent destinations and preserves b
   )
   await act(async () => agent.click())
   expect(agentDraft.value).toBe('General draft')
+})
+
+it('shows a closable General Agent header tab and Back ribbon while preserving its draft', async () => {
+  vi.stubGlobal('nawaGeneralAgent', { list: async () => [], onChanged: () => () => {} })
+  await render()
+  const clickTestId = (id: string) =>
+    act(async () => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click())
+  const page = () => host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')
+  const ribbon = host.querySelector<HTMLElement>('.ex-agent-ribbon')!
+  expect(ribbon.hidden).toBe(true)
+  expect(host.querySelector('[data-testid="fixture-agent-tab"]')).toBeNull()
+  await clickTestId('shell-destination-chat')
+  const tab = host.querySelector<HTMLButtonElement>('[data-testid="fixture-agent-tab"]')!
+  expect(tab.textContent).toBe('General agent')
+  expect(tab.getAttribute('aria-selected')).toBe('true')
+  expect(ribbon.hidden).toBe(false)
+  expect(host.querySelector('#shell-agent-page')).not.toBeNull()
+  expect(host.querySelector('[data-testid="shell-agent-back"]')!.textContent).toBe('Back')
+  const draft = host.querySelector<HTMLTextAreaElement>('[aria-label="Fixture agent draft"]')!
+  draft.value = 'Keep through back'
+  await clickTestId('shell-agent-back')
+  expect(page()).toBe('files')
+  expect(ribbon.hidden).toBe(true)
+  expect(tab.getAttribute('aria-selected')).toBe('false')
+  expect(host.querySelector('#shell-agent-page')).toBeNull()
+  expect(draft.value).toBe('Keep through back')
+  await clickTestId('fixture-agent-tab')
+  expect(page()).toBe('agent')
+  expect(ribbon.hidden).toBe(false)
+  expect(tab.getAttribute('aria-selected')).toBe('true')
+  expect(host.querySelector('[aria-label="Fixture agent draft"]')).toBe(draft)
+  await clickTestId('fixture-close-agent')
+  expect(page()).toBe('files')
+  expect(host.querySelector('[data-testid="fixture-agent-tab"]')).toBeNull()
+})
+
+it('rewires page returns when the General Agent tab closes beneath Settings', async () => {
+  vi.stubGlobal('nawaGeneralAgent', { list: async () => [], onChanged: () => () => {} })
+  await render()
+  const clickTestId = (id: string) =>
+    act(async () => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click())
+  const page = () => host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')
+  await clickTestId('shell-destination-chat')
+  await clickTestId('shell-destination-settings')
+  expect(page()).toBe('settings')
+  await clickTestId('fixture-close-agent')
+  expect(host.querySelector('[data-testid="fixture-agent-tab"]')).toBeNull()
+  expect(page()).toBe('settings')
+  await clickTestId('fixture-close-settings')
+  expect(page()).toBe('files')
 })
 
 it('keeps Add folder reachable when navigation automatically collapses in a narrow window', async () => {

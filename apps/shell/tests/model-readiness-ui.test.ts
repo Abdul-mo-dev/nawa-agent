@@ -124,6 +124,34 @@ it('inspects saved evidence on opening settings without contacting either model 
   expect(host.textContent).toContain('General Agent: not tested.')
 })
 
+it('distinguishes a successful image test in the editor from the saved task profile', async () => {
+  const draft = structuredClone(settings)
+  const config = draft.chatModels![0].config
+  config.policy = { vision: true }
+  config.policy.tested = {
+    identity: modelCapabilityIdentity('custom', config),
+    at: Date.now(),
+    tools: true,
+    vision: true,
+  }
+  const display = (savedSettings: AiSettings, edited = draft) =>
+    act(async () =>
+      root.render(
+        createElement(ModelReadiness, { settings: edited, savedSettings, profileId: 'fixture' }),
+      ),
+    )
+  await display(settings)
+  expect(host.textContent).toContain('Image understanding passed.')
+  expect(host.textContent).toContain('Click Save')
+  await display(draft)
+  expect(host.textContent).not.toContain('Click Save')
+  const changed = structuredClone(draft)
+  changed.chatModels![0].config.model = 'changed'
+  await display(draft, changed)
+  expect(host.textContent).not.toContain('Image understanding passed.')
+  expect(host.textContent).toContain('Image understanding has not been tested')
+})
+
 it('invalidates displayed success immediately when configuration changes and ignores an old passive response', async () => {
   const observation = test()
   let resolve: (value: unknown) => void = () => {}

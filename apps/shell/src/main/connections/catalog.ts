@@ -114,19 +114,26 @@ export function grantedAccess(requested: ConnectionAccess[], scopes: string[]): 
   })
 }
 
+export function matchesService(operation: string, service: ConnectionService): boolean {
+  switch (operation?.split('.')[0]) {
+    case 'mail':
+      return service === 'gmail' || service === 'outlook'
+    case 'drive':
+      return service === 'google-drive' || service === 'onedrive'
+    case 'teams':
+      return service === 'teams'
+    default:
+      return false
+  }
+}
+
 export function assertOperation(call: ConnectionCall, provider: ConnectionProvider): void {
   if (!call || typeof call !== 'object' || SERVICE_PROVIDER[call.service] !== provider)
     throw new ConnectionError(
       'permission-denied',
       'This service is not available on the selected account.',
     )
-  const group = call.operation?.split('.')[0]
-  if (
-    (group === 'mail' && !['gmail', 'outlook'].includes(call.service)) ||
-    (group === 'drive' && !['google-drive', 'onedrive'].includes(call.service)) ||
-    (group === 'teams' && call.service !== 'teams') ||
-    !['mail', 'drive', 'teams'].includes(group)
-  )
+  if (!matchesService(call.operation, call.service))
     throw new ConnectionError(
       'invalid-request',
       'This operation does not belong to the selected service.',

@@ -50,17 +50,40 @@ const SELECTION_CONTEXT_CHARS = 12_000
 const IMAGE_GEN_OFF_NOTE =
   '\n\nNote: generate_image is currently unavailable (no image provider configured in Settings). Do not call or promise it; use image_search for imagery.'
 
+const readOnlyTools = new Set([
+  'read_pages',
+  'search_text',
+  'goto_page',
+  'read_annotations',
+  'list_inserted_text',
+  'list_page_images',
+  'list_form_fields',
+  'get_outline',
+  'image_search',
+  'create_document',
+])
 export function createPdfSkill(deps: PdfAiDeps): AgentSkill {
   return {
     id: 'pdf',
     // live like tools: the off-note overrides the prose that still mentions generate_image
     get systemPrompt() {
+      if (deps.readOnly())
+        return "You are Nawa's PDF assistant. This document is read-only. Use search_text and read_pages to check the content before answering. Cite the original page numbers. Do not promise edits or saving changes."
       return deps.imageGenAvailable?.() === false
         ? SYSTEM_PROMPT + IMAGE_GEN_OFF_NOTE
         : SYSTEM_PROMPT
     },
     // live view: the predicate is re-read before every model request
     get tools() {
+      if (deps.readOnly())
+        return AGENT_TOOLS.filter((t) => readOnlyTools.has(t.name)).map((t) =>
+          t.name === 'image_search'
+            ? {
+                ...t,
+                description: 'Search for images and return direct links. This PDF is read-only.',
+              }
+            : t,
+        )
       return deps.imageGenAvailable?.() === false
         ? AGENT_TOOLS.filter((t) => t.name !== 'generate_image')
         : AGENT_TOOLS
@@ -81,7 +104,9 @@ export function createPdfSkill(deps: PdfAiDeps): AgentSkill {
       const props = (['title', 'author', 'subject', 'keywords'] as const)
         .filter((k) => meta[k])
         .map((k) => `${k} "${meta[k]}"`)
-      if (props.length > 0) {
+      if (props.length > 0 && deps.readOnly())
+        parts.push('Document properties: ' + props.join(', '))
+      else if (props.length > 0) {
         parts.push(`Document properties: ${props.join(', ')} (apply_ops setMetadata changes them).`)
       }
       const annots = deps.annotationSummary()

@@ -122,10 +122,7 @@ export function IndexSelectedButton({
     setSubmitting(true)
     setErrors([])
     const embed = async () => {
-      const { settings } = await window.nawaRag.settings()
-      const searchable = requested.filter(
-        (path) => settings.backend === 'myagent' || fileCapabilities(path).search,
-      )
+      const searchable = requested.filter((path) => fileCapabilities(path).search)
       if (!searchable.length) return
       // Main records setup failures against the requested files for their status tooltips.
       await window.nawaRag.indexSelected(requestedFolder, searchable, true)

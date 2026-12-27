@@ -1,3 +1,5 @@
+import { COMPUTER_SPECIALIST_ID } from '../../../shared/computer-specialist'
+import { computerLabels } from '../general-agent/computer-labels'
 import { useEffect, useState } from 'react'
 import { useI18n } from '../locale'
 import { generalAgentLabels } from '../general-agent/labels'
@@ -133,6 +135,22 @@ export function HomeDashboard({
             <span>
               <strong>{labels.agent}</strong>
               <small>{t('agentCardHelp')}</small>
+            </span>
+            <Icon name="right" size={18} />
+          </button>
+        )}
+        {window.nawaGeneralAgent && (
+          <button
+            type="button"
+            className="ex-home-agent-card"
+            data-testid="computer-specialist-card"
+            disabled={starting}
+            onClick={() => void startSpecialist(COMPUTER_SPECIALIST_ID)}
+          >
+            <Icon name="computer" size={27} />
+            <span>
+              <strong>{computerLabels[lang].specialist}</strong>
+              <small>{computerLabels[lang].specialistHelp}</small>
             </span>
             <Icon name="right" size={18} />
           </button>

@@ -16,6 +16,7 @@ export const GENERAL_AGENT_CHANNEL = 'nawa:general-agent:v1'
 export const GENERAL_AGENT_CHANGED = 'nawa:general-agent:changed'
 
 export interface AgentChatSummary {
+  builtinRole?: 'computer' | null
   specialistName?: string | null
   id: string
   title: string
@@ -40,6 +41,7 @@ export interface AgentHistoryList {
 export interface AgentEntryActivity {
   checkpoint?: TaskCheckpoint
   verification?: { status: 'passed' | 'failed' | 'declined' | 'cancelled'; attempts: number }
+  computerGrant?: 'granted' | 'reused'
   commandGrant?: 'granted' | 'reused'
   job?: Omit<CommandJob, 'tail' | 'command'>
   project?: string
@@ -73,6 +75,8 @@ export interface AgentToolDetails {
   output?: string
 }
 export interface AgentApproval {
+  foreground?: boolean
+  desktopAccess?: { server: string; limit: number; shortcut: string }
   computerSteps?: string[]
   repeatable?: boolean
   id: string
@@ -108,6 +112,8 @@ export interface AgentHistoryPage {
   before?: string
 }
 export interface AgentChat extends AgentChatSummary, AgentHistoryPage {
+  desktopControl?: string
+  computerProgress?: { server: string; tool: string; windowId?: number }
   jobs?: CommandJob[]
   running: boolean
   saving?: boolean
@@ -158,6 +164,7 @@ export interface McpInventoryItem extends LocalMcpStatus {
   package?: { source: 'npm' | 'uvx' | 'native'; name: string; version: string }
   tools: { name: string; description?: string }[]
   checked?: number
+  catalogComplete?: boolean
   diagnostic?: string
 }
 export type McpAction =
@@ -184,7 +191,11 @@ export type McpAction =
     }
 export interface GeneralAgentApi {
   pickComputerApp(): Promise<string | undefined>
-  computerStatus(): Promise<{ servers: string[]; shortcut?: string }>
+  computerStatus(): Promise<{
+    servers: string[]
+    shortcut?: string
+    deskDive?: 'paused' | 'reviewing'
+  }>
   mcpInventory(): Promise<{
     servers: McpInventoryItem[]
     warnings: string[]
@@ -248,7 +259,7 @@ export interface GeneralAgentApi {
     id: string,
     approvalId: string,
     allow: boolean,
-    repeat?: boolean,
+    repeat?: boolean | 'computer',
     reviewed?: number[],
   ): Promise<void>
   onChanged(callback: (id: string) => void): () => void

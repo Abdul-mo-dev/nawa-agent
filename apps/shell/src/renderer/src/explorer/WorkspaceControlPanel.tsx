@@ -27,6 +27,7 @@ import type { ChatMode } from './chat-mode'
 import './workspace-control-panel.css'
 
 interface Props {
+  id?: string
   presentation?: 'main' | 'inspector'
   mode?: ChatMode
   agent?: ReactNode
@@ -61,7 +62,6 @@ export function WorkspaceControlPanel(props: Props) {
   const primary = props.presentation === 'main'
   const labels = generalAgentLabels(lang)
   const mode = props.mode ?? 'workspace'
-  const [expanded, setExpanded] = useState(false)
   const [newChatTarget, setNewChatTarget] = useState<HTMLDivElement | null>(null)
   const [titleTarget, setTitleTarget] = useState<HTMLSpanElement | null>(null)
   const [versionsTarget, setVersionsTarget] = useState<HTMLDivElement | null>(null)
@@ -71,7 +71,6 @@ export function WorkspaceControlPanel(props: Props) {
   const [historyRequest, setHistoryRequest] = useState(0)
   const openSharedHistory = useCallback(() => setHistoryRequest((value) => value + 1), [])
   const prepareHistory = useCallback(() => {
-    setExpanded(false)
     if (props.drawer) close.current()
   }, [props.drawer])
   const panelActions = useCallback(
@@ -130,7 +129,7 @@ export function WorkspaceControlPanel(props: Props) {
       props.historyOpen,
     ],
   )
-  const drawer = !primary && (!!props.drawer || expanded)
+  const drawer = !primary && !!props.drawer
   const [activities, setActivities] = useState<Record<string, PanelActivity>>({})
   const publish = useCallback((_tab: unknown, source: string, activity: PanelActivity | null) => {
     setActivities((previous) => {
@@ -232,9 +231,10 @@ export function WorkspaceControlPanel(props: Props) {
       )}
       <aside
         ref={pane}
+        id={props.id}
         hidden={!visible}
         dir={dir}
-        className={`ex-inspector nawa-workspace-control-panel nawa-panel-theme${primary ? ' nawa-main-chat' : ''}${drawer ? ' is-drawer' : ''}${!primary && expanded ? ' is-expanded' : ''}`}
+        className={`ex-inspector nawa-workspace-control-panel nawa-panel-theme${primary ? ' nawa-main-chat' : ''}${drawer ? ' is-drawer' : ''}`}
         role={drawer ? 'dialog' : undefined}
         aria-modal={drawer && visible ? true : undefined}
         aria-label={s('Chat')}
@@ -264,18 +264,6 @@ export function WorkspaceControlPanel(props: Props) {
             ? index
             : props.indexTarget && createPortal(index, props.indexTarget)}
           <div ref={setOptionsTarget} className="nawa-workspace-chat-options" />
-          {!primary && (
-            <button
-              type="button"
-              className="ai-header-btn nawa-workspace-expand"
-              aria-label={s(expanded ? 'Dock panel' : 'Expand panel')}
-              title={s(expanded ? 'Dock panel' : 'Expand panel')}
-              aria-expanded={expanded}
-              onClick={() => setExpanded((value) => !value)}
-            >
-              <Icon name={expanded ? 'restore' : 'expand'} size={16} />
-            </button>
-          )}
         </ChatPanelHeader>
         <div className="nawa-workspace-body">
           <section

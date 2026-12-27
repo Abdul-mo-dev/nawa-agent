@@ -17,7 +17,8 @@
   display: none !important;
 }
 .ex-address-row,
-.ex-command-bar {
+.ex-command-bar,
+.ex-agent-ribbon {
   display: flex;
   align-items: center;
   flex: none;
@@ -25,6 +26,20 @@
   min-height: 48px;
   padding: 6px 12px;
   background: var(--ex-chrome);
+}
+.ex-agent-ribbon {
+  gap: 10px;
+  border-bottom: 1px solid var(--ex-line);
+}
+.ex-agent-back {
+  color: var(--ex-text);
+}
+.ex-agent-ribbon-title {
+  overflow: hidden;
+  color: var(--ex-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ex-command-bar {
   gap: 4px;
@@ -295,12 +310,6 @@
   grid-area: 5 / 3 / 6 / 6;
   border: 0;
 }
-.explorer-layout .ex-desktop-body > .nawa-workspace-control-panel.is-expanded {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  z-index: 80;
-}
 .ex-browser {
   display: flex;
   flex: 1;
@@ -511,6 +520,9 @@
     gap: 4px;
     padding-inline: 6px;
   }
+  .ex-agent-ribbon {
+    padding-inline: 6px;
+  }
   .ex-explorer-search {
     width: 100%;
   }
@@ -606,15 +618,6 @@
 .ex-folder-tab-list::-webkit-scrollbar {
   display: none;
 }
-.explorer-layout .ex-desktop-body.showing-chat > .nawa-workspace-control-panel.is-expanded {
-  grid-area: auto;
-  position: fixed;
-  inset: calc(var(--shell-titlebar-height, 40px) + 12px) 12px 12px;
-  width: calc(100vw - 24px);
-  max-width: calc(100vw - 24px);
-  z-index: 6101;
-}
-
 /* Navigation and content share the full window, including the title and ribbon rows. */
 .app-frame-content.ex-frame-content {
   padding-top: 0;
@@ -626,7 +629,8 @@
   min-width: 0;
   width: auto;
 }
-.explorer-layout .ex-address-row {
+.explorer-layout .ex-address-row,
+.explorer-layout .ex-agent-ribbon {
   grid-area: 2 / 3 / 3 / 6;
   min-width: 0;
 }
@@ -672,6 +676,7 @@
   -webkit-app-region: no-drag;
 }
 .ex-sidebar-logo {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -680,8 +685,17 @@
 }
 .ex-sidebar-logo .nawa-brand-logo {
   display: block;
+  flex: none;
   height: 28px;
   width: auto;
+  object-fit: contain;
+}
+.ex-sidebar-logo .nawa-brand-logo.is-inactive {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  opacity: 0;
+  pointer-events: none;
 }
 .ex-sidebar-toggle {
   display: flex;
@@ -739,6 +753,11 @@ body.mac .ex-sidebar-brand {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
   gap: 16px;
+}
+@container file-content (min-width: 601px) and (max-width: 1063px) {
+  .ex-home-agent-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .ex-home-agent-card {
   display: flex;

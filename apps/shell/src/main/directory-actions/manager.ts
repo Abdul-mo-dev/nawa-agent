@@ -1,10 +1,5 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import type { LinkedImage } from '../../shared/directory-actions-api'
-import type {
-  MyAgentSource,
-  MyAgentToolAction,
-  MyAgentToolResponse,
-} from '../../shared/myagent-tools-api'
 import type { FileSearchResult } from '../../shared/file-search-api'
 import type {
   DirectoryEvidence,
@@ -14,7 +9,7 @@ import type {
 import type { WorkspaceFileText } from '../../shared/home-api'
 import type { AnalyticsReadAction, AnalyticsEnvelope, SourceRef } from '../../shared/analytics-api'
 import { conversionSupported } from '../../../../../packages/cli/src/conversion-routes'
-import { directoryToolAllowed, DIRECTORY_PROTOCOL_VERSION } from '@nawa/agent-core'
+import { directoryTools, DIRECTORY_PROTOCOL_VERSION } from '@nawa/agent-core'
 import { DirectoryInspectionManager } from './inspection-manager'
 import {
   DIRECTORY_FILE_EXTENSIONS,
@@ -78,13 +73,6 @@ export interface NativeStage {
 }
 export interface ActionDependencies {
   sourceIdentity?(path: string): string | undefined
-  myAgentTools?(
-    paths: string[],
-    sessionId: string,
-    action: MyAgentToolAction,
-    payload: unknown,
-    signal: AbortSignal,
-  ): Promise<MyAgentToolResponse>
   search?(
     owner: number,
     paths: string[],
@@ -134,8 +122,6 @@ interface Run {
   analyticsEvidence?: Map<string, SourceRef>
   analyticsResultsUsed?: boolean
   analyticsReviewed?: Map<string, { generation: string; total: number; seen: Set<number> }>
-  myAgentSources?: MyAgentSource[]
-  myAgentTools?: Set<string>
 }
 interface Pending extends DirectoryApproval {
   filesystem?: FilesystemSnapshot
@@ -639,8 +625,11 @@ export class DirectoryActionManager {
           throw new Error(
             'Native editing bridge is missing or stale. Rebuild every editor and the shell.',
           )
-        description.tools = description.tools.filter((tool) =>
-          directoryToolAllowed(description.kind, 'edit', tool.name, item.workflowOptions),
+        description.tools = directoryTools(
+          description.kind,
+          'edit',
+          description.tools,
+          item.workflowOptions,
         )
         item.tools = new Set(description.tools.map((tool) => tool.name))
         item.phase = 'editing'
@@ -847,7 +836,6 @@ export class DirectoryActionManager {
           for (const path of run.evidence.keys()) if (affected(path)) run.evidence.delete(path)
           for (const [datasetId, source] of run.analyticsEvidence ?? [])
             if (affected(source.path)) run.analyticsEvidence!.delete(datasetId)
-          run.myAgentSources = run.myAgentSources?.filter((source) => !affected(source.path))
         }
         for (const path of new Set([
           item.path,
@@ -926,27 +914,9 @@ export class DirectoryActionManager {
     )
     this.runs.delete(id)
   }
-  async verifySources(owner: number, id: string): Promise<number> {
+  async verifySources(owner: number, id: string): Promise<void> {
     const run = this.run(owner, id),
       roots = await this.deps.roots()
-    const verified: string[] = []
-    let httpRequests = 0
-    if (run.myAgentSources?.length) {
-      if (!this.deps.myAgentTools) throw new Error('MyAgent evidence verification is unavailable.')
-      for (let offset = 0; offset < run.myAgentSources.length; offset += 100) {
-        const batch = run.myAgentSources.slice(offset, offset + 100)
-        const result = await this.deps.myAgentTools(
-          batch.map((source) => source.path),
-          id,
-          'verify',
-          { sources: batch },
-          run.abort.signal,
-        )
-        httpRequests += result.diagnostics?.httpRequests ?? 0
-        if (result.localSourcesVerified) verified.push(...batch.map((source) => source.path))
-      }
-      this.run(owner, id)
-    }
     if (run.analyticsEvidence?.size) {
       if (!this.deps.analytics) throw new Error('Analytical evidence verification is unavailable.')
       await this.deps.analytics(
@@ -960,7 +930,6 @@ export class DirectoryActionManager {
     }
     for (const [path, hash] of run.evidence) {
       if (
-        verified.some((value) => samePath(value, path)) ||
         [...(run.analyticsEvidence?.values() ?? [])].some(
           (source) => samePath(source.path, path) && source.hash === hash,
         )
@@ -971,18 +940,17 @@ export class DirectoryActionManager {
         throw new Error('A searched source changed; read it again in a new request.')
     }
     this.run(owner, id)
-    return httpRequests
   }
   async validateEvidence(owner: number, id: string): Promise<DirectoryValidation> {
     const started = Date.now(),
       run = this.run(owner, id)
-    const httpRequests = await this.verifySources(owner, id)
+    await this.verifySources(owner, id)
     await this.inspections.validateSources(
       owner,
       id,
       new Set(
         this.evidenceSnapshot(owner, id)
-          .filter((e) => run.evidence.has(e.path) || e.myAgent || e.analytics?.length)
+          .filter((e) => run.evidence.has(e.path) || e.analytics?.length)
           .map((e) => e.path),
       ),
     )
@@ -992,7 +960,6 @@ export class DirectoryActionManager {
       evidence,
       durationMs: Date.now() - started,
       sourceCount: evidence.length,
-      httpRequests,
     }
   }
   private evidenceSnapshot(owner: number, id: string): DirectoryEvidence[] {
@@ -1011,8 +978,6 @@ export class DirectoryActionManager {
       return value
     }
     for (const [path, hash] of run.evidence) add(path, hash)
-    for (const source of run.myAgentSources ?? [])
-      add(source.path, source.contentHash).myAgent = source
     for (const source of run.analyticsEvidence?.values() ?? [])
       (add(source.path, source.hash).analytics ??= []).push(source)
     for (const source of this.inspections.evidence(owner, id)) add(source.path, source.hash)
@@ -1057,10 +1022,11 @@ export class DirectoryActionManager {
           !run.scope.files.some((path) => samePath(path, source.path))
         )
           continue
+        // Older receipts from retired providers cannot establish local evidence.
         if (
-          source.myAgent &&
-          (!samePath(source.myAgent.path, source.path) ||
-            source.myAgent.contentHash !== source.hash)
+          Object.keys(source).some(
+            (key) => !['path', 'sourceId', 'hash', 'analytics'].includes(key),
+          )
         )
           continue
         if (
@@ -1071,41 +1037,12 @@ export class DirectoryActionManager {
           continue
         try {
           await regularFile(roots, source.path)
-          // Server-backed receipts receive their local hash check after the HTTP wait.
-          if (
-            !source.myAgent &&
-            !source.analytics?.length &&
-            (await hashFile(source.path)) !== source.hash
-          )
-            continue
+          if (!source.analytics?.length && (await hashFile(source.path)) !== source.hash) continue
           eligible.push(source)
           checked.set(key, true)
         } catch {
           /* An unavailable source invalidates its own historical answer. */
         }
-      }
-    }
-    const remote = eligible.filter((source) => source.myAgent)
-    for (let offset = 0; offset < remote.length; offset += 100) {
-      const batch = remote.slice(offset, offset + 100)
-      try {
-        signal.throwIfAborted()
-        if (!this.deps.myAgentTools) throw new Error('MyAgent unavailable')
-        const result = await this.deps.myAgentTools(
-          batch.map((source) => source.path),
-          id,
-          'verify',
-          { sources: batch.map((source) => source.myAgent) },
-          signal,
-        )
-        if (!result.localSourcesVerified)
-          for (const source of batch)
-            if ((await hashFile(source.path)) !== source.hash)
-              checked.set(JSON.stringify(source), false)
-      } catch {
-        // A rejected batch is omitted conservatively; do not fan out retries during an outage.
-        for (const source of remote.slice(offset)) checked.set(JSON.stringify(source), false)
-        break
       }
     }
     const analytical = eligible.filter((source) => source.analytics?.length)
@@ -1143,11 +1080,6 @@ export class DirectoryActionManager {
       if (!request.evidence.every((source) => checked.get(JSON.stringify(source)))) continue
       for (const source of request.evidence) {
         run.evidence.set(source.path, source.hash)
-        if (source.myAgent)
-          run.myAgentSources = [
-            ...(run.myAgentSources ?? []).filter((v) => !samePath(v.path, source.path)),
-            source.myAgent,
-          ]
         for (const value of source.analytics ?? [])
           (run.analyticsEvidence ??= new Map()).set(value.datasetId, value)
       }
@@ -1287,89 +1219,6 @@ export class DirectoryActionManager {
     if (['query', 'sql', 'analyze', 'result', 'drill'].includes(action))
       run.analyticsResultsUsed = true
     return result.value
-  }
-  async myAgentTools(
-    owner: number,
-    id: string,
-    action: 'catalog' | 'execute',
-    payload: unknown,
-  ): Promise<MyAgentToolResponse> {
-    const run = this.run(owner, id)
-    if (!this.deps.myAgentTools)
-      throw new Error('MyAgent tools are unavailable. Rebuild and restart Nawa.')
-    if (action !== 'catalog' && action !== 'execute')
-      throw new Error('Unknown MyAgent tool action.')
-    if (
-      action === 'execute' &&
-      (!payload ||
-        typeof payload !== 'object' ||
-        !run.myAgentTools?.has((payload as { tool: string }).tool))
-    )
-      throw new Error('Discover the MyAgent tool and its argument schema before calling it.')
-    const metadataOnly =
-      action === 'catalog' && (payload as { scope?: unknown } | null)?.scope !== 'selected'
-    // Each execution validates its target snapshots; all used sources are checked at the final boundary.
-    const result = await this.deps.myAgentTools(
-      metadataOnly ? [] : [...run.scope.files],
-      id,
-      action,
-      payload,
-      run.abort.signal,
-    )
-    this.run(owner, id)
-    if (action === 'catalog' && result.sources.length)
-      throw new Error('Tool metadata must not contain file evidence.')
-    if (
-      'files' in result &&
-      result.files?.some((file) => !run.scope.files.some((path) => samePath(path, file.path)))
-    )
-      throw new Error('Tool readiness returned an unselected file.')
-    for (const source of result.sources) {
-      if (!run.scope.files.some((path) => samePath(path, source.path)))
-        throw new Error('MyAgent returned an unselected source.')
-      const previous = run.myAgentSources?.find((v) => samePath(v.path, source.path))
-      if (
-        previous &&
-        (previous.server !== source.server ||
-          previous.documentId !== source.documentId ||
-          previous.contentHash !== source.contentHash ||
-          previous.indexRevision !== source.indexRevision ||
-          previous.datasetRevision !== source.datasetRevision)
-      )
-        throw new Error(
-          'MyAgent evidence revisions changed within this request. Start a new request.',
-        )
-      const previousHash = run.evidence.get(source.path)
-      if (
-        (previousHash && previousHash !== source.contentHash) ||
-        [...(run.analyticsEvidence?.values() ?? [])].some(
-          (v) => samePath(v.path, source.path) && v.hash !== source.contentHash,
-        )
-      )
-        throw new Error(
-          'MyAgent and Nawa evidence use different source revisions. Start a new request.',
-        )
-      await regularFile(await this.deps.roots(), source.path)
-      if (!result.localSourcesVerified && (await hashFile(source.path)) !== source.contentHash)
-        throw new Error('MyAgent source changed during tool execution.')
-    }
-    this.run(owner, id)
-    if (result.sources.length) {
-      // Each call can target a different subset. Final verification must retain every source used.
-      run.myAgentSources = [
-        ...(run.myAgentSources ?? []).filter(
-          (previous) => !result.sources.some((source) => samePath(source.path, previous.path)),
-        ),
-        ...result.sources,
-      ]
-      for (const source of result.sources) run.evidence.set(source.path, source.contentHash)
-    }
-    if ('tools' in result) {
-      const advertised = (run.myAgentTools ??= new Set<string>())
-      for (const tool of [...result.tools, ...(result.initialTools ?? [])])
-        advertised.add(tool.name)
-    }
-    return result
   }
   async searchContents(
     owner: number,

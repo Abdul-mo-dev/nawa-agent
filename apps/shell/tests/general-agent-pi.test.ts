@@ -8,6 +8,7 @@ import { defaultAiSettings, defaultAiSearchSettings } from '@nawa/ai-provider'
 import { createGeneralAgentHostTools } from '../src/main/general-agent/host-tools'
 import { GeneralAgentStore } from '../src/main/general-agent/store'
 import { GeneralAgentService } from '../src/main/general-agent/service'
+import { createTaskBudget } from '../src/main/general-agent/task-budget'
 import { runPiTurn, type PiTurn } from '../src/main/general-agent/pi'
 import type { AgentRuntimeContext } from '../src/shared/general-agent-context'
 import { createConnectionAgentTools } from '../src/main/connections/agent-tools'
@@ -131,7 +132,13 @@ describe('Pi general agent with a local streaming model fixture', () => {
         {
           name: 'desktop',
           command: 'test',
-          computer: { engine: 'hcu', background: false, limit: 50, apps: [], skill: true },
+          computer: {
+            engine: 'cua',
+            background: true,
+            limit: 50,
+            apps: [process.execPath],
+            skill: true,
+          },
         },
         {
           name: 'browser',
@@ -160,7 +167,7 @@ describe('Pi general agent with a local streaming model fixture', () => {
     expect(prompts).toHaveLength(4)
     expect(prompts[0]).not.toContain('Active Nawa skill')
     expect(prompts[1]).toContain('Active Nawa skill (computer-use)')
-    expect(prompts[2]).toContain('Active Nawa skill (visual-computer-use)')
+    expect(prompts[2]).toContain('Active Nawa skill (desktop-automation)')
     expect(prompts[2]).not.toContain('Active Nawa skill (computer-use)')
     expect(prompts[3]).not.toContain('Active Nawa skill')
     expect(prompts.join('')).not.toContain('Injected server instructions')
@@ -440,43 +447,20 @@ describe('Pi general agent with a local streaming model fixture', () => {
     expect(settings.approve).toHaveBeenCalledTimes(2)
   })
   it('reports explicit overflow retry relationships from the real SDK without grouping normal later requests', async () => {
-    const { SessionManager } = await import('@earendil-works/pi-coding-agent')
     let calls = 0
-    const { settings, requests, cwd } = await fixture(() =>
+    const { settings, requests } = await fixture(() =>
       ++calls === 1 ? { error: 'maximum context length exceeded' } : 'The response finished.',
     )
-    const session = SessionManager.open(
-      join(settings.sessionDir, 'history.jsonl'),
-      settings.sessionDir,
-      cwd,
-    )
-    for (let index = 0; index < 6; index++) {
-      session.appendMessage({
-        role: 'user',
-        content: `Earlier task ${index}`,
-        timestamp: index * 2,
-      })
-      session.appendMessage({
-        role: 'assistant',
-        api: 'openai-completions',
-        provider: 'nawa',
-        model: 'fixture',
-        content: [{ type: 'text', text: `Task ${index}: ` + 'previous detail '.repeat(135) }],
-        stopReason: 'stop',
-        timestamp: index * 2 + 1,
-        usage: {
-          input: 0,
-          output: 0,
-          cacheRead: 0,
-          cacheWrite: 0,
-          totalTokens: 0,
-          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-        },
-      })
-    }
+    const conversation = Array.from({ length: 6 }, (_, index) => ({
+      question: 'Earlier task ' + index,
+      answer: 'Task ' + index + ': ' + 'previous detail '.repeat(135),
+      startedAt: index * 2,
+      finishedAt: index * 2 + 1,
+    }))
     const onModel = vi.fn()
     const turn = {
       ...settings,
+      conversation,
       onModel,
       model: { ...settings.model, contextWindow: 8192, maxTokens: 2048 },
     }
@@ -495,55 +479,31 @@ describe('Pi general agent with a local streaming model fixture', () => {
     expect(
       onModel.mock.calls.map(([event]) => event).filter((event) => event.phase === 'start'),
     ).toEqual([expect.not.objectContaining({ retry: expect.anything() })])
-    const history = (await readFile(join(settings.sessionDir, 'history.jsonl'), 'utf8'))
-      .trim()
-      .split('\n')
-      .map((line) => JSON.parse(line))
-    expect(history.some((entry) => entry.type === 'compaction')).toBe(true)
+    await expect(readFile(join(settings.sessionDir, 'history.jsonl'))).rejects.toMatchObject({
+      code: 'ENOENT',
+    })
+    expect(requests.length).toBeGreaterThan(1)
   })
   it('compacts native history while retaining current skills, project instructions and reasoning controls', async () => {
-    const { SessionManager } = await import('@earendil-works/pi-coding-agent')
     const { settings, requests, cwd } = await fixture(() => 'Verified compacted context.')
-    const session = SessionManager.open(
-      join(settings.sessionDir, 'history.jsonl'),
-      settings.sessionDir,
-      cwd,
-    )
-    for (let index = 0; index < 16; index++) {
-      session.appendMessage({
-        role: 'user',
-        content: `Earlier request ${index}`,
-        timestamp: index * 2,
-      })
-      session.appendMessage({
-        role: 'assistant',
-        api: 'openai-completions',
-        provider: 'nawa',
-        model: 'fixture',
-        content: [
-          {
-            type: 'text',
-            text: Array.from(
-              { length: 44 },
-              (_, line) =>
-                `Record ${index}/${line}: previously verified value ${index * 44 + line}.`,
-            ).join('\n'),
-          },
-        ],
-        stopReason: 'stop',
-        timestamp: index * 2 + 1,
-        usage: {
-          input: 0,
-          output: 0,
-          cacheRead: 0,
-          cacheWrite: 0,
-          totalTokens: 0,
-          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-        },
-      })
-    }
     await runPiTurn({
       ...settings,
+      conversation: Array.from({ length: 16 }, (_, index) => ({
+        question: 'Earlier request ' + index,
+        answer: Array.from(
+          { length: 44 },
+          (_, line) =>
+            'Record ' +
+            index +
+            '/' +
+            line +
+            ': previously verified value ' +
+            (index * 44 + line) +
+            '.',
+        ).join('\n'),
+        startedAt: index * 2,
+        finishedAt: index * 2 + 1,
+      })),
       model: {
         ...settings.model,
         contextWindow: 8192,
@@ -572,11 +532,10 @@ describe('Pi general agent with a local streaming model fixture', () => {
         ],
       },
     })
-    const history = (await readFile(join(settings.sessionDir, 'history.jsonl'), 'utf8'))
-      .trim()
-      .split('\n')
-      .map((line) => JSON.parse(line))
-    expect(history.some((entry) => entry.type === 'compaction')).toBe(true)
+    await expect(readFile(join(settings.sessionDir, 'history.jsonl'))).rejects.toMatchObject({
+      code: 'ENOENT',
+    })
+    expect(requests.length).toBeGreaterThan(1)
     const finalRequest = requests.at(-1)!
     const finalSystem = finalRequest.messages
       .filter((message) => message.role === 'system')
@@ -676,14 +635,11 @@ describe('Pi general agent with a local streaming model fixture', () => {
     expect(system(empty)).not.toContain('CAPTURED_SKILL_V1')
     expect(system(empty)).not.toContain('CAPTURED_SKILL_V2')
     expect(system(empty)).not.toContain('CAPTURED_PROJECT_V1')
-    const entries = (await readFile(join(settings.sessionDir, 'history.jsonl'), 'utf8'))
-      .trim()
-      .split('\n')
-      .map((line) => JSON.parse(line))
-    expect(
-      entries.filter((entry) => entry.type === 'message' && entry.message.role === 'user'),
-    ).toHaveLength(3)
-    expect(requests[empty]!.messages.filter((message) => message.role === 'user')).toHaveLength(3)
+    await expect(readFile(join(settings.sessionDir, 'history.jsonl'))).rejects.toMatchObject({
+      code: 'ENOENT',
+    })
+    expect(requests[empty]!.messages.filter((message) => message.role === 'user')).toHaveLength(1)
+    expect(JSON.stringify(requests[empty].messages)).not.toContain('Captured tool evidence.')
   })
   it('combines approved web search, MCP discovery and execution, and a local script in one turn', async () => {
     const sourceTitle = 'Quarterly report'
@@ -901,7 +857,7 @@ describe('Pi general agent with a local streaming model fixture', () => {
     expect(aborted).toHaveBeenCalledOnce()
   })
 
-  it('approves a real shell command, returns its output and resumes Pi context with a different working directory', async () => {
+  it('approves a real shell command, returns its output and uses only Nawa history when the working directory changes', async () => {
     let count = 0
     const { settings, requests, cwd, root } = await fixture(() =>
       ++count === 1
@@ -944,17 +900,33 @@ describe('Pi general agent with a local streaming model fixture', () => {
     )
     const otherCwd = join(root, 'second')
     await mkdir(otherCwd)
-    await runPiTurn({ ...settings, cwd: otherCwd, prompt: 'Remember the previous step?' })
+    await mkdir(settings.sessionDir, { recursive: true })
+    const old = join(settings.sessionDir, 'history.jsonl')
+    await writeFile(old, 'stale worker transcript')
+    await runPiTurn({
+      ...settings,
+      cwd: otherCwd,
+      prompt: 'Remember the previous step?',
+      conversation: [
+        {
+          question: 'Nawa saved question',
+          answer: 'Nawa saved answer',
+          startedAt: 1,
+          finishedAt: 2,
+        },
+      ],
+    })
     expect(
       requests[2].messages
         .filter((message) => message.role === 'user')
         .map((message) => message.content),
     ).toEqual([
-      [{ type: 'text', text: 'Perform the task.' }],
+      [{ type: 'text', text: 'Nawa saved question' }],
       [{ type: 'text', text: 'Remember the previous step?' }],
     ])
-    const transcript = await readFile(join(settings.sessionDir, 'history.jsonl'), 'utf8')
-    expect(transcript).not.toContain('nawa-test-key')
+    expect(await readFile(old, 'utf8')).toBe('stale worker transcript')
+    expect(JSON.stringify(requests[2].messages)).toContain('Nawa saved answer')
+    expect(requests[2].messages.some((m) => m.role === 'tool')).toBe(false)
   })
 
   it('forwards the session header from main to the model transport only when configured', async () => {
@@ -1102,4 +1074,55 @@ describe('Pi general agent with a local streaming model fixture', () => {
     approveLate(true)
     await expect(readFile(join(cwd, 'late.txt'))).rejects.toMatchObject({ code: 'ENOENT' })
   })
+})
+
+it.each([8192, 8193, 16384, 32768])(
+  'budgets active schemas at %i tokens while retaining a discovery path',
+  async (contextWindow) => {
+    const { settings, requests } = await fixture(() => 'Done.')
+    const names = [
+      'mcp_list_tools',
+      'mcp_call_tool',
+      ...Array.from({ length: 60 }, (_, i) => 'optional_' + i),
+    ]
+    await runPiTurn({
+      ...settings,
+      model: { ...settings.model, contextWindow },
+      hostTools: {
+        definitions: names.map((name) => ({
+          name,
+          description: 'Tool ' + name + ' ' + 'x'.repeat(750),
+          parameters: { type: 'object', properties: {} },
+        })),
+        execute: vi.fn(),
+      },
+    })
+    const request = requests[0]
+    expect(request.tools.map((t) => t.function.name)).toEqual(
+      expect.arrayContaining(['select_task_tools', 'mcp_list_tools', 'mcp_call_tool']),
+    )
+    expect(JSON.stringify(request.tools).length).toBeLessThan(12000)
+    expect(JSON.stringify(request.tools)).toContain('optional_59')
+    expect(JSON.stringify(request.messages)).not.toContain('start_command')
+  },
+)
+
+it('charges delegated requests to the same task budget and keeps parent history private', async () => {
+  let step = 0
+  const { settings, requests } = await fixture(() =>
+    step++ === 0
+      ? { name: 'delegate_task', args: { role: 'analysis', task: 'Count the entries' } }
+      : 'Two entries.',
+  )
+  settings.taskBudget = createTaskBudget(2)
+  settings.onUsage = vi.fn()
+  settings.conversation = [
+    { question: 'Private chat topic', answer: 'previous answer', startedAt: 1, finishedAt: 2 },
+  ]
+  const hostTools = createDelegationTools(settings, { definitions: [], execute: vi.fn() })
+  await expect(runPiTurn({ ...settings, hostTools })).rejects.toThrow(/limit/)
+  expect(requests).toHaveLength(2)
+  expect(settings.onUsage).toHaveBeenCalledTimes(2)
+  expect(JSON.stringify(requests[0].messages)).toContain('Private chat topic')
+  expect(JSON.stringify(requests[1].messages)).not.toContain('Private chat topic')
 })

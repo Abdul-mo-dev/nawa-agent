@@ -318,35 +318,19 @@ export async function evaluationRelay(
   }
 }
 
-async function sessionEvidence(sessionDir: string) {
-  let source: string
-  try {
-    source = await readFile(join(sessionDir, 'history.jsonl'), 'utf8')
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { proposals: [], answer: '' }
-    throw error
-  }
-  const proposals: string[] = []
-  let answer = ''
-  for (const line of source.split('\n').filter(Boolean)) {
-    const message = JSON.parse(line).message
-    if (message?.role !== 'assistant' || !Array.isArray(message.content)) continue
-    const text: string[] = []
-    for (const item of message.content) {
-      if (item.type === 'toolCall') proposals.push(JSON.stringify([item.name, item.arguments]))
-      if (item.type === 'text') text.push(item.text)
-    }
-    if (message.stopReason === 'stop') answer = text.join('\n')
-  }
-  return { proposals, answer }
-}
-
 export async function evaluatePiTask(
   config: PiEvaluationConfig,
   scenario: PiEvaluationScenario,
   repetition: number,
 ): Promise<PiEvaluationTrial> {
   const started = performance.now()
+  const evidence = { proposals: [] as string[] }
+  const conversation: {
+    question: string
+    answer: string
+    startedAt: number
+    finishedAt: number
+  }[] = []
   const result: PiEvaluationTrial = {
     id: scenario.id,
     repetition,
@@ -439,7 +423,11 @@ export async function evaluatePiTask(
         const hostTools = scenario.hostTools?.(context!)
         const hostNames = hostTools?.definitions.map((tool) => tool.name) ?? []
         const turnPrefix = `${result.turns}:`
+        let answer = ''
+        const startedAt = Date.now()
         await runPiTurn({
+          conversation,
+          onProposals: (proposals) => evidence.proposals.push(...proposals),
           cwd,
           sessionDir,
           prompt,
@@ -467,7 +455,8 @@ export async function evaluatePiTask(
             })
             return decision.allowed
           },
-          onText: () => {
+          onText: (delta) => {
+            answer += delta
             result.firstTextMs ??= Math.round(performance.now() - started)
           },
           onTool: (event) => {
@@ -491,12 +480,15 @@ export async function evaluatePiTask(
             }
           },
           onModel: (event) => {
-            if (event.phase === 'start') result.modelAttempts++
-            else if (event.status === 'failed' || event.status === 'incomplete')
+            if (event.phase === 'start') {
+              result.modelAttempts++
+              answer = ''
+            } else if (event.status === 'failed' || event.status === 'incomplete')
               result.modelFailures++
           },
         })
-        context!.answers.push((await sessionEvidence(sessionDir)).answer)
+        context!.answers.push(answer)
+        conversation.push({ question: prompt, answer, startedAt, finishedAt: Date.now() })
       },
     }
     try {
@@ -507,7 +499,6 @@ export async function evaluatePiTask(
     }
     result.stopReason = context.stopReason
     result.checks = await scenario.checks(context)
-    const evidence = await sessionEvidence(sessionDir)
     const endEvents = context.tools.filter((event) => event.phase === 'end')
     result.tools = {
       proposed: evidence.proposals.length,

@@ -50,8 +50,13 @@ function agentDraftSettings(value) {
     'skillIds',
     'projectInstructions',
     'approvalMode',
+    'computerModelId',
     'execution',
   ])
+  const computerModelId =
+    options.computerModelId === undefined
+      ? undefined
+      : string(options.computerModelId, 'computer model profile', 120)
   const execution =
     options.execution === undefined
       ? undefined
@@ -122,6 +127,7 @@ function agentDraftSettings(value) {
       skillIds: [...options.skillIds],
       projectInstructions: options.projectInstructions,
       approvalMode: options.approvalMode,
+      ...(computerModelId && { computerModelId }),
       ...(execution ? { execution } : {}),
     },
     ...(resources ? { resources } : {}),
@@ -330,18 +336,6 @@ function normalizeMetadata(item, interrupted = false) {
           throw new Error('Invalid evidence version.')
         const value = { path: string(source.path, 'source path'), hash: source.hash }
         if (source.sourceId) value.sourceId = string(source.sourceId, 'source identity', 100)
-        if (source.myAgent) {
-          const m = source.myAgent
-          value.myAgent = {
-            path: string(m.path, 'source path'),
-            server: string(m.server, 'server', 2000),
-            documentId: string(m.documentId, 'document ID', 256),
-            contentHash: string(m.contentHash, 'content hash', 64),
-            indexRevision: string(m.indexRevision, 'index revision', 500),
-            datasetRevision:
-              m.datasetRevision == null ? null : string(m.datasetRevision, 'dataset revision', 500),
-          }
-        }
         if (source.analytics) {
           if (!Array.isArray(source.analytics) || source.analytics.length > 64)
             throw new Error('Invalid analytical evidence.')
@@ -355,11 +349,6 @@ function normalizeMetadata(item, interrupted = false) {
         return value
       })
     }
-    if (request.catalog)
-      normalized.catalog = {
-        path: string(request.catalog.path, 'catalog path'),
-        content: string(request.catalog.content, 'catalog context', 12000, true),
-      }
     if (request.action) {
       const action = request.action
       if (

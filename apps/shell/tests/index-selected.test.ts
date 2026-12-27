@@ -323,7 +323,7 @@ it('rejects invalid context scopes and deduplicates Windows path aliases before 
   }
 })
 
-it('skips analytics for narrative files and keeps MyAgent format support separate', async () => {
+it('skips analytics for narrative files and excludes unsupported formats from indexing', async () => {
   const f = fixture()
   try {
     await f.render([f.second])
@@ -331,12 +331,9 @@ it('skips analytics for narrative files and keeps MyAgent format support separat
     expect(f.prepareSelected).not.toHaveBeenCalled()
     expect(f.indexSelected).toHaveBeenCalledExactlyOnceWith(f.folder, [f.second], true)
     f.indexSelected.mockClear()
-    f.settings.mockResolvedValue({
-      settings: { ...DEFAULT_RAG_SETTINGS, backend: 'myagent', enabled: true },
-    })
     const legacy = f.folder + '\\old.xls'
     await act(async () => f.actionsRef.current!.prepare(f.folder, [legacy]))
-    expect(f.indexSelected).toHaveBeenCalledExactlyOnceWith(f.folder, [legacy], true)
+    expect(f.indexSelected).not.toHaveBeenCalled()
     expect(f.prepareSelected).not.toHaveBeenCalled()
   } finally {
     f.close()

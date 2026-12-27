@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it, vi } from 'vitest'
-import { GeneralAgentMcpClient } from '../src/main/general-agent/mcp-client'
+import { GeneralAgentMcpClient, type Connection } from '../src/main/general-agent/mcp-client'
 import { ManualMcpSessions } from '../src/main/general-agent/mcp-runtime'
 
 const echoFixture = fileURLToPath(new URL('./fixtures/general-agent-echo-mcp.cjs', import.meta.url))
@@ -41,7 +41,7 @@ it('starts stdio only for an admitted operation, uses its working directory and 
     cwd,
   )
   cleanup.push(() => client.close())
-  expect(client.listServers()).toEqual([{ name: 'local' }])
+  expect(client.listServers()).toEqual([{ name: 'local', status: 'unchecked', complete: false }])
   await expect(client.listTools('unknown')).rejects.toThrow(/unknown MCP server/i)
   await expect(client.listTools('local', undefined, AbortSignal.abort())).rejects.toThrow()
   await expect(readFile(join(cwd, 'pid.txt'))).rejects.toMatchObject({ code: 'ENOENT' })
@@ -70,10 +70,10 @@ it('lets tasks use a Settings-launched server without stopping it when the task 
   }
   const task = new GeneralAgentMcpClient([server], directory, directory, sessions.borrow)
   cleanup.push(() => task.close())
-  expect(task.listServers()).toEqual([{ name: 'manual', launchRequired: expect.any(String) }])
+  expect(task.listServers()).toMatchObject([{ name: 'manual', launchRequired: expect.any(String) }])
   await expect(task.listTools('manual')).rejects.toThrow('launched from Settings')
   await sessions.launch(server, directory)
-  expect(task.listServers()).toEqual([{ name: 'manual' }])
+  expect(task.listServers()).toMatchObject([{ name: 'manual' }])
   const pid = Number(
     await readFile(join(directory, 'mcp-runtime', 'server-manual', 'pid.txt'), 'utf8'),
   )
@@ -220,6 +220,9 @@ it('pages HTTP catalogs, retrieves large schemas, respects authorization and pre
     tmpdir(),
   )
   cleanup.push(() => client.close())
+  const lookup = await client.listTools('remote', undefined, undefined, 'huge')
+  expect(lookup.tools[0]).toMatchObject({ name: 'huge', nextSchemaOffset: expect.any(Number) })
+  expect(client.listServers()[0]).toMatchObject({ total: 31, complete: true })
   let page = await client.listTools('remote')
   expect(page.tools[0]).toMatchObject({ name: 't0', title: 'Tool 0' })
   const names = page.tools.map((tool) => tool.name)
@@ -674,4 +677,116 @@ it('drops expired HTTP sessions without replaying calls and scrubs echoed secret
   expect(retained).toContain('[redacted]')
   expect(retained).not.toContain('hidden-value')
   expect(retained).not.toContain(secret)
+})
+
+function borrowedCatalog(listTools: ReturnType<typeof vi.fn>, allowedTools?: string[]) {
+  const entries = (cursor?: string) =>
+    Array.from({ length: cursor ? 1 : 70 }, (_, i) => ({ name: cursor ? 'last' : 'entry' + i }))
+  const lifecycle = { closed: false, catalogVersion: 0 }
+  const callTool = vi.fn()
+  const connection = {
+    lifecycle,
+    callTimeout: 5000,
+    ready: Promise.resolve(),
+    client: {
+      getServerCapabilities: () => ({ resources: {}, prompts: {} }),
+      listResources: async ({ cursor }: { cursor?: string }) => ({
+        resources: entries(cursor),
+        nextCursor: cursor ? undefined : 'remote',
+      }),
+      listPrompts: async ({ cursor }: { cursor?: string }) => ({
+        prompts: entries(cursor),
+        nextCursor: cursor ? undefined : 'remote',
+      }),
+      listTools,
+      callTool,
+    },
+  } as unknown as Connection
+  const client = new GeneralAgentMcpClient(
+    [{ name: 'simulated', command: 'unused', allowedTools }],
+    tmpdir(),
+    tmpdir(),
+    () => connection,
+  )
+  cleanup.push(() => client.close())
+  return { client, lifecycle, callTool }
+}
+
+it('publishes all permitted Windows names before any action and looks up later schemas', async () => {
+  const names = [
+    'ControlStatus',
+    'App',
+    'DisplayInventory',
+    'Snapshot',
+    'Screenshot',
+    'Click',
+    'Type',
+    'Scroll',
+    'Move',
+    'Shortcut',
+    'WaitFor',
+  ]
+  const list = vi.fn(async ({ cursor }) => ({
+    tools: (cursor ? names.slice(3) : names.slice(0, 3)).map((name) => ({
+      name,
+      description: name + ' help',
+      inputSchema: { type: 'object', description: 'x'.repeat(1000) },
+    })),
+    nextCursor: cursor ? undefined : 'second',
+  }))
+  const { client, callTool, lifecycle } = borrowedCatalog(list)
+  const result = await client.listTools('simulated')
+  expect(result).toMatchObject({ complete: true, total: 11 })
+  expect(result.tools.map((t) => t.name)).toEqual(names)
+  for (const name of ['Snapshot', 'Shortcut', 'Type']) {
+    const exact = await client.listTools('simulated', undefined, undefined, name)
+    expect(exact.tools[0]).toMatchObject({ name, inputSchema: { type: 'object' } })
+  }
+  expect(list).toHaveBeenCalledTimes(2)
+  expect(callTool).not.toHaveBeenCalled()
+  lifecycle.catalogVersion++
+  expect(client.searchTools('Shortcut')).toEqual([])
+  expect(client.listServers()[0].status).toBe('unchecked')
+  const restricted = borrowedCatalog(list, ['Shortcut']).client
+  expect((await restricted.listTools('simulated')).tools.map((t) => t.name)).toEqual(['Shortcut'])
+  expect(restricted.searchTools('Type')).toEqual([])
+  await expect(restricted.listTools('simulated', undefined, undefined, 'Type')).rejects.toThrow(
+    /disabled/,
+  )
+  await restricted.revoke('simulated')
+  expect(restricted.searchTools('Shortcut')).toEqual([])
+  expect(restricted.listServers()).toEqual([])
+  const empty = borrowedCatalog(list, []).client
+  expect(await empty.listTools('simulated')).toMatchObject({ tools: [], total: 0, complete: true })
+  expect(empty.listServers()[0].status).toBe('empty')
+})
+
+it.each(['resources', 'prompts'] as const)(
+  'returns all local %s before following a remote cursor',
+  async (kind) => {
+    const { client } = borrowedCatalog(vi.fn())
+    const first = await client.discover('simulated', kind)
+    expect(first.items).toHaveLength(64)
+    const second = await client.discover('simulated', kind, first.nextCursor)
+    expect(second.items).toHaveLength(6)
+    await expect(client.discover('simulated', kind, first.nextCursor)).rejects.toThrow(/cursor/)
+    const last = await client.discover('simulated', kind, second.nextCursor)
+    expect(last.items).toEqual([{ name: 'last' }])
+    expect(last.nextCursor).toBeUndefined()
+  },
+)
+
+it('stops repeated catalog cursors and rejects stale continuations', async () => {
+  const loop = vi.fn(async () => ({ tools: [], nextCursor: 'same' }))
+  await expect(borrowedCatalog(loop).client.listTools('simulated')).rejects.toThrow(/repeated/)
+  expect(loop).toHaveBeenCalledTimes(2)
+  let n = 0
+  const { client, lifecycle } = borrowedCatalog(
+    vi.fn(async () => ({ tools: [], nextCursor: String(++n) })),
+  )
+  const page = await client.listTools('simulated')
+  expect(n).toBe(32)
+  expect(page).toMatchObject({ complete: false, nextCursor: expect.any(String) })
+  lifecycle.catalogVersion++
+  await expect(client.listTools('simulated', page.nextCursor)).rejects.toThrow(/cursor/)
 })

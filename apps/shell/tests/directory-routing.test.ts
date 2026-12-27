@@ -3,7 +3,6 @@ import { expect, it, vi } from 'vitest'
 import { directoryRoute, routedDirectorySkill } from '../src/application/directory-actions/routing'
 import { AgentLoop, type AgentSkill, type AgentStreamRequest } from '@nawa/agent-core'
 import { analyticsSkill } from '../src/application/analytics/skill'
-import { prepareMyAgentKnowledgeSkill } from '../src/application/rag/myagent-skill'
 
 it.each([
   'how did you know',
@@ -29,7 +28,6 @@ it.each([
     const skill = routedDirectorySkill(route, {
       reader: empty,
       inspection: empty,
-      knowledge: empty,
       mutation: empty,
       analytics: analyticsSkill({ analytics: vi.fn(), cancel() {} }, { historyContext }),
     })
@@ -41,7 +39,6 @@ it.each([
   },
 )
 
-// Keep spreadsheets selected: a routing miss would otherwise load MyAgent tools.
 it('keeps ordinary document explanations on the source-reading route', () => {
   expect(
     directoryRoute('how did you know', {
@@ -164,7 +161,6 @@ it('advertises activated schemas without duplicating them and their prompt in to
     reader: part('list_files'),
     inspection: part('inspect_file'),
     analytics: part('query_data'),
-    knowledge: part('discover_knowledge_tools'),
     mutation: part('update_file'),
   })
   expect(skill.tools.some((tool) => tool.name === 'query_data')).toBe(false)
@@ -188,7 +184,7 @@ it.each([
   'help with data preparation',
   'analysis preparation for selected files',
 ])('routes agent preparation to native table tools: %s', (task) => {
-  expect(directoryRoute(task, scope)).toMatchObject({ intent: 'reviewed', prepareKnowledge: false })
+  expect(directoryRoute(task, scope)).toMatchObject({ intent: 'reviewed' })
 })
 
 it.each([
@@ -204,7 +200,6 @@ it.each([
   (task) => {
     expect(directoryRoute(task, scope)).toMatchObject({
       intent: 'analysis',
-      prepareKnowledge: false,
     })
   },
 )
@@ -215,7 +210,6 @@ it.each(['records.json', 'records.jsonl', 'records.ndjson'])(
     const selected = { ...scope, files: [`C:\\sample files\\${file}`] }
     expect(directoryRoute('count records grouped by region', selected)).toMatchObject({
       intent: 'table',
-      prepareKnowledge: false,
     })
   },
 )
@@ -244,7 +238,6 @@ it.each([
     reader: part(['list_files', 'read_file']),
     inspection: part(['inspect_file', 'query_file']),
     analytics: analyticsSkill({ analytics: async () => ({}), cancel: () => {} }),
-    knowledge: part(['discover_knowledge_tools', 'use_knowledge_tool', 'spreadsheet_query_sql']),
     mutation: part(['update_file']),
   })
   const names = skill.tools.map((tool) => tool.name)
@@ -263,19 +256,9 @@ it.each([
   expect(names.some((name) => /export/.test(name))).toBe(false)
 })
 
-it('can inspect, prepare and calculate statistics without contacting MyAgent', async () => {
+it('can inspect, prepare and calculate statistics with local tools', async () => {
   const task = 'give me insights and statistics for employee-data.xlsx',
     route = directoryRoute(task, scope)
-  const knowledgeClient = {
-    myAgentTools: vi.fn().mockRejectedValue(new Error('Server offline')),
-    cancel: vi.fn(),
-  }
-  const knowledge = await prepareMyAgentKnowledgeSkill(
-    knowledgeClient,
-    task,
-    route.prepareKnowledge,
-  )
-  expect(knowledge.preparation.status).toBe('not-needed')
   const nativeRead = vi.fn(async () => ({
     output: '{"columns":["id","salary"]}',
     summary: 'Inspected saved source',
@@ -307,7 +290,6 @@ it('can inspect, prepare and calculate statistics without contacting MyAgent', a
   }
   const skill = routedDirectorySkill(route, {
     reader: empty,
-    knowledge,
     mutation: empty,
     inspection: {
       id: 'inspection',
@@ -344,7 +326,6 @@ it('can inspect, prepare and calculate statistics without contacting MyAgent', a
     'describe',
     'analyze',
   ])
-  expect(knowledgeClient.myAgentTools).not.toHaveBeenCalled()
 })
 
 it('preserves native preparation verification through the directory router', async () => {
@@ -360,7 +341,7 @@ it('preserves native preparation verification through the directory router', asy
   })
   const skill = routedDirectorySkill(
     directoryRoute('Prepare these tables for native analysis', scope),
-    { reader: empty, inspection: empty, analytics, knowledge: empty, mutation: empty },
+    { reader: empty, inspection: empty, analytics, mutation: empty },
   )
   await skill.executeTool({ id: 'prepare', name: 'prepare_data', input: {} })
   expect(
@@ -407,10 +388,9 @@ it.each([
   'what’s in this folder?',
   'what is in this directory',
   'give me a list of files here',
-])('routes a filename-only listing without MyAgent preparation: %s', (task) => {
+])('routes a filename-only listing with metadata only: %s', (task) => {
   expect(directoryRoute(task, scope)).toMatchObject({
     intent: 'metadata',
-    prepareKnowledge: false,
     maxTurns: 12,
   })
 })
@@ -427,7 +407,6 @@ it.each([
 ])('does not mistake content or combined work for a metadata-only listing: %s', (task) => {
   const route = directoryRoute(task, scope)
   expect(route.intent).not.toBe('metadata')
-  expect(route.prepareKnowledge).toBe(route.intent === 'overview')
 })
 
 it.each([
@@ -436,7 +415,7 @@ it.each([
   'Explain the change in revenue this quarter',
 ])('routes a quantitative explanation to calculation and document search: %s', (task) => {
   const route = directoryRoute(task, scope)
-  expect(route).toMatchObject({ intent: 'analysis', prepareKnowledge: false })
+  expect(route).toMatchObject({ intent: 'analysis' })
   const part = (names: string[]): AgentSkill => ({
     id: names[0],
     systemPrompt: '',
@@ -447,13 +426,11 @@ it.each([
     reader: part(['list_files', 'read_file']),
     inspection: part(['search_contents', 'inspect_file']),
     analytics: part(['discover_datasets', 'query_data']),
-    knowledge: part(['discover_knowledge_tools']),
     mutation: part(['update_file']),
   })
   expect(skill.tools.map((tool) => tool.name)).toEqual(
     expect.arrayContaining(['search_contents', 'discover_datasets', 'query_data']),
   )
-  expect(skill.tools.some((tool) => tool.name === 'discover_knowledge_tools')).toBe(false)
   expect(skill.systemPrompt).toContain('say the cause is unknown when evidence cannot establish it')
 })
 
@@ -473,7 +450,6 @@ it.each([
   expect(directoryRoute(task, overviewScope)).toMatchObject({
     intent: 'overview',
     target: survey,
-    prepareKnowledge: true,
   })
 })
 it('uses a sole workbook for deictic overview questions, but does not guess among multiple files', () => {
@@ -501,7 +477,7 @@ it.each([
     expect(directoryRoute(task, overviewScope).intent).not.toBe('overview')
   },
 )
-it('advertises eight focused tools for an overview and retains native/SQL discovery fallbacks', async () => {
+it('starts workbook overviews with native inspection and supports local analysis on demand', async () => {
   const part = (names: string[]): AgentSkill => ({
     id: names[0],
     systemPrompt: 'General capability guidance',
@@ -515,39 +491,23 @@ it('advertises eight focused tools for an overview and retains native/SQL discov
       inspection: part(['inspect_file', 'query_file']),
       analytics: part(['discover_datasets']),
       mutation: part(['update_file']),
-      knowledge: part([
-        'discover_knowledge_tools',
-        'use_knowledge_tool',
-        'spreadsheet_catalog_search',
-        'spreadsheet_describe_dataset',
-        'spreadsheet_query_sql',
-        'word_read_sections',
-        'knowledge_search',
-      ]),
     },
   )
   expect(skill.tools.map((tool) => tool.name)).toEqual([
     'list_directory',
     'list_files',
-    'discover_knowledge_tools',
-    'use_knowledge_tool',
-    'spreadsheet_catalog_search',
-    'spreadsheet_describe_dataset',
+    'read_file',
+    'inspect_file',
+    'query_file',
     'discover_file_tools',
   ])
-  expect(skill.systemPrompt).toContain('not respondent findings')
+  expect(skill.systemPrompt).toContain('inspect_file')
   await skill.executeTool({
-    id: 'read',
+    id: 'analysis',
     name: 'discover_file_tools',
-    input: { capability: 'reading' },
+    input: { capability: 'analysis' },
   })
-  expect(skill.tools.some((tool) => tool.name === 'inspect_file')).toBe(true)
-  await skill.executeTool({
-    id: 'sql',
-    name: 'discover_file_tools',
-    input: { capability: 'knowledge' },
-  })
-  expect(skill.tools.some((tool) => tool.name === 'spreadsheet_query_sql')).toBe(true)
+  expect(skill.tools.some((tool) => tool.name === 'discover_datasets')).toBe(true)
 })
 
 function evidenceSkill(task: string, files = scope.files) {
@@ -600,7 +560,6 @@ function evidenceSkill(task: string, files = scope.files) {
       }),
       summary: 'calculated',
     })),
-    knowledge: part(['discover_knowledge_tools'], () => ({ output: '{}', summary: 'knowledge' })),
     mutation: part(['update_file'], () => ({ output: '{}', summary: 'edit' })),
   })
 }

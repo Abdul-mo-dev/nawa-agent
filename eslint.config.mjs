@@ -96,14 +96,8 @@ export default tseslint.config(
     },
   },
   {
-    // MyAgent errors are redacted before rethrow; retaining the raw cause can
-    // expose connection credentials through diagnostics.
-    files: ['apps/shell/src/main/myagent/service.ts'],
-    rules: { 'preserve-caught-error': 'off' },
-  },
-  {
     // These review scripts execute callbacks in a browser page.
-    files: ['tools/myagent-settings-review/test.mjs', 'tools/sidebar-review/activity-test.mjs'],
+    files: ['tools/sidebar-review/activity-test.mjs'],
     languageOptions: { globals: { ...globals.browser } },
   },
   {

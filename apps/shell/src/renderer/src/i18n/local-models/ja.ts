@@ -73,7 +73,7 @@ export const ja = {
   profiles: 'ローカルプロファイル',
   engine: 'エンジン',
   models: 'モデル',
-  intro: 'llama.cpp でローカルのチャット・埋め込みモデルを実行します。MyAgent は別の連携機能です。',
+  intro: 'llama.cpp でローカルのチャット・埋め込みモデルを実行します。',
   executable: 'llama-server 実行ファイル',
   browse: '参照',
   save: 'プロファイルを保存',

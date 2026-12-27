@@ -12,10 +12,6 @@ import { directoryRoute, routedDirectorySkill } from '../src/application/directo
 import { createDirectorySkill } from '../src/application/ai/directory-skill'
 import { directoryInspectionSkill } from '../src/application/directory-actions/inspection-skill'
 import {
-  myAgentKnowledgeSkill,
-  prepareMyAgentKnowledgeSkill,
-} from '../src/application/rag/myagent-skill'
-import {
   DirectoryActionClient,
   ApprovalController,
   directoryMutationSkill,
@@ -340,12 +336,10 @@ it('uses a small metadata tool set and activates editing only through explicit d
     reader: createDirectorySkill({ selection: scope, api: {} as any }),
     inspection: directoryInspectionSkill(client, scope),
     analytics: analyticsSkill(client),
-    knowledge: myAgentKnowledgeSkill(client),
     mutation: directoryMutationSkill(client, scope),
   }
   const route = directoryRoute('list files in this directory', scope),
     skill = routedDirectorySkill(route, parts)
-  expect(route.prepareKnowledge).toBe(false)
   expect(skill.tools.map((t) => t.name)).toEqual([
     'get_source_status',
     'list_directory',
@@ -369,23 +363,6 @@ it('identifies an unambiguous workbook typo and keeps unrelated-file questions o
     target: workbook,
   })
   expect(directoryRoute('list files containing Hollie Parker', scope).intent).not.toBe('metadata')
-})
-it('skips optional preparation and reports disabled integration without a failure state', async () => {
-  const client = { myAgentTools: vi.fn(), cancel: vi.fn() }
-  expect((await prepareMyAgentKnowledgeSkill(client, 'list files', false)).preparation.status).toBe(
-    'not-needed',
-  )
-  expect(client.myAgentTools).not.toHaveBeenCalled()
-  client.myAgentTools.mockResolvedValue({
-    available: false,
-    disabled: true,
-    tools: [],
-    sources: [],
-    warnings: [],
-    total: 0,
-    nextOffset: null,
-  })
-  expect((await prepareMyAgentKnowledgeSkill(client, 'read')).preparation.status).toBe('disabled')
 })
 it('keeps coverage, result identity and HTTP diagnostics when raw output is large', () => {
   const facts = activityFacts({
@@ -449,38 +426,16 @@ it('does not use a commit for one target or operation to justify another claimed
   )
   expect(actionClaimCorrection('I deleted the file.', receipts)).toContain('No file commit receipt')
 })
-it('batches history verification and stops retrying when the server is unavailable', async () => {
+it('excludes retired evidence formats from history while keeping verified local files', async () => {
   const hash = (await manager.readFile(1, run, file)).sourceHash
-  const secondHash = (await import('../src/main/directory-actions/file-safety')).hashFile
-  const remote = (path: string, contentHash: string, documentId: string) => ({
-    path,
-    hash: contentHash,
-    myAgent: {
-      path,
-      contentHash,
-      server: 'http://localhost:5187',
-      documentId,
-      indexRevision: '1',
-      datasetRevision: null,
-    },
-  })
-  const evidence = [remote(file, hash, 'one'), remote(other, await secondHash(other), 'two')]
-  run = await manager.begin(1, { opened: root, files: [file, other], directories: [] })
-  deps.myAgentTools = vi.fn().mockRejectedValue(new Error('offline'))
+  const local = { path: file, hash }
+  const former = { ...local, externalRevision: 'legacy' }
   expect(
     await manager.restoreEvidence(1, run, [
-      { id: 'one', evidence: [evidence[0]] },
-      { id: 'two', evidence: [evidence[1]] },
+      { id: 'verified', evidence: [local] },
+      { id: 'old', evidence: [former] },
     ]),
-  ).toEqual([])
-  expect(deps.myAgentTools).toHaveBeenCalledOnce()
-  expect(deps.myAgentTools).toHaveBeenCalledWith(
-    [file, other],
-    run,
-    'verify',
-    { sources: evidence.map((source) => source.myAgent) },
-    expect.any(AbortSignal),
-  )
+  ).toEqual(['verified'])
 })
 it('restores citation links only for accepted history with a matching evidence version', async () => {
   const api = {

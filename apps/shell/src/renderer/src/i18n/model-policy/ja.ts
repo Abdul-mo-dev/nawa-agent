@@ -27,6 +27,12 @@ export const ja = {
   'API output parameter': 'API 出力パラメーター',
   Automatic: '自動',
   'Test image understanding': '画像理解をテスト',
+  'Image understanding passed.': '画像理解テストに合格しました。',
+  'Image understanding was not verified.': '画像理解を確認できませんでした。',
+  'Image understanding has not been tested for this configuration.':
+    'この設定では画像理解をまだテストしていません。',
+  'Click Save to use this vision setting in new tasks.':
+    '新しいタスクでこの画像設定を使用するには「保存」をクリックしてください。',
   No: 'いいえ',
   Yes: 'はい',
   'Advanced model settings': 'モデルの詳細設定',

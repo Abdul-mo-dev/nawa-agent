@@ -47,12 +47,10 @@ const sameEndpoint = (a: string, b: string) => a.replace(/\/+$/, '') === b.repla
 export function LocalModelsSettings({
   chat,
   applyBlocked = false,
-  embeddingSuspended = false,
   openEmbeddingRequest = 0,
 }: {
   chat: ReactNode
   applyBlocked?: boolean
-  embeddingSuspended?: boolean
   openEmbeddingRequest?: number
 }) {
   const { lang } = useI18n(),
@@ -328,17 +326,10 @@ export function LocalModelsSettings({
       })
   }
   const embeddingName =
-    currentEmbedding?.backend === 'native'
-      ? copy.builtInModel
-      : currentEmbedding?.backend === 'myagent'
-        ? 'MyAgent'
-        : currentEmbedding?.model
+    currentEmbedding?.backend === 'native' ? copy.builtInModel : currentEmbedding?.model
   const configuredChat = !!currentChat?.model
   const configuredEmbedding =
-    !!currentEmbedding &&
-    (currentEmbedding.backend === 'native' ||
-      !!currentEmbedding.model ||
-      !!currentEmbedding.serverUrl)
+    !!currentEmbedding && (currentEmbedding.backend === 'native' || !!currentEmbedding.model)
   const renderConfirm = () => {
     if (!confirm) return null
     const text =
@@ -624,13 +615,11 @@ export function LocalModelsSettings({
             <strong className="lm-current-model">{embeddingName || copy.notConfigured}</strong>
             <span className="lm-card-detail">
               <bdi>
-                {currentEmbedding?.backend === 'myagent'
-                  ? currentEmbedding.serverUrl
-                  : currentEmbedding?.backend !== 'native' &&
-                      currentEmbedding?.model &&
-                      currentEmbedding.baseUrl
-                    ? currentEmbedding.baseUrl
-                    : copy.embeddingDescription}
+                {currentEmbedding?.backend !== 'native' &&
+                currentEmbedding?.model &&
+                currentEmbedding.baseUrl
+                  ? currentEmbedding.baseUrl
+                  : copy.embeddingDescription}
               </bdi>
             </span>
             <button
@@ -852,7 +841,7 @@ export function LocalModelsSettings({
           hidden={connectionEditor !== 'embedding'}
         >
           {visited.has('embedding') && (
-            <RagSettings key={embeddingVersion} compact suspended={busy || embeddingSuspended} />
+            <RagSettings key={embeddingVersion} compact suspended={busy} />
           )}
         </div>
         <div id={`${id}-remote`} className="lm-step-block">

@@ -33,47 +33,63 @@ Managed packages have their own directory under `general-agent/mcp-packages`. Na
 
 ## Computer use
 
+Start **Computer Use** from Home or ask General Agent to operate an app. General Agent can route the interaction to a [computer specialist](general-agent.md#computer-use-specialist). The specialist sees only computer engines, their permitted operations and its own result handles. It cannot delegate again. The harness discards prior desktop observations at each handoff. The chat shows the current engine and requested tool, plus the Cua window ID when supplied.
+
+Delegation and discovery follow the normal approval process. A desktop task grant covers eligible single inputs on the same engine. Nawa asks separately for flagged sensitive inputs, recognized Delete and modified Enter shortcuts, and reviewed batches. A generic click does not reveal its consequences. Stay present, especially around sending, payment, deletion and permission prompts. Playwright keeps its individual approval policy.
+
 Open **Settings → Integrations → General Agent MCP servers → Computer use**. Choose **Set up**, review access and the per-task limit, then choose **Install and launch**. Nawa checks tool discovery before saving. Leave **Launch by General Agent** enabled for on-demand startup or start each session from Settings. The presets run local code with your user privileges.
 
-On Windows x64 and ARM64, **Install recommended engines** sets up Cua Driver and Playwright together. Choose the applications Cua may access, then select **Install and launch**. Playwright receives a separate browser profile and no Cua application grants. The installer skips existing entries, including disabled servers. If setup stops midway, the first successful installation stays available. Retry to finish the remaining engine.
+Choose each mode separately. On Windows, start with **Background only** for supported apps. Use **Foreground** when you want to supervise visible input, or **Isolated browser** for websites. Nawa manages the conversation. The task harness discovers the enabled tools and enforces approvals and budgets.
 
 The Windows presets check for compatible tools and download missing prerequisites into their own package folders. They leave the system PATH unchanged. A fresh setup needs internet access and can take several minutes. Use **Repair** to reinstall the supported version or **Update** when Nawa ships a new supported version. **Uninstall** removes the managed package and its private runtimes. Shared package-manager caches and tools already installed on the machine are left alone.
 
 | Engine | When to use it | Setup |
 | --- | --- | --- |
-| Cua Driver | Selected Windows apps, with background input by default | Choose one or more application executables. Open the apps first. Nawa checks the Windows x64 or ARM64 archive against a pinned SHA-256 digest. |
+| Cua Driver | Selected Windows apps, background only | Choose one or more application executables. Open the apps first. Nawa checks the Windows x64 or ARM64 archive against a pinned SHA-256 digest. |
+| DeskDive | Visible desktop work with physical takeover and local confirmation | Downloads the [pinned 0.5.1 release](https://github.com/lymvista/DeskDive/releases/tag/v0.5.1) and checks its size, SHA-256 digest and version. Requires screen and input access, a visible confirmation overlay and Standard review. |
 | Playwright | Websites in an isolated browser profile | Windows setup checks for Node.js, npm and Edge or Chrome. If needed it installs portable Node.js with npm and downloads Chromium. Other systems require Node.js, npm and Chrome. |
-| Microsoft Hybrid Computer Use | Accessibility and visual actions on a dedicated desktop | Windows setup installs HCU and its provider together. To use your own build, select the [HCU executable](https://github.com/microsoft/Hybrid-Computer-Use/blob/v1.0.1/docs/PLATFORMS.md) and choose **Connect and launch**. Keep both Windows executables together. HCU controls the current desktop. Provide your own VM or separate desktop for isolation. |
-| Windows-MCP | Visible Windows desktop, including mouse and keyboard | Setup provisions uv and Python 3.14 when missing. |
-| Terminator | Windows UI automation with repeatable steps | Setup provisions Node.js and npm when missing. Nawa allows explicit inline steps and blocks workflow URLs, scripts and nested sequences. |
 
-For Cua, **Background only** blocks requests to bring windows forward and disables app launch. If an app cannot accept background input, review the task before changing this setting. Nawa writes a separate permission file for each process and disables full desktop capture in that file. Permissions expire after eight hours or thirty minutes idle. Other engines have different access controls. A tool allowlist does not sandbox a local process.
+Cua cannot launch apps, bring windows forward or retry in foreground mode, even with a previous configuration that allowed it. Nawa generates a separate permission file for each process and disables full desktop capture. Permissions expire after eight hours or thirty minutes idle. If background input fails, the harness should stop and explain. You can approve a separate DeskDive request to continue on the visible desktop. Switching computer engines expires the previous desktop grant. A tool allowlist does not sandbox a local process.
 
-The agent prefers built-in tools, then Playwright for sites or Cua for supported apps. Each preset starts with a budget of 50 actions per task, configurable from 1 to 500. Observations and individual batch steps count. Review each step before approving a batch. After a desktop action the agent must observe the result before the next action unless the result already includes a screenshot. Foreground desktop control is exclusive across tasks.
+The agent prefers built-in tools, then Playwright for sites, Cua for approved Windows apps and DeskDive only for explicitly approved foreground control. Each preset starts with a budget of 50 actions per task, configurable from 1 to 500. Observations and individual batch steps count. Review each step before approving a batch. Foreground desktop control is exclusive across tasks. Stopping the DeskDive session alone keeps the desktop reserved until the controlling task ends.
 
-Use **Stop computer use** in chat to interrupt active computer tasks and close computer-use sessions. When shown, **Ctrl+Alt+Shift+F12** (macOS **⌘+⌥+Shift+F12**) also works outside Nawa. Stopping cannot undo completed actions.
+Before each Cua input or reviewed batch, read `get_window_state` for the target process and window. The reply must contain a usable window tree or an attached screenshot. Use the same process and window IDs or an element token from that snapshot. Recheck the window after an edit, a dialog or a reconnect. Session metadata cannot verify an edit.
+
+When a desktop preset is connected to your task and the emergency shortcut is registered, you can choose **Allow computer control for this task** on a single desktop request. This lets the harness observe the screen, click, type and use shortcuts through that preset until the task ends. It can change files or send messages in open apps. Use **Allow once** for individual review. A denial, lost shortcut or task cancellation ends the grant. Other servers, shell commands and multi-action batches still require their own permissions. New messages start new tasks, even in the same chat.
+
+Use **Stop computer use** in chat to interrupt active computer tasks and close computer-use sessions. When **Esc** appears in chat, press it once to stop computer use from any application. Nawa releases the shortcut when the last active computer-use task disconnects. Stopping cannot undo completed actions.
 
 Computer tools can send screen contents and typed text to the model. For vision models, `imageRegion` selects a rectangle in source pixels before sending screenshot images. The result includes the crop and scale for coordinate mapping. Text results may still contain information from elsewhere on screen. Nawa omits computer tool arguments and output from saved tool details. Large text results may be stored temporarily during the task. Chat messages and model replies can still include screen information.
 
+### DeskDive
+
+To install just DeskDive, choose **Set up** on its row. Nawa starts the native executable with `mcp --review-policy standard`. The Pi harness plans tool calls and Nawa keeps the conversation. No additional model key or standalone DeskDive agent is required. If an existing DeskDive owner uses another review policy, restart it locally with Standard review. Physical keyboard or mouse input can pause a task. Review sensitive actions and resume locally in DeskDive. Neither Nawa nor the model can click through the local confirmation on your behalf.
+
+Nawa checks all six [MCP tools](https://github.com/lymvista/DeskDive/blob/v0.5.1/docs/cli-and-tui.md#5-mcp-desktop-tools-deskdive-mcp) during setup. After discovery, choose **Allow computer control for this task** on a single request if you want continuous supervision. Use **Allow once** for individual approval. The chat displays takeover or review status and the emergency shortcut when available. **Stop computer use** requests `session_stop` on active control sessions and closes their transport even when the action budget is spent.
+
+Choose a vision model for DeskDive input. A text-only model can still check status and stop the session. Each action needs a fresh screenshot that Nawa could decode and attach. A partial view or an image returned by an action can support one individual input. Workflows require a dedicated full view with coverage metadata. Omitted, invalid, over-budget and differential images cannot authorize input. After a local review or pause, check status and observe again.
+
+The harness checks `session_status`, uses `desktop_observe` for current screen evidence, and submits individual inputs with `desktop_act`. It can use `overlay_annotate` for visual guidance. The read-only `session_resume` check cannot remove a physical pause. A guarded workflow requires a fresh full observation, workflow support and a decimal request ID. Review every step of a workflow (up to 12) or an update block (up to 3). Nawa excludes implicit semantic operations, command pickup and persistent input holds. Screens and typed text may reach the selected Nawa model.
+
+Linux setup needs a compatible desktop, glibc 2.39 and system tar. Some Wayland sessions lack input support. On macOS enable Screen Recording and Accessibility for the executable. If platform permissions, the monitor or local confirmation are unavailable, fix the desktop setup and retry. Consult the [platform notes](https://github.com/lymvista/DeskDive/tree/v0.5.1#install-directly-and-verify-no-api-keys-required) for supported releases.
+
 ### Optional computer skills
 
-Each engine has a **Use skill** checkbox during setup and on its installed server card. New setups enable it by default. For previously configured engines, turn it on to opt in. When installing both recommendations, you can choose each skill independently. Changes apply to the next task and leave running sessions, permissions, budgets and approvals alone.
+Each engine has a **Use skill** checkbox during setup and on its installed server card. New setups enable it by default. For previously configured engines, turn it on to opt in. Changes apply to the next task and leave running sessions, permissions, budgets and approvals alone.
 
 | Engine | Built-in skill | Guidance |
 | --- | --- | --- |
+| DeskDive | Desktop control | Check session status and the active target, observe after input and hand local reviews to the user. |
 | Cua Driver | Desktop Automation | Match the intended window and use fresh background targets. |
 | Playwright | Browser Automation | Verify the origin, refresh page references and check submissions. |
-| Microsoft Hybrid Computer Use | Visual Computer Use | Combine accessibility references and screenshot coordinates. |
-| Windows-MCP | Windows Control | Check focus, display selection and dialogs before sending input. |
-| Terminator | Workflow Automation | Validate a sample, group reviewable steps and recover after partial completion. |
 
 When at least one accessible engine has a skill enabled, discovering the available servers activates the shared Computer Use skill for choosing an engine. Successful tool discovery or a call on a named engine selects its own enabled skill for the next model request. Switching to an engine with its skill off clears that guidance. The app can omit the extra instructions if a small local model is short on context. The skills ship with Nawa and require no separate import.
 
-### Packaging HCU for Windows
+### Upgrading existing computer setups
 
-The Windows packaging hook builds HCU from a pinned Microsoft revision. It requires Git, PowerShell 7 and a .NET SDK with Windows targeting support. If Go is missing, the build uses a checksum-verified compiler in a temporary directory. These tools are only needed by the packager. For a development checkout, run `node tools/build-hcu.cjs x64` (or `arm64`) to prepare the same payload before testing Settings.
+Nawa ignores saved Windows-MCP, Terminator and Microsoft Hybrid Computer Use (HCU) presets during discovery, setup and startup. Their configuration and package files remain on disk. Independently registered servers are unaffected. Windows packaging no longer builds or distributes HCU.
 
-By default, Nawa includes the archive in its Windows installer. For a smaller installer, publish the generated `apps/shell/build/computer-use/<arch>/hcu.zip` with its license files intact. Set `NAWA_HCU_DOWNLOAD_URL` to its public HTTPS URL, and set `NAWA_HCU_SHA256` and `NAWA_HCU_BYTES` from the generated `hcu.json` for that target before packaging. Keep a separate copy of the archive before switching to hosted mode. Nawa stores the expected digest, size, version and architecture in the packaged application and verifies the archive before installing or repairing HCU.
+In a Windows smoke test, each engine observed the same temporary Windows Forms counter, clicked its increment button and observed again. The test app recorded the change from 42 to 43 for all three. Cua Driver 0.79.3 and HCU 1.0.1 used accessibility references and read back the new label without activating the window. DeskDive 0.5.1 used a cropped image and a known screen point, moved the pointer and activated the window. Cua supplied a window screenshot alongside its accessibility tree. The pointer position differed in one Cua run and stayed unchanged in two repeats. In a second test, Cua and HCU each opened a new tab in a temporary Windows Forms editor, set its text to `test` and verified the result. The editor already had focus for that write test. Neither test establishes compatibility with custom controls, elevated apps or every keyboard shortcut.
 
 ## Sessions and permissions
 
@@ -81,7 +97,9 @@ By default each task gets a separate session. A manually launched process closes
 
 For manually configured desktop servers, select **Exclusive desktop control**. One task can control marked servers at a time, with a limit of 50 actions per task. The agent should check the target first, take a single action and inspect the result. After an action the client requires an observation such as a screenshot or snapshot before accepting another action. Check that the selected server supports these operations.
 
-In Agent Creator, enable MCP and select servers for the specialist. Clear **All tools** to select individual tools from the tested catalog. Permissions are copied when you create a conversation. Existing conversations keep their reviewed settings. Older specialists retain their original access until you restrict it. Discovery and calls still follow normal approval rules.
+In Agent Creator, enable MCP and select servers for the specialist. Clear **All tools** to select individual tools from the tested catalog. For DeskDive input, include `desktop_observe` and `session_status`. For Cua input, include `get_window_state`. For `run_steps`, also select at least one supported input. Agent Creator identifies missing permissions so you can add them or remove the action. The harness filters unusable actions from existing selections without expanding permissions.
+
+Permissions are copied when you create a conversation. Existing conversations keep their reviewed settings. Older specialists retain their original access until you restrict it. Discovery and calls still follow normal approval rules.
 
 **Test connection** contacts the server and lists tools. Search the returned names and descriptions in Settings. The agent can search recent tool listings, request schemas and list resources or prompts. Listings are cached in memory. A session-expired error ends that connection. The agent must rediscover tools and check the outcome of previous actions before retrying.
 
@@ -132,7 +150,17 @@ The `mcpServers` map is preferred. For compatibility with configurations copied 
 
 Nawa reads `general-agent/mcp.json` under its desktop user-data directory. Settings encrypts headers and environment variables using the system keychain. Use **Encrypt credentials** on existing plaintext entries. If secure storage is unavailable, unlock the keychain before saving secrets. Use **Edit** to replace or clear credentials. When changing a target, re-enter the credentials for that target. URLs and arguments are stored as written, so keep secrets out of them. Keep configuration files and tool receipts private. Redaction covers known credentials and common secret fields, but arbitrary server output can still contain sensitive data.
 
-When a connected server announces that its tool catalog changed, Nawa discards the cached pages and discovers the updated tools on the next request in the task. Tool titles and legacy compatibility tool results are preserved for the model. Cross-origin redirects are declined so configured headers and URL credentials stay on the configured origin.
+## Discover tools in a task
+
+Settings, Agent Creator and the harness use the same catalog collector. Settings marks a partial inventory as incomplete. The agent sees only its permitted operations. Listing schemas may start a configured server and uses the server’s normal session restrictions. The foreground desktop lock starts with an actual desktop tool call, including observation. Browsing a catalog does not take that lock.
+
+- Call `mcp_list_tools` with `server: "*"` to see the configured servers and their cached status. Check `availability` separately. A server can be `connected`, start `on-demand`, need manual launch (`launch-required`), be `busy` until a task ends, or belong to `another-conversation`. Stop a retained session in Settings before switching conversations. A summary lists up to 32 names. Check `complete` before treating a summary as exhaustive.
+- Supply the exact server name to retrieve live tools. The harness collects up to 32 upstream pages per batch, stopping after a page reaches 512 permitted entries. It limits catalog data to about 4 MiB per batch. It rejects repeated upstream cursors and oversized catalogs. Small inventories fit in a single response even when the schemas are large. When the response includes `nextCursor`, pass it with the same server until complete.
+- For an input schema, supply the exact `server` and `tool`. If the response contains `schemaJson`, concatenate consecutive fragments using each `nextSchemaOffset` as the next `schemaOffset`. Parse the assembled JSON before calling the operation.
+- Use `kind: "search"` with a query and an optional server to search cached descriptions. Results include up to 12 ranked matches, a total and a continuation when necessary. A cache miss calls for live discovery. Resource and prompt metadata are separate listings with up to 64 entries per response.
+- External clients can distinguish the desktop live-tab server from the file-oriented CLI using the MCP initialization instructions. The CLI reports its transport and schema mode. Use `--compact-schemas` for clients with limited request space and consult the operation guides for detailed arguments.
+
+When a connected server announces that its tool catalog changed, Nawa invalidates cached pages, summaries and search results for tasks sharing the connection. List the tools again to refresh them. Tool titles and legacy compatibility tool results are preserved for the model. Cross-origin redirects are declined so configured headers and URL credentials stay on the configured origin.
 
 The Nawa MCP server controls elsewhere in Integrations let **external clients call Nawa**. The General Agent configuration above is for **Nawa calling other servers**. The incoming desktop server is disabled by default and listens on loopback. You can require a bearer token (16–512 characters). Replace the placeholder in the client example with your token. The server permits up to 100 sessions across HTTP and SSE and expires sessions after 30 minutes without requests.
 

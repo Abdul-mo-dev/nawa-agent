@@ -1360,7 +1360,7 @@ it('shows active computer use, reviews every step, and offers a stop control', a
   await act(async () => button('Choose working folder').click())
   vi.mocked(api.computerStatus).mockResolvedValue({
     servers: ['cua-driver'],
-    shortcut: 'Ctrl+Alt+Shift+F12',
+    shortcut: 'Esc',
   })
   vi.mocked(api.manageMcp).mockResolvedValue(undefined)
   record.running = true
@@ -1378,7 +1378,7 @@ it('shows active computer use, reviews every step, and offers a stop control', a
   ]
   await act(async () => notify(record.id))
   const live = host.querySelector('.pi-computer-live')!
-  expect(live.textContent).toContain('Ctrl+Alt+Shift+F12')
+  expect(live.textContent).toContain('Esc')
   const boxes = host.querySelectorAll<HTMLInputElement>('.pi-computer-steps input')
   expect(boxes.length).toBe(2)
   const allow = host.querySelector<HTMLButtonElement>('.pi-approval .ex-primary')!

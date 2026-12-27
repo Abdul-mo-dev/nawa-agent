@@ -8,11 +8,6 @@ import {
   startActivityStep,
   TextFrameBuffer,
 } from '../src/application/directory-actions/activity'
-import {
-  ApprovalController,
-  DirectoryActionClient,
-} from '../src/application/directory-actions/controller'
-import type { DirectoryActionsApi } from '../src/shared/directory-actions-api'
 
 const trace = (): DirectoryActivity => ({
   id: 'run',
@@ -108,106 +103,4 @@ it('batches streamed text and flushes exactly once at a turn boundary', () => {
   buffer.discard()
   buffer.flush()
   expect(publish).toHaveBeenCalledOnce()
-})
-
-function setupClient() {
-  const api = {
-    begin: vi.fn().mockResolvedValue('run'),
-    cancel: vi.fn().mockResolvedValue(undefined),
-    myAgentTools: vi.fn(),
-  }
-  const approvals = new ApprovalController()
-  const client = new DirectoryActionClient({
-    api: api as unknown as DirectoryActionsApi,
-    selection: { opened: null, files: ['C:\\a.txt'], directories: [] },
-    approvals,
-    transport: vi.fn(),
-    current: () => true,
-    activity: vi.fn(),
-    committed: vi.fn(),
-  })
-  return { api, client, approvals }
-}
-it('deduplicates catalog requests within a run but executes every content call', async () => {
-  const { api, client } = setupClient()
-  api.myAgentTools.mockResolvedValue({
-    available: true,
-    tools: [],
-    sources: [],
-    warnings: [],
-    total: 0,
-    nextOffset: null,
-  })
-  const [first, second] = await Promise.all([
-    client.myAgentTools('catalog', { query: 'text', scope: 'selected' }),
-    client.myAgentTools('catalog', { scope: 'selected', query: 'text' }),
-  ])
-  expect(api.myAgentTools).toHaveBeenCalledOnce()
-  expect(first).not.toBe(second)
-  expect(second).toMatchObject({ cacheHit: true })
-  await client.myAgentTools('execute', { tool: 'text_read_lines', arguments: {} })
-  await client.myAgentTools('execute', { tool: 'text_read_lines', arguments: {} })
-  expect(api.myAgentTools).toHaveBeenCalledTimes(3)
-  client.cancel()
-  await expect(
-    client.myAgentTools('catalog', { query: 'text', scope: 'selected' }),
-  ).rejects.toThrow('cancelled')
-})
-it('does not cache failed or unavailable catalogs, allowing recovery', async () => {
-  const { api, client } = setupClient()
-  api.myAgentTools
-    .mockRejectedValueOnce(new Error('offline'))
-    .mockResolvedValueOnce({ available: false, sources: [] })
-    .mockResolvedValue({ available: true, sources: [] })
-  await expect(client.myAgentTools('catalog', {})).rejects.toThrow('offline')
-  await client.myAgentTools('catalog', {})
-  await client.myAgentTools('catalog', {})
-  expect(api.myAgentTools).toHaveBeenCalledTimes(3)
-})
-it('rejects a late cached result after cancellation', async () => {
-  const { api, client } = setupClient()
-  let resolve: (value: unknown) => void = () => {}
-  api.myAgentTools.mockImplementation(
-    () =>
-      new Promise((done) => {
-        resolve = done
-      }),
-  )
-  const pending = client.myAgentTools('catalog', {})
-  await vi.waitFor(() => expect(api.myAgentTools).toHaveBeenCalledOnce())
-  client.cancel()
-  resolve({ available: true, tools: [], sources: [] })
-  await expect(pending).rejects.toThrow('cancelled')
-})
-it('invalidates catalog metadata after an approved file commit', async () => {
-  const { api, client, approvals } = setupClient()
-  api.myAgentTools.mockResolvedValue({
-    available: true,
-    tools: [],
-    sources: [],
-    warnings: [],
-    total: 0,
-    nextOffset: null,
-  })
-  Object.assign(api, {
-    verifyInspections: vi.fn().mockResolvedValue(null),
-    validateEvidence: vi.fn().mockResolvedValue({ evidence: [], sourceCount: 0, durationMs: 0 }),
-    propose: vi.fn().mockResolvedValue({ id: 'proposal', path: 'C:\\a.txt', operation: 'delete' }),
-    prepare: vi.fn().mockResolvedValue(null),
-    commit: vi.fn().mockResolvedValue({ path: 'C:\\a.txt', operation: 'delete' }),
-    discard: vi.fn().mockResolvedValue(undefined),
-  })
-  await client.myAgentTools('catalog', {})
-  const unsubscribe = approvals.subscribe(() => {
-    const request = approvals.getSnapshot()
-    if (request) approvals.decide(request.key, true)
-  })
-  await client.perform({
-    operation: 'delete',
-    path: 'C:\\a.txt',
-    instruction: 'Delete the fixture',
-  })
-  unsubscribe()
-  await client.myAgentTools('catalog', {})
-  expect(api.myAgentTools).toHaveBeenCalledTimes(2)
 })

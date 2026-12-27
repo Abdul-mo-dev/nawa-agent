@@ -122,7 +122,7 @@ it('preserves an actual aggregate that differs from the worksheet dimensions', a
 it('reports retrieved candidate files without asserting exact matches for semantic hits', async () => {
   const { skill, api, path } = fixture()
   api.searchContents.mockResolvedValue({
-    backend: 'myagent',
+    backend: 'local-rag',
     hits: [
       { path, excerpt: 'Exact name appears here.' },
       { path, excerpt: 'A neighboring chunk.' },
@@ -136,7 +136,7 @@ it('reports retrieved candidate files without asserting exact matches for semant
     name: 'search_contents',
     input: { query: 'A name' },
   })
-  expect(result.summary).toBe('MyAgent search: 2 candidate files')
+  expect(result.summary).toBe('Local RAG search: 2 candidate files')
   expect(JSON.parse(result.output).warnings).toEqual(['Not exhaustive.'])
 })
 
@@ -150,7 +150,6 @@ it('uses a complete saved worksheet field or the explicitly requested single-col
       inspection,
       reader: empty,
       analytics: empty,
-      knowledge: empty,
       mutation: empty,
     })
     await routed.executeTool({ id: 'open', name: 'inspect_file', input: { path } })

@@ -106,7 +106,9 @@ it('uses a defensive task snapshot of MCP configuration and never reloads change
   await writeFile(join(directory, 'mcp.json'), 'invalid replacement configuration')
   const signal = new AbortController().signal
   const listed = await host.execute({ id: 'list', name: 'mcp_list_tools', input: {} }, signal)
-  expect(JSON.parse(String(listed))).toEqual({ servers: [{ name: 'approved' }] })
+  expect(JSON.parse(String(listed))).toEqual({
+    servers: [{ name: 'approved', status: 'unchecked', complete: false }],
+  })
   const result = await host.execute(
     {
       id: 'call',
@@ -130,7 +132,7 @@ it('lists task servers with provider-filled defaults, then discovers tools by ex
       args: [fileURLToPath(new URL('./fixtures/general-agent-echo-mcp.cjs', import.meta.url))],
       env: { PRIVATE_CONFIG: 'credential-marker' },
     },
-    { name: 'hybrid-computer-use', command: 'never-launch-this' },
+    { name: 'cua-driver', command: 'never-launch-this' },
   ]
   const host = createGeneralAgentHostTools(
     directory,
@@ -145,16 +147,18 @@ it('lists task servers with provider-filled defaults, then discovers tools by ex
   const list = async (input: Record<string, unknown>) =>
     JSON.parse(String(await host.execute({ id: 'list', name: 'mcp_list_tools', input }, signal)))
   const defaults = { cursor: '', tool: '', schemaOffset: 0, kind: 'tools', query: 'browser' }
-  const expected = { servers: [{ name: 'playwright' }, { name: 'hybrid-computer-use' }] }
+  const expected = { servers: [{ name: 'playwright' }, { name: 'cua-driver' }] }
   expect(await list({ ...defaults, server: '*' })).toMatchObject(expected)
-  expect(await list(defaults)).toMatchObject(expected)
+  expect(await list(defaults)).toMatchObject({ source: 'cache', matches: [], total: 0 })
   expect(await list({ ...defaults, server: 'playwright', query: '' })).toMatchObject({
     tools: expect.arrayContaining([expect.objectContaining({ name: 'echo' })]),
   })
-  expect(await list({ query: 'echo' })).toMatchObject([{ name: 'echo', server: 'playwright' }])
+  expect(await list({ query: 'echo' })).toMatchObject({
+    matches: [{ name: 'echo', server: 'playwright' }],
+  })
   const discovery = host.definitions.find((tool) => tool.name === 'mcp_list_tools')
   expect(discovery?.parameters).toMatchObject({
-    properties: { server: { enum: ['*', 'playwright', 'hybrid-computer-use'] } },
+    properties: { server: { enum: ['*', 'playwright', 'cua-driver'] } },
   })
   expect(JSON.stringify(host.definitions)).not.toContain('credential-marker')
   await expect(list({ server: 'other' })).rejects.toThrow(/Unknown MCP server/)
@@ -184,4 +188,57 @@ it('does not initialize a late MCP client after the task closes', async () => {
       new AbortController().signal,
     ),
   ).rejects.toThrow(/expired/)
+})
+
+it('ranks exact cached matches before broad hits and pages across servers', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nawa-mcp-query-'))
+  cleanup.push(() => rm(directory, { recursive: true, force: true }))
+  const host = createGeneralAgentHostTools(
+    directory,
+    directory,
+    defaultAiSettings,
+    false,
+    undefined,
+    {
+      servers: [
+        {
+          name: 'first',
+          command: 'unused',
+          catalog: Array.from({ length: 13 }, (_, i) => ({ name: 'type_' + i })),
+        },
+        {
+          name: 'second',
+          command: 'unused',
+          catalog: [{ name: 'Type' }, { name: 'type_hidden' }],
+          allowedTools: ['Type'],
+        },
+      ],
+    },
+  )
+  cleanup.push(() => host.close())
+  const search = async (server: string, cursor?: string) =>
+    JSON.parse(
+      String(
+        await host.execute(
+          {
+            name: 'mcp_list_tools',
+            id: 'query',
+            input: { server, kind: 'search', query: 'type', cursor },
+          },
+          new AbortController().signal,
+        ),
+      ),
+    )
+  const first = await search('*')
+  expect(first).toMatchObject({ source: 'cache', complete: false, total: 14 })
+  expect(first.matches[0]).toMatchObject({ name: 'Type', server: 'second' })
+  expect(first.matches).toHaveLength(12)
+  const rest = await search('*', first.nextCursor)
+  expect(rest.complete).toBe(true)
+  expect(rest.matches).toHaveLength(2)
+  expect(await search('second')).toMatchObject({
+    total: 1,
+    complete: true,
+    matches: [{ name: 'Type' }],
+  })
 })

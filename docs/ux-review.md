@@ -4,11 +4,11 @@
 
 The main sidebar spans the full window height. Home remains a sidebar destination, and the Nawa name also opens it. The expanded sidebar keeps the logo visible and shows its collapse button at the trailing edge beside the branding. When collapsed, hover or keyboard focus reveals the expand control over the logo. The application menu and document/folder tabs share a header beside navigation. File commands and native editor ribbons use the same sidebar boundary. Home presents Workspace Chat and General Agent cards in the main panel, followed by recent conversations and recent files. System-folder shortcuts have been removed.
 
-Folder tabs retain independent navigation history, filters, sort/view preferences and details-pane visibility. The Details pane shows selected-file metadata. Local folders can be opened through the address bar. Agent access and scoped workspace operations use explicitly added workspace folders. Native document engines and editor chat controls are integrated through the measured editor slot. Workspace Chat retains its placement and expansion controls.
+Folder tabs retain independent navigation history, filters, sort/view preferences and details-pane visibility. The Details pane shows selected-file metadata. Local folders can be opened through the address bar. Agent access and scoped workspace operations use explicitly added workspace folders. Native document engines and editor chat controls are integrated through the measured editor slot. Workspace Chat stays docked beside its workspace folder and never expands into a full-window panel.
 
 `e2e/explorer-layout.spec.ts` exercises the Home cards and recent-chat links, logo hover behavior, header/sidebar alignment, folder tabs, file operations, Settings reuse, native editor and ribbon bounds, narrow windows, dark theme and Arabic layout. Source-selection and settings-close tests cover the related state transitions.
 
-The Explorer navigation also retains explicit Workspace Chat and Files destinations, recursive workspace-folder source checkboxes, accurate task activity labels and keyboard navigation. Add folder remains reachable when the window automatically collapses navigation. Workspace Chat retains its placement and expansion controls, and directory/sidebar appearance preferences apply to the available empty space. Agent source selection keeps the active task draft available.
+The Explorer navigation also retains explicit Workspace Chat and Files destinations, recursive workspace-folder source checkboxes, accurate task activity labels and keyboard navigation. Add folder remains reachable when the window automatically collapses navigation. Workspace Chat stays docked beside its workspace folder and never expands into a full-window panel, and directory/sidebar appearance preferences apply to the available empty space. Agent source selection keeps the active task draft available.
 
 ## Earlier chat layout review
 
@@ -99,7 +99,7 @@ Open Settings in its own resizable window. Choose one of the seven sidebar tabs.
 | AI & Models       | Chat and embedding models, remote API connections, local models and runtimes              |
 | AI Media & Search | Web search, image, video, and file-search providers                                       |
 | Knowledge         | Indexing and table-analysis preferences                                                   |
-| Integrations      | Agent MCP tools, optional MyAgent server, external-assistant skill/MCP setup              |
+| Integrations      | Agent MCP tools, external-assistant skill/MCP setup              |
 | About             | Version and updates                                                                       |
 
 General settings that previously saved automatically retain that behavior. Explicit-save forms retain their save/discard lifecycle. Tab changes do not claim a draft was saved. Busy settings operations block unsafe dismissal and failures offer a retry. The window close action and OS close control use the same busy/unsaved guard. Keeping edits cancels the pending close request. Existing section IDs are preserved so model-settings shortcuts keep opening the correct tab.

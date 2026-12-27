@@ -91,7 +91,6 @@ async function runLive(
       reader: unsupported(['list_files']),
       inspection: unsupported(['inspect_file', 'query_file']),
       analytics: analyticsSkill(client),
-      knowledge: unsupported(['discover_knowledge_tools']),
       mutation: unsupported(['update_file']),
     },
   )
