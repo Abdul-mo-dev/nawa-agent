@@ -1,11 +1,14 @@
+import { ChatFailureNotice } from '@nawa/ui'
+import { logChatFailure } from '@nawa/ui'
+import { chatError } from '@nawa/ui/chat-feedback'
 import {
   FluentIcon,
   ChatToolActivity,
   ChatScrollArea,
-  ChatComposerToolbar,
+  ChatContextMenu,
   useChatScroll,
 } from '@nawa/ui'
-import { useChatSkills, ChatSkillsMenu, ChatSkillChips } from '@nawa/ui'
+import { useChatSkills } from '@nawa/ui'
 import { imageGenerationAvailable } from '@nawa/ai-provider/browser'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { AiPanelResizer } from '@nawa/ui'
@@ -27,6 +30,7 @@ import { ChatModelPicker } from '@nawa/ui'
 import {
   setRendererChatModel,
   getRendererChatModel,
+  getRendererReasoning,
   rendererAgentPolicyOf,
 } from '@nawa/ai-provider/browser'
 import '@nawa/ui/chat-model-picker.css'
@@ -50,7 +54,6 @@ import {
   type AiScopeQuoteData,
 } from '@nawa/ui'
 import { aiLangDirective, t as tGlobal, useI18n } from '../i18n/locale'
-import attachIcon from '../assets/attach-icon.png'
 import fileDocumentIcon from '../assets/file-document.png'
 import fileExcelIcon from '../assets/file-excel.png'
 import fileGeneralIcon from '../assets/file-general.png'
@@ -210,6 +213,7 @@ interface ToolActivity {
 }
 
 interface ChatEntry {
+  partialAnswer?: string
   skills?: readonly string[]
   role: 'user' | 'assistant'
   text: string
@@ -787,6 +791,7 @@ export function AiPanel({
           setBusy(false)
         },
         onError: (error) => {
+          logChatFailure('editor', error)
           msgQueue.setPaused(true)
           // once a tool ran the message was delivered; a later turn failing is not a send failure
           const undelivered = runToolsRef.current.length === 0
@@ -804,7 +809,8 @@ export function AiPanel({
               next[next.length - 1] = {
                 ...last,
                 streaming: false,
-                text: error,
+                partialAnswer: last.text,
+                text: chatError(lang, error),
                 isError: true,
                 tools: last.tools?.filter((tl) => !tl.running),
               }
@@ -977,7 +983,7 @@ export function AiPanel({
         if (!mountedRef.current || seq !== sendSeqRef.current) return
         patchLast({
           streaming: false,
-          text: err instanceof Error ? err.message : String(err),
+          text: chatError(lang, err),
           isError: true,
         })
         queueRunRef.current = false
@@ -1105,13 +1111,15 @@ export function AiPanel({
     getDraftContext: () => ({
       version: 1,
       modelId: getRendererChatModel(),
+      reasoning: getRendererReasoning(),
       skills: chatSkills.capture(),
       attachments,
     }),
     restoreDraftContext: (context) => {
       chatSkills.restore(context?.skills ?? [])
       setAttachments([...(context?.attachments ?? [])])
-      if (context?.modelId !== undefined) setRendererChatModel(context.modelId)
+      if (context?.modelId !== undefined)
+        setRendererChatModel(context.modelId, context.reasoning ?? 'default')
     },
     busy,
     lang,
@@ -1182,6 +1190,31 @@ export function AiPanel({
       <ChatPanelHeader
         lang={lang}
         leadingControl={<span className="nawa-chat-title">{CHAT_LABELS[lang].fileChat}</span>}
+        controls={
+          <>
+            <ChatContextMenu
+              lang={lang}
+              placement="below"
+              sources={chatManagement.sources}
+              onAttach={pickAttachments}
+              disabled={busy || chatManagement.archived}
+            />
+            <ChatModelPicker
+              lang={lang}
+              onOpenSettings={window.htmlApi?.openAiModelSettings}
+              loadSettings={loadChatModelSettings}
+              onChange={(id, effort) => {
+                setRendererChatModel(id, effort)
+                chatManagement.draftContextChanged()
+              }}
+              initialId={getRendererChatModel()}
+              reasoning={getRendererReasoning()}
+              disabled={busy || chatManagement.archived}
+              compact
+              placement="below"
+            />
+          </>
+        }
         newChatControl={
           <ChatNewButton
             lang={lang}
@@ -1310,7 +1343,16 @@ export function AiPanel({
               ) : (
                 entry.text && (
                   <div dir="auto">
-                    <Markdown text={entry.text} navs={[docNav, fileNav]} />
+                    {entry.isError ? (
+                      <ChatFailureNotice
+                        lang={lang}
+                        reason={entry.text}
+                        partial={entry.partialAnswer}
+                        stopped={entry.text === t('aiStopped')}
+                      />
+                    ) : (
+                      <Markdown text={entry.text} navs={[docNav, fileNav]} />
+                    )}
                   </div>
                 )
               )}
@@ -1344,7 +1386,6 @@ export function AiPanel({
 
       {!chatManagement.archived && activeClarify && (
         <div className="ai-composer">
-          {chatManagement.sources}
           <ClarifyCard
             questions={activeClarify}
             onSubmit={(answers, qa) => {
@@ -1364,7 +1405,6 @@ export function AiPanel({
       )}
       {!chatManagement.archived && activeBrief && !activeClarify && (
         <div className="ai-composer">
-          {chatManagement.sources}
           <BriefCard
             key={activeBrief.core_hook + activeBrief.sections.length}
             brief={activeBrief}
@@ -1383,7 +1423,6 @@ export function AiPanel({
       )}
       {!chatManagement.archived && activePartial && !activeClarify && !activeBrief && (
         <div className="ai-composer">
-          {chatManagement.sources}
           <div className="brief-card ai-partial-card" role="group" aria-label={t('aiPartialTitle')}>
             <div className="ai-partial-title">{t('aiPartialTitle')}</div>
             <div className="ai-partial-body">
@@ -1481,28 +1520,7 @@ export function AiPanel({
           </div>
         )}
         {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
-        <ChatComposerToolbar
-          trailingControl={
-            <ChatModelPicker
-              lang={lang}
-              onOpenSettings={window.htmlApi?.openAiModelSettings}
-              loadSettings={loadChatModelSettings}
-              onChange={(id) => {
-                setRendererChatModel(id)
-                chatManagement.draftContextChanged()
-              }}
-              initialId={getRendererChatModel()}
-              disabled={busy}
-              compact
-            />
-          }
-        >
-          {chatManagement.sources}
-          {chatSkills.available && <ChatSkillsMenu draft={chatSkills} lang={lang} />}
-        </ChatComposerToolbar>
-        {chatSkills.available && (
-          <ChatSkillChips ids={chatSkills.selected} lang={lang} onRemove={chatSkills.toggle} />
-        )}
+
         <AiComposer
           layout="inline"
           queueStrip={
@@ -1534,19 +1552,6 @@ export function AiPanel({
           onStop={stop}
           onPasteFiles={(files) => void onPasteFiles(files)}
           onPasteText={onPasteText}
-          footerStart={
-            <>
-              <button
-                type="button"
-                className="ai-attach-btn"
-                onClick={() => void pickAttachments()}
-                data-tip={t('aiAttachTitle')}
-                aria-label={t('aiAttachTitle')}
-              >
-                <img src={attachIcon} alt="" aria-hidden />
-              </button>
-            </>
-          }
         />
       </div>
     </aside>
@@ -1554,9 +1559,10 @@ export function AiPanel({
 }
 
 function ToolChipList({ tools }: { tools: ToolActivity[] }) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   return (
     <ChatToolActivity
+      lang={lang}
       tools={tools}
       workingLabel={t('aiGroupWorking')}
       completedLabel={t('aiWorkedSteps', { n: tools.length })}

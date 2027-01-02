@@ -44,6 +44,12 @@
   border-radius: var(--radius-12);
   background: var(--surface-subtle);
 }
+.onb-art-logo {
+  width: 132px;
+  height: 64px;
+  padding: 2px;
+  object-fit: cover;
+}
 .onb-title {
   margin: 4px 0 0;
   font-size: 24px;

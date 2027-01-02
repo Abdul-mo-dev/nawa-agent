@@ -4,9 +4,9 @@ const clean = (value: string): string => value.replace(/\r\n?/g, '\n').replace(/
 /** Markdown sections retain their breadcrumb; fences and table rows are not mixed with prose. */
 export function markdownBlocks(input: string): RagBlock[] {
   const lines = clean(input).split('\n'), blocks: RagBlock[] = [], headings: string[] = []
-  let buffer: string[] = [], start = 1, fence = '', kind: RagBlock['kind'] = 'paragraph', tableHeader = ''
+  let buffer: string[] = [], start = 1, fence = '', kind: RagBlock['kind'] = 'paragraph', tableHeader = '', tableNumber = 0
   const flush = (end: number) => {
-    if (buffer.some(s => s.trim())) blocks.push({ text: buffer.join('\n'), kind, locator: `lines ${start}–${end}`, headings: [...headings], lineStart: start, lineEnd: end, ...(tableHeader ? { context: tableHeader } : {}) })
+    if (buffer.some(s => s.trim())) blocks.push({ text: buffer.join('\n'), kind, locator: `lines ${start}–${end}`, headings: headings.filter(Boolean), lineStart: start, lineEnd: end, ...(tableHeader ? { context: tableHeader } : {}) })
     buffer = []; tableHeader = ''; kind = 'paragraph'
   }
   for (let i = 0; i < lines.length; i++) {
@@ -22,12 +22,13 @@ export function markdownBlocks(input: string): RagBlock[] {
     const table = line.includes('|') && i + 1 < lines.length && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1]!)
     if (table) {
       flush(i); const header = `${line}\n${lines[i + 1]}`; i++
+      const tableId = String(++tableNumber)
       let row = 0
       while (i + 1 < lines.length && lines[i + 1]!.includes('|') && lines[i + 1]!.trim()) {
         const data = lines[++i]!; row++
-        blocks.push({ text: `${header}\n${data}`, kind: 'row', locator: `Markdown table, line ${i + 1}, row ${row}`, headings: [...headings], lineStart: i + 1, lineEnd: i + 1 })
+        blocks.push({ text: `${header}\n${data}`, kind: 'row', table: tableId, context: line, locator: `Markdown table, line ${i + 1}, row ${row}`, headings: headings.filter(Boolean), lineStart: i + 1, lineEnd: i + 1, rowStart: row, rowEnd: row })
       }
-      if (!row) blocks.push({ text: header, kind: 'table', locator: `table at line ${n}`, headings: [...headings], lineStart: n, lineEnd: n + 1 })
+      if (!row) blocks.push({ text: header, kind: 'table', table: tableId, locator: `table at line ${n}`, headings: headings.filter(Boolean), lineStart: n, lineEnd: n + 1 })
       continue
     }
     if (!line.trim()) { flush(i); start = n + 1; continue }
@@ -61,9 +62,10 @@ export function delimitedBlocks(input: string, delimiter: string): RagBlock[] {
   const rows = delimitedRows(input, delimiter), first = rows[0] ?? []
   if (!rows.some(row => row.some(cell => cell.trim()))) return []
   const labels = first.map((value, i) => value.trim() || `Column ${i + 1}`)
+  const context = 'Possible headers: ' + labels.join(' | ').slice(0, 240)
   const blocks: RagBlock[] = [{ kind: 'outline', headings: [], locator: 'table overview', text: `Records: ${rows.length}. Columns: ${Math.max(0, ...rows.slice(0, 1000).map(r => r.length))}.\nFirst record (possible headers; not guaranteed): ${JSON.stringify(first)}` }]
   rows.forEach((row, i) => { if (row.some(value => value.trim())) blocks.push({
-    kind: 'row', headings: ['Delimited records'], locator: `record ${i + 1}`, rowStart: i + 1, rowEnd: i + 1,
+    kind: 'row', context: i ? context : undefined, headings: ['Delimited records'], locator: `record ${i + 1}`, rowStart: i + 1, rowEnd: i + 1,
     text: row.map((value, col) => `Column ${col + 1}${i ? ` [first-record label: ${labels[col] ?? ''}]` : ''}: ${value}`).join('\n'),
   }) })
   return blocks

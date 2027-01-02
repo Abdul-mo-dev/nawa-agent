@@ -1,11 +1,14 @@
+import { useChatPins } from '@nawa/ui'
+import { chatError, chatLabel } from '@nawa/ui/chat-feedback'
 // Modified for Nawa: product branding and upgrade compatibility.
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { AnchoredMenu, CHAT_LABELS, exportConversation } from '@nawa/ui'
+import { explorerText } from '../explorer/strings'
 import { Icon } from '../explorer/Icons'
 import { useI18n } from '../locale'
 import type { ConversationSummary } from '../../../shared/conversation-api'
-import type { AgentChatSummary } from '../../../shared/general-agent-api'
+import type { AgentChatSummary, AgentHistoryScope } from '../../../shared/general-agent-api'
 import { generalAgentLabels } from '../general-agent/labels'
 import { useSidebarText } from '../explorer/sidebar-i18n'
 import { useHistoryPopup, type HistoryPlacement } from './history-popup'
@@ -16,7 +19,20 @@ import { HistoryEntryButton } from './HistoryEntryButton'
 import { HistoryFilters, type HistoryFilterGroup } from './HistoryFilters'
 import { historyLabels } from '../i18n/strings-history'
 
+export type ConversationScope = 'all' | 'workspace' | AgentHistoryScope
+
+function belongsToAgent(row: AgentChatSummary, agent: AgentHistoryScope) {
+  if (agent.kind === 'computer') return row.builtinRole === 'computer'
+  if (row.builtinRole) return false
+  if (agent.kind === 'general') return !row.specialistName
+  return agent.id
+    ? row.specialistId === agent.id
+    : !row.specialistId && row.specialistName === agent.name
+}
+
 export function HistoryPanel({
+  scope,
+  historyTitle,
   folder,
   anchorRef,
   currentId,
@@ -36,6 +52,8 @@ export function HistoryPanel({
   placement = 'below',
   panelTarget,
 }: {
+  scope?: ConversationScope | undefined
+  historyTitle?: string | undefined
   folder: string | null
   anchorRef: RefObject<HTMLElement | null>
   currentId: string
@@ -58,15 +76,23 @@ export function HistoryPanel({
   const { s } = useSidebarText()
   const { lang } = useI18n(),
     labels = CHAT_LABELS[lang]
+  const nav = explorerText(lang)
+  const { pins, togglePin } = useChatPins()
   const filterLabels = historyLabels(lang)
   const [view, setView] = useState<'active' | 'archived' | 'trash'>('active')
   const [refresh, setRefresh] = useState(0)
   const [deletedId, setDeletedId] = useState<{ id: string; mode: 'workspace' | 'agent' } | null>(
     recentlyDeletedId ? { id: recentlyDeletedId, mode: 'workspace' } : null,
   )
+  const [searchOpen, setSearchOpen] = useState(false)
+  const searchId = useId()
   const [query, setQuery] = useState('')
   const [folderFilter, setFolderFilter] = useState(
-    onOpenAgent ? '__all__' : (folder ?? '__workspace__'),
+    scope === 'workspace' && folder
+      ? folder
+      : scope || onOpenAgent
+        ? '__all__'
+        : (folder ?? '__workspace__'),
   )
   const [agentRows, setAgentRows] = useState<AgentChatSummary[]>([])
   const [agentError, setAgentError] = useState<string | null>(null)
@@ -74,9 +100,11 @@ export function HistoryPanel({
   const [agentRetry, setAgentRetry] = useState(0)
   const [agentTotal, setAgentTotal] = useState(0)
   const workspaceRuns = useWorkspaceRuns()
-  const [modeFilter, setModeFilter] = useState<'all' | 'workspace' | 'agent'>('all')
+  const [selectedMode, setModeFilter] = useState<'all' | 'workspace' | 'agent'>('all')
+  const agentScope = typeof scope === 'object' ? scope : undefined
+  const modeFilter = agentScope ? 'agent' : scope === 'workspace' ? 'workspace' : selectedMode
   const agentLabels = generalAgentLabels(lang)
-  const includeAgent = !!onOpenAgent && !!window.nawaGeneralAgent
+  const includeAgent = scope !== 'workspace' && !!onOpenAgent && !!window.nawaGeneralAgent
   useEffect(() => {
     if (!includeAgent) return
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -124,11 +152,14 @@ export function HistoryPanel({
     void (async () => {
       const unique = new Map<string, { id: string; path: string | null; name: string }>()
       const [workspaceFolders, agentFolders] = await Promise.allSettled([
-        window.nawaHistory?.listFolders
-          ? window.nawaHistory.listFolders({ view })
+        !agentScope && window.nawaHistory?.listFolders
+          ? window.nawaHistory.listFolders({
+              view,
+              ...(scope === 'workspace' && { workspaceOnly: true }),
+            })
           : Promise.resolve([]),
         includeAgent && window.nawaGeneralAgent.listFolders
-          ? window.nawaGeneralAgent.listFolders()
+          ? window.nawaGeneralAgent.listFolders({ view, agent: agentScope })
           : Promise.resolve([]),
       ])
       if (!alive) return
@@ -152,13 +183,13 @@ export function HistoryPanel({
           path: folderFilter,
           name: folderFilter.split(/[\\/]/).at(-1) || folderFilter,
         })
-      if (folder && !unique.has(folder))
+      if (!agentScope && folder && !unique.has(folder))
         unique.set(folder, {
           id: folder,
           path: folder,
           name: folder.split(/[\\/]/).at(-1) || folder,
         })
-      if (!folder && !unique.has('__workspace__'))
+      if (!agentScope && !folder && !unique.has('__workspace__'))
         unique.set('__workspace__', {
           id: '__workspace__',
           path: null,
@@ -171,7 +202,18 @@ export function HistoryPanel({
     return () => {
       alive = false
     }
-  }, [folder, folderFilter, folderFilterEnabled, version, refresh, view, agentRetry, includeAgent])
+  }, [
+    folder,
+    folderFilter,
+    folderFilterEnabled,
+    version,
+    refresh,
+    view,
+    agentRetry,
+    includeAgent,
+    agentScope,
+    scope,
+  ])
   useEffect(() => {
     if (!actionsOpenId) return
     const dismiss = (event: PointerEvent) => {
@@ -205,7 +247,12 @@ export function HistoryPanel({
       () => {
         if (modeFilter !== 'agent')
           void historyPrefix(
-            (pageOffset) => window.nawaHistory.list({ ...input, offset: pageOffset }),
+            (pageOffset) =>
+              window.nawaHistory.list({
+                ...input,
+                ...(scope === 'workspace' && { workspaceOnly: true }),
+                offset: pageOffset,
+              }),
             count,
             () => alive,
           )
@@ -226,11 +273,17 @@ export function HistoryPanel({
           void historyPrefix<AgentChatSummary>(
             async (pageOffset) => {
               if (window.nawaGeneralAgent.query)
-                return window.nawaGeneralAgent.query({ ...input, offset: pageOffset, limit: 50 })
+                return window.nawaGeneralAgent.query({
+                  ...input,
+                  agent: agentScope,
+                  offset: pageOffset,
+                  limit: 50,
+                })
               // Compatibility with older embedded hosts; production uses the paginated query API.
               const records = (await window.nawaGeneralAgent.list()).filter(
                 (row) =>
                   view === 'active' &&
+                  (!agentScope || belongsToAgent(row, agentScope)) &&
                   (folderFilter === '__all__' ||
                     resourcePathKey(row.cwd) === resourcePathKey(folderFilter)) &&
                   `${row.title}\n${row.cwd}`
@@ -265,12 +318,26 @@ export function HistoryPanel({
       alive = false
       clearTimeout(timer)
     }
-  }, [folderFilter, query, offset, version, view, refresh, agentRetry, includeAgent, modeFilter])
+  }, [
+    folderFilter,
+    query,
+    offset,
+    version,
+    view,
+    refresh,
+    agentRetry,
+    includeAgent,
+    modeFilter,
+    agentScope,
+    scope,
+  ])
   const combined = mergeHistoryPrefix(
     modeFilter === 'agent' ? [] : rows,
     modeFilter === 'workspace' ? [] : agentRows,
     offset + 50,
   )
+  if (view === 'active' && pins.size)
+    combined.sort((a, b) => Number(pins.has(b.key)) - Number(pins.has(a.key)))
   const combinedTotal =
     (modeFilter === 'agent' ? 0 : total) + (modeFilter === 'workspace' ? 0 : agentTotal)
   const actions = (row: Pick<UnifiedHistoryRow, 'mode'>) =>
@@ -308,7 +375,7 @@ export function HistoryPanel({
     setActionsOpenId(null)
   }
   const filterGroups: HistoryFilterGroup[] = []
-  if (includeAgent)
+  if (includeAgent && !agentScope)
     filterGroups.push({
       id: 'mode',
       label: filterLabels.mode,
@@ -356,16 +423,28 @@ export function HistoryPanel({
       },
     })
   const activeFilterCount =
-    Number(includeAgent && modeFilter !== 'all') +
+    Number(includeAgent && !agentScope && modeFilter !== 'all') +
     Number(view !== 'active') +
     Number(folderFilterEnabled && folderFilter !== '__all__')
   if (!position && !panelTarget) return null
+  const filters = (
+    <HistoryFilters
+      groups={filterGroups}
+      activeCount={activeFilterCount}
+      onReset={() => {
+        setModeFilter('all')
+        setView('active')
+        if (folderFilterEnabled) setFolderFilter('__all__')
+        resetFilterPage()
+      }}
+    />
+  )
   return createPortal(
     <div
       ref={panelRef}
       className={'nawa-history-panel' + (panelTarget ? ' is-embedded' : '')}
       role={panelTarget ? 'region' : 'dialog'}
-      aria-label={s('Conversation history')}
+      aria-label={historyTitle ?? s('Conversation history')}
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
       style={
         panelTarget
@@ -375,7 +454,27 @@ export function HistoryPanel({
     >
       {!panelTarget && (
         <div className="nawa-history-heading">
-          <strong>{s('Conversation history')}</strong>
+          <strong>{historyTitle ?? s('Conversation history')}</strong>
+          <div className="nawa-history-tools">
+            <button
+              type="button"
+              className="nawa-history-icon nawa-history-search-toggle"
+              aria-label={labels.search}
+              title={labels.search}
+              aria-expanded={searchOpen}
+              aria-controls={searchOpen ? searchId : undefined}
+              onClick={() => {
+                if (searchOpen && query) {
+                  setQuery('')
+                  resetFilterPage()
+                }
+                setSearchOpen(!searchOpen)
+              }}
+            >
+              <Icon name="search" size={17} />
+            </button>
+            {filters}
+          </div>
           <button
             type="button"
             className="nawa-history-icon"
@@ -387,33 +486,26 @@ export function HistoryPanel({
           </button>
         </div>
       )}
-      <div className="nawa-history-filters">
-        <input
-          type="search"
-          aria-label={labels.search}
-          placeholder={labels.search}
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value)
-            setRows([])
-            setAgentRows([])
-            setOffset(0)
-          }}
-        />
-        <HistoryFilters
-          groups={filterGroups}
-          activeCount={activeFilterCount}
-          onReset={() => {
-            setModeFilter('all')
-            setView('active')
-            if (folderFilterEnabled) setFolderFilter('__all__')
-            resetFilterPage()
-          }}
-        />
-      </div>
+      {(searchOpen || panelTarget) && (
+        <div className="nawa-history-filters">
+          <input
+            id={searchId}
+            autoFocus={searchOpen}
+            type="search"
+            aria-label={labels.search}
+            placeholder={labels.search}
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              resetFilterPage()
+            }}
+          />
+          {panelTarget && filters}
+        </div>
+      )}
       {error && (
         <p role="alert">
-          {agentLabels.workspace}: {error}{' '}
+          {agentLabels.workspace}: {chatError(lang, error, 'history')}{' '}
           <button
             type="button"
             className="ws-chat-close"
@@ -425,7 +517,7 @@ export function HistoryPanel({
       )}
       {agentError && (
         <p role="alert">
-          {agentLabels.agent}: {agentError}{' '}
+          {agentLabels.agent}: {chatError(lang, agentError, 'history')}{' '}
           <button
             type="button"
             className="ws-chat-close"
@@ -435,7 +527,7 @@ export function HistoryPanel({
           </button>
         </p>
       )}
-      {actionError && <p role="alert">{actionError}</p>}
+      {actionError && <p role="alert">{chatError(lang, actionError)}</p>}
       {deletedId && (
         <div role="status">
           {labels.trash}{' '}
@@ -467,6 +559,11 @@ export function HistoryPanel({
               : !workspaceActive && row.id === currentAgentId
           return (
             <div className={`nawa-history-row${active ? ' is-active' : ''}`} key={row.key}>
+              {view === 'active' && pins.has(row.key) && (
+                <small className="nawa-pinned">
+                  <Icon name="star" size={12} /> {nav('pinned')}
+                </small>
+              )}
               <div className="nawa-history-row-heading">
                 <HistoryEntryButton
                   id={row.id}
@@ -474,6 +571,8 @@ export function HistoryPanel({
                   updatedAt={row.updatedAt}
                   folder={row.folder}
                   mode={row.mode}
+                  showMode={scope === 'all'}
+                  sourceLabel={row.chatKind === 'file' ? nav('file') : row.specialistName}
                   active={active}
                   disabled={pending || view === 'trash'}
                   status={
@@ -541,6 +640,20 @@ export function HistoryPanel({
                         </>
                       ) : (
                         <>
+                          {view === 'active' && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={pending}
+                              onClick={() => {
+                                togglePin(row.key)
+                                setActionsOpenId(null)
+                              }}
+                            >
+                              <Icon name="star" size={15} />
+                              {nav(pins.has(row.key) ? 'unpin' : 'pin')}
+                            </button>
+                          )}
                           <button
                             type="button"
                             role="menuitem"
@@ -583,7 +696,7 @@ export function HistoryPanel({
                             <Icon name="trash" size={15} />
                             {labels.trash}
                           </button>
-                          {(['md', 'json'] as const).map((format) => (
+                          {(['md', 'json', 'archive'] as const).map((format) => (
                             <button
                               key={format}
                               type="button"
@@ -592,6 +705,11 @@ export function HistoryPanel({
                               onClick={() => (
                                 setActionsOpenId(null),
                                 void perform(async () => {
+                                  if (
+                                    format === 'archive' &&
+                                    !window.confirm(chatLabel(lang, 'confirm'))
+                                  )
+                                    return
                                   if (row.mode === 'agent') {
                                     const exported = await window.nawaGeneralAgent.export(row.id)
                                     const messages = exported.entries
@@ -607,7 +725,7 @@ export function HistoryPanel({
                                       exported.chat.title,
                                       messages,
                                       format,
-                                      format === 'json' ? exported : undefined,
+                                      format === 'archive' ? exported : undefined,
                                     )
                                     return
                                   }
@@ -616,7 +734,7 @@ export function HistoryPanel({
                                     record.title,
                                     record.messages,
                                     format,
-                                    format === 'json'
+                                    format === 'archive'
                                       ? await window.nawaHistory.export(row.id)
                                       : undefined,
                                   )
@@ -624,7 +742,11 @@ export function HistoryPanel({
                               )}
                             >
                               <Icon name={format === 'md' ? 'download' : 'code'} size={15} />
-                              {format === 'md' ? labels.export : labels.exportJson}
+                              {format === 'md'
+                                ? labels.export
+                                : format === 'archive'
+                                  ? chatLabel(lang, 'archive')
+                                  : labels.exportJson}
                             </button>
                           ))}
                         </>
@@ -643,7 +765,7 @@ export function HistoryPanel({
                 >
                   <input
                     autoFocus
-                    aria-label={s('Conversation title')}
+                    aria-label={labels.title}
                     value={title}
                     maxLength={200}
                     onChange={(event) => setTitle(event.target.value)}
@@ -653,7 +775,7 @@ export function HistoryPanel({
                     className="ws-chat-send"
                     disabled={pending || !title.trim()}
                   >
-                    {s('Save title')}
+                    {labels.saveTitle}
                   </button>
                   <button type="button" className="ws-chat-close" onClick={() => setRenameId(null)}>
                     {s('Cancel')}

@@ -335,9 +335,12 @@ it('shares the main panel while preserving drafts and a rail-owned history popup
   expect(active().contains(agent)).toBe(true)
   expect(host.querySelectorAll('.nawa-workspace-chat-header .nawa-chat-new')).toHaveLength(1)
   expect(host.querySelectorAll('.nawa-chat-history')).toHaveLength(0)
-  expect(active().querySelector('.nawa-composer-toolbar .nawa-chat-mode')).toBeNull()
+  expect(host.querySelector('.nawa-composer-toolbar')).toBeNull()
+  expect(host.querySelector('.nawa-chat-mode')).toBeNull()
   expect(
-    active().querySelector('.nawa-composer-model select[aria-label="Chat model"]'),
+    host.querySelector(
+      '.nawa-workspace-chat-header .nawa-chat-header-controls select[aria-label="Chat model"]',
+    ),
   ).not.toBeNull()
   await typeDraft('General agent draft remains here')
   await click('Files')
@@ -391,16 +394,24 @@ it('keeps the general draft when a folder opens and restores the workspace draft
   await typeDraft('General task draft')
   await click('Open Archive')
   expect(host.querySelector('[data-testid="opened-directory"]')!.textContent).toBe('/work/Archive')
-  await act(async () => active().querySelector<HTMLButtonElement>('.nawa-composer-add')!.click())
-  expect(active().querySelector('.nawa-chat-context-files')?.textContent).toContain('Archive')
-  expect(active().querySelector('.nawa-chat-context-files')?.textContent).toContain('selected.txt')
-  expect(active().querySelector('.nawa-chat-context-files')?.textContent).toContain('Child')
-  await act(async () => active().querySelector<HTMLButtonElement>('.nawa-composer-add')!.click())
+  const addContext = host.querySelector<HTMLButtonElement>(
+    '.nawa-workspace-chat-header .nawa-chat-header-controls .nawa-composer-add',
+  )!
+  expect(addContext.getAttribute('aria-description')).toContain('Sources: 3')
+  await act(async () => addContext.click())
+  expect(host.querySelector('.nawa-chat-context-menu')).not.toBeNull()
+  expect(active().querySelector('.nawa-context-chips')).toBeNull()
+  await act(async () => addContext.click())
+  expect(host.querySelector('.nawa-chat-context-menu')).toBeNull()
   expect(active().querySelector('textarea')!.value).toBe('General task draft')
   await switchMode('workspace')
-  expect(active().querySelector('textarea')!.value).toBe('Reports workspace draft')
+  expect(active().querySelector('textarea')!.value).toBe('')
+  await typeDraft('Archive workspace draft')
   await click('Open Reports')
   expect(active().querySelector('textarea')!.value).toBe('Reports workspace draft')
+  await click('Open Archive')
+  expect(active().querySelector('textarea')!.value).toBe('Archive workspace draft')
+  expect(records.size).toBe(2)
   expect(createAgent).not.toHaveBeenCalled()
 })
 
@@ -429,19 +440,40 @@ it('uses the production workspace bridge and preserves the next draft after leav
   expect(active().textContent).toContain('Remote workspace request')
 })
 
-it('restores a global active conversation after its opened folder has changed', async () => {
+it('ignores stale global and cross-folder preferences when restoring a workspace', async () => {
   const originalId = [...records.keys()][0]!
   await typeDraft('Persisted conversation draft')
-  await click('Open Archive')
   await act(async () => root.unmount())
+  localStorage.setItem('nawa.workspace-active-conversation.v1', originalId)
+  localStorage.setItem('nawa.history-active:/work/Archive', originalId)
   root = createRoot(host)
   await act(async () => root.render(createElement(App, { initialFolder: '/work/Archive' })))
-  expect(localStorage.getItem('nawa.workspace-active-conversation.v1')).toBe(originalId)
-  expect(active().querySelector('textarea')!.value).toBe('Persisted conversation draft')
+  expect(localStorage.getItem('nawa.history-active:/work/Archive')).not.toBe(originalId)
+  expect(active().querySelector('textarea')!.value).toBe('')
   expect(host.querySelector('[data-testid="opened-directory"]')!.textContent).toBe('/work/Archive')
+  await click('Open Reports')
+  expect(active().querySelector('textarea')!.value).toBe('Persisted conversation draft')
 })
 
-it('waits for initial folder navigation before migrating legacy active-conversation preferences', async () => {
+it('ignores a slow folder lookup after the user has navigated back', async () => {
+  await typeDraft('Reports draft')
+  const list = window.nawaHistory.list
+  let release!: () => void
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  window.nawaHistory.list = async (input) => {
+    if (input?.folder === '/work/Archive') await waiting
+    return list(input)
+  }
+  await click('Open Archive')
+  await click('Open Reports')
+  await act(async () => release())
+  expect(records.size).toBe(1)
+  expect(active().querySelector('textarea')!.value).toBe('Reports draft')
+})
+
+it('waits for initial folder navigation before restoring a folder preference', async () => {
   await act(async () => root.unmount())
   records.clear()
   localStorage.clear()
@@ -465,17 +497,23 @@ it('waits for initial folder navigation before migrating legacy active-conversat
 
 it('dismisses only the resource menu on Escape and returns focus inside the drawer', async () => {
   await act(async () => root.render(createElement(App, { drawer: true })))
-  const trigger = active().querySelector<HTMLButtonElement>('.nawa-composer-add')!
+  const trigger = host.querySelector<HTMLButtonElement>(
+    '.nawa-workspace-chat-header .nawa-chat-header-controls .nawa-composer-add',
+  )!
   await act(async () => trigger.click())
-  const menu = active().querySelector<HTMLElement>('.nawa-chat-context-menu')!
-  const items = [...menu.querySelectorAll<HTMLButtonElement>('.nawa-context-actions button')]
+  const menu = host.querySelector<HTMLElement>('.nawa-chat-context-menu')!
+  const items = [
+    ...menu.querySelectorAll<HTMLElement>(
+      '.nawa-context-actions > details > summary, .nawa-context-actions > button',
+    ),
+  ]
   expect(document.activeElement).toBe(items[0])
   await act(async () => items[1].focus())
   expect(document.activeElement).toBe(items[1])
   await act(async () =>
     items[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
   )
-  expect(active().querySelector('.nawa-chat-context-menu')).toBeNull()
+  expect(host.querySelector('.nawa-chat-context-menu')).toBeNull()
   expect(closePanel).not.toHaveBeenCalled()
   expect(document.activeElement).toBe(trigger)
 })

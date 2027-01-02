@@ -229,8 +229,19 @@ export class DirectoryActionClient {
     }
     return result
   }
-  async readFile(path: string, offset = 0, maxChars = 12000) {
-    const result = await this.options.api.readFile(await this.run(), path, offset, maxChars)
+  async readFile(
+    path: string,
+    offset = 0,
+    maxChars = 12000,
+    location?: import('../../shared/document-read').DocumentLocation,
+  ) {
+    const result = await this.options.api.readFile(
+      await this.run(),
+      path,
+      offset,
+      maxChars,
+      location,
+    )
     this.check()
     this.addEvidence({
       path: result.path,
@@ -241,7 +252,7 @@ export class DirectoryActionClient {
       id: `RAG:${crypto.randomUUID()}`,
       path: result.path,
       sourceHash: result.sourceHash,
-      locator: `characters ${result.start}–${result.end}`,
+      locator: result.extraction?.locator ?? `characters ${result.start}–${result.end}`,
       excerpt: result.untrustedDocumentText,
     })
     return { ...result, citation }

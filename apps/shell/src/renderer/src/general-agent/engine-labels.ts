@@ -1,6 +1,10 @@
 const en = {
   capabilities: 'Capabilities',
   read: 'Read files',
+  search: 'Search attached files',
+  analysis: 'Data analysis',
+  sourceScope:
+    'Search and data analysis require Read files. They apply to attached files and approved tables.',
   write: 'Write text files',
   word: 'Word',
   excel: 'Excel',
@@ -28,6 +32,10 @@ export const engineLabels = {
   ja: {
     capabilities: '機能',
     read: 'ファイルを読む',
+    search: '添付ファイルを検索',
+    analysis: 'データ分析',
+    sourceScope:
+      '検索とデータ分析にはファイルの読み取り権限が必要です。添付ファイルと承認済みテーブルが対象です。',
     write: 'テキストを書く',
     word: 'Word',
     excel: 'Excel',
@@ -53,6 +61,10 @@ export const engineLabels = {
   ar: {
     capabilities: 'القدرات',
     read: 'قراءة الملفات',
+    search: 'البحث في الملفات المرفقة',
+    analysis: 'تحليل البيانات',
+    sourceScope:
+      'يتطلب البحث وتحليل البيانات إذن قراءة الملفات. ينطبقان على الملفات المرفقة والجداول المعتمدة.',
     write: 'كتابة ملفات نصية',
     word: 'Word',
     excel: 'Excel',

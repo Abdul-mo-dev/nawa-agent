@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'
 import type { RagFileStatus, RagState } from '../../shared/rag-api'
 import type { RagChunk } from './chunks'
-import { indexTerms, matchQuery } from './lexical'
+import { indexTerms, matchQuery, terms } from './lexical'
 const { DatabaseSync } = createRequire(import.meta.url)(
   'node:' + 'sqlite',
 ) as typeof import('node:sqlite')
@@ -55,6 +55,7 @@ export class RagStore {
       CREATE TABLE IF NOT EXISTS rag_files(path TEXT PRIMARY KEY,source_hash TEXT NOT NULL DEFAULT '',profile TEXT NOT NULL DEFAULT '',size REAL NOT NULL DEFAULT 0,mtime REAL NOT NULL DEFAULT 0,ctime REAL NOT NULL DEFAULT 0,status TEXT NOT NULL DEFAULT 'not-indexed',chunks INTEGER NOT NULL DEFAULT 0,indexed_at REAL NOT NULL DEFAULT 0,error TEXT NOT NULL DEFAULT '',warnings TEXT NOT NULL DEFAULT '[]',partial INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS rag_chunks(id INTEGER PRIMARY KEY,path TEXT NOT NULL REFERENCES rag_files(path) ON DELETE CASCADE,ordinal INTEGER NOT NULL,source_hash TEXT NOT NULL,profile TEXT NOT NULL,text TEXT NOT NULL,embedding_text TEXT NOT NULL,hash TEXT NOT NULL,locator TEXT NOT NULL,metadata TEXT NOT NULL,vector BLOB NOT NULL,UNIQUE(path,ordinal));
       CREATE INDEX IF NOT EXISTS rag_chunk_profile_path ON rag_chunks(profile,path);
+      CREATE TABLE IF NOT EXISTS rag_documents(path TEXT PRIMARY KEY REFERENCES rag_files(path) ON DELETE CASCADE,source_hash TEXT NOT NULL,policy TEXT NOT NULL,body BLOB NOT NULL);
       CREATE VIRTUAL TABLE IF NOT EXISTS rag_fts USING fts5(text,content='',contentless_delete=1,tokenize='unicode61 remove_diacritics 2');
       CREATE TABLE IF NOT EXISTS rag_embedding_cache(profile TEXT NOT NULL,hash TEXT NOT NULL,vector BLOB NOT NULL,PRIMARY KEY(profile,hash));`)
     const version = this.db.prepare("SELECT value FROM rag_meta WHERE key='schema'").get() as {
@@ -62,6 +63,13 @@ export class RagStore {
     }
     if (version.value !== '1')
       throw new Error('Unsupported RAG database version. No migration was attempted.')
+  }
+  // FTS5 shadow-table writes can leave last_insert_rowid above Number.MAX_SAFE_INTEGER.
+  // Keep mutation receipts lossless, including deletes that return the prior row id.
+  private mutation(sql: string) {
+    const statement = this.db.prepare(sql)
+    statement.setReadBigInts(true)
+    return statement
   }
   recover(): void {
     this.db.exec(
@@ -156,6 +164,18 @@ export class RagStore {
       .prepare('INSERT OR IGNORE INTO rag_embedding_cache VALUES(?,?,?)')
       .run(profile, hash, vectorBytes(vector))
   }
+  hasDocumentRecord(path: string, sourceHash: string, policy: string) {
+    return !!this.db
+      .prepare('SELECT 1 FROM rag_documents WHERE path=? AND source_hash=? AND policy=?')
+      .get(path, sourceHash, policy)
+  }
+  document(path: string, sourceHash: string, policy: string) {
+    const row = this.db
+      .prepare('SELECT body FROM rag_documents WHERE path=? AND source_hash=? AND policy=?')
+      .get(path, sourceHash, policy)
+    const body = row?.body as Uint8Array | undefined
+    return body?.byteLength ? body : undefined
+  }
   /** Publish an entire file generation atomically, only after every vector and fingerprint passes. */
   commit(
     meta: {
@@ -170,6 +190,7 @@ export class RagStore {
     },
     chunks: RagChunk[],
     vectors: Float32Array[],
+    document?: { policy: string; body: Uint8Array },
   ): void {
     if (!chunks.length || chunks.length !== vectors.length)
       throw new Error('Incomplete file generation.')
@@ -180,10 +201,10 @@ export class RagStore {
     try {
       this.setDimensions(meta.profile, dimensions)
       this.state(meta.path, 'embedding')
-      this.db
-        .prepare('DELETE FROM rag_fts WHERE rowid IN (SELECT id FROM rag_chunks WHERE path=?)')
-        .run(meta.path)
-      this.db.prepare('DELETE FROM rag_chunks WHERE path=?').run(meta.path)
+      this.mutation(
+        'DELETE FROM rag_fts WHERE rowid IN (SELECT id FROM rag_chunks WHERE path=?)',
+      ).run(meta.path)
+      this.mutation('DELETE FROM rag_chunks WHERE path=?').run(meta.path)
       const put = this.db.prepare(
         'INSERT INTO rag_chunks(path,ordinal,source_hash,profile,text,embedding_text,hash,locator,metadata,vector) VALUES(?,?,?,?,?,?,?,?,?,?)',
       )
@@ -219,6 +240,12 @@ export class RagStore {
           meta.partial ? 1 : 0,
           meta.path,
         )
+      // An empty record marks an oversized extraction so unchanged files still skip parsing.
+      this.db
+        .prepare(
+          'INSERT OR REPLACE INTO rag_documents(path,source_hash,policy,body) VALUES(?,?,?,?)',
+        )
+        .run(meta.path, meta.sourceHash, document?.policy ?? '', document?.body ?? Buffer.alloc(0))
       this.db.exec('COMMIT')
     } catch (error) {
       this.db.exec('ROLLBACK')
@@ -228,10 +255,10 @@ export class RagStore {
   remove(paths: string[]): void {
     this.db.exec('BEGIN IMMEDIATE')
     try {
-      const fts = this.db.prepare(
+      const fts = this.mutation(
           'DELETE FROM rag_fts WHERE rowid IN (SELECT id FROM rag_chunks WHERE path=?)',
         ),
-        file = this.db.prepare('DELETE FROM rag_files WHERE path=?')
+        file = this.mutation('DELETE FROM rag_files WHERE path=?')
       for (const path of paths) {
         fts.run(path)
         file.run(path)
@@ -308,18 +335,32 @@ export class RagStore {
       fused.set(r.id, { ...old, score: old.score + 1 / (60 + i + 1) })
     })
     const get = this.db.prepare(`SELECT c.* ${scope} AND c.id=?`)
+    // Rerank a bounded pool after fusion. Prefer contiguous phrases and coverage of
+    // distinct query terms in the evidence itself over matches in repeated headers.
+    const words = [...new Set(terms(query))].slice(0, 48)
+    const normalize = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
+    const phrase = normalize(query)
     return [...fused]
       .sort((a, b) => b[1].score - a[1].score)
-      .slice(0, topK)
+      .slice(0, topK * 4)
       .flatMap(([id, scores]) => {
         const raw = get.get(profile, profile, id)
-        return raw ? [{ ...this.decode(raw), ...scores }] : []
+        if (!raw) return []
+        const chunk = this.decode(raw)
+        const content = normalize(chunk.text)
+        const present = new Set(terms(content))
+        const coverage = words.filter((w) => present.has(w)).length / Math.max(words.length, 1)
+        const exact = phrase && content.includes(phrase) ? 1 : 0
+        const score = scores.score * (1 + 0.32 * coverage + 0.28 * exact)
+        return [{ ...chunk, ...scores, score }]
       })
+      .sort((a, b) => b.score - a.score || a.id - b.id)
+      .slice(0, topK)
   }
   neighbor(chunk: StoredChunk, delta: number, profile: string): StoredChunk | undefined {
     const raw = this.db
       .prepare(
-        "SELECT c.* FROM rag_chunks c JOIN rag_files f ON f.path=c.path WHERE c.path=? AND c.ordinal=? AND c.profile=? AND c.source_hash=? AND f.status='embedded' AND f.source_hash=c.source_hash",
+        "SELECT c.* FROM rag_chunks c JOIN rag_files f ON f.path=c.path WHERE c.path=? AND c.ordinal=? AND c.profile=? AND c.source_hash=? AND f.status='embedded' AND f.source_hash=c.source_hash AND f.profile=c.profile",
       )
       .get(chunk.path, chunk.ordinal + delta, profile, chunk.sourceHash)
     return raw ? this.decode(raw) : undefined

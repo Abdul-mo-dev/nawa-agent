@@ -95,68 +95,87 @@ function htmlContent(source: string, pageUrl: URL) {
     }
   }
   const body = child(root, 'body')
-  const pending: (Html.ChildNode | '\n')[] = body ? [body] : []
-  const pieces: string[] = []
-  const links: PageLink[] = []
-  const urls = new Set<string>()
-  let linkChars = 0
-  while (pending.length) {
-    const node = pending.pop()!
-    if (node === '\n') {
-      pieces.push(node)
-      continue
-    }
-    if ('value' in node) {
-      pieces.push(node.value)
-      continue
-    }
-    if (
-      !('tagName' in node) ||
-      OMIT.has(node.tagName) ||
-      node.attrs.some(
-        (a) => a.name === 'hidden' || (a.name === 'aria-hidden' && a.value === 'true'),
+  return extract(true)
+
+  function extract(clean: boolean): { title: string; links: PageLink[]; text: string } {
+    let skipped = false
+    const pending: (Html.ChildNode | '\n')[] = body ? [body] : []
+    const pieces: string[] = []
+    const links: PageLink[] = []
+    const urls = new Set<string>()
+    let linkChars = 0
+    while (pending.length) {
+      const node = pending.pop()!
+      if (node === '\n') {
+        pieces.push(node)
+        continue
+      }
+      if ('value' in node) {
+        pieces.push(node.value)
+        continue
+      }
+      if (
+        !('tagName' in node) ||
+        OMIT.has(node.tagName) ||
+        node.attrs.some(
+          (a) => a.name === 'hidden' || (a.name === 'aria-hidden' && a.value === 'true'),
+        )
       )
-    )
-      continue
-    if (BLOCK.has(node.tagName)) {
-      pieces.push('\n')
-      pending.push('\n')
-    }
-    if (node.tagName === 'a' && links.length < 16 && linkChars < 2400) {
-      const href = node.attrs.find((a) => a.name === 'href')?.value
-      if (href) {
-        try {
-          const url = new URL(href, base)
-          if (
-            ['http:', 'https:'].includes(url.protocol) &&
-            !url.username &&
-            !url.password &&
-            url.href.length <= 1200 &&
-            !urls.has(url.href)
-          ) {
-            const label =
-              node.attrs.find((a) => a.name === 'aria-label' || a.name === 'title')?.value ??
-              node.childNodes.map((n) => ('value' in n ? n.value : '')).join('')
-            links.push({ title: label.trim().slice(0, 120), url: url.href })
-            urls.add(url.href)
-            linkChars += url.href.length + Math.min(label.length, 120)
+        continue
+      // Keep article headings, tables, time labels and source notes. Skip
+      // navigation landmarks before applying the page character budget.
+      if (
+        clean &&
+        (node.tagName === 'nav' ||
+          node.attrs.some(
+            (a) =>
+              a.name === 'role' &&
+              ['navigation', 'banner', 'menubar', 'contentinfo'].includes(a.value),
+          ))
+      ) {
+        skipped = true
+        pieces.push('\n')
+        continue
+      }
+      if (BLOCK.has(node.tagName)) {
+        pieces.push('\n')
+        pending.push('\n')
+      }
+      if (node.tagName === 'a' && links.length < 16 && linkChars < 2400) {
+        const href = node.attrs.find((a) => a.name === 'href')?.value
+        if (href) {
+          try {
+            const url = new URL(href, base)
+            if (
+              ['http:', 'https:'].includes(url.protocol) &&
+              !url.username &&
+              !url.password &&
+              url.href.length <= 1200 &&
+              !urls.has(url.href)
+            ) {
+              const label =
+                node.attrs.find((a) => a.name === 'aria-label' || a.name === 'title')?.value ??
+                node.childNodes.map((n) => ('value' in n ? n.value : '')).join('')
+              links.push({ title: label.trim().slice(0, 120), url: url.href })
+              urls.add(url.href)
+              linkChars += url.href.length + Math.min(label.length, 120)
+            }
+          } catch {
+            /* malformed link */
           }
-        } catch {
-          /* malformed link */
         }
       }
+      for (let i = node.childNodes.length - 1; i >= 0; i--) pending.push(node.childNodes[i]!)
     }
-    for (let i = node.childNodes.length - 1; i >= 0; i--) pending.push(node.childNodes[i]!)
-  }
-  return {
-    title,
-    links,
-    text: pieces
+    const text = pieces
       .join('')
       .replace(/[^\S\n]+/gu, ' ')
       .replace(/ *\n */g, '\n')
       .replace(/\n{3,}/g, '\n\n')
-      .trim(),
+      .trim()
+    // Navigation-only pages can be useful link directories.
+    if (skipped && !text) return extract(false)
+    return { title, links, text }
   }
 }
 

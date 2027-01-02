@@ -222,7 +222,9 @@ test.describe('html editor', () => {
 
       const composer = editorPage.locator('.copilot textarea')
       // a pasted bitmap becomes an image attachment chip; sending echoes it on the bubble
-      await expect(editorPage.locator('.copilot .ai-attach-btn')).toBeVisible()
+      await expect(
+        editorPage.locator('.copilot .nawa-composer-toolbar .nawa-composer-add'),
+      ).toBeVisible()
       await composer.evaluate((ta) => {
         const b64 =
           'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR4nGP4z8DwHwyBNAMDAB9dB/8dB8xVAAAAAElFTkSuQmCC'

@@ -1,3 +1,4 @@
+import { visibleAnswer } from '@nawa/agent-core'
 import { app, ipcMain, shell, type WebContents } from 'electron'
 import { conversationDatabasePath } from '../conversations/database'
 import { Worker } from 'node:worker_threads'
@@ -134,7 +135,7 @@ export function registerHistoryIpc(options: Options) {
     await ensureWorker()
     if (pending.size >= 64)
       throw new Error('The history service is busy. Please retry the operation.')
-    return new Promise((resolve, reject) => {
+    const result = await new Promise<unknown>((resolve, reject) => {
       const requestId = ++nextId
       const timer = setTimeout(
         () => {
@@ -165,6 +166,28 @@ export function registerHistoryIpc(options: Options) {
         reject(error)
       }
     })
+    // Worker replies are detached copies. Clean older transcripts on read
+    // without migrating the database or changing user input and tool receipts.
+    if (result && typeof result === 'object') {
+      const clean = (record: unknown) => {
+        if (
+          !record ||
+          typeof record !== 'object' ||
+          !('messages' in record) ||
+          !Array.isArray(record.messages)
+        )
+          return
+        for (const message of record.messages) {
+          if (message?.role === 'assistant' && typeof message.text === 'string')
+            message.text = visibleAnswer(message.text)
+        }
+      }
+      if (operation === 'export' && 'conversation' in result && 'versions' in result) {
+        clean(result.conversation)
+        if (Array.isArray(result.versions)) result.versions.forEach(clean)
+      } else clean(result)
+    }
+    return result
   }
   ipcMain.handle(CONVERSATION_CHANNEL, async (event, operation: unknown, payload: unknown) => {
     if (event.senderFrame !== event.sender.mainFrame || !options.isHomeSender(event.sender)) {

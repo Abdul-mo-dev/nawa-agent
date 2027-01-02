@@ -1,18 +1,22 @@
+import { chatFailure, chatLabel, chatError } from '@nawa/ui/chat-feedback'
 import { computerLabels } from './computer-labels'
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChatNewButton,
   ChatOptionsMenu,
-  ChatSkillChips,
+  ChatModelPicker,
+  useConversationActions,
   ChatMessageActions,
   CHAT_LABELS,
   exportConversation,
   useChatSkills,
 } from '@nawa/ui'
+import '@nawa/ui/chat-model-picker.css'
 import { RichResponse } from '../chat/rich/RichResponse'
 import type {
   AgentChat,
   AgentChatSummary,
+  AgentHistoryScope,
   AgentEntry,
   AgentResources,
 } from '../../../shared/general-agent-api'
@@ -35,11 +39,12 @@ import {
   useChatHistoryState,
 } from '../chat/UniversalChatPanel'
 import { selectionSnapshot } from '../../../application/ai/directory-selection'
+import { ChatResourceMenu } from '../chat/ChatResources'
 import { usePanelActivity } from '../explorer/panel-state'
 import { AgentHistoryPanel } from './AgentHistoryPanel'
 import { DraftBuffer } from '../../../application/history/draft-buffer'
 import {
-  AgentTaskOptionsMenu,
+  useAgentTaskControls,
   DEFAULT_AGENT_TASK_PREFERENCES,
   type AgentTaskPreferences,
 } from './AgentTaskOptions'
@@ -74,7 +79,11 @@ const TranscriptEntry = memo(function TranscriptEntry({
   if (role === 'status')
     return (
       <div className="pi-status" dir="auto">
-        {text}
+        {text.startsWith('Pi:')
+          ? chatError(lang, text)
+          : text.startsWith('Unable to save')
+            ? chatLabel(lang, 'save')
+            : text}
       </div>
     )
   return (
@@ -104,10 +113,23 @@ interface Props {
   focusTitleRequest?: number
   request?: { key: number; id: string | null }
   onSessionsChange?: (sessions: AgentChatSummary[]) => void
-  onSessionChange?: (id: string | null) => void
+  onSessionChange?: (id: string | null, agent: AgentHistoryScope) => void
+  onReplaceChat?: ((id: string) => void) | undefined
   onOpenModels?: () => void
   /** Undefined is the standalone picker; null selects the chat's private folder. */
   workspaceFolder?: string | null
+  workspacePicker?: {
+    folders: readonly { name: string; path: string }[]
+    remove: (path: string | null) => void
+    pick: () => Promise<string | null>
+    owner: string | undefined
+    show: (
+      owner: string,
+      path: string | null,
+      files: readonly string[],
+      directories: readonly string[],
+    ) => void
+  }
   onAddFolder?: () => void
   onSelectFiles?: () => void
   scopePaths?: readonly string[]
@@ -146,8 +168,10 @@ export function GeneralAgentChat({
   request,
   onSessionsChange,
   onSessionChange,
+  onReplaceChat,
   onOpenModels,
-  workspaceFolder,
+  workspaceFolder: suppliedFolder,
+  workspacePicker,
   onAddFolder,
   onSelectFiles,
   scopePaths = NO_PATHS,
@@ -321,14 +345,25 @@ export function GeneralAgentChat({
     draftSubscription.current = buffer.subscribe(update)
     setDraftReady(true)
   }, [])
+  // Only the composer can attach a workspace to a shell agent. Keep the choice
+  // with its conversation when the submitted draft is consumed.
+  const conversationFolders = useRef(new Map<string, string>())
+  const draftId = selected.current ?? 'general:new'
+  const workspaceFolder = workspacePicker
+    ? (draftAgent?.resources?.opened ?? conversationFolders.current.get(draftId) ?? null)
+    : suppliedFolder
+  const ownsSelection = !workspacePicker || workspacePicker.owner === draftId
   const liveResources = useMemo<AgentResources>(() => {
+    if (!ownsSelection) return selectionSnapshot(null, [], [])
     const scope = selectionSnapshot(workspaceFolder ?? null, scopePaths, scopeDirs)
     return workspaceFolder === undefined
       ? { files: scope.files, directories: scope.directories }
       : scope
-  }, [workspaceFolder, scopePaths, scopeDirs])
+  }, [workspaceFolder, scopePaths, scopeDirs, ownsSelection])
   const draftResources =
-    hasAgentDraftContent({ text: draft, agent: draftAgent }) || skillSelection.selected.length
+    workspacePicker ||
+    hasAgentDraftContent({ text: draft, agent: draftAgent }) ||
+    skillSelection.selected.length
       ? draftAgent?.resources
       : undefined
   configurationReady.current =
@@ -337,25 +372,36 @@ export function GeneralAgentChat({
     !chat?.archivedAt &&
     !chat?.trashedAt &&
     activeDraft.current?.getSnapshot().id === (selected.current ?? 'general:new')
+  const taskResources = draftResources ?? liveResources
   choices.current = {
     version: 1,
     modelId: model,
     options: { ...taskOptions, skillIds: skillSelection.selected },
-    resources: draftResources ?? liveResources,
+    // Older drafts may omit opened. Null explicitly selects this chat's private directory.
+    resources: workspacePicker
+      ? { ...taskResources, opened: workspaceFolder ?? null }
+      : taskResources,
   }
   const liveResourceKey = resourceSelectionKey(
-    selectionSnapshot(workspaceFolder ?? null, scopePaths, scopeDirs),
+    selectionSnapshot(workspacePicker ? null : (workspaceFolder ?? null), scopePaths, scopeDirs),
   )
   const previousLiveResourceKey = useRef(liveResourceKey)
+  const showWorkspace = workspacePicker?.show
+  useEffect(() => {
+    if (!showWorkspace || !draftReady) return
+    const draft = activeDraft.current?.getSnapshot()
+    if (draft?.id !== draftId) return
+    const saved = draft.agent?.resources
+    showWorkspace(draftId, workspaceFolder ?? null, saved?.files ?? [], saved?.directories ?? [])
+  }, [draftReady, draftId, showWorkspace, workspaceFolder])
   useEffect(() => {
     if (previousLiveResourceKey.current === liveResourceKey) return
     previousLiveResourceKey.current = liveResourceKey
     // An explicit workspace selection change edits the visible draft. Merely
     // restoring a conversation or remounting must retain its recorded context.
-    if (configurationReady.current && !preparingTask.current)
+    if (configurationReady.current && !preparingTask.current && ownsSelection)
       saveChoices({ resources: liveResources })
-  }, [liveResourceKey, liveResources, saveChoices])
-  const draftId = selected.current ?? 'general:new'
+  }, [liveResourceKey, liveResources, saveChoices, ownsSelection])
   useEffect(() => {
     let live = true
     setDraftReady(false)
@@ -426,6 +472,9 @@ export function GeneralAgentChat({
           : undefined
     setSessions((old) => {
       const summary: AgentChatSummary = {
+        specialistId: record.specialistId,
+        specialistName: record.specialistName,
+        builtinRole: record.builtinRole,
         id,
         title,
         cwd,
@@ -668,6 +717,8 @@ export function GeneralAgentChat({
             : undefined,
           optionsForTurn,
         )
+        if (workspacePicker && resources?.opened)
+          conversationFolders.current.set(record.id, resources.opened)
         start.accepted = true
         if (captured.text === submitted.text) await writer.consume(captured.revision)
         const retained = writer.getSnapshot()
@@ -732,6 +783,18 @@ export function GeneralAgentChat({
   const freshChat = () =>
     void perform(async () => {
       const ticket = selection.current
+      // Dedicated tabs own saved conversations and never share the sidebar's blank draft.
+      if (chat?.specialistId || onReplaceChat || (workspacePicker && selected.current)) {
+        const next = chat?.specialistId
+          ? await api.startSpecialist(chat.specialistId)
+          : await api.create()
+        if (!alive.current || ticket !== selection.current) return
+        onReplaceChat?.(next.id)
+        choose(next.id)
+        setHistoryOpen(false)
+        requestAnimationFrame(() => composerInput.current?.focus())
+        return
+      }
       // Preserve an unfinished new-chat draft as a real history item before making
       // the New action fresh. Existing conversation drafts already have an owner.
       const blank =
@@ -756,7 +819,10 @@ export function GeneralAgentChat({
         await blank.flush()
       }
       if (!alive.current || ticket !== selection.current) return
-      choose(null)
+      // A new shell chat gets its own draft and never reuses the previous folder selection.
+      const next = workspacePicker ? await api.create() : null
+      if (!alive.current || ticket !== selection.current) return
+      choose(next?.id ?? null)
       setHistoryOpen(false)
       requestAnimationFrame(() => composerInput.current?.focus())
     })
@@ -798,9 +864,18 @@ export function GeneralAgentChat({
       requestAnimationFrame(() => composerInput.current?.focus())
     })
   const chatId = chat?.id
+  const { specialistName, specialistId, builtinRole } = chat ?? {}
   useEffect(() => {
-    onSessionChange?.(chatId ?? null)
-  }, [chatId, onSessionChange])
+    if (!chatId && selected.current) return
+    onSessionChange?.(
+      chatId ?? null,
+      builtinRole === 'computer'
+        ? { kind: 'computer' }
+        : specialistName
+          ? { kind: 'specialist', name: specialistName, id: specialistId ?? undefined }
+          : { kind: 'general' },
+    )
+  }, [chatId, specialistName, specialistId, builtinRole, onSessionChange])
   const loadDetails = useCallback(
     async (entryId: string) => {
       if (!chatId) throw new Error('No conversation selected')
@@ -850,8 +925,17 @@ export function GeneralAgentChat({
         draftResources.files,
         draftResources.directories,
       )
-    : selectionSnapshot(workspaceFolder ?? null, scopePaths, scopeDirs)
+    : selectionSnapshot(
+        liveResources.opened ?? null,
+        liveResources.files,
+        liveResources.directories,
+      )
+  const chooseWorkspace = (path: string | null) => {
+    conversationFolders.current.delete(draftId)
+    saveChoices({ resources: selectionSnapshot(path, resources.files, resources.directories) })
+  }
   const savedResourceDiffers =
+    !workspacePicker &&
     !!draftResources &&
     resourceSelectionKey(resources) !==
       resourceSelectionKey(selectionSnapshot(workspaceFolder ?? null, scopePaths, scopeDirs))
@@ -871,6 +955,106 @@ export function GeneralAgentChat({
     !draftReady ||
     !!chat?.archivedAt ||
     !!chat?.trashedAt
+  const folderSource =
+    workspaceFolder === undefined ? (
+      <div className="nawa-composer-source-status pi-folder-row">
+        {workingFolder && (
+          <>
+            <Icon name="folder" size={16} />
+            <span title={workingFolder}>
+              <span className="pi-folder-label">{t.folder}</span>
+              <bdi>{workingFolder}</bdi>
+            </span>
+          </>
+        )}
+        <button
+          type="button"
+          className="pi-folder-button"
+          disabled={controlsDisabled}
+          title={t.chooseFolder}
+          aria-label={t.chooseFolder}
+          onClick={() =>
+            void perform(async () => {
+              const record = await ensureChat()
+              const picked = await api.pickFolder(record.id)
+              apply(picked)
+              if (picked.cwd !== record.cwd) {
+                const current = choices.current.resources
+                saveChoices({
+                  resources: {
+                    files: current?.files ?? [],
+                    directories: current?.directories ?? [],
+                  },
+                })
+              }
+            })
+          }
+        >
+          {t.chooseFolder}
+        </button>
+      </div>
+    ) : null
+  const addFolderControl = workspacePicker
+    ? () => {
+        const ticket = selection.current
+        void perform(async () => {
+          const path = await workspacePicker.pick()
+          if (path && ticket === selection.current && alive.current) chooseWorkspace(path)
+        })
+      }
+    : onAddFolder
+  const headerControls = (
+    <>
+      {folderSource}
+      {(!folderSource || onSelectFiles || addFolderControl) && (
+        <ChatResourceMenu
+          key={chat?.id ?? 'draft'}
+          selection={resources}
+          disabled={controlsDisabled}
+          folders={workspacePicker?.folders}
+          onChooseFolder={chooseWorkspace}
+          onDetachFolder={workspacePicker ? () => chooseWorkspace(null) : undefined}
+          onRemoveContext={
+            workspacePicker
+              ? (path) => {
+                  workspacePicker.remove(path)
+                  if (path === null) conversationFolders.current.delete(draftId)
+                  saveChoices({
+                    resources: selectionSnapshot(
+                      path === null ? null : resources.opened,
+                      resources.files.filter((item) => path !== null && item !== path),
+                      resources.directories.filter((item) => path !== null && item !== path),
+                    ),
+                  })
+                }
+              : undefined
+          }
+          onSelectFiles={onSelectFiles}
+          onAddFolder={addFolderControl}
+        />
+      )}
+      <ChatModelPicker
+        panel="agent"
+        lang={lang}
+        compact
+        placement="below"
+        reasoning={taskOptions.reasoning}
+        disabled={controlsDisabled}
+        loadSettings={loadSettings}
+        initialId={model}
+        onChange={(id, reasoning) => {
+          setModel(id)
+          if (reasoning !== undefined) {
+            setTaskOptions((current) => ({ ...current, reasoning }))
+            saveChoices({ modelId: id, options: { ...choices.current.options, reasoning } })
+          } else saveChoices({ modelId: id })
+        }}
+        translate={s}
+        emptyHint={s('Add saved models in Models.')}
+        onOpenSettings={onOpenModels}
+      />
+    </>
+  )
   const newChatAction = (
     <ChatNewButton
       lang={lang}
@@ -912,35 +1096,85 @@ export function GeneralAgentChat({
         )}
     </ChatHistoryControl>
   )
-  const optionsAction = (!!chat?.entries.length || headerTarget?.historyOpen === undefined) && (
+  const agentControls = useAgentTaskControls({
+    lang,
+    modelId: model,
+    allowComputerModel: !chat?.specialistName,
+    loadSettings,
+    value: taskOptions,
+    onOpenTask: (selectedTask) => {
+      choose(selectedTask.chatId)
+      setFocusTask(selectedTask)
+    },
+    onChange: changeTaskOptions,
+    disabled: controlsDisabled,
+    workingFolder,
+    onOpenModels,
+  })
+  const chatActions = useConversationActions({
+    lang,
+    pinKey: 'agent:' + chat?.id,
+    title: chat?.title ?? '',
+    archived: !!chat?.archivedAt,
+    disabled: pending || active || loading || !draftReady || saveFailed || !!chat?.saving,
+    rename: (title) =>
+      chat &&
+      void perform(async () => {
+        await activeDraft.current?.flush()
+        await api.rename(chat.id, title)
+        await refresh(chat.id)
+      }),
+    archive: () =>
+      chat &&
+      void perform(async () => {
+        await activeDraft.current?.flush()
+        await api.archive(chat.id, !chat.archivedAt)
+        await refresh(chat.id)
+      }),
+    trash: () =>
+      chat &&
+      void perform(async () => {
+        await activeDraft.current?.flush()
+        await api.delete(chat.id)
+        setSessions((old) => old.filter((item) => item.id !== chat.id))
+        if (selected.current === chat.id) choose(null)
+      }),
+  })
+  const optionsAction = (
     <ChatOptionsMenu lang={lang} className="ex-tool">
       {(closeMenu) => (
         <>
           {headerTarget?.panelActions(closeMenu)}
-          {!!chat?.entries.length && (
-            <button
-              type="button"
-              role="menuitem"
-              disabled={pending || loading || !api.export}
-              onClick={() =>
-                void perform(async () => {
-                  const exported = await api.export(chat.id)
-                  exportConversation(
-                    exported.chat.title,
-                    exported.entries.flatMap((entry) =>
-                      entry.role === 'user' || entry.role === 'assistant'
-                        ? [{ role: entry.role, text: entry.text }]
-                        : [],
-                    ),
-                    'md',
-                  )
-                })
-              }
-            >
-              <Icon name="download" size={16} />
-              {CHAT_LABELS[lang].export}
-            </button>
-          )}
+          {!!chat?.entries.length && !chat.trashedAt && chatActions.menuItems}
+          {agentControls.menuItems}
+          {!!chat?.entries.length &&
+            (['md', 'archive'] as const).map((format) => (
+              <button
+                key={format}
+                type="button"
+                role="menuitem"
+                disabled={pending || loading || !api.export}
+                onClick={() => {
+                  if (format === 'archive' && !window.confirm(chatLabel(lang, 'confirm'))) return
+                  void perform(async () => {
+                    const exported = await api.export(chat.id)
+                    exportConversation(
+                      exported.chat.title,
+                      exported.entries.flatMap((entry) =>
+                        entry.role === 'user' || entry.role === 'assistant'
+                          ? [{ role: entry.role, text: entry.text }]
+                          : [],
+                      ),
+                      format,
+                      format === 'archive' ? exported : undefined,
+                    )
+                  })
+                }}
+              >
+                <Icon name="download" size={16} />
+                {format === 'archive' ? t.debugExport : CHAT_LABELS[lang].export}
+              </button>
+            ))}
           {headerTarget?.historyOpen === undefined && (
             <button
               type="button"
@@ -999,9 +1233,20 @@ export function GeneralAgentChat({
                 <TranscriptEntry {...user} you={t.you} />
               </>
             )}
+            {messages
+              .filter((entry) => entry.id !== 'storage-error' || !chat?.saveError)
+              .map((entry) => (
+                <TranscriptEntry
+                  key={entry.id}
+                  {...entry}
+                  you={t.you}
+                  chatId={chat?.id}
+                  turnId={originUserId}
+                  showActions={settled && entry.id === lastAnswer?.id}
+                />
+              ))}
             {user?.activity &&
               (user.activity.checkpoint ||
-                user.activity.verification ||
                 (user.activity.usage && user.activity.context?.execution) ||
                 activity.steps.some(
                   (step) => step.commandGrant === 'reused' || step.computerGrant === 'reused',
@@ -1014,8 +1259,6 @@ export function GeneralAgentChat({
                         user.activity.checkpoint.completed +
                         '/' +
                         user.activity.checkpoint.steps.length}
-                    {user.activity.verification &&
-                      ' · ' + task.verification + ' · ' + task[user.activity.verification.status]}
                   </summary>
                   {user.activity.checkpoint && (
                     <>
@@ -1041,22 +1284,19 @@ export function GeneralAgentChat({
                     )
                     .map((step) => (
                       <p key={step.id}>
-                        {task.reused} · {step.tool}
+                        {task.reused} ·{' '}
+                        {step.computerGrant === 'reused'
+                          ? computerLabels[lang].window
+                          : chatLabel(lang, 'terminal')}
                       </p>
                     ))}
                 </details>
               )}
-            <ActivityTimeline activity={activity} loadDetails={loadDetails} />
-            {messages.map((entry) => (
-              <TranscriptEntry
-                key={entry.id}
-                {...entry}
-                you={t.you}
-                chatId={chat?.id}
-                turnId={originUserId}
-                showActions={settled && entry.id === lastAnswer?.id}
-              />
-            ))}
+            <ActivityTimeline
+              verification={user?.activity?.verification?.status}
+              activity={activity}
+              loadDetails={loadDetails}
+            />
             {user?.activity &&
               settled &&
               (['failed', 'cancelled', 'incomplete'].includes(activity.status) ||
@@ -1147,7 +1387,7 @@ export function GeneralAgentChat({
       )}
       {chat?.saveError && (
         <div role="alert" className="ws-chat-notice">
-          {s('Save needs attention')}: {chat.saveError}{' '}
+          {s('Save needs attention')}: {chatError(lang, chat.saveError, 'save')}{' '}
           <button
             type="button"
             className="ws-chat-close"
@@ -1165,7 +1405,7 @@ export function GeneralAgentChat({
       )}
       {draftError && (
         <div role="alert" className="ws-chat-notice">
-          {s('Save needs attention')}: {draftError}{' '}
+          {s('Save needs attention')}: {chatError(lang, draftError, 'save')}{' '}
           <button
             type="button"
             className="ws-chat-close"
@@ -1229,11 +1469,14 @@ export function GeneralAgentChat({
       {!!chat?.jobs?.length && (
         <div className="pi-jobs">
           {chat.jobs.map((job) => (
-            <details key={job.id} className="pi-job">
-              <summary>
-                {task.running} · <bdi>{job.command}</bdi>
-              </summary>
-              <pre dir="ltr">{job.tail}</pre>
+            <div key={job.id} className="pi-job">
+              <details>
+                <summary>
+                  {chatLabel(lang, 'running')} · {chatLabel(lang, 'terminal')}
+                </summary>
+                <pre dir="ltr">{job.command}</pre>
+                <pre dir="ltr">{job.tail}</pre>
+              </details>
               <button
                 type="button"
                 className="ws-chat-close"
@@ -1245,7 +1488,7 @@ export function GeneralAgentChat({
               >
                 {task.stopCommand}
               </button>
-            </details>
+            </div>
           ))}
         </div>
       )}
@@ -1272,8 +1515,8 @@ export function GeneralAgentChat({
       )}
       {error && (
         <div className="ws-chat-notice" role="alert">
-          {error}{' '}
-          {onOpenModels && /model|provider|profile|api key/i.test(error) && (
+          {chatError(lang, error)}{' '}
+          {onOpenModels && chatFailure(error) === 'model' && (
             <button type="button" className="ws-chat-close" onClick={onOpenModels}>
               {t.modelSettings}
             </button>
@@ -1294,95 +1537,18 @@ export function GeneralAgentChat({
         </div>
       )}
       <UniversalChatComposer
-        resourceKey={chat?.id ?? 'draft'}
-        extraControls={
-          <>
-            <AgentTaskOptionsMenu
-              lang={lang}
-              modelId={model}
-              allowComputerModel={!chat?.specialistName}
-              loadSettings={loadSettings}
-              value={taskOptions}
-              onOpenTask={(selectedTask) => {
-                choose(selectedTask.chatId)
-                setFocusTask(selectedTask)
-              }}
-              onChange={changeTaskOptions}
-              disabled={controlsDisabled}
-              workingFolder={workingFolder}
-              onOpenModels={onOpenModels}
-              skillDraft={skillDraft}
-            />
-          </>
-        }
-        attachments={
-          <ChatSkillChips
-            ids={skillDraft.selected}
-            lang={lang}
-            onRemove={controlsDisabled ? undefined : (id) => skillDraft.consume([id])}
-          />
-        }
         labels={{ send: t.send, stop: preparing && !active ? t.cancelPreparation : t.stop }}
-        onSelectFiles={onSelectFiles}
-        onAddFolder={onAddFolder}
-        resources={{
-          selection: resources,
-          disabled: controlsDisabled,
-          model: {
-            lang,
-            compact: true,
-            disabled: controlsDisabled,
-            loadSettings,
-            initialId: model,
-            onChange: (id) => {
-              setModel(id)
-              saveChoices({ modelId: id })
-            },
-            translate: s,
-            emptyHint: s('Add saved models in Models.'),
-            onOpenSettings: onOpenModels,
-          },
-          sourceOverride:
-            workspaceFolder === undefined ? (
-              <div className="nawa-composer-source-status pi-folder-row">
-                <Icon name="folder" size={16} />
-                <span title={workingFolder ?? t.defaultFolder}>
-                  <span className="pi-folder-label">{t.folder}</span>
-                  <bdi>{workingFolder ?? t.defaultFolder}</bdi>
-                </span>
-                <button
-                  type="button"
-                  className="pi-folder-button"
-                  disabled={controlsDisabled}
-                  title={t.chooseFolder}
-                  aria-label={t.chooseFolder}
-                  onClick={() =>
-                    void perform(async () => {
-                      const record = await ensureChat()
-                      const picked = await api.pickFolder(record.id)
-                      apply(picked)
-                      if (picked.cwd !== record.cwd) {
-                        const current = choices.current.resources
-                        saveChoices({
-                          resources: {
-                            files: current?.files ?? [],
-                            directories: current?.directories ?? [],
-                          },
-                        })
-                      }
-                    })
-                  }
-                >
-                  {t.chooseFolder}
-                </button>
-              </div>
-            ) : undefined,
-        }}
         notice={
           <>
+            {agentControls.notice && <p role="status">{agentControls.notice}</p>}
             {savedResourceDiffers && (
               <p className="pi-running-folder" role="status">
-                {t.savedContext}: <bdi>{resources.opened ?? t.defaultFolder}</bdi>
+                {t.savedContext}
+                {resources.opened && (
+                  <>
+                    : <bdi>{resources.opened}</bdi>
+                  </>
+                )}
                 <button
                   type="button"
                   className="ws-chat-close"
@@ -1393,7 +1559,7 @@ export function GeneralAgentChat({
                 </button>
               </p>
             )}
-            {active && workspaceFolder !== undefined && chat && workspaceFolder !== chat.cwd && (
+            {active && workspaceFolder && chat && workspaceFolder !== chat.cwd && (
               <p className="pi-running-folder" role="status">
                 {t.runningFolder}: <bdi>{chat.cwd}</bdi>. {t.nextFolder}
               </p>
@@ -1435,8 +1601,15 @@ export function GeneralAgentChat({
       label={chat?.specialistName ?? t.agent}
       headingRef={title}
       newChat={newChatAction}
+      headerControls={headerControls}
       history={historyControl}
       options={optionsAction}
+      before={
+        <>
+          {agentControls.panel}
+          {chatActions.prompt}
+        </>
+      }
       scrollRef={scroll}
       contentRef={transcriptContent}
       onScroll={scrollState.onScroll}

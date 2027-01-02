@@ -75,6 +75,8 @@ export function describeAgentAction(
     }
     case 'web_search':
       return { kind: 'searchWeb' }
+    case 'web_search_detail':
+      return { kind: 'readWeb' }
     case 'web_fetch': {
       let url: string | undefined
       try {

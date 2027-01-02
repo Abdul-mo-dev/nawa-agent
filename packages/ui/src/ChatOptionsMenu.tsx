@@ -1,3 +1,4 @@
+import { useDiagnosticsDialog } from './ChatDiagnostics'
 import { FluentIcon } from './fluent-icons'
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { htmlDir, type Lang } from '@nawa/i18n'
@@ -13,6 +14,7 @@ export function ChatOptionsMenu({
   className?: string
   children: ReactNode | ((close: () => void) => ReactNode)
 }) {
+  const diagnostics = useDiagnosticsDialog(lang)
   const trigger = useRef<HTMLButtonElement>(null)
   const menuId = useId()
   const [open, setOpen] = useState(false)
@@ -38,27 +40,67 @@ export function ChatOptionsMenu({
       >
         <FluentIcon name="MoreHorizontal" size={18} />
       </button>
-      <AnchoredMenu
-        id={menuId}
-        open={open}
-        anchor={trigger.current}
-        label={label}
-        className="nawa-chat-options-menu"
-        onClose={close}
-      >
-        <div
-          role="none"
-          dir={htmlDir(lang)}
-          className="nawa-chat-menu-items"
-          onClick={(event) => {
-            const target = event.target as Element
-            if (event.currentTarget.contains(target) && target.closest('button[role="menuitem"]'))
-              close()
-          }}
+      {open && (
+        <AnchoredMenu
+          id={menuId}
+          open={open}
+          anchor={trigger.current}
+          label={label}
+          className="nawa-chat-options-menu"
+          onClose={close}
         >
-          {typeof children === 'function' ? children(close) : children}
+          <div
+            role="none"
+            dir={htmlDir(lang)}
+            className="nawa-chat-menu-items"
+            onClick={(event) => {
+              const target = event.target as Element
+              if (
+                event.currentTarget.contains(target) &&
+                target.closest(
+                  'button[role="menuitem"]:not([aria-expanded]),button[role="menuitemradio"]',
+                )
+              )
+                close()
+            }}
+          >
+            {typeof children === 'function' ? children(close) : children}
+            {diagnostics.item}
+          </div>
+        </AnchoredMenu>
+      )}
+      {diagnostics.dialog}
+    </>
+  )
+}
+
+export function ChatMenuSection({
+  label,
+  children,
+  disabled,
+}: {
+  label: string
+  children: ReactNode
+  disabled?: boolean
+}) {
+  const [expanded, setExpanded] = useState(false)
+  return (
+    <>
+      <button
+        type="button"
+        role="menuitem"
+        disabled={disabled}
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        <FluentIcon name={expanded ? 'ChevronUp' : 'ChevronDown'} size={16} />
+        {label}
+      </button>
+      {expanded && (
+        <div role="group" aria-label={label} className="chat-option-section">
+          {children}
         </div>
-      </AnchoredMenu>
+      )}
     </>
   )
 }

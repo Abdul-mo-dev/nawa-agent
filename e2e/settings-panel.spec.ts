@@ -98,7 +98,7 @@ test('Settings uses one separate native window while Files, the active editor, a
     await expect.poll(settingsWindows).toBe(0)
 
     // Opening Settings never replaces the current Files panel or changes editor geometry.
-    await page.getByTestId('shell-destination-files').click()
+    await page.getByTestId('shell-destination-recent').click()
     await expect(section).toHaveAttribute('data-section', 'files')
     const filterButton = section.getByTestId('shell-files-filter')
     const filter = page.locator('#shell-file-filter')
@@ -124,7 +124,8 @@ test('Settings uses one separate native window while Files, the active editor, a
       mainBounds.width,
       0,
     )
-    await historyPopup.locator('input[type="search"]').focus()
+    await historyPopup.locator('.nawa-history-search-toggle').click()
+    await expect(historyPopup.getByRole('searchbox')).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(historyPopup).toHaveCount(0)
     await expect(historyButton).toBeFocused()
@@ -135,7 +136,7 @@ test('Settings uses one separate native window while Files, the active editor, a
     await expect(filter).toHaveValue('settings')
     await filter.press('Escape')
     await expect(filterButton).toBeFocused()
-    await page.getByTestId('shell-destination-files').click()
+    await page.getByTestId('shell-destination-recent').click()
     await expect(section).toBeHidden()
 
     await resizeMain(800, 760)

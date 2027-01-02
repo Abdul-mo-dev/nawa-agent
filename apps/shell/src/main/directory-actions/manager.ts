@@ -99,7 +99,14 @@ export interface ActionDependencies {
   assertClosed(path: string): Promise<void>
   trash(path: string): Promise<void>
   extract(path: string): Promise<string>
-  readText?(path: string, maxChars: number, offset: number): Promise<WorkspaceFileText>
+  readText?(
+    path: string,
+    maxChars: number,
+    offset: number,
+    location?: import('../../shared/document-read').DocumentLocation,
+    sourceHash?: string,
+    signal?: AbortSignal,
+  ): Promise<WorkspaceFileText>
   changed(path: string): void
   committed?(receipt: DirectoryCommit, directory: boolean): void
   review?(before: string | null, after: string): Promise<DirectoryReview>
@@ -1036,7 +1043,11 @@ export class DirectoryActionManager {
         )
           continue
         try {
-          await regularFile(roots, source.path)
+          await regularFile(
+            roots,
+            source.path,
+            source.analytics?.length ? Number.MAX_SAFE_INTEGER : undefined,
+          )
           if (!source.analytics?.length && (await hashFile(source.path)) !== source.hash) continue
           eligible.push(source)
           checked.set(key, true)
@@ -1093,6 +1104,7 @@ export class DirectoryActionManager {
     path: string,
     offset = 0,
     maxChars = 12000,
+    location?: import('../../shared/document-read').DocumentLocation,
   ): Promise<DirectoryRead> {
     const run = this.run(owner, id)
     if (typeof path !== 'string' || !run.scope.files.some((value) => samePath(value, path)))
@@ -1106,9 +1118,10 @@ export class DirectoryActionManager {
     )
       throw new Error('Invalid read range.')
     await regularFile(await this.deps.roots(), path)
-    const sourceHash = await hashFile(path)
+    // Reuse the pinned run revision. The extractor and final check still verify the source.
+    const sourceHash = run.evidence.get(path) ?? (await hashFile(path))
     const extracted = this.deps.readText
-      ? await this.deps.readText(path, maxChars, offset)
+      ? await this.deps.readText(path, maxChars, offset, location, sourceHash, run.abort.signal)
       : undefined
     if (extracted && !extracted.ok) throw new Error(extracted.error || 'Text extraction failed.')
     const text = extracted ? (extracted.text ?? '') : await this.deps.extract(path)
@@ -1130,6 +1143,7 @@ export class DirectoryActionManager {
       end,
       total,
       nextOffset: end < total ? end : null,
+      extraction: extracted?.extraction,
       untrustedDocumentText: value,
     }
   }

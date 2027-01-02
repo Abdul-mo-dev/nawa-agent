@@ -15,10 +15,12 @@ export type PreparationKind = 'search' | 'analysis'
 interface Pipeline {
   hash: string
   profile: string
+  rebind?: boolean
 }
 interface SavedFile {
   folder: string
   path: string
+  retired?: boolean
   search?: Pipeline
   analysis?: Pipeline
 }
@@ -54,6 +56,7 @@ const kinds: PreparationKind[] = ['analysis', 'search']
 const key = (path: string) =>
   process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path)
 const MAX_FILES = 4096
+const MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 const POLL_MS = 30000
 const VERIFY_MS = 300000
 
@@ -71,6 +74,7 @@ export class PreparedFileRefresh {
   private writes: Promise<void> = Promise.resolve()
   private stopped = false
   private manifest: string
+  private loadError?: Error
   private readonly ready: Promise<void>
   private readonly now: () => number
   private readonly stableMs: number
@@ -90,7 +94,8 @@ export class PreparedFileRefresh {
   async statuses(paths: string[]) {
     await this.ready
     return paths.map((path) => {
-      const entry = this.files.get(key(path))
+      const saved = this.files.get(key(path))
+      const entry = saved?.retired ? undefined : saved
       return {
         path,
         search: this.pipelineStatus(entry, 'search'),
@@ -113,6 +118,16 @@ export class PreparedFileRefresh {
       retryAt: entry?.retry?.[kind] ?? null,
     }
   }
+  /** A journaled delete revokes enrollment even when the name was already reused. */
+  async deleted(path: string, directory: boolean): Promise<void> {
+    await this.ready
+    for (const entry of this.files.values()) {
+      if (key(entry.path) === key(path) || (directory && within(path, entry.path)))
+        entry.retired = true
+    }
+    await this.save()
+    this.schedule()
+  }
   /** Rebind explicit enrollment after a confirmed operation, including across restarts. */
   async relocate(oldPath: string, newPath: string, directory: boolean): Promise<void> {
     await this.ready
@@ -127,7 +142,7 @@ export class PreparedFileRefresh {
       else if (!within(entry.folder, entry.path)) entry.folder = dirname(entry.path)
       entry.stamp = undefined
       entry.verifiedStamp = undefined
-      if (entry.search) entry.search.hash = ''
+      if (entry.search) entry.search = { ...entry.search, rebind: true }
       this.files.set(key(entry.path), entry)
     }
     await this.save()
@@ -144,9 +159,10 @@ export class PreparedFileRefresh {
   private async load(): Promise<void> {
     try {
       const stat = await lstat(this.manifest)
-      if (stat.size > 2 * 1024 * 1024) return
+      if (stat.size > MAX_MANIFEST_BYTES) throw new Error('Refresh manifest exceeds 16 MiB.')
       const saved = JSON.parse(await readFile(this.manifest, 'utf8'))
-      if (saved.version !== 1 || !Array.isArray(saved.files)) return
+      if (saved.version !== 1 || !Array.isArray(saved.files) || saved.files.length > MAX_FILES)
+        throw new Error('Invalid refresh manifest.')
       if (Array.isArray(saved.paused))
         for (const kind of kinds) if (saved.paused.includes(kind)) this.paused.add(kind)
       for (const file of saved.files.slice(0, MAX_FILES)) {
@@ -155,24 +171,32 @@ export class PreparedFileRefresh {
           validAbsolute(file.path)
           if (!within(file.folder, file.path) || key(file.folder) === key(file.path)) continue
           const entry: ObservedFile = { folder: file.folder, path: file.path }
+          if (file.retired === true) entry.retired = true
           for (const kind of kinds) {
             const pipeline = file[kind]
             if (
               pipeline &&
               typeof pipeline.hash === 'string' &&
-              /^(?:[a-f0-9]{64})?$/.test(pipeline.hash) &&
+              /^[a-f0-9]{64}$/.test(pipeline.hash) &&
               typeof pipeline.profile === 'string' &&
               pipeline.profile.length <= 128
             )
-              entry[kind] = { hash: pipeline.hash, profile: pipeline.profile }
+              entry[kind] = {
+                hash: pipeline.hash,
+                profile: pipeline.profile,
+                ...(pipeline.rebind === true ? { rebind: true } : {}),
+              }
           }
           if (entry.search || entry.analysis) this.files.set(key(entry.path), entry)
         } catch {
           /* Ignore malformed records; they confer no indexing scope. */
         }
       }
-    } catch {
-      /* A missing/damaged manifest does not widen background access. */
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code !== 'ENOENT')
+        this.loadError = new Error(
+          `Cannot load ${this.manifest}. Existing registrations preserved. ${String(cause)}`,
+        )
     }
   }
   start(): void {
@@ -182,10 +206,21 @@ export class PreparedFileRefresh {
     this.schedule()
   }
   private save(): Promise<void> {
+    if (this.loadError) return Promise.reject(this.loadError)
     const files: SavedFile[] = [...this.files.values()].map(
-      ({ folder, path, search, analysis }) => ({ folder, path, search, analysis }),
+      ({ folder, path, search, analysis, retired }) => ({
+        folder,
+        path,
+        search,
+        analysis,
+        retired,
+      }),
     )
     const content = JSON.stringify({ version: 1, files, paused: [...this.paused] })
+    if (Buffer.byteLength(content) > MAX_MANIFEST_BYTES)
+      return Promise.reject(
+        new Error('Automatic refresh limit reached (16 MiB). Clear unused registrations.'),
+      )
     const write = async () => {
       if (this.stopped) return
       await mkdir(dirname(this.manifest), { recursive: true })
@@ -211,6 +246,8 @@ export class PreparedFileRefresh {
       clearVersion = this.clearVersion[kind]
     await this.ready
     if (this.stopped) return
+    if (this.loadError) throw this.loadError
+    if (profile.length > 128) throw new Error('Invalid refresh profile.')
     const roots = await this.options.roots()
     await authorizePath(roots, folder)
     const authorized: { path: string; hash: string }[] = []
@@ -224,16 +261,38 @@ export class PreparedFileRefresh {
       authorized.push(source)
     }
     if (this.stopped || this.clearVersion[kind] !== clearVersion) return
+    const before = new Map(this.files)
+    const wasPaused = this.paused.has(kind)
+    const added = new Set(authorized.map((s) => key(s.path)).filter((id) => !before.has(id)))
+    if (added.size + before.size > MAX_FILES)
+      throw new Error('Automatic refresh limit reached (4096 files).')
     for (const source of authorized) {
       const id = key(source.path)
-      if (!this.files.has(id) && this.files.size >= MAX_FILES) continue
-      const entry = this.files.get(id) ?? { folder, path: source.path }
+      const current = this.files.get(id)
+      const entry: ObservedFile = {
+        folder,
+        path: source.path,
+        ...(current?.retired ? {} : current),
+      }
       entry[kind] = { hash: source.hash, profile }
       if (entry.retry) delete entry.retry[kind]
       this.files.set(id, entry)
     }
     if (this.pauseVersion[kind] === pauseVersion) this.paused.delete(kind)
-    await this.save()
+    const updated = new Map(this.files)
+    try {
+      await this.save()
+    } catch (cause) {
+      for (const source of authorized) {
+        const id = key(source.path)
+        if (this.files.get(id) !== updated.get(id)) continue
+        const old = before.get(id)
+        if (old) this.files.set(id, old)
+        else this.files.delete(id)
+      }
+      if (wasPaused) this.paused.add(kind)
+      throw cause
+    }
     this.start()
     this.schedule()
   }
@@ -319,6 +378,11 @@ export class PreparedFileRefresh {
       const time = this.now()
       try {
         await regularFile(roots, entry.path, Number.MAX_SAFE_INTEGER)
+        if (entry.retired) {
+          if (this.files.get(key(entry.path)) === entry) this.files.delete(key(entry.path))
+          await this.save()
+          continue
+        }
         this.options.recordIdentity?.(entry.path)
         const stat = await lstat(entry.path)
         const stamp = JSON.stringify([stat.size, stat.mtimeMs, stat.ctimeMs, stat.ino])
@@ -350,8 +414,11 @@ export class PreparedFileRefresh {
             const pipeline = entry[kind]
             if (
               !pipeline ||
+              entry.retired ||
+              this.relocationHolds ||
+              this.files.get(key(entry.path)) !== entry ||
               this.paused.has(kind) ||
-              pipeline.hash === hash ||
+              (!pipeline.rebind && pipeline.hash === hash) ||
               (entry.retry?.[kind] ?? 0) > time
             )
               return
@@ -372,6 +439,7 @@ export class PreparedFileRefresh {
                 return
               }
               pipeline.hash = hash
+              delete pipeline.rebind
               if (entry.retry) delete entry.retry[kind]
               await this.save()
             } catch {
@@ -397,16 +465,23 @@ export class PreparedFileRefresh {
             this.schedule(this.missingMs)
             continue
           }
-          for (const kind of kinds)
+          // A confirmed deletion ends consent, including paused pipelines. A later
+          // file with the same name must be explicitly prepared by the user.
+          if (this.files.get(key(entry.path)) !== entry) continue
+          entry.retired = true
+          await this.save()
+          this.options.changed(dirname(entry.path))
+          for (const kind of kinds) {
+            if (!entry[kind]) continue
             work[kind].push(async () => {
-              const pipeline = entry[kind]
-              if (!pipeline?.hash || this.paused.has(kind)) return
+              if (this.files.get(key(entry.path)) !== entry) return
               await this.options.remove(kind, entry.path, this.controller.signal)
-              if (this.stopped || entry[kind] !== pipeline) return
-              pipeline.hash = ''
-              entry.verifiedStamp = undefined
+              if (this.files.get(key(entry.path)) !== entry) return
+              delete entry[kind]
+              if (!entry.search && !entry.analysis) this.files.delete(key(entry.path))
               await this.save()
             })
+          }
         } catch {
           /* Disconnected roots and access errors never justify cache deletion. */
         }

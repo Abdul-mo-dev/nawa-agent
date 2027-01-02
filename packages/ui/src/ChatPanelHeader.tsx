@@ -39,6 +39,7 @@ export function ChatPanelHeader({
   onNewChat,
   disabled,
   newChatControl,
+  controls,
   onCollapse,
   collapseLabel,
   options,
@@ -49,6 +50,8 @@ export function ChatPanelHeader({
   brand?: ReactNode
   /** Replaces the brand area when the host uses a conversation-first header. */
   leadingControl?: ReactNode
+  /** Composer-level controls placed to the left of the new-chat action. */
+  controls?: ReactNode
   onNewChat?: (() => void) | undefined
   disabled?: boolean | undefined
   newChatControl?: ReactNode
@@ -68,6 +71,7 @@ export function ChatPanelHeader({
         </span>
       )}
       <div className="ai-panel-header-actions nawa-chat-header-actions">
+        {controls && <div className="nawa-chat-header-controls">{controls}</div>}
         {newChatControl ??
           (onNewChat && <ChatNewButton lang={lang} onClick={onNewChat} disabled={disabled} />)}
         {children}

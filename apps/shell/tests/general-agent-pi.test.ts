@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -29,9 +30,11 @@ interface ModelRequest {
   tools: { function: { name: string } }[]
 }
 
-type Reply = string | { name: string; args: Record<string, unknown> } | { error: string }
+type Reply =
+  string | { name: string; args: Record<string, unknown> } | { error: string; status?: number }
 async function fixture(
   responder: (request: ModelRequest, headers: IncomingMessage['headers']) => Reply,
+  reportUsage = false,
 ) {
   const root = await mkdtemp(join(tmpdir(), 'nawa-pi-'))
   const cwd = join(root, 'work')
@@ -40,19 +43,30 @@ async function fixture(
   cleanups.push(() => rm(root, { recursive: true, force: true }))
   const requests: ModelRequest[] = []
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
+    if (req.url === '/props') {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(
+        JSON.stringify({
+          build_info: 'test',
+          chat_template: 'enable_thinking',
+          default_generation_settings: { params: { reasoning_format: 'none' } },
+        }),
+      )
+      return
+    }
     const chunks: Buffer[] = []
     for await (const part of req) chunks.push(part)
     const body: ModelRequest = JSON.parse(Buffer.concat(chunks).toString())
     requests.push(body)
     const reply = responder(body, req.headers)
     if (typeof reply !== 'string' && 'error' in reply) {
-      res.writeHead(400, { 'Content-Type': 'application/json' })
+      res.writeHead(reply.status ?? 400, { 'Content-Type': 'application/json' })
       res.end(
         JSON.stringify({
           error: {
             message: reply.error,
-            type: 'invalid_request_error',
-            code: 'context_length_exceeded',
+            type: reply.status ? 'server_error' : 'invalid_request_error',
+            code: reply.status ? 'overloaded' : 'context_length_exceeded',
           },
         }),
       )
@@ -60,7 +74,11 @@ async function fixture(
     }
     const isText = typeof reply === 'string'
     const delta = isText
-      ? { role: 'assistant', content: reply }
+      ? {
+          role: 'assistant',
+          content: reply,
+          ...(body.model === 'Qwen4' ? { reasoning_content: 'PRIVATE_QWEN_CHANNEL' } : {}),
+        }
       : {
           role: 'assistant',
           tool_calls: [
@@ -81,6 +99,20 @@ async function fixture(
         `data: ${JSON.stringify({ id: 'mock', model: body.model, object: 'chat.completion.chunk', created: 1, choices: [{ index: 0, delta: value, finish_reason }] })}\n\n`,
       )
     }
+    if (reportUsage)
+      res.write(
+        'data: ' +
+          JSON.stringify({
+            choices: [],
+            usage: {
+              prompt_tokens: 200,
+              completion_tokens: 20,
+              prompt_tokens_details: { cached_tokens: 150 },
+              completion_tokens_details: { reasoning_tokens: 7 },
+            },
+          }) +
+          '\n\n',
+      )
     res.end('data: [DONE]\n\n')
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -114,6 +146,473 @@ async function fixture(
 
 const shell = process.platform === 'win32' ? 'powershell' : 'bash'
 describe('Pi general agent with a local streaming model fixture', () => {
+  it('pages large results on demand and restores reasoning after the opening lookup', async () => {
+    const prompt = 'What is the weather today in Osaka?'
+    const large = 'a'.repeat(2400) + 'MIDDLE EVIDENCE' + 'z'.repeat(3100)
+    const execute = vi.fn(async () => ({ text: large, savedText: 'Private receipt ' + large }))
+    const { settings, requests } = await fixture((body) => {
+      const results = body.messages.filter((m) => m.role === 'tool')
+      if (!results.length) return { name: 'web_fetch', args: {} }
+      if (results.length === 1) {
+        const page = JSON.parse(String(results[0].content))
+        return {
+          name: 'read_task_result',
+          args: { resultId: page.resultId, offset: page.nextOffset },
+        }
+      }
+      return 'Done.'
+    })
+    await runPiTurn({
+      ...settings,
+      prompt,
+      userText: prompt,
+      model: { ...settings.model, id: 'Qwen4', contextWindow: 32768 },
+      hostTools: {
+        definitions: [
+          {
+            name: 'web_fetch',
+            description: 'Read a public page',
+            parameters: { type: 'object', properties: {} },
+          },
+        ],
+        execute,
+      },
+    })
+    expect(requests[0]).toHaveProperty('chat_template_kwargs.enable_thinking', false)
+    expect(requests[1]).toHaveProperty('chat_template_kwargs.enable_thinking', true)
+    expect(JSON.stringify(requests[0])).not.toContain('read_task_result')
+    expect(requests[1].tools.map((t) => t.function.name)).toContain('read_task_result')
+    expect(JSON.stringify(requests[1])).not.toContain('MIDDLE EVIDENCE')
+    expect(JSON.stringify(requests[2])).toContain('MIDDLE EVIDENCE')
+    expect(JSON.stringify(requests)).not.toContain('Private receipt')
+    expect(settings.onTool).toHaveBeenCalledWith(
+      expect.objectContaining({ phase: 'end', text: 'Private receipt ' + large }),
+    )
+    expect(execute).toHaveBeenCalledTimes(1)
+    expect(settings.approve).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps native receipts intact when access to omitted output is declined', async () => {
+    const prompt = 'Read notes.txt'
+    const { settings, requests, cwd } = await fixture((body) => {
+      const tools = body.messages.filter((m) => m.role === 'tool')
+      if (!tools.length) return { name: 'read', args: { path: 'notes.txt' } }
+      if (tools.length === 1) {
+        const page = JSON.parse(String(tools[0].content))
+        return {
+          name: 'read_task_result',
+          args: { resultId: page.resultId, offset: page.nextOffset },
+        }
+      }
+      return 'Stopped.'
+    })
+    const text = 'a'.repeat(2600) + 'HIDDEN MIDDLE' + 'b'.repeat(3000)
+    await writeFile(join(cwd, 'notes.txt'), text)
+    await runPiTurn({
+      ...settings,
+      prompt,
+      userText: prompt,
+      model: { ...settings.model, contextWindow: 32768 },
+      approve: async (request) => request.name === 'read',
+    })
+    expect(JSON.stringify(requests[2])).toContain('User declined')
+    expect(JSON.stringify(requests)).not.toContain('HIDDEN MIDDLE')
+    expect(settings.onTool).toHaveBeenCalledWith(
+      expect.objectContaining({
+        phase: 'end',
+        name: 'read',
+        text: expect.stringContaining('HIDDEN MIDDLE'),
+      }),
+    )
+  })
+
+  it('starts weather with only discovery and web tools, then switches schemas and instructions in the same session', async () => {
+    const prompt = 'what is the weather today in Osaka'
+    let step = 0
+    const { settings, requests } = await fixture(
+      () =>
+        [
+          { name: 'select_task_tools', args: { query: 'office' } },
+          { name: 'select_task_tools', args: { names: ['file_apply', 'read'] } },
+          { name: 'file_apply', args: {} },
+          'Finished.',
+        ][step++] as Reply,
+    )
+    const execute = vi.fn(async () => 'Stored')
+    const onModel = vi.fn()
+    await runPiTurn({
+      ...settings,
+      prompt,
+      userText: prompt,
+      onModel,
+      model: { ...settings.model, contextWindow: 32768 },
+      hostTools: {
+        definitions: [
+          'web_search',
+          'web_fetch',
+          'web_search_detail',
+          'file_apply',
+          'file_guide',
+          'mcp_list_tools',
+          'mcp_call_tool',
+          'connections_list_accounts',
+          'save_project_note',
+          'get_conversation_turn',
+          ...Array.from({ length: 40 }, (_, i) => 'optional_' + i),
+        ].map((name) => ({
+          name,
+          description: name + ' description',
+          parameters: { type: 'object', properties: {} },
+        })),
+        execute,
+      },
+    })
+    const tools = requests.map((request) => request.tools.map((t) => t.function.name).sort())
+    expect(tools[0]).toEqual(['select_task_tools', 'web_fetch', 'web_search', 'web_search_detail'])
+    expect(tools[1]).toEqual(tools[0])
+    expect(tools[2]).toEqual(['file_apply', 'file_guide', 'read', 'select_task_tools'])
+    const system = (i: number) =>
+      JSON.stringify(requests[i]?.messages.filter((m) => m.role === 'system'))
+    expect(system(0)).toContain('cite sources inline')
+    expect(system(0)).toContain('Respect declines')
+    expect(JSON.stringify(requests[0])).not.toMatch(
+      /closed documents|file_apply|mcp_list_tools|Settings → Connections|DeskDive|optional_39/,
+    )
+    expect(JSON.stringify(requests[1]?.messages)).toContain('file_apply')
+    expect(system(2)).toContain('closed documents')
+    expect(system(2)).not.toContain('cite sources inline')
+    expect(vi.mocked(settings.approve).mock.calls.map(([r]) => r.name)).toEqual([
+      'select_task_tools',
+      'select_task_tools',
+      'file_apply',
+    ])
+    expect(execute).toHaveBeenCalledOnce()
+    expect(onModel.mock.calls[1][0].inference.estimatedInputTokens).toBeLessThan(1500)
+    expect(onModel.mock.calls[1][0].inference.request.toolNames.sort()).toEqual(tools[0])
+  })
+
+  it('keeps only discovery for a general explanation and never activates an unregistered tool', async () => {
+    const prompt = 'Explain quantum computing'
+    let step = 0
+    const { settings, requests } = await fixture(() =>
+      step++ === 0
+        ? { name: 'select_task_tools', args: { names: ['not_authorized'] } }
+        : 'Explanation',
+    )
+    await runPiTurn({ ...settings, prompt, userText: prompt })
+    expect(requests.map((r) => r.tools.map((t) => t.function.name))).toEqual([
+      ['select_task_tools'],
+      ['select_task_tools'],
+    ])
+    expect(JSON.stringify(requests[1].messages)).toContain('Unknown task tool')
+  })
+  it('resumes Pi across SQLite reopen without replaying private text, tool data or old approvals', async () => {
+    let calls = 0
+    const { root, settings, requests } = await fixture(() =>
+      ++calls === 1
+        ? { name: 'read', args: { path: 'receipt.txt' } }
+        : calls === 2
+          ? '<think>PRIVATE_TRACE</think>Saved answer.'
+          : 'Resumed.',
+    )
+    const directory = join(root, 'history')
+    let store = new GeneralAgentStore(directory)
+    cleanups.push(async () => store.close())
+    const id = store.create()
+    await writeFile(join(store.summary(id).cwd, 'receipt.txt'), 'RAW_TOOL_OUTPUT')
+    const runner = vi.fn(runPiTurn)
+    const open = () => new GeneralAgentService(store, runner, () => settings.model, vi.fn())
+    let agent = open()
+    agent.send(id, 'Read my receipt.', '')
+    await vi.waitFor(() => expect(agent.get(id).approvals).toHaveLength(1), { timeout: 15000 })
+    agent.decide(id, agent.get(id).approvals[0]!.id, true)
+    await vi.waitFor(() => expect(agent.busy(id)).toBe(false), { timeout: 15000 })
+    store.close()
+    store = new GeneralAgentStore(directory)
+    agent = open()
+    agent.send(id, 'Continue.', '')
+    await vi.waitFor(() => expect(agent.busy(id)).toBe(false), { timeout: 15000 })
+    const resumed = runner.mock.calls[1]![0]
+    expect(resumed.sessionEntries?.[0]?.type).toBe('session')
+    expect(resumed.conversation).toBeUndefined()
+    const attempts = store.export(id).entries.filter((e) => e.role === 'model')
+    expect(attempts.at(-1)?.activity?.inference?.session).toBe('restored')
+    expect(attempts[0]?.activity?.inference?.estimatedToolTokens).toBeGreaterThan(0)
+    const sent = JSON.stringify(requests.at(-1)?.messages)
+    expect(sent).toContain('Saved answer.')
+    expect(sent).toContain('Read my receipt.')
+    expect(sent).not.toMatch(/RAW_TOOL_OUTPUT|PRIVATE_TRACE/)
+    agent.send(id, 'Change profile.', 'another')
+    await vi.waitFor(() => expect(agent.busy(id)).toBe(false), { timeout: 15000 })
+    expect(runner.mock.calls[2]![0].sessionEntries).toBeUndefined()
+    expect(runner.mock.calls[2]![0].conversation?.length).toBeGreaterThan(0)
+    store.delete(id)
+    store.purge(id)
+    const db = new DatabaseSync(join(directory, 'chats.sqlite3'))
+    try {
+      expect(db.prepare('SELECT chatId FROM general_pi_sessions').all()).toEqual([])
+    } finally {
+      db.close()
+    }
+  }, 45000)
+
+  it('retries a transient request after a tool without executing the action again', async () => {
+    let calls = 0
+    const { settings, requests } = await fixture(() =>
+      ++calls === 1
+        ? { name: 'once', args: {} }
+        : calls === 2
+          ? { error: 'server overloaded', status: 503 }
+          : 'Recovered.',
+    )
+    const execute = vi.fn(async () => 'action finished')
+    const onModel = vi.fn()
+    await runPiTurn({
+      ...settings,
+      onModel,
+      hostTools: {
+        definitions: [
+          {
+            name: 'once',
+            description: 'One action',
+            parameters: { type: 'object', properties: {} },
+          },
+        ],
+        execute,
+      },
+    })
+    expect(requests).toHaveLength(3)
+    expect(execute).toHaveBeenCalledOnce()
+    expect(settings.approve).toHaveBeenCalledOnce()
+    expect(onModel).toHaveBeenCalledWith(
+      expect.objectContaining({ retry: expect.objectContaining({ reason: 'provider-retry' }) }),
+    )
+  }, 20000)
+
+  it('repairs inside the live Pi session with the original tool result and remaining request budget', async () => {
+    let calls = 0
+    const { settings, requests } = await fixture(() =>
+      ++calls === 1 ? { name: 'inspect', args: {} } : calls === 2 ? 'First pass.' : 'Fixed.',
+    )
+    const requestRepair = vi.fn(async () => 'Repair this failed check. LOG_PRIVATE')
+    const onSession = vi.fn()
+    const onUsage = vi.fn()
+    await runPiTurn({
+      ...settings,
+      requestRepair,
+      onSession,
+      onUsage,
+      model: { ...settings.model, requestLimit: 3 },
+      hostTools: {
+        definitions: [
+          {
+            name: 'inspect',
+            description: 'Inspect',
+            parameters: { type: 'object', properties: {} },
+          },
+        ],
+        execute: async () => 'FIRST_PASS_TOOL_RESULT',
+      },
+    })
+    expect(requestRepair).toHaveBeenCalledOnce()
+    expect(onUsage).toHaveBeenCalledTimes(3)
+    expect(JSON.stringify(requests[2]?.messages)).toContain('FIRST_PASS_TOOL_RESULT')
+    expect(JSON.stringify(requests[2]?.messages)).toContain('LOG_PRIVATE')
+    expect(JSON.stringify(onSession.mock.calls)).not.toMatch(/FIRST_PASS_TOOL_RESULT|LOG_PRIVATE/)
+    expect(JSON.stringify(onSession.mock.calls)).toContain('Fixed.')
+  }, 20000)
+
+  it('stops provider retries at the task request limit', async () => {
+    const { settings, requests } = await fixture(() => ({
+      error: 'server overloaded',
+      status: 503,
+    }))
+    await expect(
+      runPiTurn({ ...settings, model: { ...settings.model, requestLimit: 1 } }),
+    ).rejects.toThrow(/request model limit/)
+    expect(requests).toHaveLength(1)
+  }, 20000)
+
+  it('uses a minimal greeting request on Qwen and exports bounded diagnostics without prompt content', async () => {
+    const { settings, requests, root } = await fixture(
+      () => '<think>Let me give a friendly response.</think>Hello!',
+      true,
+    )
+    const store = new GeneralAgentStore(join(root, 'history'))
+    cleanups.push(async () => store.close())
+    const id = store.create()
+    const agent = new GeneralAgentService(
+      store,
+      runPiTurn,
+      () => ({ ...settings.model, id: 'Qwen4' }),
+      vi.fn(),
+    )
+    agent.send(id, 'hi', '')
+    await vi.waitFor(() => expect(agent.busy(id)).toBe(false), { timeout: 15000 })
+    expect(requests).toHaveLength(1)
+    expect(requests[0]).toMatchObject({ chat_template_kwargs: { enable_thinking: false } })
+    expect(requests[0]?.tools ?? []).toHaveLength(0)
+    const archive = store.export(id)
+    expect(archive.entries.find((e) => e.role === 'assistant')?.text).toBe('Hello!')
+    const metrics = archive.entries.find((e) => e.role === 'model')?.activity?.inference
+    expect(metrics).toMatchObject({
+      session: 'new',
+      workerInitMs: expect.any(Number),
+      firstTokenMs: expect.any(Number),
+      firstTextMs: expect.any(Number),
+      responseHeadersMs: expect.any(Number),
+      durationMs: expect.any(Number),
+      inputTokens: 200,
+      outputTokens: 20,
+      cacheReadTokens: 150,
+      reasoningTokens: 7,
+      estimatedToolTokens: 0,
+      request: { tools: 0, thinkingDisabled: true, bytes: expect.any(Number), roles: { user: 1 } },
+    })
+    expect(JSON.stringify(metrics)).not.toMatch(/nawa-test-key|friendly response|Greet the user/)
+  })
+
+  it('preserves legitimate Qwen prose and the default reasoning policy on substantive tasks', async () => {
+    const prose =
+      'The user asked for an example. Let me provide one.\n\nThis entire passage is quoted.'
+    const { settings, requests } = await fixture(() => prose)
+    const onSession = vi.fn()
+    await runPiTurn({ ...settings, model: { ...settings.model, id: 'Qwen4' }, onSession })
+    expect(requests[0]).toMatchObject({ reasoning_format: 'deepseek' })
+    expect(requests[0]).toHaveProperty('chat_template_kwargs.enable_thinking', true)
+    expect(
+      vi
+        .mocked(settings.onText)
+        .mock.calls.map(([delta]) => delta)
+        .join(''),
+    ).toBe(prose)
+    expect(onSession.mock.calls[0][0].at(-1).message.content[0].text).toBe(prose)
+    expect(JSON.stringify(onSession.mock.calls)).not.toContain('PRIVATE_QWEN_CHANNEL')
+  })
+
+  it('respects explicit Qwen Off and enabled reasoning levels', async () => {
+    const { settings, requests } = await fixture(() => 'Done.')
+    for (const level of ['off', 'high'] as const) {
+      await runPiTurn({
+        ...settings,
+        userText: 'What is the weather today in Osaka?',
+        model: {
+          ...settings.model,
+          id: 'Qwen4',
+          reasoning: { protocol: 'llama-cpp', level, supportedLevels: ['high', 'off'] },
+        },
+      })
+    }
+    expect(requests[0]).toMatchObject({ chat_template_kwargs: { enable_thinking: false } })
+    expect(requests[1]).toMatchObject({ reasoning_effort: 'high', reasoning_format: 'deepseek' })
+    expect(requests[1]).toHaveProperty('chat_template_kwargs.enable_thinking', true)
+  })
+
+  it('retrieves omitted evidence through approved, task-local pages without repeating the search', async () => {
+    const excerpt = 'Forecast '.repeat(210) + 'The revised forecast is sunny.'
+    const provider = vi.spyOn(globalThis, 'fetch').mockImplementation(async (endpoint) => {
+      if (String(endpoint) !== 'https://google.serper.dev/search')
+        throw new Error('Unexpected request')
+      return Response.json({
+        organic: [{ link: 'https://example.org/weather', title: 'Forecast', snippet: excerpt }],
+      })
+    })
+    cleanups.push(async () => {
+      provider.mockRestore()
+    })
+    const config = defaultAiSettings()
+    config.search = defaultAiSearchSettings()
+    config.search.provider = 'serper'
+    config.search.providers.serper.apiKey = 'test-fixture'
+    let resultId = ''
+    const { settings, requests, cwd, root } = await fixture((body) => {
+      const tools = body.messages.filter((m) => m.role === 'tool')
+      if (!tools.length) return { name: 'web_search', args: { query: 'Osaka' } }
+      const result = JSON.parse(String(tools.at(-1)?.content))
+      if (tools.length === 1) {
+        resultId = result.results[0].resultId
+        return { name: 'web_search_detail', args: { resultId } }
+      }
+      if (tools.length === 2)
+        return { name: 'web_search_detail', args: { resultId, offset: result.nextOffset } }
+      return result.snippet.includes('revised forecast is sunny')
+        ? 'The forecast is sunny.'
+        : 'Missing evidence.'
+    })
+    const host = createGeneralAgentHostTools(root, cwd, () => config)
+    const other = createGeneralAgentHostTools(root, cwd, () => config)
+    cleanups.push(
+      () => host.close(),
+      () => other.close(),
+    )
+    const hostTools = {
+      ...host,
+      definitions: host.definitions.filter((t) => t.name.startsWith('web_')),
+    }
+    await runPiTurn({ ...settings, model: { ...settings.model, contextWindow: 16384 }, hostTools })
+    expect(provider).toHaveBeenCalledOnce()
+    expect(requests).toHaveLength(4)
+    expect(JSON.stringify(requests[1]?.messages)).not.toContain('revised forecast')
+    expect(JSON.stringify(vi.mocked(settings.onTool).mock.calls)).toContain('revised forecast')
+    expect(vi.mocked(settings.approve).mock.calls.map(([call]) => call.name)).toEqual([
+      'web_search',
+      'web_search_detail',
+      'web_search_detail',
+    ])
+    expect(
+      vi
+        .mocked(settings.onText)
+        .mock.calls.map(([delta]) => delta)
+        .join(''),
+    ).toBe('The forecast is sunny.\n\nWeb results · [example.org](https://example.org/weather)')
+    await expect(
+      other.execute(
+        { name: 'web_search_detail', id: 'other', input: { resultId } },
+        settings.signal,
+      ),
+    ).rejects.toThrow(/unavailable/)
+  })
+
+  it('does not link unsafe search URLs or leak hidden blocks into the checkpoint', async () => {
+    const { settings } = await fixture((body) =>
+      body.messages.some((m) => m.role === 'tool')
+        ? '<think>private</think>Finished.'
+        : { name: 'web_search', args: { query: 'example' } },
+    )
+    const onSession = vi.fn()
+    await runPiTurn({
+      ...settings,
+      onSession,
+      hostTools: {
+        definitions: [
+          {
+            name: 'web_search',
+            description: 'Search',
+            parameters: { type: 'object', properties: { query: { type: 'string' } } },
+          },
+        ],
+        execute: async () =>
+          JSON.stringify({
+            results: [{ url: 'javascript:bad' }, { url: 'https://secret:password@example.org' }],
+          }),
+      },
+    })
+    expect(
+      vi
+        .mocked(settings.onText)
+        .mock.calls.map(([delta]) => delta)
+        .join(''),
+    ).toBe('Finished.')
+    expect(JSON.stringify(onSession.mock.calls)).not.toContain('private')
+  })
+
+  it('keeps inline private blocks out of every text callback', async () => {
+    const { settings } = await fixture(() => '<think>private</think>Answer.')
+    const output: string[] = []
+    await runPiTurn({ ...settings, onText: (delta) => output.push(delta) })
+    expect(output.join('')).toBe('Answer.')
+  })
+
   it('uses the enabled desktop skill only after discovery and drops it when switching servers', async () => {
     let step = 0
     const { settings, requests } = await fixture(
@@ -471,6 +970,13 @@ describe('Pi general agent with a local streaming model fixture', () => {
     const ends = onModel.mock.calls.map(([event]) => event).filter((event) => event.phase === 'end')
     expect(starts).toHaveLength(2)
     expect(ends.map((event) => event.status)).toEqual(['failed', 'completed'])
+    expect(ends[1].inference.compactions).toContainEqual(
+      expect.objectContaining({
+        reason: 'overflow',
+        succeeded: true,
+        willRetry: true,
+      }),
+    )
     expect(starts[0].retry).toBeUndefined()
     expect(starts[1].retry).toEqual({ of: starts[0].id, reason: 'context-recovery' })
     expect(requests.length).toBeGreaterThanOrEqual(3)
@@ -486,8 +992,12 @@ describe('Pi general agent with a local streaming model fixture', () => {
   })
   it('compacts native history while retaining current skills, project instructions and reasoning controls', async () => {
     const { settings, requests, cwd } = await fixture(() => 'Verified compacted context.')
+    let checkpoint: PiTurn['sessionEntries']
     await runPiTurn({
       ...settings,
+      onSession: (entries) => {
+        checkpoint = entries
+      },
       conversation: Array.from({ length: 16 }, (_, index) => ({
         question: 'Earlier request ' + index,
         answer: Array.from(
@@ -545,6 +1055,16 @@ describe('Pi general agent with a local streaming model fixture', () => {
     expect(finalSystem).toContain('CURRENT_PROJECT_AFTER_COMPACTION')
     expect(finalRequest).toMatchObject({ reasoning_effort: 'low' })
     expect(finalRequest.tools.map(({ function: tool }) => tool.name)).toContain('read')
+    expect(checkpoint?.[1]?.type).toBe('compaction')
+    await runPiTurn({
+      ...settings,
+      model: { ...settings.model, contextWindow: 8192 },
+      sessionEntries: checkpoint,
+      prompt: 'Continue',
+    })
+    const resumed = JSON.stringify(requests.at(-1)?.messages)
+    expect(resumed).toContain('Verified compacted context.')
+    expect(resumed).not.toContain('CURRENT_SKILL_AFTER_COMPACTION')
   })
   it('uses captured skills and scoped project instructions with reasoning and replaces them on the next task', async () => {
     let calls = 0
@@ -1074,6 +1594,28 @@ describe('Pi general agent with a local streaming model fixture', () => {
     approveLate(true)
     await expect(readFile(join(cwd, 'late.txt'))).rejects.toMatchObject({ code: 'ENOENT' })
   })
+})
+
+it('makes more tools directly available when the context window has room', async () => {
+  const { settings, requests } = await fixture(() => 'Done.')
+  for (const contextWindow of [8192, 65536]) {
+    await runPiTurn({
+      ...settings,
+      model: { ...settings.model, contextWindow },
+      hostTools: {
+        definitions: Array.from({ length: 20 }, (_, i) => ({
+          name: 'optional_' + i,
+          description: 'x'.repeat(750),
+          parameters: { type: 'object', properties: {} },
+        })),
+        execute: vi.fn(),
+      },
+    })
+  }
+  const names = requests.map((r) => r.tools.map((t) => t.function.name))
+  expect(names[0]).toContain('select_task_tools')
+  expect(names[0]).not.toContain('optional_19')
+  expect(names[1]).toContain('optional_19')
 })
 
 it.each([8192, 8193, 16384, 32768])(

@@ -28,6 +28,9 @@ import { DirectoryActionManager } from './manager'
 import { assertOriginalClosed, nativeBlank, openNativeStage } from './native-runtime'
 import { copyWorkspacePaths, regularFile, hashFile } from './file-safety'
 
+import { readLocation } from '../../shared/document-read'
+import { fileCapabilities } from '../../shared/file-capabilities'
+
 export function registerDirectoryActionsIpc(options: {
   roots(): Promise<string[]>
   isHomeSender(sender: WebContents): boolean
@@ -144,7 +147,21 @@ export function registerDirectoryActionsIpc(options: {
       assertClosed: assertOriginalClosed,
       trash: (path) => shell.trashItem(path),
       extract: options.extract,
-      readText: options.readText,
+      readText: async (path, maxChars, offset, location, sourceHash, signal) => {
+        if (fileCapabilities(path).search && sourceHash && signal)
+          return rag.readSelected(
+            path,
+            { callerVerifiesRead: true, sourceHash, maxChars, offset, location },
+            signal,
+          )
+        if (location)
+          throw new Error(
+            'This file type does not support structured locations. Use native inspection.',
+          )
+        if (options.readText) return options.readText(path, maxChars, offset)
+        const text = await options.extract(path)
+        return { ok: true, text: text.slice(offset, offset + maxChars), totalChars: text.length }
+      },
       linkedImages: discoverLinkedImages,
       stageImages: stageLinkedImages,
       finalizeAssets: finalizeWorkflowAssets,
@@ -231,12 +248,18 @@ export function registerDirectoryActionsIpc(options: {
         return m.searchContents(owner, id(), args[1], args[2] as string[] | undefined)
       }
       case 'readFile':
+        if (
+          args[4] !== undefined &&
+          (!args[4] || typeof args[4] !== 'object' || Array.isArray(args[4]))
+        )
+          throw new Error('Invalid document location.')
         return m.readFile(
           owner,
           id(),
           args[1] as string,
           args[2] as number | undefined,
           args[3] as number | undefined,
+          args[4] === undefined ? undefined : readLocation(args[4] as Record<string, unknown>),
         )
       case 'validateEvidence':
         return m.validateEvidence(owner, id())
@@ -374,7 +397,13 @@ export function registerDirectoryActionsIpc(options: {
   return {
     createRunOwner,
     holdRelocations: (events: import('@nawa/project-store').SourceOperation[]) => {
-      for (const event of events) if (event.kind === 'move') hold(event.oldPath, event.newPath!)
+      for (const event of events) hold(event.oldPath, event.newPath ?? '')
+    },
+    deleted: async (oldPath: string, directory: boolean) => {
+      const key = hold(oldPath, '')
+      await refresh.deleted(oldPath, directory)
+      relocationHolds.get(key)?.()
+      relocationHolds.delete(key)
     },
     receipts: (paths: string[]) => analytics.request(0, { action: 'receipts', payload: { paths } }),
     forgetReceipts: (paths: string[]) =>

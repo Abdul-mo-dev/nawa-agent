@@ -488,7 +488,6 @@ html[data-ai-panel-side='right'] .ex-body > .nawa-workspace-control-panel {
   margin: 0 12px 10px;
   padding-bottom: 4px;
   overflow: auto;
-  scrollbar-width: thin;
 }
 .ex-root-tabs button {
   display: flex;
@@ -514,8 +513,8 @@ html[data-ai-panel-side='right'] .ex-body > .nawa-workspace-control-panel {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 0 8px 16px;
-  scrollbar-width: thin;
+  padding-inline-start: 8px;
+  padding-block-end: 16px;
 }
 .ex-tree {
   min-width: 100%;
@@ -758,7 +757,6 @@ html[data-ai-panel-side='right'] .ex-body > .nawa-workspace-control-panel {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  scrollbar-width: thin;
   padding-top: 4px;
 }
 .ex-file-pattern-space {
@@ -842,10 +840,6 @@ html[data-ai-panel-side='right'] .ex-body > .nawa-workspace-control-panel {
 .ex-starred-mark {
   color: var(--ex-folder-back);
   margin-inline-start: auto;
-}
-.ex-file-row:not(.is-selected):not(:hover) .ex-check-cell input,
-.ex-tile:not(.is-selected):not(:hover) .ex-check-cell input {
-  opacity: 0;
 }
 .ex-file-row.is-cut .ex-file-name,
 .ex-tile.is-cut .ex-file-name {
@@ -1157,6 +1151,7 @@ html[data-ai-panel-side='right'] .ex-body > .nawa-workspace-control-panel {
   box-shadow: var(--ex-shadow);
 }
 .ex-menu button {
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: 9px;

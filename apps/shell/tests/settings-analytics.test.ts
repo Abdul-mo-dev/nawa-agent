@@ -75,11 +75,11 @@ describe('Settings analytics consent', () => {
       await Promise.resolve()
     })
 
-    const general = Array.from(host.querySelectorAll<HTMLButtonElement>('.set-nav-item')).find(
-      (button) => button.textContent?.includes('General'),
+    const privacy = Array.from(host.querySelectorAll<HTMLButtonElement>('.set-nav-item')).find(
+      (button) => button.textContent?.includes('Privacy'),
     )
-    expect(general).toBeDefined()
-    await click(general!)
+    expect(privacy).toBeDefined()
+    await click(privacy!)
 
     const consent = host.querySelector<HTMLButtonElement>(
       '.set-switch[aria-label="Send anonymous usage statistics"]',

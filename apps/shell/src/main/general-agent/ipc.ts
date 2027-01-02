@@ -632,7 +632,9 @@ export function registerGeneralAgentIpc(
     if (action === 'tasks') return active.store.tasks()
     if (action === 'query') return active.query(args[0] as AgentHistoryQuery | undefined)
     if (action === 'listFolders')
-      return active.store.listFolders(args[0] as Pick<AgentHistoryQuery, 'view'> | undefined)
+      return active.store.listFolders(
+        args[0] as Pick<AgentHistoryQuery, 'view' | 'agent'> | undefined,
+      )
     if (action === 'create') return active.create()
     const [id, value, option, resources, taskOptions] = args
     if (typeof id !== 'string' || !/^[\da-f-]{36}$/i.test(id))

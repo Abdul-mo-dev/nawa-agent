@@ -48,7 +48,7 @@ describe('atomicWriteFile', () => {
     expect(readdirSync(dir)).toEqual(['data.csv'])
   })
 
-  it('falls back to an in-place write when the rename stays locked', async () => {
+  it('never truncates an existing workbook on a persistent lock', async () => {
     dir = mkdtempSync(join(tmpdir(), 'sheets-aw-'))
     const target = join(dir, 'data.csv')
     writeFileSync(target, 'old')
@@ -56,28 +56,21 @@ describe('atomicWriteFile', () => {
       vi.mocked(rename).mockRejectedValueOnce(epermError())
     }
 
-    await atomicWriteFile(target, Buffer.from('new'))
-
-    expect(readFileSync(target, 'utf8')).toBe('new')
-    expect(readdirSync(dir)).toEqual(['data.csv'])
+    await expect(atomicWriteFile(target, Buffer.from('new'))).rejects.toThrow('Recovery copy')
+    expect(readFileSync(target, 'utf8')).toBe('old')
+    expect(writeFile).toHaveBeenCalledTimes(1)
   })
 
-  it('preserves the completed temp file when the fallback write fails', async () => {
+  it('retains the completed rescue file and the rename code', async () => {
     dir = mkdtempSync(join(tmpdir(), 'sheets-aw-'))
     const target = join(dir, 'data.csv')
     writeFileSync(target, 'old')
     for (let attempt = 0; attempt < 5; attempt += 1) {
       vi.mocked(rename).mockRejectedValueOnce(epermError())
     }
-    const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
-    const fallbackError = Object.assign(new Error('EIO: fallback write failed'), { code: 'EIO' })
-    vi.mocked(writeFile)
-      .mockImplementationOnce(actual.writeFile)
-      .mockRejectedValueOnce(fallbackError)
-
-    await expect(atomicWriteFile(target, Buffer.from('new'))).rejects.toThrow(
-      'fallback write failed',
-    )
+    await expect(atomicWriteFile(target, Buffer.from('new'))).rejects.toMatchObject({
+      code: 'EPERM', recoveryPath: expect.stringContaining('.tmp'),
+    })
 
     const files = readdirSync(dir)
     expect(files).toContain('data.csv')

@@ -6,6 +6,8 @@
  * app's styles.css. Document content colors (paper, cells, exports, chart
  * palettes) never live here and never reference these tokens. */
 
+@import './scrollbars.css';
+
 :root {
   /* chrome */
   --app-background: #ffffff;

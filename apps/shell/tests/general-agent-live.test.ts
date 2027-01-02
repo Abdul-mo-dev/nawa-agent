@@ -27,15 +27,16 @@ const results = new Map<string, PiEvaluationTrial>()
 
 async function piVersion() {
   const require = createRequire(import.meta.url)
-  let directory = dirname(require.resolve('@earendil-works/pi-coding-agent'))
-  for (let level = 0; level < 6; level++) {
+  // The SDK exports only an ESM entry point. Read metadata without resolving
+  // its main module through the CommonJS loader.
+  const name = '@earendil-works/pi-coding-agent'
+  for (const directory of require.resolve.paths(name) ?? []) {
     try {
-      const metadata = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'))
-      if (metadata.name === '@earendil-works/pi-coding-agent') return String(metadata.version)
+      const metadata = JSON.parse(await readFile(join(directory, name, 'package.json'), 'utf8'))
+      if (metadata.name === name) return String(metadata.version)
     } catch {
       /* The entry point may be several directories below package.json. */
     }
-    directory = dirname(directory)
   }
   return 'unknown'
 }

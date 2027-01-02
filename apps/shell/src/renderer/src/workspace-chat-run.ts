@@ -1,3 +1,4 @@
+import { chatFailure, chatError, type ChatFailure } from '@nawa/ui/chat-feedback'
 // Modified for Nawa: keep workspace request execution independent of React.
 import {
   AgentLoop,
@@ -97,8 +98,6 @@ interface RunView {
   activityMessageId: string | null
   explanationOnly: boolean
 }
-
-const messageText = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
 
 interface Dependencies {
   buffer: ConversationBuffer
@@ -207,7 +206,7 @@ export class WorkspaceChatRunCoordinator {
     try {
       if (resetLoop && loop?.busy) loop.reset()
     } catch (cause) {
-      console.warn('Nawa: cleanup failed.', cause)
+      console.warn('Nawa: cleanup failed.')
     }
   }
 
@@ -262,15 +261,10 @@ export class WorkspaceChatRunCoordinator {
         this.transition(run, 'save-failed')
         if (!this.mounted) return
         this.updateActivity(run, (value) =>
-          finishActivityStep(
-            value,
-            'history.save',
-            'failed',
-            'Conversation save failed',
-            messageText(cause),
-          ),
+          finishActivityStep(value, 'history.save', 'failed', 'Conversation save failed'),
         )
-        if (this.latest === run) notice(messageText(cause))
+        if (this.latest === run && !buffer.error)
+          notice(chatError(this.dependencies.language(), cause, 'save'))
       })
   }
 
@@ -402,7 +396,7 @@ export class WorkspaceChatRunCoordinator {
           current,
           updateActivity,
         )
-      const finish = (text: string, error = false, incomplete = false) => {
+      const finish = (text: string, error = false, incomplete = false, failure?: ChatFailure) => {
         if (!current()) return
         if (error || incomplete) pauseQueue()
         run.frames?.flush()
@@ -418,7 +412,7 @@ export class WorkspaceChatRunCoordinator {
               finishedAt: Date.now(),
               summary: 'Response did not complete',
               targets: [],
-              output: diagnosticText(text),
+              ...(failure ? { output: failure } : {}),
             })
           return finishActivity(value, incomplete ? 'incomplete' : error ? 'failed' : 'completed')
         })
@@ -430,7 +424,9 @@ export class WorkspaceChatRunCoordinator {
               ...message,
               ...(final
                 ? {
-                    text: text || message.text || 'The model did not finish a text answer.',
+                    text: failure
+                      ? message.text
+                      : text || message.text || 'The model did not finish a text answer.',
                     streaming: false,
                     error,
                   }
@@ -440,6 +436,7 @@ export class WorkspaceChatRunCoordinator {
                 ...message.request,
                 outcome: incomplete ? 'incomplete' : error ? 'failed' : 'completed',
                 phase: final ? 'final' : message.request.phase,
+                ...(final && failure ? { failure } : {}),
                 ...(final && !error && !incomplete
                   ? {
                       evidence: validation.evidence,
@@ -651,7 +648,7 @@ export class WorkspaceChatRunCoordinator {
       const reader = createDirectorySkill({
         selection: selected,
         api: this.dependencies.fileApi(),
-        readSelected: (path, offset, max) => files.readFile(path, offset, max),
+        readSelected: (path, offset, max, location) => files.readFile(path, offset, max, location),
       })
       const analysis = analyticsSkill(files, {
         prepareExport: !!preparation,
@@ -777,7 +774,7 @@ export class WorkspaceChatRunCoordinator {
                   analysis.exportPending()
                     ? analyticsResultStrings[language()].exportUnfinished
                     : 'Source verification failed',
-                  messageText(cause),
+                  chatError(language(), cause),
                 ),
               )
             throw cause
@@ -859,13 +856,8 @@ export class WorkspaceChatRunCoordinator {
             if (completion.notice) notice(labels[completion.notice])
           },
           onError: (error) => {
-            if (analysis.exportPending())
-              finish(
-                analyticsResultStrings[language()].exportUnfinished + '\n\n' + error,
-                true,
-                true,
-              )
-            else finish(error, true)
+            const exporting = analysis.exportPending()
+            finish('', true, exporting, exporting ? 'export' : chatFailure(error))
           },
         },
       })
@@ -909,15 +901,14 @@ export class WorkspaceChatRunCoordinator {
           value,
           value.steps.find((step) => step.status === 'running')?.id ?? '',
           'failed',
-          messageText(cause),
-          messageText(cause),
+          chatError(language(), cause),
         ),
       )
       updateActivity((value) => finishActivity(value, 'failed'))
       this.release(run, true)
       this.sealPartial(run, 'failed')
       this.transition(run, 'failed')
-      notice(messageText(cause))
+      notice(chatError(language(), cause))
       void buffer.flush().catch(() => undefined)
     }
   }

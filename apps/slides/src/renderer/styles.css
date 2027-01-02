@@ -105,7 +105,6 @@
   --slides-focus-ring-blue: rgb(74 141 246 / 30%);
   --slides-shimmer-base: #666666;
   --slides-shimmer-hi: #d9d9d9;
-  --slides-scroll-thumb: rgb(0 0 0 / 25%);
   --slides-swatch-ring: rgb(0 0 0 / 15%);
   --slides-swatch-ring-strong: rgb(0 0 0 / 25%);
   /* PowerPoint animation categories: entrance / emphasis / exit / motion path */
@@ -239,7 +238,6 @@
   --slides-focus-ring-blue: rgb(74 158 255 / 40%);
   --slides-shimmer-base: #8a8a8a;
   --slides-shimmer-hi: #d0d0d0;
-  --slides-scroll-thumb: rgb(255 255 255 / 28%);
   --slides-swatch-ring: rgb(255 255 255 / 25%);
   --slides-swatch-ring-strong: rgb(255 255 255 / 35%);
   --slides-anim-entr: #58b380;
@@ -288,7 +286,6 @@
     --slides-focus-ring-blue: rgb(74 158 255 / 40%);
     --slides-shimmer-base: #8a8a8a;
     --slides-shimmer-hi: #d0d0d0;
-    --slides-scroll-thumb: rgb(255 255 255 / 28%);
     --slides-swatch-ring: rgb(255 255 255 / 25%);
     --slides-swatch-ring-strong: rgb(255 255 255 / 35%);
     --slides-anim-entr: #58b380;
@@ -660,19 +657,6 @@ button {
   overflow-y: hidden;
 
   padding-bottom: 1px;
-}
-
-.ribbon-body::-webkit-scrollbar {
-  height: 5px;
-}
-
-.ribbon-body::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.ribbon-body::-webkit-scrollbar-thumb {
-  border-radius: var(--radius-2);
-  background: var(--slides-scroll-thumb);
 }
 
 .ribbon-group {
@@ -2557,7 +2541,7 @@ body.vib .slide-list {
 }
 
 .ai-attachments.is-scrolling::-webkit-scrollbar-thumb {
-  background: var(--slides-scroll-thumb);
+  background: var(--nawa-scroll-thumb);
 }
 
 /* Image attachments: square thumbnail with a round dark remove button on its corner */
@@ -2955,7 +2939,8 @@ body.vib .slide-list {
 
 .ai-queue-list {
   margin: 0;
-  padding: 0 6px 4px;
+  padding: 0 0 4px;
+  padding-inline-start: 6px;
   list-style: none;
   max-height: 168px;
   overflow-y: auto;
@@ -5692,22 +5677,6 @@ body.vib .slide-list {
   color: var(--text-tertiary);
 }
 
-/* Long notes must stay readable at any pane height: native wheel scrolling
- * plus a slim scrollbar (PowerPoint/WPS keep the notes pane scrollable even
- * when it's dragged down to a single line) */
-.notes-pane textarea::-webkit-scrollbar {
-  width: 5px;
-}
-
-.notes-pane textarea::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.notes-pane textarea::-webkit-scrollbar-thumb {
-  border-radius: var(--radius-2);
-  background: var(--slides-scroll-thumb);
-}
-
 /* Hidden pane: an invisible strip stays along the bottom edge so the splitter
  * remains grabbable — drag up to pull the notes pane back out (PPT behavior) */
 .notes-pull-zone {
@@ -8116,7 +8085,6 @@ body.show-curtain::after {
   gap: 3px;
   max-height: 120px;
   overflow-y: auto;
-  padding-right: 2px;
 }
 
 .deck-progress-page-item {

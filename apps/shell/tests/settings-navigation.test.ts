@@ -101,6 +101,11 @@ const button = (text: string) =>
 const clientInput = () =>
   host.querySelector<HTMLInputElement>('[data-setup-provider="google"] input:not([type])')!
 const click = (element: HTMLElement) => act(async () => element.click())
+async function waitForConnections() {
+  await act(async () => {
+    await import('../src/renderer/src/connections/ConnectionsSettings')
+  })
+}
 async function key(section: SettingsSection, value: string) {
   const event = new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true })
   await act(async () => tab(section).dispatchEvent(event))
@@ -123,7 +128,7 @@ function expectSelected(section: SettingsSection) {
 
 describe('Settings window tab navigation', () => {
   it.each(['en', 'ja', 'ar'] as const)(
-    'exposes seven named tab/panel pairs and no category picker in %s',
+    'exposes all named tab/panel pairs and no category picker in %s',
     async (lang) => {
       await render({}, lang)
       expect(host.querySelector('.set-window-host')).not.toBeNull()
@@ -136,7 +141,7 @@ describe('Settings window tab navigation', () => {
       expect(host.querySelector('[role="tablist"]')?.getAttribute('aria-orientation')).toBe(
         'vertical',
       )
-      expect(new Set(tabs.map((element) => element.id)).size).toBe(7)
+      expect(new Set(tabs.map((element) => element.id)).size).toBe(SETTINGS_SECTIONS.length)
       for (const section of SETTINGS_SECTIONS) {
         expect(tab(section).textContent?.trim()).toBeTruthy()
         expect(panel(section).getAttribute('role')).toBe('tabpanel')
@@ -160,9 +165,9 @@ describe('Settings window tab navigation', () => {
       expectSelected('general')
       expect(document.activeElement).toBe(tab('general'))
       await key('general', 'ArrowDown')
-      expectSelected('connections')
-      expect(document.activeElement).toBe(tab('connections'))
-      await key('connections', 'ArrowUp')
+      expectSelected('appearance')
+      expect(document.activeElement).toBe(tab('appearance'))
+      await key('appearance', 'ArrowUp')
       expectSelected('general')
       await key('general', 'ArrowUp')
       expectSelected('about')
@@ -216,9 +221,20 @@ describe('Settings window tab navigation', () => {
     },
   )
 
+  it('finds settings by keyword and clears the search after navigation', async () => {
+    await render({ presentation: 'panel', initialSection: 'general' })
+    const search = host.querySelector<HTMLInputElement>('.set-search input')!
+    await fill(search, 'Outlook')
+    await click(host.querySelector<HTMLButtonElement>('.set-search-results button')!)
+    expectSelected('connections')
+    expect(search.value).toBe('')
+    expect(host.querySelector('.set-search-results')).toBeNull()
+  })
+
   it('reports dirty and busy state across tabs and preserves the native close guard', async () => {
     const closeRequestRef = createRef<() => void>()
     await render({ initialSection: 'connections', closeRequestRef })
+    await waitForConnections()
     await fill(clientInput(), 'draft-public-client')
     expect(onStateChange).toHaveBeenLastCalledWith({
       busy: false,
@@ -260,6 +276,7 @@ describe('Settings window tab navigation', () => {
   it('clears a pending native close intent when navigating away from its discard prompt', async () => {
     const closeRequestRef = createRef<() => void>()
     await render({ initialSection: 'connections', closeRequestRef })
+    await waitForConnections()
     await fill(clientInput(), 'retained-client-draft')
     await act(async () => closeRequestRef.current!())
     await click(tab('about'))
@@ -274,6 +291,7 @@ describe('Settings window tab navigation', () => {
 
   it('selects deep-linked sections and focuses requested media blocks without losing other drafts', async () => {
     await render({ initialSection: 'connections' })
+    await waitForConnections()
     await fill(clientInput(), 'preserved-deep-link-draft')
     await render({ target: { section: 'aiMedia', block: 'image' } })
     expectSelected('aiMedia')

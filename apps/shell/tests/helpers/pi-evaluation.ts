@@ -218,6 +218,42 @@ export async function evaluationRelay(
   const pending = new Set<Promise<void>>()
   const server = createServer((request, response) => {
     const work = (async () => {
+      // Preserve the worker's local Qwen capability check through the evaluation
+      // relay. Never forward credentials or expose the server's full properties.
+      if (request.method === 'GET' && request.url === '/props' && /qwen/i.test(config.model)) {
+        const endpoint = new URL(config.endpoint)
+        if (
+          ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname) &&
+          /^\/(v1\/?)?$/.test(endpoint.pathname)
+        ) {
+          try {
+            const upstream = await fetch(new URL('/props', endpoint), {
+              signal: AbortSignal.any([signal, AbortSignal.timeout(700)]),
+              redirect: 'error',
+            })
+            if (upstream.ok) {
+              const props = await upstream.json()
+              response.writeHead(200, { 'Content-Type': 'application/json' })
+              response.end(
+                JSON.stringify({
+                  build_info: !!props.build_info,
+                  chat_template: props.chat_template?.includes('enable_thinking')
+                    ? 'enable_thinking'
+                    : '',
+                  default_generation_settings: {
+                    params: {
+                      reasoning_format: props.default_generation_settings?.params?.reasoning_format,
+                    },
+                  },
+                }),
+              )
+              return
+            }
+          } catch {
+            // Missing server metadata leaves the SDK's normal defaults intact.
+          }
+        }
+      }
       if (request.method !== 'POST' || request.url !== '/v1/chat/completions') {
         response.writeHead(404).end()
         return

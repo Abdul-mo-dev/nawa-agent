@@ -1,3 +1,4 @@
+import { ChatMenuSection } from './ChatOptionsMenu'
 import { FluentIcon } from './fluent-icons'
 import type { Lang } from '@nawa/i18n'
 import { ChatComposerMenu } from './ChatComposerMenu'
@@ -11,6 +12,7 @@ export function ChatBranchMenu({
   activeId,
   disabled = false,
   onSelect,
+  inOptions = false,
   header = false,
   actions,
 }: {
@@ -19,12 +21,49 @@ export function ChatBranchMenu({
   activeId: string | undefined
   disabled?: boolean
   onSelect(id: string): void
+  inOptions?: boolean
   header?: boolean
   actions?: (close: () => void) => ReactNode
 }) {
   if (versions.length < 2 && !actions) return null
   const selected = versions.findIndex((version) => version.id === activeId)
   const labels = CHAT_LABELS[lang]
+  const choices = (close: () => void) => (
+    <div className="chat-composer-branch-options" role="none">
+      {versions.map((version, index) => (
+        <button
+          key={version.id}
+          type="button"
+          role="menuitemradio"
+          aria-checked={version.id === activeId}
+          className="chat-composer-branch-option"
+          disabled={disabled}
+          onClick={() => {
+            close()
+            if (version.id !== activeId) onSelect(version.id)
+          }}
+        >
+          <span>
+            <bdi dir="ltr">
+              {index + 1} / {versions.length}
+            </bdi>{' '}
+            · <bdi>{version.label}</bdi>
+          </span>
+          <FluentIcon
+            name={version.id === activeId ? 'RadioButtonSelected' : 'RadioButton'}
+            size={14}
+          />
+        </button>
+      ))}
+      {actions?.(close)}
+    </div>
+  )
+  if (inOptions)
+    return (
+      <ChatMenuSection label={labels.versions} disabled={disabled}>
+        {choices(() => {})}
+      </ChatMenuSection>
+    )
   return (
     <ChatComposerMenu
       lang={lang}
@@ -43,36 +82,7 @@ export function ChatBranchMenu({
       role="menu"
       placement={header ? 'below' : 'above'}
     >
-      {(close) => (
-        <div className="chat-composer-branch-options" role="none">
-          {versions.map((version, index) => (
-            <button
-              key={version.id}
-              type="button"
-              role="menuitemradio"
-              aria-checked={version.id === activeId}
-              className="chat-composer-branch-option"
-              disabled={disabled}
-              onClick={() => {
-                close()
-                if (version.id !== activeId) onSelect(version.id)
-              }}
-            >
-              <span>
-                <bdi dir="ltr">
-                  {index + 1} / {versions.length}
-                </bdi>{' '}
-                · <bdi>{version.label}</bdi>
-              </span>
-              <FluentIcon
-                name={version.id === activeId ? 'RadioButtonSelected' : 'RadioButton'}
-                size={14}
-              />
-            </button>
-          ))}
-          {actions?.(close)}
-        </div>
-      )}
+      {choices}
     </ChatComposerMenu>
   )
 }

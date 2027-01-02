@@ -1,5 +1,7 @@
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
+import { layoutBlocks } from './pdf-layout'
+import type { RagBlock } from './rag-types'
 
 // pdfjs needs the standard_fonts data directory for non-embedded standard fonts
 // (Helvetica etc.); under Node a filesystem path works (same usage as the official
@@ -135,7 +137,10 @@ function installDomMatrixPolyfill(): void {
 }
 
 /** extract text from a pdf with pdfjs-dist (pure JS, no native deps), one section per page */
-export async function pdfToPages(bytes: Uint8Array): Promise<string[]> {
+export async function pdfToPages(
+  bytes: Uint8Array,
+  layout?: Map<number, RagBlock[]>,
+): Promise<string[]> {
   installDomMatrixPolyfill()
   // Explicitly import the worker module (its top level registers globalThis.pdfjsWorker,
   // which the fake worker prefers) — otherwise pdfjs looks up pdf.worker.mjs by path at
@@ -159,6 +164,10 @@ export async function pdfToPages(bytes: Uint8Array): Promise<string[]> {
     for (let i = 1; i <= doc.numPages; i++) {
       const page = await doc.getPage(i)
       const content = await page.getTextContent()
+      if (layout && !page.rotate) {
+        const blocks = layoutBlocks(content.items.filter((item) => 'str' in item))
+        if (blocks) layout.set(i, blocks)
+      }
       let text = ''
       let prev: { endX: number; y: number; size: number } | undefined
       for (const item of content.items) {

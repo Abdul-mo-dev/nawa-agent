@@ -41,6 +41,7 @@ Run several repetitions when comparing model profiles. Use the same tasks, limit
 
 | Task                      | Language | Independent acceptance conditions                                                                                          |
 | ------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Net revenue | English | Exact amount after refunds and fees, numeric output only, no tool calls |
 | Multiple-source answer    | English  | Both files read; exact reference, owner, date and budget in the answer                                                     |
 | JSON output               | Japanese | Source read; parseable output with the exact requested keys, values and item order                                         |
 | Large decimal total       | English  | CSV read; exact record count and decimal string beyond the safe integer limit                                              |

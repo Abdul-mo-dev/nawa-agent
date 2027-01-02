@@ -230,7 +230,9 @@ export interface HomeApi extends WorkspaceApi {
   /** copy the file next to itself (localized "copy" suffix before .ext) and record it as recent */
   duplicateFile(path: string): Promise<void>
   /** move files to the trash and drop them from the recent list */
-  deleteFiles(paths: string[]): Promise<void>
+  deleteFiles(
+    paths: string[],
+  ): Promise<{ removed: string[]; failed: { path: string; error: string }[] }>
   /** open the OS trash, where deleted files can be restored */
   openTrash(): Promise<void>
   /** the tree roots: the default save folder first, then the folders the user added */
@@ -439,6 +441,7 @@ export interface FolderListing {
 
 /** capped text slice of one workspace file for directory chat */
 export interface WorkspaceFileText {
+  extraction?: import('./document-read').ExtractionDetails
   ok: boolean
   name?: string
   text?: string

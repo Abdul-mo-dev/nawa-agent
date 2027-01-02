@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { ChatOptionsMenu } from '../src/ChatOptionsMenu'
 import { act, createElement, useState, type ReactElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -101,6 +102,7 @@ function Probe({
     'div',
     null,
     manager.headerActions,
+    createElement(ChatOptionsMenu, { lang: 'en', children: manager.options }),
     manager.toolbar,
     ...messages.map((message, index) =>
       message.role === 'user'
@@ -254,8 +256,11 @@ it('edits an earlier question on a saved alternative path and excludes its aband
   )
   expect(saved.chats[0].versions).toHaveLength(2)
   expect(host.querySelector('.chat-session-toolbar select')).toBeNull()
-  const branches = host.querySelector('.chat-composer-sources .chat-composer-versions')!
-  const trigger = branches.querySelector<HTMLButtonElement>('.chat-composer-menu-button')!
+  act(() => host.querySelector<HTMLButtonElement>('.nawa-chat-options-button')!.click())
+  const branches = host.querySelector('.nawa-chat-options-menu')!
+  const trigger = [...branches.querySelectorAll('button')].find(
+    (item) => item.textContent === 'Conversation versions',
+  )!
   act(() => trigger.click())
   expect(trigger.getAttribute('aria-expanded')).toBe('true')
   const choices = branches.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')
@@ -263,9 +268,9 @@ it('edits an earlier question on a saved alternative path and excludes its aband
   expect(choices[1].getAttribute('aria-checked')).toBe('true')
   act(() => choices[0].click())
   expect(visible.map((message) => message.text)).toEqual(initial.map((message) => message.text))
-  expect(
-    host.querySelector('.chat-composer-versions > button')!.getAttribute('aria-expanded'),
-  ).toBe('false')
+  expect(host.querySelector('.nawa-chat-options-button')!.getAttribute('aria-expanded')).toBe(
+    'false',
+  )
 })
 
 it('regenerates from the question context, retains the original answer, and blocks file changes', async () => {
@@ -401,18 +406,22 @@ it('retains actual file-change receipts after deleting a continuation without re
   const context = loop.restore.mock.calls.at(-1)![0] as Message[]
   expect(JSON.stringify(context)).toContain('Updated total to 42')
   expect(JSON.stringify(context)).not.toContain('Old answer to remove')
-  expect(host.textContent).toContain('File changes')
   expect(host.querySelector('details.chat-session-source')).toBeNull()
-  const changes = host.querySelector('.chat-composer-sources .chat-composer-file-changes')!
-  const trigger = changes.querySelector<HTMLButtonElement>('.chat-composer-menu-button')!
+  act(() => host.querySelector<HTMLButtonElement>('.nawa-chat-options-button')!.click())
+  const changes = host.querySelector('.nawa-chat-options-menu')!
+  const trigger = [...changes.querySelectorAll('button')].find(
+    (item) => item.textContent === 'File changes',
+  )!
   act(() => trigger.click())
   expect(trigger.getAttribute('aria-expanded')).toBe('true')
-  const panel = changes.querySelector('.chat-file-changes-menu')!
-  expect(panel.getAttribute('role')).toBe('region')
+  const panel = changes.querySelector('.chat-option-section')!
+  expect(panel.getAttribute('role')).toBe('group')
   expect(panel.textContent).toContain('Updated total to 42')
   expect(panel.textContent).not.toContain('Old answer to remove')
   act(() => panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
-  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  expect(host.querySelector('.nawa-chat-options-button')!.getAttribute('aria-expanded')).toBe(
+    'false',
+  )
 })
 
 it('keeps the visible conversation intact when saving a mutation fails', async () => {
@@ -612,7 +621,7 @@ it('closes conversation actions with Escape while keeping history open and resto
       new KeyboardEvent('keydown', { key: 'End', bubbles: true }),
     ),
   )
-  expect(document.activeElement?.textContent).toContain('Export JSON')
+  expect(document.activeElement?.textContent).toContain('Full archive (JSON)')
   act(() =>
     document.activeElement!.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),

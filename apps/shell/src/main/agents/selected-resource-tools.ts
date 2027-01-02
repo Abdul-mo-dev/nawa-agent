@@ -1,3 +1,4 @@
+import { analysisReadTools } from '../../shared/agent-capabilities'
 import type { AgentSkill, AgentTransport } from '@nawa/agent-core'
 import type { PiTurn } from '../general-agent/pi'
 import type { ResourceSelection } from '../../shared/resource-selection'
@@ -19,14 +20,7 @@ export interface ResourceToolDependencies {
 }
 export type HostTools = NonNullable<PiTurn['hostTools']>
 export type ScopedHostTools = HostTools & { close(): Promise<void> }
-const workspaceAnalyticsReads = new Set([
-  'discover_datasets',
-  'describe_dataset',
-  'query_sql',
-  'query_data',
-  'analyze_data',
-  'inspect_result',
-])
+const workspaceAnalyticsReads = new Set<string>(analysisReadTools)
 
 /** One set of selection-aware tool implementations, adapted to Pi without an IPC loopback.
  * Only read/analysis calls are registered here. The workspace policy-review workflow remains
@@ -56,7 +50,7 @@ export function createSelectedResourceTools(
     selection,
     api: deps.fileApi,
     sourceStatuses: deps.sourceStatuses,
-    readSelected: (path, offset, max) => client.readFile(path, offset, max),
+    readSelected: (path, offset, max, location) => client.readFile(path, offset, max, location),
   })
   const analysis = analyticsSkill(client)
   const reader = directory.tools.find((tool) => tool.name === 'read_file')!
@@ -66,8 +60,7 @@ export function createSelectedResourceTools(
       {
         ...reader,
         name: 'read_attachment',
-        description:
-          'Read an attachment by path in text slices. Only files explicitly selected for this request are readable.',
+        description: reader.description,
       },
     ],
     executeTool: (call, signal) => directory.executeTool({ ...call, name: 'read_file' }, signal),

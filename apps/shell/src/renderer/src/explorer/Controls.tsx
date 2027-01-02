@@ -81,12 +81,14 @@ export type MenuAction = {
   shortcut?: string
 } & ({ action: () => void; children?: never } | { children: MenuAction[]; action?: never })
 export function Menu({
+  label,
   x,
   y,
   actions,
   anchor,
   onClose,
 }: {
+  label?: string
   x: number
   y: number
   actions: MenuAction[]
@@ -95,13 +97,18 @@ export function Menu({
 }) {
   const { lang } = useI18n()
   const ref = useRef<HTMLDivElement>(null)
-  const [branch, setBranch] = useState<number | null>(null)
+  const [branch, setBranch] = useState<number | string | null>(null)
   const returnToGroup = useRef(false)
   const leaveGroup = () => {
     returnToGroup.current = true
     setBranch(null)
   }
-  const group = branch === null ? undefined : actions[branch]
+  const group =
+    typeof branch === 'string'
+      ? actions.find((item) => item.id === branch)
+      : branch === null
+        ? undefined
+        : actions[branch]
   const t = explorerText(lang)
   const rows: MenuAction[] = group?.children
     ? [{ label: t('back'), icon: 'left', action: leaveGroup }, ...group.children]
@@ -149,7 +156,7 @@ export function Menu({
     <div
       ref={ref}
       role="menu"
-      aria-label={group?.label ?? t('explorerActions')}
+      aria-label={group?.label ?? label ?? t('explorerActions')}
       className="ex-menu"
       style={{ left: x, top: y }}
       onKeyDown={(e) => {
@@ -189,7 +196,7 @@ export function Menu({
             disabled={a.disabled}
             title={a.hint}
             onClick={() => {
-              if (a.children) return setBranch(i)
+              if (a.children) return setBranch(a.id ?? i)
               if (branch === null || i !== 0) onClose()
               a.action()
             }}

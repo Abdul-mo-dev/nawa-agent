@@ -6,6 +6,8 @@ export interface HistoryPage<T> {
   total: number
 }
 export interface UnifiedHistoryRow {
+  chatKind?: ConversationSummary['chatKind']
+  specialistName?: string | null
   id: string
   key: string
   mode: 'workspace' | 'agent'

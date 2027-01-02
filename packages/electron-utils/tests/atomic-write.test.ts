@@ -91,46 +91,17 @@ describe('atomicWriteFile', () => {
     expect(readdirSync(dir)).toEqual(['a.docx'])
   })
 
-  it('retries a locked rename, then falls back to an in-place write', async () => {
+  it.each(['EPERM', 'EEXIST', 'EIO'])('keeps both versions after %s', async (code) => {
     dir = mkdtempSync(join(tmpdir(), 'eu-aw-'))
     const target = join(dir, 'a.docx')
     writeFileSync(target, 'old')
-    for (let i = 0; i < 5; i += 1) vi.mocked(rename).mockRejectedValueOnce(errnoError('EPERM'))
-    await atomicWriteFile(target, Buffer.from('new'))
-    expect(readFileSync(target, 'utf8')).toBe('new')
-    expect(readdirSync(dir)).toEqual(['a.docx'])
-  })
-
-  // A gvfs SMB share refuses rename-over-existing with EEXIST — outside the
-  // Windows retry set. The save must still land through the in-place fallback.
-  it('falls back to an in-place write when the mount refuses the rename', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'eu-aw-'))
-    const target = join(dir, 'a.docx')
-    writeFileSync(target, 'old')
-    vi.mocked(rename).mockRejectedValueOnce(errnoError('EEXIST'))
-    await atomicWriteFile(target, Buffer.from('new'))
-    expect(readFileSync(target, 'utf8')).toBe('new')
-    expect(readdirSync(dir)).toEqual(['a.docx'])
-  })
-
-  it('surfaces the fallback write failure and keeps the completed temp', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'eu-aw-'))
-    const target = join(dir, 'a.docx')
-    writeFileSync(target, 'old')
-    vi.mocked(rename).mockRejectedValueOnce(errnoError('EEXIST'))
-    const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
-    // call 1 writes the temp for real, call 2 is the in-place fallback (fails)
-    vi.mocked(writeFile).mockImplementationOnce((...args) =>
-      actual.writeFile(...(args as Parameters<typeof actual.writeFile>)),
-    )
-    vi.mocked(writeFile).mockRejectedValueOnce(errnoError('EACCES'))
-    await expect(atomicWriteFile(target, Buffer.from('new'))).rejects.toThrow('EACCES')
+    for (let i = 0; i < (code === 'EPERM' ? 5 : 1); i++)
+      vi.mocked(rename).mockRejectedValueOnce(errnoError(code))
+    await expect(atomicWriteFile(target, Buffer.from('new'))).rejects.toThrow('Recovery copy')
     expect(readFileSync(target, 'utf8')).toBe('old')
-    // the fallback failed, so the completed temp is kept as the rescue copy
-    const leftovers = readdirSync(dir).sort()
-    expect(leftovers).toHaveLength(2)
-    expect(leftovers[0]).toMatch(/^\.a\.docx\..{12}\.tmp$/)
-    expect(leftovers[1]).toBe('a.docx')
+    expect(writeFile).toHaveBeenCalledTimes(1)
+    const rescue = readdirSync(dir).find((name) => name.endsWith('.tmp'))!
+    expect(readFileSync(join(dir, rescue), 'utf8')).toBe('new')
   })
 })
 
@@ -184,18 +155,17 @@ describe('atomicCopyFile', () => {
     expect(readdirSync(dir)).toEqual(['b.pdf'])
   })
 
-  // Same fallback contract as atomicWriteFile: a mount that refuses
-  // rename-over-existing still receives the copy, written in place.
-  it('falls back to an in-place copy when the mount refuses the rename', async () => {
+  it('keeps the original and the staged copy when replacement fails', async () => {
     dir = mkdtempSync(join(tmpdir(), 'eu-ac-'))
     const source = join(dir, 'a.pdf')
     const target = join(dir, 'b.pdf')
     writeFileSync(source, 'pdf-bytes')
     writeFileSync(target, 'old')
     vi.mocked(rename).mockRejectedValueOnce(errnoError('EEXIST'))
-    await atomicCopyFile(source, target)
-    expect(readFileSync(target, 'utf8')).toBe('pdf-bytes')
-    expect(readdirSync(dir).sort()).toEqual(['a.pdf', 'b.pdf'])
+    await expect(atomicCopyFile(source, target)).rejects.toThrow('Recovery copy')
+    expect(readFileSync(target, 'utf8')).toBe('old')
+    const rescue = readdirSync(dir).find((name) => name.endsWith('.tmp'))!
+    expect(readFileSync(join(dir, rescue), 'utf8')).toBe('pdf-bytes')
   })
 })
 
@@ -236,7 +206,7 @@ describe('writeJsonAtomic', () => {
     expect(readdirSync(dir)).toEqual(['ai-settings.json'])
   })
 
-  it('retries a locked rename, then falls back to an in-place write', () => {
+  it('retries a locked rename and preserves the previous JSON on persistent failure', () => {
     dir = mkdtempSync(join(tmpdir(), 'eu-json-'))
     const target = join(dir, 'recent.json')
     writeJsonAtomic(target, ['old'])
@@ -247,8 +217,8 @@ describe('writeJsonAtomic', () => {
     writeJsonAtomic(target, ['retried'])
     expect(vi.mocked(renameSync)).toHaveBeenCalledTimes(4)
     for (let i = 0; i < 5; i += 1) vi.mocked(renameSync).mockImplementationOnce(locked)
-    writeJsonAtomic(target, ['fallback'])
-    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(['fallback'])
+    expect(() => writeJsonAtomic(target, ['fallback'])).toThrow('EPERM')
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(['retried'])
     expect(readdirSync(dir)).toEqual(['recent.json'])
   })
 

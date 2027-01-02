@@ -1,3 +1,7 @@
+import { initialTools } from './tool-selection'
+import type { AgentInference } from '../../shared/general-agent-api'
+import type { FileEntry } from '@earendil-works/pi-coding-agent'
+import { AnswerText, visibleAnswer } from '@nawa/agent-core'
 import { computerInstructions } from '../../shared/computer-specialist'
 import type { createTaskBudget } from './task-budget'
 import { Worker } from 'node:worker_threads'
@@ -43,6 +47,7 @@ export interface PiToolEvent {
 }
 
 export interface PiModelEvent {
+  inference?: AgentInference
   id: string
   phase: 'start' | 'end'
   at?: number
@@ -61,7 +66,12 @@ interface HostResult {
 
 export interface PiTurn {
   taskBudget?: ReturnType<typeof createTaskBudget>
-  /** A bounded snapshot from Nawa. No raw worker transcript is reused. */
+  /** Pi's active context only. Permissions and tool registration are always fresh. */
+  sessionEntries?: FileEntry[]
+  onSession?: (entries: FileEntry[]) => void
+  userText?: string
+  requestRepair?: (signal: AbortSignal) => Promise<string | undefined>
+  /** Bootstrap for older conversations and incompatible session settings. */
   conversation?: readonly {
     question: string
     answer: string
@@ -95,6 +105,7 @@ export interface PiTurn {
 }
 
 type WorkerEvent =
+  | { kind: 'verify' }
   | { kind: 'proposals'; proposals: string[] }
   | { kind: 'usage'; tokens: number }
   | { kind: 'approve'; request: PiApproval }
@@ -103,7 +114,28 @@ type WorkerEvent =
   | { kind: 'tool'; event: PiToolEvent }
   | { kind: 'model'; event: PiModelEvent }
   | { kind: 'error'; message: string }
-  | { kind: 'done' }
+  | { kind: 'done'; entries?: FileEntry[] }
+
+// Only link URLs returned by approved public web tools. Label fallback
+// links as results, since a search snippet may not support every claim.
+function collectWebResults(results: Set<string>, name: string, text: string) {
+  if (name !== 'web_search' && name !== 'web_fetch') return
+  try {
+    const value = JSON.parse(text)
+    const pages = name === 'web_fetch' ? [value] : value?.results
+    if (!Array.isArray(pages)) return
+    for (const page of pages) {
+      if (results.size >= 5) break
+      if (typeof page?.url !== 'string' || page.url.length > 4096 || !URL.canParse(page.url))
+        continue
+      const url = new URL(page.url)
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) continue
+      results.add(url.href)
+    }
+  } catch {
+    // A plain-text or partial result has no trustworthy link metadata.
+  }
+}
 
 /** The desktop main process owns the approval decision. Only this worker receives model credentials. */
 export async function runPiTurn({
@@ -114,6 +146,8 @@ export async function runPiTurn({
   onModel,
   onUsage,
   onProposals,
+  onSession,
+  requestRepair,
   hostTools,
   resources: _resources,
   mcpServers,
@@ -132,6 +166,14 @@ export async function runPiTurn({
   const worker = new Worker(workerPath, {
     workerData: {
       ...workerData,
+      preferredTools:
+        workerData.userText === undefined
+          ? undefined
+          : initialTools(workerData.userText, workerData.context, _resources),
+      spawnedAt: Date.now(),
+      hasResources: !!(_resources?.files.length || _resources?.directories.length),
+      verifyBeforeFinish: !!requestRepair,
+      captureSession: !!onSession && !workerData.specialist,
       computerInstructions: workerData.specialist === 'computer' ? computerInstructions : undefined,
       observeProposals: !!onProposals,
       chatOutputGuidance,
@@ -147,6 +189,32 @@ export async function runPiTurn({
   let deadline: NodeJS.Timeout | undefined
   let callbackFailure: Error | undefined
   let accepting = true
+  // Pi retains its own provider context. Only pass answer text to the host.
+  const results = new Set<string>()
+  let response = ''
+  const emit = (text: string) => {
+    if (results.size) response += text
+    onText(text)
+  }
+  let answer = new AnswerText()
+  const finishAnswer = (final = false) => {
+    const tail = answer.finish()
+    answer = new AnswerText()
+    if (tail) emit(tail)
+    if (
+      final &&
+      response.trim() &&
+      !/^\s*(?:[[{]|```|~~~|<)/.test(response) &&
+      ![...results].some((url) => response.includes(url))
+    ) {
+      const links = [...results].map((url) => {
+        const target = url.replace(/[()]/g, (c) => (c === '(' ? '%28' : '%29'))
+        return `[${new URL(url).hostname}](${target})`
+      })
+      if (links.length) onText('\n\nWeb results · ' + links.join(' · '))
+    }
+    response = ''
+  }
   const cancel = () => {
     accepting = false
     if (deadline) return
@@ -178,6 +246,20 @@ export async function runPiTurn({
       worker.on('message', (message: WorkerEvent) => {
         try {
           switch (message.kind) {
+            case 'verify': {
+              if (!accepting || hostSignal.aborted || !requestRepair) break
+              const verify = requestRepair
+              requestRepair = undefined
+              const work = verify(hostSignal)
+                .then((prompt) => {
+                  if (accepting && !hostSignal.aborted)
+                    worker.postMessage({ kind: 'verification', prompt })
+                })
+                .catch(callbackFailed)
+              pendingHostCalls.add(work)
+              void work.finally(() => pendingHostCalls.delete(work))
+              break
+            }
             case 'proposals':
               onProposals?.(message.proposals)
               break
@@ -236,6 +318,11 @@ export async function runPiTurn({
                   let result: string | HostResult
                   try {
                     result = await hostTools.execute(request, hostSignal)
+                    collectWebResults(
+                      results,
+                      request.name,
+                      typeof result === 'string' ? result : result.text,
+                    )
                   } catch (error) {
                     ok = false
                     result = error instanceof Error ? error.message : String(error)
@@ -264,7 +351,10 @@ export async function runPiTurn({
               break
             }
             case 'text':
-              if (!callbackFailure) onText(message.delta)
+              if (!callbackFailure) {
+                const text = answer.push(message.delta)
+                if (text) emit(text)
+              }
               break
             case 'tool':
               if (message.event.phase === 'end') approved.delete(message.event.id)
@@ -281,13 +371,28 @@ export async function runPiTurn({
               }
               break
             case 'model':
-              if (!callbackFailure) onModel?.(message.event)
+              if (!callbackFailure) {
+                if (message.event.phase === 'end')
+                  finishAnswer(message.event.inference?.stopReason === 'stop')
+                onModel?.(message.event)
+              }
               break
             case 'error':
               accepting = false
               reject(callbackFailure ?? new Error(message.message))
               break
             case 'done':
+              if (!callbackFailure) finishAnswer()
+              if (!callbackFailure && onSession && message.entries) {
+                for (const entry of message.entries) {
+                  if (entry.type === 'compaction') entry.summary = visibleAnswer(entry.summary)
+                  if (entry.type === 'message' && entry.message.role === 'assistant') {
+                    for (const block of entry.message.content)
+                      if (block.type === 'text') block.text = visibleAnswer(block.text)
+                  }
+                }
+                onSession(message.entries)
+              }
               accepting = false
               if (callbackFailure) reject(callbackFailure)
               else resolve()

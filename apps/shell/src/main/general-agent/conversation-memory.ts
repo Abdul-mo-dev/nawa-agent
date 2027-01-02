@@ -7,6 +7,7 @@ import {
   memoryPageSize,
   memoryQuery,
   memoryTools,
+  visibleAnswer,
   type MemoryEntry,
 } from '@nawa/agent-core'
 import type { AgentEntryActivity } from '../../shared/general-agent-api'
@@ -128,7 +129,7 @@ export function generalMemory(
       const id = String(row.id),
         turnId = String(row.turnId)
       const at = activity?.startedAt
-      const text = String(row.body)
+      const text = row.role === 'assistant' ? visibleAnswer(String(row.body)) : String(row.body)
       if (row.role === 'tool') {
         const tool = String(row.tool)
         if (
@@ -205,7 +206,8 @@ export function generalMemory(
     const rows = db
       .prepare(
         `SELECT e.chatId,c.title,e.id,e.role,e.tool,${turn} AS turnId,
-        substr(e.text,max(1,instr(lower(e.text),lower(?))-90),300) AS excerpt,
+        CASE WHEN e.role='assistant' THEN e.text
+          ELSE substr(e.text,max(1,instr(lower(e.text),lower(?))-90),300) END AS excerpt,
         json_extract(e.activity,'$.status') AS status
         FROM entries e JOIN chats c ON e.chatId=c.id WHERE ${visible}
         AND e.chatId${other ? '<>' : '='}? AND e.seq<? AND ${tools ? "e.role='tool' AND coalesce(json_extract(e.activity,'$.decision'),'') NOT IN ('denied','cancelled')" : searchable}
@@ -216,6 +218,15 @@ export function generalMemory(
     const matches = []
     for (const row of rows) {
       if (tools && retrieval(String(row.tool))) continue
+      // Filter before slicing. An old match may be inside a private block
+      // whose opening tag is outside the 300-character excerpt.
+      if (row.role === 'assistant') {
+        const answer = visibleAnswer(String(row.excerpt))
+        const index = answer.toLowerCase().indexOf(query.toLowerCase())
+        if (index === -1) continue
+        const offset = Math.max(0, index - 90)
+        row.excerpt = answer.slice(offset, offset + 300)
+      }
       if (skipped++ < start) continue
       if (matches.length === memoryPageSize) return { matches, nextOffset: start + memoryPageSize }
       matches.push(row)
@@ -232,6 +243,8 @@ export function generalMemory(
       )
       .all(chatId, before, start)
     const batch = rows.slice(0, 40)
+    for (const row of batch)
+      if (row.role === 'assistant') row.excerpt = visibleAnswer(String(row.excerpt))
     if (!batch.length) return { matches: [], nextOffset: null }
     const client = new (await import('../rag/native-embedding')).NativeEmbeddingClient(
       join(directory, '..', 'rag'),
@@ -314,7 +327,8 @@ export function generalMemory(
       if (!row.answer || !row.question) continue
       if (remaining < 256) break
       const question = String(row.question),
-        answer = String(row.answer)
+        answer = visibleAnswer(String(row.answer))
+      if (!answer.trim()) continue
       const q = Math.min(
         question.length,
         Math.max(Math.floor(remaining / 2), remaining - answer.length),

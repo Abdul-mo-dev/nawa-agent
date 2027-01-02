@@ -33,10 +33,14 @@ afterEach(() => {
   host.remove()
 })
 
-function renderOnboarding(onDone: () => Promise<boolean>): void {
+function renderOnboarding(onDone: () => Promise<boolean>, lang: 'en' | 'ja' | 'ar' = 'en'): void {
   act(() => {
     root.render(
-      createElement(LocaleProvider, { initial: 'en' }, createElement(Onboarding, { onDone })),
+      createElement(
+        LocaleProvider,
+        { initial: lang, key: lang },
+        createElement(Onboarding, { onDone }),
+      ),
     )
   })
 }
@@ -51,6 +55,20 @@ async function click(selector: string): Promise<void> {
 }
 
 describe('analytics consent in onboarding', () => {
+  it('shows the same Nawa logo in every display language on the first slide', () => {
+    const sources = (['en', 'ja', 'ar'] as const).map((lang) => {
+      renderOnboarding(
+        vi.fn(async () => true),
+        lang,
+      )
+      const logo = host.querySelector<HTMLImageElement>('.onb-art-logo')
+      expect(logo).not.toBeNull()
+      return logo!.getAttribute('src') ?? ''
+    })
+    expect(sources.every(Boolean)).toBe(true)
+    expect(new Set(sources).size).toBe(1)
+  })
+
   it('explains default-on analytics without an onboarding control', async () => {
     renderOnboarding(vi.fn(async () => true))
     await click('.onb-next')

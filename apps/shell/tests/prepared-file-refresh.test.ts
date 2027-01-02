@@ -200,7 +200,7 @@ it('runs every table refresh while embeddings are stalled and backs off embeddin
   expect(f.refresh).toHaveBeenCalledTimes(3)
 })
 
-it('confirms deletion before purging and refreshes a recreated file at the same authorized path', async () => {
+it('ends enrollment on confirmed deletion even if a new file reuses the path', async () => {
   const f = await fixture()
   await f.remember()
   await f.settle()
@@ -216,7 +216,71 @@ it('confirms deletion before purging and refreshes a recreated file at the same 
   expect(f.remove).toHaveBeenCalledOnce()
   await writeFile(f.file, 'id,amount\nA,5.00\n')
   await f.settle()
-  expect(f.refresh).toHaveBeenCalledOnce()
+  expect(f.refresh).not.toHaveBeenCalled()
+  expect((await f.service.statuses([f.file]))[0]?.analysis.enrolled).toBe(false)
+  await f.remember()
+  expect((await f.service.statuses([f.file]))[0]?.analysis.enrolled).toBe(true)
+})
+
+it('round trips long prepared paths beyond the previous 2 MiB startup limit', async () => {
+  const f = await fixture()
+  const folder = join(f.folder, 'a'.repeat(150))
+  const files = Array.from({ length: 4096 }, (_, i) => ({
+    folder,
+    path: join(folder, i + '.csv'),
+    search: { hash: 'a'.repeat(64), profile: 'b'.repeat(64) },
+    analysis: { hash: 'a'.repeat(64), profile: '' },
+  }))
+  const manifest = join(f.state, 'prepared-files-v1.json')
+  const content = JSON.stringify({ version: 1, files, paused: [] })
+  expect(Buffer.byteLength(content)).toBeGreaterThan(2 * 1024 * 1024)
+  await mkdir(f.state, { recursive: true })
+  await writeFile(manifest, content)
+  const loaded = new PreparedFileRefresh(f.options)
+  cleanups.push(async () => {
+    loaded.stop()
+  })
+  expect((await loaded.statuses([files[4095]!.path]))[0]?.search.enrolled).toBe(true)
+  await loaded.forget('analysis', folder)
+  const restarted = new PreparedFileRefresh(f.options)
+  cleanups.push(async () => {
+    restarted.stop()
+  })
+  const [status] = await restarted.statuses([files[4095]!.path])
+  expect(status?.search.enrolled).toBe(true)
+  expect(status?.analysis.enrolled).toBe(false)
+})
+
+it('keeps a damaged manifest recoverable and reports the registration failure', async () => {
+  const f = await fixture()
+  await mkdir(f.state, { recursive: true })
+  const manifest = join(f.state, 'prepared-files-v1.json')
+  await writeFile(manifest, '{broken')
+  const loaded = new PreparedFileRefresh(f.options)
+  cleanups.push(async () => {
+    loaded.stop()
+  })
+  await expect(loaded.remember('analysis', f.folder, [])).rejects.toThrow('preserved')
+  expect(await readFile(manifest, 'utf8')).toBe('{broken')
+})
+
+it('revokes both engines on a journaled deletion before a fast replacement or restart', async () => {
+  const f = await fixture()
+  await f.remember('analysis')
+  await f.remember('search')
+  await f.service.deleted(f.folder, true)
+  await writeFile(f.file, 'a,b\n1,2\n')
+  const restart = new PreparedFileRefresh(f.options)
+  cleanups.push(async () => {
+    restart.stop()
+  })
+  await restart.check()
+  f.advance(60)
+  await restart.check()
+  const [status] = await restart.statuses([f.file])
+  expect(status?.analysis.enrolled).toBe(false)
+  expect(status?.search.enrolled).toBe(false)
+  expect(f.refresh).not.toHaveBeenCalled()
 })
 
 it('does not purge a disconnected root or rebuild outside revoked workspace scope', async () => {

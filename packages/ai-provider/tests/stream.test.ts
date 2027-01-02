@@ -192,6 +192,84 @@ describe('non-SSE response body cap', () => {
   })
 })
 
+describe('chat reasoning policy', () => {
+  it.each([
+    ['openai', 'openai-effort', 'high', { reasoning_effort: 'high' }],
+    ['openai', 'openai-effort', 'off', { reasoning_effort: 'none' }],
+    ['custom', 'llama-cpp', 'high', { reasoning_effort: 'high', thinking_budget_tokens: 1024 }],
+    ['anthropic', 'anthropic', 'high', { thinking: { type: 'enabled', budget_tokens: 1024 } }],
+    [
+      'anthropic',
+      'anthropic-adaptive',
+      'high',
+      { thinking: { type: 'adaptive' }, output_config: { effort: 'high' } },
+    ],
+    ['gemini', 'google', 'off', { generationConfig: { thinkingConfig: { thinkingBudget: 0 } } }],
+    [
+      'gemini',
+      'google-level',
+      'high',
+      { generationConfig: { thinkingConfig: { thinkingLevel: 'HIGH' } } },
+    ],
+  ] as const)(
+    'sends %s %s %s without exceeding the profile output cap',
+    async (provider, protocol, level, expected) => {
+      const event =
+        provider === 'anthropic'
+          ? { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'ok' } }
+          : provider === 'gemini'
+            ? { candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }] }
+            : { choices: [{ delta: { content: 'ok' }, finish_reason: 'stop' }] }
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(
+          okResponse(
+            sseStream([
+              'data: ' + JSON.stringify(event),
+              ...(provider === 'anthropic'
+                ? ['data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}']
+                : []),
+            ]),
+          ),
+        )
+      vi.stubGlobal('fetch', fetchMock)
+      await streamForProvider(
+        provider,
+        {
+          apiKey: 'k',
+          model: 'm',
+          baseUrl: 'https://example.com',
+          policy: { reasoning: { protocol, levels: [level], defaultLevel: 'default' } },
+        },
+        'sys',
+        [],
+        [],
+        2048,
+        collector().cb,
+        level,
+      )
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject(expected)
+    },
+  )
+  it('rejects unsupported effort before making a request', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(
+      streamForProvider(
+        'openai',
+        { apiKey: 'k', model: 'm' },
+        'sys',
+        [],
+        [],
+        2048,
+        collector().cb,
+        'high',
+      ),
+    ).rejects.toThrow(/unavailable/)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
 describe('streamForProvider: temperature policy', () => {
   const okTurn = () =>
     okResponse(sseStream(['data: {"choices":[{"delta":{"content":"hi"},"finish_reason":"stop"}]}']))
@@ -1558,6 +1636,41 @@ it('rejects an unknown provider id', async () => {
 })
 
 describe('streamForProvider: interleaved-thinking reasoning', () => {
+  it.each(['json', 'sse'])('separates structured and inline reasoning over %s', async (format) => {
+    const content = [
+      { type: 'reasoning', text: 'a' },
+      { type: 'thinking', thinking: 'b' },
+      { type: 'redacted_thinking', text: 'redacted' },
+      { type: 'text', thought: true, text: 'c' },
+      { type: 'text', text: '<think>d</think>public' },
+      { type: 'output_text', text: ' answer' },
+    ]
+    const message = { reasoning: 'start', content }
+    const response =
+      format === 'json'
+        ? jsonResponse({ choices: [{ message }] })
+        : okResponse(
+            sseStream([
+              'data: ' + JSON.stringify({ choices: [{ delta: message }] }),
+              'data: [DONE]',
+            ]),
+          )
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
+    const reasoning: string[] = []
+    const { deltas, cb } = collector()
+    await streamForProvider(
+      'deepseek',
+      { apiKey: 'k', model: 'deep-seek-v4-flash' },
+      'sys',
+      [],
+      [],
+      100,
+      { ...cb, onReasoningDelta: (value) => reasoning.push(value) },
+    )
+    expect(deltas).toEqual(['public answer'])
+    expect(reasoning.join('')).toBe('startabcd')
+  })
+
   const reasoningTurn = () =>
     okResponse(
       sseStream([

@@ -1,8 +1,10 @@
+import { chatError } from '@nawa/i18n'
 import { createHash, randomUUID } from 'node:crypto'
 import type { RunCoordinator, RunLease, RunStatus } from './run-coordinator'
 import type { Lang } from '@nawa/i18n'
 import type { AgentTransport, DirectoryInteractionReply } from '@nawa/agent-core'
 import type { AiSettings } from '@nawa/ai-provider'
+import { isReasoningSelection } from '@nawa/ai-provider/browser'
 import type { ConversationHistoryApi } from '../../shared/conversation-api'
 import type { DirectoryActionsApi } from '../../shared/directory-actions-api'
 import type { ResourceSelection } from '../../shared/resource-selection'
@@ -63,6 +65,7 @@ function normalizeStart(raw: WorkspaceRunStart): WorkspaceRunStart {
   if (
     !raw ||
     !validId(raw.id) ||
+    (raw.reasoning !== undefined && !isReasoningSelection(raw.reasoning)) ||
     !Number.isSafeInteger(raw.revision) ||
     raw.revision < 0 ||
     !['en', 'ja', 'ar'].includes(raw.language) ||
@@ -110,6 +113,7 @@ function normalizeStart(raw: WorkspaceRunStart): WorkspaceRunStart {
     ...(raw.draftRevision !== undefined ? { draftRevision: raw.draftRevision } : {}),
     scope,
     language: raw.language,
+    ...(raw.reasoning ? { reasoning: raw.reasoning } : {}),
     ...(options ? { options } : {}),
     ...(preparation ? { preparation } : {}),
   }
@@ -422,13 +426,13 @@ export class WorkspaceRunService {
       }, 750)
       run.checkpoint.unref()
       coordinator.setMounted(true)
-      void coordinator.send(scope, preparation, options).then(
+      void coordinator.send(scope, preparation, options, undefined, raw.reasoning).then(
         () => {
           // The coordinator may return before its model finishes; terminal events drive settlement.
           if (!coordinator.busy && coordinator.getSnapshot().phase === 'idle') void this.finish(run)
         },
         (error) => {
-          run.notice = message(error)
+          run.notice = chatError(raw.language, error)
           coordinator.cancel()
           void this.finish(run)
         },

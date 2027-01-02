@@ -103,7 +103,8 @@ it('reconciles a completed accepted request after its start response is lost', a
   })
   f.run.setMounted(true)
   await settle()
-  await f.run.send(scope)
+  await f.run.send(scope, undefined, undefined, undefined, 'high')
+  expect(f.api.start).toHaveBeenCalledWith(expect.objectContaining({ reasoning: 'high' }))
   expect(f.run.getSnapshot().phase).toBe('completed')
   expect(f.buffer.getSnapshot().messages.map((message) => message.text)).toEqual([
     'Original prompt',
@@ -189,7 +190,7 @@ it('releases a definitively rejected submission without losing its saved draft',
   expect(f.run.busy).toBe(false)
   expect(f.run.needsReconnect).toBe(false)
   expect(f.buffer.getSnapshot().draft).toBe('Original prompt')
-  expect(f.notice).toHaveBeenLastCalledWith('Choose a configured model.')
+  expect(f.notice).toHaveBeenLastCalledWith('Check the selected model and its connection settings.')
   f.run.setMounted(false)
 })
 

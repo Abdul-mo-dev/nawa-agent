@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { RunCoordinator } from '../src/main/agents/run-coordinator'
 import { GeneralAgentStore } from '../src/main/general-agent/store'
+import { COMPUTER_SPECIALIST_ID } from '../src/shared/computer-specialist'
 const { HistoryStore } = createRequire(import.meta.url)('../src/main/history/history-worker.cjs')
 const close: Array<() => void> = []
 afterEach(() => {
@@ -25,6 +26,15 @@ function fixture() {
   )
   return { root, file, store, ledger, general }
 }
+
+it('filters older assistant messages for display and export without changing user examples', () => {
+  const { general } = fixture()
+  const id = general.create()
+  general.append(id, 'user', '<think>example</think>')
+  general.append(id, 'assistant', '<think>private</think>Visible')
+  for (const { entries } of [general.history(id), general.export(id)])
+    expect(entries.map((entry) => entry.text)).toEqual(['<think>example</think>', 'Visible'])
+})
 
 it('permanently deletes workspace transcripts, drafts and run records in one transaction while retaining a tombstone', () => {
   const { store, ledger } = fixture()
@@ -85,6 +95,73 @@ it('returns distinct folder metadata across both modes without paging through tr
   expect(store.listFolders({ view: 'trash' })).toEqual([
     { folder: join(root, 'trash'), folderName: 'Trash' },
   ])
+})
+
+it('keeps file and agent results out of workspace-only history and its folder choices', () => {
+  const { general, store, root } = fixture()
+  general.setFolder(general.create(), join(root, 'agent'))
+  const workspace = store.create({ folder: join(root, 'project'), folderName: 'Project' })
+  store.create({ folder: join(root, 'file.md'), folderName: 'file.md', chatKind: 'file' })
+  expect(store.list({}).total).toBe(2)
+  expect(store.list({ workspaceOnly: true })).toMatchObject({
+    total: 1,
+    conversations: [{ id: workspace.id }],
+  })
+  expect(store.listFolders({ workspaceOnly: true })).toEqual([
+    { folder: workspace.folder, folderName: 'Project' },
+  ])
+})
+
+it('matches older specialist chats only to unambiguous saved names', () => {
+  const { root, store, general, file } = fixture()
+  const role = { name: 'Writer', instructions: 'Write copy.' }
+  const writer = general.saveSpecialist(role)
+  const writerChat = general.create(writer.id)
+  const editor = general.saveSpecialist({ ...role, name: 'Editor' })
+  general.create(editor.id)
+  general.saveSpecialist({ ...role, name: 'Editor' })
+  store.db.exec('ALTER TABLE chats DROP COLUMN specialistId')
+  const upgraded = new GeneralAgentStore(join(root, 'general-agent'), file)
+  close.push(() => upgraded.close())
+  expect(upgraded.summary(writerChat).specialistId).toBe(writer.id)
+  expect(
+    upgraded.query({ agent: { kind: 'specialist', id: editor.id, name: 'Editor' } }).total,
+  ).toBe(0)
+  expect(upgraded.query({ agent: { kind: 'specialist', name: 'Editor' } }).total).toBe(1)
+})
+
+it('scopes agent history before paging, search, folder filters and archive actions', () => {
+  const { general, root } = fixture()
+  const draft = { name: 'Reviewer', instructions: 'Review copy.' }
+  const reviewer = general.saveSpecialist(draft)
+  const first = general.create(reviewer.id)
+  const folder = join(root, 'review')
+  general.setFolder(first, folder)
+  general.saveSpecialist({ ...draft, name: 'Editor' }, reviewer.id)
+  general.create(reviewer.id)
+  general.create(general.saveSpecialist(draft).id)
+  const computer = general.create(COMPUTER_SPECIALIST_ID)
+  const plain = general.create()
+  const agent = { kind: 'specialist', id: reviewer.id, name: 'Editor' } as const
+  expect(general.query({ agent, limit: 1, offset: 1 })).toMatchObject({
+    total: 2,
+    conversations: [{}],
+  })
+  expect(general.query({ agent, query: 'Reviewer' }).conversations.map((row) => row.id)).toEqual([
+    first,
+  ])
+  expect(general.query({ agent: { kind: 'general' } }).conversations.map((row) => row.id)).toEqual([
+    plain,
+  ])
+  expect(general.query({ agent: { kind: 'computer' } }).conversations.map((row) => row.id)).toEqual(
+    [computer],
+  )
+  expect(general.listFolders({ agent })).toEqual([folder])
+  expect(general.listFolders({ agent: { kind: 'general' } })).toEqual([])
+  general.archive(first, true)
+  expect(general.query({ agent, view: 'archived' }).total).toBe(1)
+  expect(general.query({ agent }).total).toBe(1)
+  expect(general.query().total).toBe(4)
 })
 
 it('gives General Agent history bounded paging, literal text search, archive/trash/restore, and full exports', () => {
@@ -187,6 +264,8 @@ it('preserves archived, trashed, and deleted identities when importing a newer l
   close.push(() => rmSync(root, { recursive: true, force: true }))
   const directory = join(root, 'general-agent')
   const legacy = new GeneralAgentStore(directory)
+  const specialist = legacy.saveSpecialist({ name: 'Legacy editor', instructions: 'Edit text.' })
+  const specialistChat = legacy.create(specialist.id)
   const archived = legacy.create(),
     trashed = legacy.create(),
     deleted = legacy.create()
@@ -197,6 +276,11 @@ it('preserves archived, trashed, and deleted identities when importing a newer l
   legacy.close()
   const migrated = new GeneralAgentStore(directory, join(root, 'history', 'conversations.sqlite3'))
   close.push(() => migrated.close())
+  expect(
+    migrated
+      .query({ agent: { kind: 'specialist', ...specialist } })
+      .conversations.map((row) => row.id),
+  ).toEqual([specialistChat])
   expect(migrated.query({ view: 'archived' }).conversations.map((chat) => chat.id)).toEqual([
     archived,
   ])

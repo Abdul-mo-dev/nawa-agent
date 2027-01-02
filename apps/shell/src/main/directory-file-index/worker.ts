@@ -70,14 +70,17 @@ async function work(job: Job): Promise<unknown> {
   if (job.action === 'index') {
     if (!job.folder) throw new Error('Choose a folder to index.')
     await authorizePath(job.roots, job.folder)
+    let complete = true
     const walk = async (folder: string, depth: number): Promise<void> => {
       if (depth > LIMITS.depth) {
+        complete = false
         warn('Some subfolders exceeded the depth limit.')
         return
       }
       await authorizePath(job.roots, folder)
       for (const entry of await readdir(folder, { withFileTypes: true })) {
         if (++scanned > LIMITS.entries || paths.length >= LIMITS.files) {
+          complete = false
           warn('Index scan was capped; narrow the folder for complete coverage.')
           return
         }
@@ -94,8 +97,9 @@ async function work(job: Job): Promise<unknown> {
     await walk(job.folder, 0)
     const seen = new Set(paths)
     // Only purge missing entries after a complete enumeration.
-    if (!warnings.some((w) => w.includes('capped') || w.includes('depth')))
-      db.remove([...known.keys()].filter((p) => within(job.folder!, p) && !seen.has(p)))
+    if (complete) db.remove([...known.keys()].filter((p) => within(job.folder!, p) && !seen.has(p)))
+    else if (warnings.length >= 50)
+      warnings[49] = 'Incomplete scan. Existing entries outside the scanned subset were retained.'
   } else if (job.action === 'selected') {
     if (!Array.isArray(job.paths) || job.paths.length > 256)
       throw new Error('Invalid selected-file scope.')

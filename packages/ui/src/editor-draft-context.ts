@@ -1,3 +1,4 @@
+import { isReasoningSelection, type AiReasoningSelection } from '@nawa/ai-provider/browser'
 export interface EditorDraftAttachment {
   path: string
   name: string
@@ -9,6 +10,7 @@ export interface EditorDraftAttachment {
 export interface EditorDraftContext {
   version: 1
   modelId?: string | undefined
+  reasoning?: AiReasoningSelection | undefined
   skills: readonly string[]
   attachments: readonly EditorDraftAttachment[]
 }
@@ -19,6 +21,7 @@ export function snapshotEditorDraftContext(value: unknown): EditorDraftContext |
   const context = value as Partial<EditorDraftContext>
   if (
     context.version !== 1 ||
+    (context.reasoning !== undefined && !isReasoningSelection(context.reasoning)) ||
     (context.modelId !== undefined &&
       (typeof context.modelId !== 'string' || context.modelId.length > 1024)) ||
     !Array.isArray(context.skills) ||
@@ -52,6 +55,7 @@ export function snapshotEditorDraftContext(value: unknown): EditorDraftContext |
   return {
     version: 1,
     ...(context.modelId !== undefined ? { modelId: context.modelId } : {}),
+    ...(context.reasoning ? { reasoning: context.reasoning } : {}),
     skills: [...new Set(context.skills)],
     attachments,
   }
@@ -60,5 +64,13 @@ export function snapshotEditorDraftContext(value: unknown): EditorDraftContext |
 export function freshEditorDraftContext(
   context: EditorDraftContext | undefined,
 ): EditorDraftContext | undefined {
-  return context ? { version: 1, modelId: context.modelId, skills: [], attachments: [] } : undefined
+  return context
+    ? {
+        version: 1,
+        modelId: context.modelId,
+        ...(context.reasoning ? { reasoning: context.reasoning } : {}),
+        skills: [],
+        attachments: [],
+      }
+    : undefined
 }

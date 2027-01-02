@@ -191,6 +191,7 @@ function emitGeminiJsonMessage(
 
 /** Per-endpoint request shaping resolved from the provider registry. */
 export interface GeminiRequestOptions {
+  generationExtras?: Record<string, unknown>
   omitTemperature?: boolean | undefined
   maxTokens?: number | undefined
 }
@@ -257,6 +258,7 @@ async function geminiTurn(
       // family — lower values may cause looping or degraded reasoning —
       // so omit our hard-coded 0.3 for those models via omitTemperature.
       generationConfig: {
+        ...options.generationExtras,
         ...(options.omitTemperature ? {} : { temperature: 0.3 }),
         maxOutputTokens: maxTokens,
       },
@@ -378,11 +380,11 @@ export async function chatGemini(
   // raw SyntaxError to the caller.
   const bodyText = await readCappedResponseText(response, () => wd.touch())
   let json: {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+    candidates?: Array<{ content?: { parts?: GeminiPart[] } }>
   }
   try {
     json = JSON.parse(bodyText) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+      candidates?: Array<{ content?: { parts?: GeminiPart[] } }>
     }
   } catch {
     return {
@@ -390,7 +392,10 @@ export async function chatGemini(
       error: `Gemini returned a non-JSON response: ${httpBodyDetail(bodyText)}`,
     }
   }
-  const content = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('')
+  const content = json.candidates?.[0]?.content?.parts
+    ?.filter((p) => !p.thought)
+    .map((p) => p.text ?? '')
+    .join('')
   if (!content) return { ok: false, error: 'Gemini returned an empty response' }
   return { ok: true, content }
 }

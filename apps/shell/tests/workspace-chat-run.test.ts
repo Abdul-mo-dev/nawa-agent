@@ -198,7 +198,8 @@ it('retains a verified answer and reports a failed final save', async () => {
   streams[0].callbacks.onDone()
 
   await vi.waitFor(() => expect(coordinator.getSnapshot().phase).toBe('save-failed'))
-  expect(notice).toHaveBeenLastCalledWith('History is unavailable')
+  expect(notice).not.toHaveBeenCalledWith('History is unavailable')
+  expect(buffer.error).toBeTruthy()
   expect(onSaved).toHaveBeenCalledTimes(1)
   expect(buffer.getSnapshot().messages.at(-1)).toMatchObject({
     text: 'Ready to help.',
@@ -239,4 +240,20 @@ it('includes only current-selection receipt fields in the model request', async 
   expect(outbound).not.toContain('/old/previous.docx')
   expect(outbound).not.toContain('/private/local-history-backup.docx')
   coordinator.cancel()
+})
+
+it('keeps partial answer text separate from provider failures and does not save response bodies', async () => {
+  const { buffer, coordinator, streams } = fixture()
+  await coordinator.send(selection, undefined, { question: 'Hello' })
+  await vi.waitFor(() => expect(streams).toHaveLength(1))
+  streams[0].callbacks.onDelta('Partial response')
+  streams[0].callbacks.onError('HTTP 429 PRIVATE_PROVIDER_PAYLOAD')
+  await vi.waitFor(() => expect(coordinator.getSnapshot().phase).toBe('failed'))
+  const last = buffer.getSnapshot().messages.at(-1)
+  expect(last).toMatchObject({
+    error: true,
+    text: 'Partial response',
+    request: { failure: 'busy', outcome: 'failed' },
+  })
+  expect(JSON.stringify(last)).not.toContain('PRIVATE_PROVIDER_PAYLOAD')
 })

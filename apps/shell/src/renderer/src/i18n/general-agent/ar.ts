@@ -1,6 +1,7 @@
 import type { en } from './en'
 
 export const ar = {
+  debugExport: 'تصدير المحادثة كاملة (JSON للتشخيص)',
   workspace: 'محادثة مساحة العمل',
   workspaceAgent: 'وكيل مساحة العمل',
   agent: 'الوكيل العام',

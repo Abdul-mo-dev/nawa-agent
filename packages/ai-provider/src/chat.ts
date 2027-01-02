@@ -1,3 +1,4 @@
+import { visibleAnswer } from '@nawa/agent-core'
 import { chatAnthropic } from './protocols/anthropic'
 import { chatGemini } from './protocols/gemini'
 import { chatOpenAiCompatible } from './protocols/openai-compatible'
@@ -66,8 +67,11 @@ export async function chatForProvider(
         })
     }
   })
-  return result.catch((e) => {
+  const response = await result.catch((e) => {
     if (e instanceof ResponseBodyTooLargeError) return { ok: false as const, error: e.message }
     throw e
   })
+  if (!response.ok) return response
+  const content = visibleAnswer(response.content ?? '')
+  return content.trim() ? { ...response, content } : { ok: false, error: 'AI returned no answer' }
 }

@@ -1,3 +1,4 @@
+import { ChatFailureNotice } from '@nawa/ui'
 import { memo, type ReactNode } from 'react'
 import { ChatMessageActions } from '@nawa/ui'
 import type { HistoryMessage } from '../../../shared/conversation-api'
@@ -37,7 +38,10 @@ export const WorkspaceMessage = memo(function WorkspaceMessage({
 }: Props) {
   const { s } = useSidebarText()
   const { lang } = useI18n()
-  if (!message.text && !message.activity) return null
+  const failed =
+    message.role === 'assistant' && message.error && message.request?.outcome !== 'cancelled'
+  const failure = message.request?.failure
+  if (!failed && !message.text && !message.activity) return null
   const actions = (renderMessage?: (editor: ReactNode) => ReactNode) =>
     showActions ? (
       <ChatMessageActions
@@ -49,7 +53,7 @@ export const WorkspaceMessage = memo(function WorkspaceMessage({
         onEdit={message.role === 'user' ? (text) => onRevise(message.id, 'edit', text) : undefined}
         onRetry={
           message.role === 'user' &&
-          ['failed', 'cancelled'].includes(message.request?.outcome ?? '')
+          ['failed', 'cancelled', 'incomplete'].includes(message.request?.outcome ?? '')
             ? () => onRevise(message.id, 'retry')
             : undefined
         }
@@ -71,7 +75,13 @@ export const WorkspaceMessage = memo(function WorkspaceMessage({
         .join(' · ')}
     >
       <div dir="auto">
-        {message.role === 'assistant' ? (
+        {failed ? (
+          <ChatFailureNotice
+            lang={lang}
+            partial={failure ? message.text : undefined}
+            reason={failure ?? message.text}
+          />
+        ) : message.role === 'assistant' ? (
           <RichResponse
             text={message.text}
             lang={lang}
@@ -90,7 +100,7 @@ export const WorkspaceMessage = memo(function WorkspaceMessage({
           (editor ?? message.text)
         )}
       </div>
-      {message.role !== 'user' && actions()}
+      {message.role !== 'user' && !failed && actions()}
       {message.role === 'assistant' &&
         message.request?.outcome === 'completed' &&
         !!message.request.evidence?.length && (
@@ -100,8 +110,9 @@ export const WorkspaceMessage = memo(function WorkspaceMessage({
   )
   return (
     <>
+      {(message.text || failed) &&
+        (message.role === 'user' ? actions(renderMessage) : renderMessage(null))}
       {message.activity && <ActivityTimeline activity={message.activity} onReview={onReview} />}
-      {message.text && (message.role === 'user' ? actions(renderMessage) : renderMessage(null))}
     </>
   )
 })

@@ -329,7 +329,7 @@ function trackDockHover(rec: DetachedRecord): void {
 export function dockBandFor(shellWindow: BrowserWindow | null): Rectangle | null {
   if (!shellWindow || shellWindow.isDestroyed() || !shellWindow.isVisible()) return null
   if (shellWindow.isMinimized()) return null
-  return dockBand(shellWindow.getContentBounds())
+  return dockBand(shellWindow.getContentBounds(), undefined, shellWindow.webContents.zoomFactor)
 }
 
 /** frame origin that puts the pointer (at) inside the new window's title bar,

@@ -1,3 +1,5 @@
+import type { FileEntry } from '@earendil-works/pi-coding-agent'
+import { visibleAnswer } from '@nawa/agent-core'
 import { COMPUTER_SPECIALIST_ID, computerSpecialist } from '../../shared/computer-specialist'
 import { decodeMcpAccess } from '../../shared/specialist'
 import { randomUUID } from 'node:crypto'
@@ -30,7 +32,26 @@ import { summarizeAgentOutcome } from '../../shared/general-agent-outcome'
 import type { ChatArtifactReceipt } from '../../shared/chat-artifacts'
 
 const summaryColumns =
-  'id, title, cwd, modelId, updatedAt, archivedAt, trashedAt, specialistName, builtinRole'
+  'id, title, cwd, modelId, updatedAt, archivedAt, trashedAt, specialistId, specialistName, builtinRole'
+
+function agentFilter(agent: AgentHistoryQuery['agent'], args: Array<string | number>) {
+  if (agent === undefined) return '1'
+  if (agent?.kind === 'general') return 'builtinRole IS NULL AND specialistName IS NULL'
+  if (agent?.kind === 'computer') return "builtinRole='computer'"
+  if (
+    agent?.kind !== 'specialist' ||
+    typeof agent.name !== 'string' ||
+    !agent.name ||
+    (agent.id !== undefined && (typeof agent.id !== 'string' || !agent.id))
+  )
+    throw new Error('Invalid history agent.')
+  if (agent.id) {
+    args.push(agent.id)
+    return 'builtinRole IS NULL AND specialistId=?'
+  }
+  args.push(agent.name)
+  return 'builtinRole IS NULL AND specialistId IS NULL AND specialistName=?'
+}
 export const MAX_VIEW = 2_000_000
 const PAGE_SIZE = 60
 const MAX_PAGE_ENTRIES = 1000
@@ -61,6 +82,11 @@ export class GeneralAgentStore {
         id TEXT NOT NULL UNIQUE, role TEXT NOT NULL, text TEXT NOT NULL, tool TEXT, activity TEXT, toolInput TEXT
       );
       CREATE INDEX IF NOT EXISTS entries_chat ON entries(chatId, seq);
+      CREATE TABLE IF NOT EXISTS general_pi_sessions (
+        chatId TEXT PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE,
+        turnId TEXT NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+        scope TEXT NOT NULL, checkpoint TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS specialist_agents (
         id TEXT PRIMARY KEY, name TEXT NOT NULL, instructions TEXT NOT NULL, updatedAt INTEGER NOT NULL
       );
@@ -90,12 +116,24 @@ export class GeneralAgentStore {
         this.db.exec('ALTER TABLE specialist_agents ADD COLUMN mcpAccess TEXT')
       for (const name of [
         'builtinRole',
+        'specialistId',
         'specialistName',
         'specialistInstructions',
         'specialistCapabilities',
         'specialistMcpAccess',
       ])
         if (!chatColumns.has(name)) this.db.exec(`ALTER TABLE chats ADD COLUMN ${name} TEXT`)
+      if (!chatColumns.has('specialistId')) {
+        // Previous versions saved only snapshots. Do not assign ambiguous names to a live agent.
+        this.db
+          .prepare("UPDATE chats SET specialistId=? WHERE builtinRole='computer'")
+          .run(COMPUTER_SPECIALIST_ID)
+        this.db.exec(`
+          UPDATE chats SET specialistId=(
+            SELECT MIN(id) FROM specialist_agents WHERE name=chats.specialistName HAVING COUNT(*)=1
+          ) WHERE builtinRole IS NULL AND specialistName IS NOT NULL
+        `)
+      }
       if (!chatColumns.has('cwdKey'))
         this.db.exec("ALTER TABLE chats ADD COLUMN cwdKey TEXT NOT NULL DEFAULT ''")
       this.db.exec(
@@ -177,6 +215,7 @@ export class GeneralAgentStore {
     if (input.view !== 'trash')
       filters.push(input.view === 'archived' ? 'archivedAt IS NOT NULL' : 'archivedAt IS NULL')
     const args: Array<string | number> = []
+    if (input.agent !== undefined) filters.push(agentFilter(input.agent, args))
     if (Object.hasOwn(input, 'folder')) {
       if (input.folder === null) {
         filters.push('cwdKey=? || id')
@@ -222,7 +261,7 @@ export class GeneralAgentStore {
     return { conversations, total }
   }
 
-  listFolders(input: Pick<AgentHistoryQuery, 'view'> = {}): string[] {
+  listFolders(input: Pick<AgentHistoryQuery, 'view' | 'agent'> = {}): string[] {
     if (!input || typeof input !== 'object' || Array.isArray(input))
       throw new Error('Invalid history query.')
     if (input.view !== undefined && !['active', 'archived', 'trash'].includes(input.view))
@@ -231,12 +270,13 @@ export class GeneralAgentStore {
       input.view === 'trash'
         ? 'trashedAt IS NOT NULL'
         : `trashedAt IS NULL AND archivedAt IS ${input.view === 'archived' ? 'NOT ' : ''}NULL`
+    const args: string[] = []
     return this.db
       .prepare(
-        `SELECT MAX(cwd) AS cwd FROM chats WHERE deletedAt IS NULL AND ${visibility}
+        `SELECT MAX(cwd) AS cwd FROM chats WHERE deletedAt IS NULL AND ${visibility} AND ${agentFilter(input.agent, args)}
       AND cwdKey<>? || id GROUP BY cwdKey ORDER BY cwd`,
       )
-      .all(resourcePathKey(join(this.directory, 'work')) + '/')
+      .all(...args, resourcePathKey(join(this.directory, 'work')) + '/')
       .map((row) => String(row.cwd))
   }
 
@@ -370,7 +410,7 @@ export class GeneralAgentStore {
     mkdirSync(cwd, { recursive: true, mode: 0o700 })
     this.db
       .prepare(
-        'INSERT INTO chats(id,title,cwd,cwdKey,updatedAt,specialistName,specialistInstructions,specialistCapabilities,specialistMcpAccess,builtinRole) VALUES(?,?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO chats(id,title,cwd,cwdKey,updatedAt,specialistId,specialistName,specialistInstructions,specialistCapabilities,specialistMcpAccess,builtinRole) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
       )
       .run(
         id,
@@ -378,6 +418,7 @@ export class GeneralAgentStore {
         cwd,
         resourcePathKey(cwd),
         Date.now(),
+        specialistId ?? null,
         agent?.name ?? null,
         agent?.instructions ?? null,
         agent ? JSON.stringify(agent.capabilities) : null,
@@ -426,7 +467,7 @@ export class GeneralAgentStore {
       const entry: AgentEntry = {
         id: String(row.id),
         role: row.role as AgentEntry['role'],
-        text: String(row.text),
+        text: row.role === 'assistant' ? visibleAnswer(String(row.text)) : String(row.text),
         ...(row.activity
           ? { activity: JSON.parse(String(row.activity)) as AgentEntryActivity }
           : {}),
@@ -729,10 +770,64 @@ export class GeneralAgentStore {
     })
   }
 
+  piSession(id: string, scope: string): FileEntry[] | undefined {
+    // A stale checkpoint must never hide a newer completed exchange.
+    const row = this.db
+      .prepare(
+        `
+      SELECT checkpoint FROM general_pi_sessions WHERE chatId=? AND scope=? AND turnId=(
+        SELECT id FROM entries WHERE chatId=? AND role='user'
+        AND json_extract(activity,'$.status')='completed' ORDER BY seq DESC LIMIT 1
+      )`,
+      )
+      .get(id, scope, id)
+    if (!row) return
+    try {
+      const entries = JSON.parse(String(row.checkpoint))
+      if (!Array.isArray(entries) || entries[0]?.type !== 'session' || entries.length < 2) return
+      // Never load arbitrary SDK entries (system messages, cycles or tool calls)
+      // from a malformed cache. The worker writes a linear, text-only projection.
+      const ids = new Set<string>()
+      let parent: string | null = null
+      for (const entry of entries.slice(1)) {
+        if (typeof entry?.id !== 'string' || entry.parentId !== parent || ids.has(entry.id)) return
+        ids.add(entry.id)
+        if (entry.type === 'compaction') {
+          if (
+            parent !== null ||
+            entry.firstKeptEntryId !== null ||
+            typeof entry.summary !== 'string'
+          )
+            return
+        } else {
+          if (entry.type !== 'message') return
+          const message = entry.message
+          if (message?.role === 'user') {
+            if (typeof message.content !== 'string') return
+          } else if (
+            message?.role !== 'assistant' ||
+            !Array.isArray(message.content) ||
+            message.content.length !== 1 ||
+            message.content[0]?.type !== 'text' ||
+            typeof message.content[0].text !== 'string' ||
+            !message.usage
+          )
+            return
+        }
+        parent = entry.id
+      }
+      return entries
+    } catch {
+      // The transcript remains authoritative if the optional checkpoint is unreadable.
+    }
+    return undefined
+  }
+
   finish(
     id: string,
     message: string | undefined,
     status: 'completed' | 'failed' | 'cancelled' | 'incomplete',
+    session?: { scope: string; entries: FileEntry[] },
   ) {
     this.transaction(() => {
       this.summary(id)
@@ -770,6 +865,18 @@ export class GeneralAgentStore {
               ? { activity: JSON.parse(String(row.activity)) as AgentEntryActivity }
               : {}),
           }))
+        if (status === 'completed') {
+          this.db.prepare('DELETE FROM general_pi_sessions WHERE chatId=?').run(id)
+          if (session) {
+            const checkpoint = JSON.stringify(session.entries)
+            if (Buffer.byteLength(checkpoint) <= 8 * 1024 * 1024)
+              this.db
+                .prepare(
+                  'INSERT INTO general_pi_sessions(chatId,turnId,scope,checkpoint) VALUES(?,?,?,?)',
+                )
+                .run(id, String(user.id), session.scope, checkpoint)
+          }
+        }
         // Commit terminal lifecycle and receipt-derived outcome together. This also covers crash recovery.
         // Older records lacking a start time stay undated; no verification is inferred from their text.
         this.db
@@ -858,7 +965,7 @@ export class GeneralAgentStore {
       .map((row) => ({
         id: String(row.id),
         role: row.role as AgentEntry['role'],
-        text: String(row.text),
+        text: row.role === 'assistant' ? visibleAnswer(String(row.text)) : String(row.text),
         ...(row.tool ? { tool: String(row.tool) } : {}),
         ...(row.activity
           ? { activity: JSON.parse(String(row.activity)) as AgentEntryActivity }
@@ -890,7 +997,7 @@ export class GeneralAgentStore {
       // Preserve the identity so delayed writes and a repeated legacy import cannot resurrect it.
       this.db
         .prepare(
-          "UPDATE chats SET deletedAt=COALESCE(deletedAt,?),title='Deleted conversation',cwd='',cwdKey='',modelId='',running=0,specialistName=NULL,specialistInstructions=NULL,specialistCapabilities=NULL,specialistMcpAccess=NULL,builtinRole=NULL WHERE id=?",
+          "UPDATE chats SET deletedAt=COALESCE(deletedAt,?),title='Deleted conversation',cwd='',cwdKey='',modelId='',running=0,specialistId=NULL,specialistName=NULL,specialistInstructions=NULL,specialistCapabilities=NULL,specialistMcpAccess=NULL,builtinRole=NULL WHERE id=?",
         )
         .run(Date.now(), id)
     })

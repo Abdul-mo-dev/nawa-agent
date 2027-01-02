@@ -1,3 +1,6 @@
+import { ChatFailureNotice, logChatFailure } from '@nawa/ui'
+import { useConversationReasoning } from './chat/useConversationReasoning'
+import { chatFailure, chatLabel, chatError, type ChatFailure } from '@nawa/ui/chat-feedback'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { initializeHistory } from './history/initialize-history'
 import { rememberTool, turnMemory } from '../../application/history/turn-memory'
@@ -13,7 +16,8 @@ import {
   FluentIcon,
   AiComposer,
   AiPanelResizer,
-  ChatComposerToolbar,
+  useConversationActions,
+  ChatContextMenu,
   AiTypingIndicator,
   ChatModelPicker,
   Markdown,
@@ -85,7 +89,7 @@ export function PreviewAssistant({
           : await window.nawaHistory.create({ folder: preview.path, folderName: preview.name }))
       if (live) setRecord(next)
     })().catch((cause) => {
-      if (live) setError(cause instanceof Error ? cause.message : String(cause))
+      if (live) setError(chatError(lang, cause))
     })
     return () => {
       live = false
@@ -153,6 +157,7 @@ function PreviewConversation({
   previewRef.current = preview
   const buffer = useMemo(() => new ConversationBuffer(record, window.nawaHistory), [record])
   const data = useSyncExternalStore(buffer.subscribe, buffer.getSnapshot, buffer.getSnapshot)
+  const [reasoning, setReasoning] = useConversationReasoning(data.id, data.modelId)
   const archived = !!record.archivedAt
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
@@ -194,6 +199,7 @@ function PreviewConversation({
     done = false,
     error = false,
     outcome: AgentRunOutcome = 'completed',
+    failure?: ChatFailure,
   ) => {
     buffer.edit((current) => {
       const requestId = current.messages.at(-1)?.request?.id
@@ -203,7 +209,7 @@ function PreviewConversation({
           i === current.messages.length - 1 && message.role === 'assistant'
             ? {
                 ...message,
-                text,
+                text: failure ? message.text : text,
                 streaming: !done,
                 error,
                 ...(done && message.request
@@ -211,6 +217,7 @@ function PreviewConversation({
                       request: {
                         ...message.request,
                         outcome,
+                        ...(failure ? { failure } : {}),
                         ...(outcome === 'completed' && toolResults.current.length
                           ? { results: toolResults.current }
                           : {}),
@@ -226,9 +233,18 @@ function PreviewConversation({
     })
   }
   const save = () => {
-    void buffer.flush().catch((cause) => {
-      if (alive.current) setHistoryError(String(cause))
+    void buffer.flush().catch(() => {
+      if (alive.current) setHistoryError(chatLabel(lang, 'save'))
     })
+  }
+  const deleteChat = async (id: string) => {
+    await buffer.flush()
+    await window.nawaHistory.delete(id)
+    if (id === record.id) {
+      const list = await window.nawaHistory.list({ folder: preview.path })
+      if (list.conversations[0]) await onOpen(list.conversations[0].id)
+      else await onNew()
+    }
   }
   const archiveChat = async (id: string, archive: boolean) => {
     await buffer.flush()
@@ -248,8 +264,8 @@ function PreviewConversation({
         messages: interruptPreviewHistory(current.messages),
       }))
     const timer = setInterval(() => {
-      void buffer.saveOnce().catch((cause) => {
-        if (alive.current) setHistoryError(String(cause))
+      void buffer.saveOnce().catch(() => {
+        if (alive.current) setHistoryError(chatLabel(lang, 'save'))
       })
     }, 1500)
     return () => {
@@ -292,7 +308,7 @@ function PreviewConversation({
         buffer.getSnapshot().modelId,
       )
       if (!alive.current || sequence !== generation.current) return
-      settingsRef.current = settings
+      settingsRef.current = { ...settings, selectedReasoning: reasoning }
       visionRef.current = modelSupportsVision(settings)
       const modelKey = `${buffer.getSnapshot().modelId}:${visionRef.current}:${preview.sourceHash ?? ''}`
       if (modelRef.current !== modelKey) {
@@ -328,7 +344,7 @@ function PreviewConversation({
               if (alive.current && loopRef.current === loop)
                 rememberTool(toolResults.current, call.name, execution)
               if (alive.current && loopRef.current === loop)
-                setNotice(execution.isError ? execution.output : '')
+                setNotice(execution.isError ? chatError(langRef.current, execution.output) : '')
             },
             onDone: (result) => {
               if (!alive.current || loopRef.current !== loop) return
@@ -346,7 +362,8 @@ function PreviewConversation({
             },
             onError: (error) => {
               if (alive.current && loopRef.current === loop) {
-                patchReply(error, true, true, 'failed')
+                logChatFailure('preview', error)
+                patchReply('', true, true, 'failed', chatFailure(error))
                 loopRef.current = null
                 setBusy(false)
                 setNotice('')
@@ -405,7 +422,7 @@ function PreviewConversation({
       )
     } catch (cause) {
       if (!alive.current || sequence !== generation.current) return
-      setNotice(cause instanceof Error ? cause.message : String(cause))
+      setNotice(chatError(lang, cause))
       setBusy(false)
     }
   }
@@ -419,6 +436,24 @@ function PreviewConversation({
     setNotice(previewText(langRef.current).stopped)
     save()
   }
+  const manage = (action: Promise<void>) =>
+    void action.catch((cause) => setNotice(chatError(lang, cause)))
+  const actions = useConversationActions({
+    lang,
+    pinKey: 'workspace:' + record.id,
+    title: data.title,
+    disabled: busy,
+    archived,
+    rename: (title) =>
+      manage(
+        buffer
+          .flush()
+          .then(() => window.nawaHistory.rename(record.id, title))
+          .then(() => onOpen(record.id)),
+      ),
+    archive: () => manage(archiveChat(record.id, !archived)),
+    trash: () => manage(deleteChat(record.id)),
+  })
   return (
     <aside
       id={panelWidth.panelId}
@@ -429,9 +464,40 @@ function PreviewConversation({
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
     >
       <AiPanelResizer panel={panelWidth} lang={lang} />
+      {actions.prompt}
       <ChatPanelHeader
+        options={data.messages.length ? actions.menuItems : undefined}
         lang={lang}
         leadingControl={<span className="nawa-chat-title">{CHAT_LABELS[lang].fileChat}</span>}
+        controls={
+          <>
+            <SourceStatusBar
+              paths={[preview.path]}
+              disabled={busy || archived}
+              renderMenu={({ content }) => (
+                <ChatContextMenu lang={lang} placement="below" sources={content} />
+              )}
+            />
+            <ChatModelPicker
+              panel="preview"
+              lang={lang}
+              onOpenSettings={onOpenModels}
+              loadSettings={() => window.aiOffice.getAiSettings()}
+              initialId={data.modelId}
+              storageKey={`nawa.preview-model:${preview.path}`}
+              reasoning={reasoning}
+              onChange={(modelId, effort) => {
+                if (effort !== undefined) setReasoning(modelId, effort)
+                buffer.edit((current) =>
+                  current.modelId === modelId ? current : { ...current, modelId },
+                )
+              }}
+              disabled={busy || archived}
+              compact
+              placement="below"
+            />
+          </>
+        }
         newChatControl={
           <ChatNewButton
             lang={lang}
@@ -440,7 +506,7 @@ function PreviewConversation({
               void buffer
                 .flush()
                 .then(onNew)
-                .catch((cause) => setNotice(String(cause)))
+                .catch((cause) => setNotice(chatError(lang, cause)))
             }}
           />
         }
@@ -478,15 +544,7 @@ function PreviewConversation({
                   await window.nawaHistory.rename(id, title)
                   if (id === record.id) await onOpen(id)
                 }}
-                onDelete={async (id) => {
-                  await buffer.flush()
-                  await window.nawaHistory.delete(id)
-                  if (id === record.id) {
-                    const list = await window.nawaHistory.list({ folder: preview.path })
-                    if (list.conversations[0]) await onOpen(list.conversations[0].id)
-                    else await onNew()
-                  }
-                }}
+                onDelete={deleteChat}
                 onArchive={archiveChat}
                 onRestore={(id) => window.nawaHistory.restore(id)}
                 onPurge={(id) => window.nawaHistory.purge(id)}
@@ -519,7 +577,13 @@ function PreviewConversation({
               dir="auto"
             >
               {message.role === 'assistant' ? (
-                message.text ? (
+                message.request?.outcome === 'failed' || (message.error && !message.request) ? (
+                  <ChatFailureNotice
+                    lang={lang}
+                    partial={message.request?.failure ? message.text : undefined}
+                    reason={message.request?.failure ?? message.text}
+                  />
+                ) : message.text ? (
                   <Markdown text={message.text} />
                 ) : message.streaming ? (
                   <AiTypingIndicator label={t.working} />
@@ -532,10 +596,14 @@ function PreviewConversation({
                 message.request &&
                 message.request.outcome !== 'completed' && (
                   <div className="preview-assistant-notice" role="status">
-                    {message.request.outcome === 'cancelled' ? t.stopped : t.incomplete}
+                    {message.request.outcome === 'cancelled'
+                      ? t.stopped
+                      : message.request.outcome === 'failed'
+                        ? null
+                        : t.incomplete}
                     <button
                       type="button"
-                      disabled={busy || archived}
+                      disabled={busy || archived || !!data.draft.trim()}
                       onClick={() => {
                         const question = data.messages.find(
                           (item) =>
@@ -593,7 +661,7 @@ function PreviewConversation({
             type="button"
             className="ws-chat-close"
             onClick={() =>
-              void archiveChat(record.id, false).catch((cause) => setNotice(String(cause)))
+              void archiveChat(record.id, false).catch((cause) => setNotice(chatError(lang, cause)))
             }
           >
             {CHAT_LABELS[lang].restore}
@@ -601,26 +669,6 @@ function PreviewConversation({
         </div>
       )}
       <fieldset className="ws-chat-composer" disabled={archived}>
-        <ChatComposerToolbar
-          trailingControl={
-            <ChatModelPicker
-              lang={lang}
-              onOpenSettings={onOpenModels}
-              loadSettings={() => window.aiOffice.getAiSettings()}
-              initialId={data.modelId}
-              storageKey={`nawa.preview-model:${preview.path}`}
-              onChange={(modelId) =>
-                buffer.edit((current) =>
-                  current.modelId === modelId ? current : { ...current, modelId },
-                )
-              }
-              disabled={busy || archived}
-              compact
-            />
-          }
-        >
-          <SourceStatusBar paths={[preview.path]} disabled={busy || archived} />
-        </ChatComposerToolbar>
         <AiComposer
           layout="inline"
           value={data.draft}

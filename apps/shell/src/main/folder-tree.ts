@@ -3,17 +3,17 @@ import { EDITOR_DIALOG_EXTENSIONS } from '@nawa/file-formats'
 import {
   accessSync,
   constants,
-  cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
   realpathSync,
   renameSync,
-  rmSync,
   statSync,
   watch,
   type FSWatcher,
 } from 'node:fs'
+import { rename } from 'node:fs/promises'
+import { transferVerified } from './directory-actions/file-safety'
 import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import type {
   FolderEntry,
@@ -185,14 +185,32 @@ export function uniqueNameIn(dir: string, name: string, isDir = false): string {
   }
 }
 
-/** rename, falling back to copy + delete when the target is on another volume */
-export function moveOnDisk(from: string, to: string): void {
+/** A failed Recycle Bin request always leaves the item available for recovery. */
+export async function trashBatch(paths: readonly string[], trash: (path: string) => Promise<void>) {
+  const removed: string[] = []
+  const failed: { path: string; error: string }[] = []
+  for (const path of new Set(paths)) {
+    try {
+      await trash(path)
+      removed.push(path)
+    } catch (cause) {
+      failed.push({ path, error: cause instanceof Error ? cause.message : String(cause) })
+    }
+  }
+  return { removed, failed }
+}
+
+export async function moveOnDisk(
+  from: string,
+  to: string,
+  cancelled?: () => boolean,
+): Promise<string | undefined> {
+  if (cancelled?.()) throw new Error('Transfer cancelled.')
   try {
-    renameSync(from, to)
+    await rename(from, to)
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'EXDEV') throw err
-    cpSync(from, to, { recursive: true, errorOnExist: true, force: false })
-    rmSync(from, { recursive: true, force: true })
+    return transferVerified(from, to, true, undefined, cancelled)
   }
 }
 
@@ -203,6 +221,7 @@ export interface ReplacedItem {
 }
 
 export interface MoveOptions {
+  cancelled?: () => boolean
   /** park an existing target out of the way before the move (policy 'replace') */
   replaceExisting: (path: string) => ReplacedItem
 }
@@ -220,13 +239,13 @@ export function isSelfOrDescendant(path: string, dir: string): boolean {
  * 'ask' nothing that collides moves; the collisions come back for the UI to
  * ask about and retry with an explicit policy.
  */
-export function movePathsInto(
+export async function movePathsInto(
   paths: readonly string[],
   targetDir: string,
   policy: MoveConflictPolicy,
   errors: FolderErrors,
   options: MoveOptions,
-): MoveResult {
+): Promise<MoveResult> {
   const result: MoveResult = { moved: [], conflicts: [], failed: [] }
   if (!existsSync(targetDir)) {
     for (const p of paths) result.failed.push({ path: p, error: errors.missing })
@@ -271,14 +290,23 @@ export function movePathsInto(
         }
       }
     }
+    let published = false
     try {
-      moveOnDisk(from, to)
-      result.moved.push({ from, to })
+      const warning = await moveOnDisk(from, to, options.cancelled)
+      published = true
+      if (warning) result.failed.push({ path: from, error: warning })
+      else result.moved.push({ from, to })
       replaced?.commit()
     } catch (err) {
-      // a failed move must leave the destination as it was
-      replaced?.rollback()
-      result.failed.push({ path: from, error: err instanceof Error ? err.message : errors.failed })
+      let error = err instanceof Error ? err.message : errors.failed
+      if (!published && replaced) {
+        try {
+          replaced.rollback()
+        } catch (rollbackError) {
+          error += ' ' + String(rollbackError)
+        }
+      }
+      result.failed.push({ path: from, error })
     }
   }
   return result

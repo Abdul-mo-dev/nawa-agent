@@ -67,7 +67,7 @@ export function createDelegationTools(
       const permitted = new Set([
         'read_in_scope',
         'list_in_scope',
-        ...(specialist === 'research' ? ['web_search', 'web_fetch'] : []),
+        ...(specialist === 'research' ? ['web_search', 'web_search_detail', 'web_fetch'] : []),
       ])
       const definitions =
         computer?.tools.definitions ?? parent.definitions.filter((tool) => permitted.has(tool.name))

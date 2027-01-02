@@ -84,7 +84,7 @@ it('persists unverified outcomes and known model retry relationships with lazy, 
   expect(requests.map((entry) => entry.activity?.status)).toEqual(['failed', 'completed'])
   expect(requests[1].activity?.retry).toEqual({ of: requests[0].id, reason: 'context-recovery' })
   expect(requests[0].text).toBe('')
-  expect(store.getToolDetails(id, requests[0].id).output).toBe('Context error [redacted]')
+  expect(store.getToolDetails(id, requests[0].id).output).toBe('request')
   expect(entries[0].activity).toMatchObject({
     status: 'completed',
     outcome: {
@@ -135,7 +135,7 @@ it('retains model attempt order, times and recovery links across a failed save w
     interrupted: 0,
     recovered: 1,
   })
-  expect(store.getToolDetails(id, attempts[0].id).output).toBe('Context error')
+  expect(store.getToolDetails(id, attempts[0].id).output).toBe('request')
 })
 
 it('keeps failed actions unresolved after unrelated same-name success and a successful model return', async () => {
@@ -339,7 +339,7 @@ it('keeps session storage stable across folder and model changes; conceals provi
   expect(received[0].sessionDir).toBe(received[1].sessionDir)
   expect(received[0].sessionDir).toBe(received[2].sessionDir)
   expect(JSON.stringify(agent.get(id))).not.toContain(model.apiKey)
-  expect(agent.get(id).entries.at(-1)?.text).toContain('[redacted]')
+  expect(agent.get(id).entries.at(-1)?.text).toMatch(/^Pi: (request|model|network|access|busy)$/)
 })
 
 it('refuses an oversized proposal without providing a misleadingly truncated review', async () => {

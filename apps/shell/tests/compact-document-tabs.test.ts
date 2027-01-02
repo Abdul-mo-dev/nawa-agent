@@ -103,71 +103,61 @@ it.each(['en', 'ja', 'ar'] as const)(
   },
 )
 
-it('navigates between the scheduler and settings and closes only the selected tab', async () => {
-  const onActivate = vi.fn(),
-    onClose = vi.fn(),
-    settings = vi.fn()
-  await act(async () =>
-    root.render(
-      createElement(TabBar, {
-        schedulerTab: { active: true, label: 'Task Scheduler', onActivate, onClose },
-        settingsTab: { active: false, onActivate: settings, onClose: vi.fn() },
-      }),
-    ),
-  )
-  const tab = host.querySelector<HTMLElement>('[data-testid="shell-scheduler-tab"]')!
-  expect(tab.getAttribute('aria-selected')).toBe('true')
-  key(tab, 'ArrowRight')
-  expect(settings).toHaveBeenCalledOnce()
-  key(host.querySelector<HTMLElement>('[data-testid="shell-settings-tab"]')!, 'ArrowLeft')
-  expect(onActivate).toHaveBeenCalledOnce()
-  act(() => tab.querySelector('button')!.click())
-  expect(onClose).toHaveBeenCalledOnce()
-})
+it.each(['Home', 'Files', 'Chat', 'Agents', 'Automations', 'Settings'])(
+  'keeps a single nonclosable workspace tab for %s',
+  async (label) => {
+    const onActivate = vi.fn()
+    await act(async () =>
+      root.render(createElement(TabBar, { workspace: { label, icon: 'Home', onActivate } })),
+    )
+    const workspace = host.querySelector<HTMLButtonElement>('[data-testid="workspace-tab"]')!
+    expect(host.querySelectorAll('[role=tablist]')).toHaveLength(1)
+    expect(host.querySelectorAll('[role=tablist] [role=tab][tabindex="0"]')).toHaveLength(1)
+    expect(workspace.textContent).toBe(label)
+    expect(workspace.getAttribute('aria-selected')).toBe('true')
+    expect(host.querySelectorAll('[role=tab]')).toHaveLength(3)
+    expect(workspace.parentElement?.querySelector('.tab-close')).toBeNull()
+    key(workspace, 'ArrowRight')
+    expect(activate).toHaveBeenLastCalledWith('first')
+    expect(document.activeElement).toBe(host.querySelector('.tab-document'))
+    key(document.activeElement!, 'Home')
+    expect(onActivate).toHaveBeenCalledOnce()
+    expect(document.activeElement).toBe(workspace)
+  },
+)
 
-it('includes the Settings tab in keyboard navigation and routes its close action locally', async () => {
+it('includes page tabs in keyboard navigation while keeping document dock indices native', async () => {
   const onActivate = vi.fn()
   const onClose = vi.fn()
   await act(async () =>
-    root.render(createElement(TabBar, { settingsTab: { active: true, onActivate, onClose } })),
-  )
-  const settings = host.querySelector<HTMLElement>('[data-testid="shell-settings-tab"]')!
-  const documentTabs = host.querySelectorAll<HTMLElement>('.tab-document')
-  expect(settings.getAttribute('aria-selected')).toBe('true')
-  expect(documentTabs[1].getAttribute('aria-selected')).toBe('false')
-  key(settings, 'ArrowLeft')
-  expect(activate).toHaveBeenLastCalledWith('second')
-  expect(document.activeElement).toBe(documentTabs[1])
-  key(documentTabs[1], 'ArrowRight')
-  expect(onActivate).toHaveBeenCalledOnce()
-  expect(document.activeElement).toBe(settings)
-  act(() => settings.querySelector<HTMLButtonElement>('.tab-close')!.click())
-  expect(onClose).toHaveBeenCalledOnce()
-})
-
-it('includes the General Agent tab in keyboard navigation and routes its close action', async () => {
-  const onActivate = vi.fn(),
-    onClose = vi.fn(),
-    settings = vi.fn()
-  await act(async () =>
     root.render(
       createElement(TabBar, {
-        agentTab: { active: true, label: 'General agent', onActivate, onClose },
-        settingsTab: { active: false, onActivate: settings, onClose: vi.fn() },
+        workspace: { label: 'Home', icon: 'Home', onActivate: vi.fn() },
+        pages: [
+          {
+            id: 'page:settings',
+            label: 'Settings',
+            icon: 'Settings',
+            active: true,
+            onActivate,
+            onClose,
+          },
+        ],
       }),
     ),
   )
-  const agent = host.querySelector<HTMLElement>('[data-testid="shell-agent-tab"]')!
-  expect(agent.getAttribute('aria-selected')).toBe('true')
-  expect(agent.getAttribute('aria-label')).toBe('General agent')
-  expect(agent.getAttribute('aria-controls')).toBe('shell-agent-page')
-  expect(agent.querySelector('.tab-title')?.textContent).toBe('General agent')
-  key(agent, 'ArrowRight')
-  expect(settings).toHaveBeenCalledOnce()
-  key(agent, 'Enter')
+  const page = host.querySelector<HTMLElement>('.tab-page')!
+  expect(page.tabIndex).toBe(0)
+  expect(host.querySelectorAll('[role=tab][tabindex="0"]')).toHaveLength(1)
+  key(page, 'ArrowRight')
+  expect(activate).toHaveBeenLastCalledWith('first')
+  key(document.activeElement!, 'ArrowLeft')
   expect(onActivate).toHaveBeenCalledOnce()
-  act(() => agent.querySelector<HTMLButtonElement>('.tab-close')!.click())
+  expect(document.activeElement).toBe(page)
+  key(page, 'Delete')
   expect(onClose).toHaveBeenCalledOnce()
+  act(() => dockPreview?.({ x: 1000 }))
+  expect(reportDockIndex).toHaveBeenLastCalledWith(3)
 })
 
 it('keeps inline rename available from the file tab with F2', async () => {

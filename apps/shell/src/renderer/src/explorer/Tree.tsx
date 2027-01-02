@@ -52,6 +52,7 @@ function TreeFileBadges({ item }: { item: Item }) {
 }
 
 type Props = {
+  showCheckboxes?: boolean
   selectedPath?: string
   revision: number
   get: (path: string) => DirectoryState | undefined
@@ -77,6 +78,7 @@ type Props = {
 
 /** One keyboard tree covers every registered root and its lazily loaded documents. */
 export function DirectoryTree({
+  showCheckboxes = true,
   root,
   roots: providedRoots,
   selectedPath,
@@ -247,11 +249,13 @@ export function DirectoryTree({
     }
   }
   const checkbox = (item: Item) =>
+    showCheckboxes &&
     onSelect && (
       <input
         className="ex-tree-checkbox"
         type="checkbox"
         tabIndex={-1}
+        title={t('checked')}
         aria-label={`${t('checked')}: ${item.name}`}
         aria-busy={selecting?.has(item.path) || undefined}
         aria-description={selecting?.has(item.path) ? t('loading') : undefined}
@@ -397,8 +401,12 @@ export function DirectoryTree({
           role="treeitem"
           aria-label={name}
           aria-expanded={hasChildren ? open : undefined}
-          aria-selected={selected ? selected.has(path) : current}
+          aria-selected={showCheckboxes && selected ? selected.has(path) : current}
           aria-current={current ? 'location' : undefined}
+          aria-checked={
+            showCheckboxes ? undefined : mixed?.has(path) ? 'mixed' : selected?.has(path)
+          }
+          aria-busy={!showCheckboxes && selecting?.has(path) ? true : undefined}
           aria-level={depth + 1}
           className={`ex-tree-row${current ? ' is-current' : ''}${cutPaths?.has(path) ? ' is-cut' : ''}`}
           data-path={path}
@@ -586,7 +594,7 @@ export function DirectoryTree({
         role="tree"
         className="ex-tree"
         aria-label={onOpenFile ? t('files') : `${t('folders')} · ${roots[0]?.name ?? ''}`}
-        aria-multiselectable={onSelect ? true : undefined}
+        aria-multiselectable={showCheckboxes && onSelect ? true : undefined}
       >
         {content}
       </div>

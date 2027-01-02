@@ -113,9 +113,12 @@ export async function streamAnthropic(
   maxTokens: number,
   cb: StreamCallbacks,
   baseUrl = ANTHROPIC_BASE_URL,
+  reasoningFields: Record<string, unknown> = {},
 ): Promise<void> {
   const wd = createStreamWatchdog(cb.signal)
-  return wd.guard(() => anthropicTurn(config, system, messages, tools, maxTokens, cb, baseUrl, wd))
+  return wd.guard(() =>
+    anthropicTurn(config, system, messages, tools, maxTokens, cb, baseUrl, wd, reasoningFields),
+  )
 }
 
 async function anthropicTurn(
@@ -127,6 +130,7 @@ async function anthropicTurn(
   cb: StreamCallbacks,
   baseUrl: string,
   wd: StreamWatchdog,
+  reasoningFields: Record<string, unknown>,
 ): Promise<void> {
   const onBytes = () => {
     wd.touch()
@@ -161,6 +165,7 @@ async function anthropicTurn(
               })),
             }
           : {}),
+        ...reasoningFields,
         stream: true,
       }),
     })

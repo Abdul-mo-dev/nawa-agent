@@ -219,7 +219,6 @@ for (const mode of ['cooperative', 'incomplete-model recovery', 'contradicted co
       )
       datasetId = dataset.id
       sqlTable = dataset.sqlTable
-      await page.getByTestId('shell-destination-files').click()
       await page.getByRole('treeitem', { name: 'Documents', exact: true }).click()
       await page
         .locator('.ex-tree-file')
@@ -392,7 +391,6 @@ test('Prepare & export records an incomplete request when the model never export
       },
       'http://127.0.0.1:' + address.port + '/v1',
     )
-    await page.getByTestId('shell-destination-files').click()
     await page.getByRole('treeitem', { name: 'Documents', exact: true }).click()
     await page
       .locator('.ex-tree-file')
@@ -404,9 +402,8 @@ test('Prepare & export records an incomplete request when the model never export
     await panel
       .getByRole('combobox', { name: 'Chat model', exact: true })
       .selectOption('export-review')
-    await page.getByRole('button', { name: 'Chat context', exact: true }).click()
     await page
-      .getByRole('region', { name: 'Chat context', exact: true })
+      .locator('.nawa-export-slot')
       .getByRole('button', { name: 'Prepare & export', exact: true })
       .click()
     await expect(panel.locator('.ws-chat-assistant').last()).toContainText(

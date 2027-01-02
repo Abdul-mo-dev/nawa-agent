@@ -134,6 +134,7 @@ afterEach(async () => {
   await act(async () => root.unmount())
   host.remove()
   anchor.remove()
+  localStorage.removeItem('nawa.history.pinned')
   vi.unstubAllGlobals()
 })
 
@@ -192,10 +193,15 @@ it('orders both modes together, marks their active run, and normalizes duplicate
   expect(folders.some((option) => option.dataset.filterValue === 'D:\\AgentOnly')).toBe(true)
 })
 
-it('shows only the date in rows, with mode icon and directory kept to the tooltip', () => {
+it('keeps dates in the tooltip and shows plain conversation titles with a mode icon', () => {
   const workspaceRow = document.querySelector<HTMLButtonElement>('[data-conversation-id="w"]')!
   const agentRow = document.querySelector<HTMLButtonElement>('[data-conversation-id="a1"]')!
   for (const row of [workspaceRow, agentRow]) {
+    const [title, timestamp] = row.title.split('\n')
+    expect(row.querySelector('.nawa-history-row-title > bdi')?.textContent).toBe(title)
+    expect(timestamp).toBeTruthy()
+    expect(row.textContent).not.toContain(timestamp)
+    expect(row.querySelector('strong')).toBeNull()
     expect(row.textContent).not.toContain('messages')
     expect(row.querySelector('.nawa-history-mode-icon')).not.toBeNull()
   }
@@ -212,6 +218,19 @@ it('shows only the date in rows, with mode icon and directory kept to the toolti
   expect(agentRow.querySelector('.nawa-history-mode-icon')?.getAttribute('aria-label')).toBe(
     'General agent',
   )
+})
+
+it('keeps pins across remounts and restores chronological order on unpin', async () => {
+  const first = () =>
+    document.querySelector<HTMLElement>('[data-conversation-id]')?.dataset.conversationId
+  await clickMenu('w', 'Pin')
+  expect(first()).toBe('w')
+  await act(async () => root.render(null))
+  await act(async () => root.render(createElement(HistoryPanel, props())))
+  await settle()
+  expect(first()).toBe('w')
+  await clickMenu('w', 'Unpin')
+  expect(first()).toBe('a1')
 })
 
 it('routes agent management actions through its guarded backend API', async () => {
@@ -232,7 +251,7 @@ it('keeps healthy General Agent history available when workspace history fails',
     document.querySelector<HTMLButtonElement>('[data-conversation-id="a1"]')!.click(),
   )
   expect(openAgent).toHaveBeenCalledWith('a1')
-  expect(document.body.textContent).toContain('Workspace history unavailable')
+  expect(document.body.textContent).toContain('Could not load the conversation. Try again.')
 })
 
 it('refreshes folder metadata for archived and trashed views', async () => {
@@ -250,7 +269,16 @@ it('refreshes folder metadata for archived and trashed views', async () => {
 
 it('combines independent category selections in one dropdown and resets filters without clearing search', async () => {
   expect(document.querySelectorAll('.nawa-history-panel select')).toHaveLength(0)
-  expect(document.querySelectorAll('.nawa-history-filter-trigger')).toHaveLength(1)
+  expect(
+    document.querySelectorAll('.nawa-history-heading .nawa-history-filter-trigger'),
+  ).toHaveLength(1)
+  expect(document.querySelector('.nawa-history-panel input[type="search"]')).toBeNull()
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('.nawa-history-search-toggle')!.click(),
+  )
+  expect(document.activeElement).toBe(
+    document.querySelector('.nawa-history-panel input[type="search"]'),
+  )
   await openFilters()
   expect(
     [...document.querySelectorAll('.nawa-history-filter-menu [role="group"]')].map((group) =>

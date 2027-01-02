@@ -23,7 +23,7 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
   try {
     await expect(page.locator('html')).toHaveAttribute('lang', 'en-US')
     expect(await page.evaluate(() => window.aiOffice.getLanguage())).toBe('en')
-    await page.getByTestId('shell-destination-files').click()
+    await page.getByTestId('shell-destination-recent').click()
     const fileSelectors = ['.nawa-files-header-actions', '.nawa-files-tree-view']
     const originalFileLayout = await Promise.all(
       fileSelectors.map((selector) => page.locator(selector).boundingBox()),
@@ -109,10 +109,7 @@ test('offers shipped languages and mirrors Arabic interface layout when switchin
         )
         .toBe(next)
       await closeSettingsPage(launched, settingsPage)
-      await expect(page.getByTestId('shell-destination-files')).toHaveAttribute(
-        'aria-expanded',
-        'true',
-      )
+      await expect(page.getByTestId('shell-destination-recent')).toBeVisible()
       await expect(page.locator('.ex-files-screen')).toBeVisible()
       await expect(page.locator('.ex-new-button, .ex-file-list')).toHaveCount(0)
       const addButton = (await page.getByTestId('shell-files-add').boundingBox())!
@@ -171,7 +168,7 @@ test('Arabic navigation expands toward the left and resizes from the sidebar edg
   })
   const { page } = launched
   try {
-    await page.getByTestId('shell-destination-files').click()
+    await page.getByTestId('shell-destination-recent').click()
     const nav = page.locator('#shell-section-panel')
     const reports = nav.getByRole('treeitem', { name: 'Reports', exact: true })
     await expect(reports).toHaveAttribute('aria-expanded', 'false')

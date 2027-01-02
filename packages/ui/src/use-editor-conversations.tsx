@@ -1,3 +1,6 @@
+import { visibleAnswer } from '@nawa/agent-core'
+import { useConversationActions } from './conversation-actions'
+import { chatLabel, chatError } from './chat-feedback'
 import { FluentIcon } from './fluent-icons'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -5,8 +8,8 @@ import type { Lang } from '@nawa/i18n'
 import { ConversationMemory, isMemoryTool, type MemoryEntry } from '@nawa/agent-core'
 import { ChatMessageActions, CHAT_LABELS } from './ChatMessageActions'
 import { AnchoredMenu, AnchoredPopover } from './AnchoredMenu'
-import { SourceStatusMenu, SOURCE_LABELS } from './SourceStatusDetails'
-import { ChatComposerMenu } from './ChatComposerMenu'
+import { SOURCE_LABELS } from './SourceStatusDetails'
+import { ChatMenuSection } from './ChatOptionsMenu'
 import { ChatBranchMenu } from './ChatBranchMenu'
 import {
   freshEditorDraftContext,
@@ -146,7 +149,9 @@ export function useEditorConversations<T extends Message>(args: {
     [query, setQuery] = useState('')
   const historyMenuAnchor = useRef<HTMLDivElement>(null)
   const [saving, setSaving] = useState(false)
-  const [sourceNotice, setSourceNotice] = useState('Source status unchecked')
+  const [sourceState, setSourceState] = useState<
+    'unchecked' | 'current' | 'unavailable' | 'changed'
+  >('unchecked')
   const bindSourceGuard = (loop: Loop | null) => {
     const boundSourceKey = latest.current.getKey()
     loop?.setConversationMemory?.(() => {
@@ -239,7 +244,9 @@ export function useEditorConversations<T extends Message>(args: {
           : status.availability !== 'available'
             ? 'Saved source unavailable; using the loaded editor buffer. Earlier answers may describe an older version.'
             : `Saved source verified at ${new Date(status.checkedAt).toLocaleString()}. Prepared search and analysis use saved bytes; document tools use the live editor buffer.`
-        setSourceNotice(description)
+        setSourceState(
+          !status ? 'unchecked' : status.availability === 'available' ? 'current' : 'unavailable',
+        )
         return {
           revision: status
             ? `${status.sourceId}:${status.availability}:${status.revision}`
@@ -252,10 +259,7 @@ export function useEditorConversations<T extends Message>(args: {
       observed: (revision, changed) => {
         const chat = working.current?.chats.find((chat) => chat.id === working.current?.active)
         if (chat) chat.sourceRevision = revision
-        if (changed)
-          setSourceNotice(
-            'Source changed or earlier history is unchecked. Current document reads will supply the answer; the saved transcript remains available.',
-          )
+        if (changed) setSourceState('changed')
       },
     })
   }
@@ -522,6 +526,7 @@ export function useEditorConversations<T extends Message>(args: {
             throw new Error('Invalid saved messages.')
           version.messages = version.messages.map((message) => ({
             ...message,
+            text: message.role === 'assistant' ? visibleAnswer(message.text) : message.text,
             // Derived maps require live source references and never restore from a journal.
             mindmap: undefined,
             streaming: false,
@@ -698,7 +703,7 @@ export function useEditorConversations<T extends Message>(args: {
       id = newId()
     const answer = latest.current.messages
       .slice(start + 1, turnEnd(latest.current.messages, start))
-      .filter((message) => message.role === 'assistant')
+      .filter((message) => message.role === 'assistant' && !message.error && !message.isError)
       .map((message) => message.text)
       .join('\n\n')
     const hasChanges = latest.current.messages
@@ -811,7 +816,7 @@ export function useEditorConversations<T extends Message>(args: {
       <ChatMessageActions
         key={index}
         renderMessage={renderMessage}
-        text={message.text}
+        text={message.isError ? '' : message.text}
         skills={message.skills}
         lang={args.lang}
         disabled={args.busy || archived}
@@ -913,6 +918,24 @@ export function useEditorConversations<T extends Message>(args: {
   const active = session?.chats.find((chat) => chat.id === session.active),
     version = active?.versions.find((item) => item.id === active.active)
   const archived = !!active?.archived
+  const chatActions = useConversationActions({
+    lang: args.lang,
+    pinKey: 'editor:' + active?.id,
+    title: active?.title ?? '',
+    archived,
+    disabled: args.busy,
+    rename: (title) =>
+      active && attempt(() => updateChat(active.id, (item) => ({ ...item, title }))),
+    archive: () =>
+      active &&
+      attempt(() => updateChat(active.id, (item) => ({ ...item, archived: !item.archived }))),
+    trash: () =>
+      active &&
+      attempt(() => {
+        updateChat(active.id, (item) => ({ ...item, trashed: true }))
+        setDeleted(active.id)
+      }),
+  })
   const conversationMenu = open ? (
     <AnchoredPopover
       className="chat-history-panel"
@@ -973,6 +996,11 @@ export function useEditorConversations<T extends Message>(args: {
               .toLocaleLowerCase()
               .includes(query.toLocaleLowerCase()),
         )
+        .sort(
+          (a, b) =>
+            Number(chatActions.pins.has('editor:' + b.id)) -
+            Number(chatActions.pins.has('editor:' + a.id)),
+        )
         .map((chat) => (
           <div className="chat-history-row" key={chat.id}>
             <div className="chat-history-row-heading">
@@ -989,6 +1017,7 @@ export function useEditorConversations<T extends Message>(args: {
                 }
                 title={chat.title}
               >
+                {chatActions.pins.has('editor:' + chat.id) && '★ '}
                 {chat.title}
               </button>
               <div className="chat-history-actions-anchor">
@@ -1100,7 +1129,6 @@ export function useEditorConversations<T extends Message>(args: {
                               chat.title,
                               chat.versions.find((item) => item.id === chat.active)!.messages,
                               'md',
-                              chat,
                             )
                           }}
                         >
@@ -1116,12 +1144,28 @@ export function useEditorConversations<T extends Message>(args: {
                               chat.title,
                               chat.versions.find((item) => item.id === chat.active)!.messages,
                               'json',
-                              chat,
                             )
                           }}
                         >
                           <HistoryIcon kind="json" />
                           {labels.exportJson}
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setActionsOpenId(null)
+                            if (window.confirm(chatLabel(args.lang, 'confirm')))
+                              exportConversation(
+                                chat.title,
+                                chat.versions.find((item) => item.id === chat.active)!.messages,
+                                'archive',
+                                chat,
+                              )
+                          }}
+                        >
+                          <HistoryIcon kind="json" />
+                          {chatLabel(args.lang, 'archive')}
                         </button>
                       </>
                     )}
@@ -1194,19 +1238,43 @@ export function useEditorConversations<T extends Message>(args: {
         : args.lang === 'ja'
           ? 'ローカルに保存済み'
           : 'Saved locally'
+  const changes = fileChanges(session)
   const options = (
-    <button
-      type="button"
-      role="menuitem"
-      className="nawa-chat-export"
-      aria-label={labels.export}
-      title={labels.export}
-      data-tip={labels.export}
-      onClick={() => exportConversation(active?.title ?? labels.newChat, args.messages, 'md')}
-    >
-      <FluentIcon name="ArrowDownload" size={16} />
-      {labels.export}
-    </button>
+    <>
+      {active && chatActions.menuItems}
+      {changes.length > 0 && (
+        <ChatMenuSection label={labels.fileChanges}>
+          <ul>
+            {changes.map((action) => (
+              <li key={action.id}>{action.summary}</li>
+            ))}
+          </ul>
+        </ChatMenuSection>
+      )}
+      {active && (
+        <ChatBranchMenu
+          inOptions
+          lang={args.lang}
+          versions={active.versions}
+          activeId={active.active}
+          disabled={args.busy || archived}
+          onSelect={(id) => attempt(() => switchChat(active.id, id))}
+        />
+      )}
+
+      <button
+        type="button"
+        role="menuitem"
+        className="nawa-chat-export"
+        aria-label={labels.export}
+        title={labels.export}
+        data-tip={labels.export}
+        onClick={() => exportConversation(active?.title ?? labels.newChat, args.messages, 'md')}
+      >
+        <FluentIcon name="ArrowDownload" size={16} />
+        {labels.export}
+      </button>
+    </>
   )
   const headerActions = (
     <div className="editor-chat-header-tools">
@@ -1235,41 +1303,21 @@ export function useEditorConversations<T extends Message>(args: {
       </span>
     </div>
   )
-  const changes = fileChanges(session)
   const sources = (
-    <div className="chat-composer-sources">
-      {changes.length > 0 && (
-        <ChatComposerMenu
-          lang={args.lang}
-          label={labels.fileChanges}
-          summary={`${labels.fileChanges} · ${changes.length}`}
-          className="chat-composer-file-changes"
-          panelClassName="chat-source-status-body chat-file-changes-menu"
-          icon={<FluentIcon name="DocumentText" size={14} />}
-        >
-          <ul>
-            {changes.map((action) => (
-              <li key={action.id}>{action.summary}</li>
-            ))}
-          </ul>
-        </ChatComposerMenu>
-      )}
-      {active && (
-        <ChatBranchMenu
-          lang={args.lang}
-          versions={active.versions}
-          activeId={active.active}
-          disabled={args.busy || archived}
-          onSelect={(id) => attempt(() => switchChat(active.id, id))}
-        />
-      )}
-      <SourceStatusMenu lang={args.lang} summary={SOURCE_LABELS[args.lang].sources}>
-        <p role="status">{sourceNotice}</p>
-      </SourceStatusMenu>
-    </div>
+    <p role="status">
+      {
+        {
+          en: 'This chat uses the open document.',
+          ja: 'このチャットは開いている文書を使用します。',
+          ar: 'تستخدم هذه المحادثة المستند المفتوح.',
+        }[args.lang]
+      }{' '}
+      {SOURCE_LABELS[args.lang].saved} · {SOURCE_LABELS[args.lang][sourceState]}
+    </p>
   )
   const toolbar = (
     <>
+      {chatActions.prompt}
       {archived && (
         <div className="chat-session-toolbar" role="status">
           {labels.archived}{' '}
@@ -1308,7 +1356,7 @@ export function useEditorConversations<T extends Message>(args: {
       )}
       {error && (
         <p className="chat-message-edit" role="alert">
-          {error}{' '}
+          {chatError(args.lang, error, 'save')}{' '}
           <button
             type="button"
             onClick={() =>

@@ -18,7 +18,7 @@ const trace = (): DirectoryActivity => ({
   steps: [],
   omitted: 0,
 })
-it('retains skipped preparation in diagnostics and keeps failures in the visible timeline', () => {
+it('keeps internal preparation in diagnostics and user operations in the timeline', () => {
   let value = trace()
   for (const status of ['skipped', 'failed', 'completed'] as const)
     value = startActivityStep(value, {
@@ -39,9 +39,9 @@ it('retains skipped preparation in diagnostics and keeps failures in the visible
     summary: 'read',
     targets: [],
   })
-  expect(activitySteps(value).visible.map((step) => step.status)).toEqual(['failed', 'completed'])
+  expect(activitySteps(value).visible.map((step) => step.status)).toEqual(['completed'])
   expect(activitySteps(value).skipped.map((step) => step.status)).toEqual(['skipped'])
-  expect(activitySteps(value).diagnostic.map((step) => step.id)).toEqual(['completed'])
+  expect(activitySteps(value).diagnostic.map((step) => step.id)).toEqual(['failed', 'completed'])
   expect(value.steps).toHaveLength(4)
 })
 it('keeps a bounded timeline and records failed, completed and interrupted steps', () => {

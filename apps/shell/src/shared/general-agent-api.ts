@@ -16,6 +16,7 @@ export const GENERAL_AGENT_CHANNEL = 'nawa:general-agent:v1'
 export const GENERAL_AGENT_CHANGED = 'nawa:general-agent:changed'
 
 export interface AgentChatSummary {
+  specialistId?: string | null
   builtinRole?: 'computer' | null
   specialistName?: string | null
   id: string
@@ -27,7 +28,11 @@ export interface AgentChatSummary {
   trashedAt?: number | null
   runState?: 'running' | 'waiting' | 'saving' | 'save-failed'
 }
+export type AgentHistoryScope =
+  { kind: 'general' } | { kind: 'computer' } | { kind: 'specialist'; id?: string; name: string }
+
 export interface AgentHistoryQuery {
+  agent?: AgentHistoryScope
   view?: 'active' | 'archived' | 'trash'
   folder?: string | null
   query?: string
@@ -38,7 +43,42 @@ export interface AgentHistoryList {
   conversations: AgentChatSummary[]
   total: number
 }
+export interface AgentInference {
+  api: string
+  model: string
+  workerInitMs: number
+  session: 'restored' | 'history' | 'new'
+  contextWindow: number
+  estimatedInputTokens: number
+  estimatedSystemTokens: number
+  estimatedToolTokens: number
+  inputTokens?: number
+  outputTokens?: number
+  reasoningTokens?: number
+  cacheReadTokens?: number
+  cacheWriteTokens?: number
+  contextPercent: number
+  durationMs: number
+  responseHeadersMs?: number
+  firstTokenMs?: number
+  firstTextMs?: number
+  outputTokensPerSecond?: number
+  stopReason: string
+  request?: {
+    bytes: number
+    roles: Record<string, number>
+    tools: number
+    toolNames?: string[]
+    maxOutputTokens: number
+    thinkingDisabled?: boolean
+    stream?: boolean
+    temperature?: number
+  }
+  compactions?: { reason: string; durationMs: number; succeeded: boolean; willRetry: boolean }[]
+}
+
 export interface AgentEntryActivity {
+  inference?: AgentInference
   checkpoint?: TaskCheckpoint
   verification?: { status: 'passed' | 'failed' | 'declined' | 'cancelled'; attempts: number }
   computerGrant?: 'granted' | 'reused'
@@ -232,7 +272,7 @@ export interface GeneralAgentApi {
   setMcpAutoLaunch(name: string, enabled: boolean): Promise<LocalMcpStatus[]>
   list(): Promise<AgentChatSummary[]>
   query(input?: AgentHistoryQuery): Promise<AgentHistoryList>
-  listFolders(input?: Pick<AgentHistoryQuery, 'view'>): Promise<string[]>
+  listFolders(input?: Pick<AgentHistoryQuery, 'view' | 'agent'>): Promise<string[]>
   rename(id: string, title: string): Promise<void>
   archive(id: string, archived: boolean): Promise<void>
   delete(id: string): Promise<void>

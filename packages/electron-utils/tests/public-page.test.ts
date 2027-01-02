@@ -25,6 +25,15 @@ let base: string
 let releaseResponse: (() => void) | undefined
 beforeAll(async () => {
   server = createServer((req, res) => {
+    if (req.url === '/navigation' || req.url === '/directory') {
+      const menu = '<nav><a href="/menu">Menu</a></nav>'
+      const main =
+        '<div role="navigation">Skip</div><main><h1>Observation</h1><time>Noon</time><a href="/data">Data</a></main>'
+      res
+        .writeHead(200, { 'Content-Type': 'text/html' })
+        .end(menu + (req.url === '/navigation' ? main : ''))
+      return
+    }
     if (req.url === '/host') {
       res.writeHead(200, { 'Content-Type': 'text/plain' }).end(req.headers.host)
       return
@@ -131,4 +140,12 @@ it('aborts while reading the response body', async () => {
   await received
   controller.abort()
   await stopped
+})
+
+it('removes navigation before budgeting text and links, with a directory fallback', async () => {
+  const page = await fetchPublicPage(base + '/navigation', 16)
+  expect(page.text).toContain('Observation')
+  expect(page.text).not.toMatch(/Skip|Menu/)
+  expect(page.links).toEqual([{ title: 'Data', url: base + '/data' }])
+  expect((await fetchPublicPage(base + '/directory')).text).toBe('Menu')
 })

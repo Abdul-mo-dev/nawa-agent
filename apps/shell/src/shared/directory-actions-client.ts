@@ -7,7 +7,8 @@ export function createDirectoryActionsClient(
   return {
     analytics: (run, action, payload) => invoke('analytics', run, action, payload),
     searchContents: (run, query, paths) => invoke('searchContents', run, query, paths),
-    readFile: (run, path, offset, maxChars) => invoke('readFile', run, path, offset, maxChars),
+    readFile: (run, path, offset, maxChars, location) =>
+      invoke('readFile', run, path, offset, maxChars, location),
     validateEvidence: (run) => invoke('validateEvidence', run),
     restoreEvidence: (run, requests) => invoke('restoreEvidence', run, requests),
     checkCitation: (path, sourceHash) => invoke('checkCitation', path, sourceHash),

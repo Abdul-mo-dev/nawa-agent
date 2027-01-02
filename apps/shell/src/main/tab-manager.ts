@@ -77,9 +77,8 @@ export class TabManager {
   private readonly bleedWcIds = new Set<number>()
   /** tabs mid unsaved-changes prompt, so a second close click doesn't stack dialogs */
   private readonly closingIds = new Set<string>()
-  /** views whose HTML-fullscreen listeners are installed: a view that leaves
-   *  for a detached window and docks back must not get a second pair */
-  private readonly fullScreenTracked = new WeakSet<WebContentsView>()
+  /** A detached view keeps its load and fullscreen listeners when docked again. */
+  private readonly trackedViews = new WeakSet<WebContentsView>()
   /** Sheets renderer mounted ahead of the next open: parsing its bundle and
    *  booting Univer is the bulk of a workbook's open time, and the shell hands
    *  the path over after mount anyway. */
@@ -161,7 +160,12 @@ export class TabManager {
     if (active?.view && this.bleedWcIds.has(active.view.webContents.id)) {
       return { x: 0, y: 0, width, height }
     }
-    return explorerBounds(width, height, this.explorerLayout)
+    return explorerBounds(
+      width,
+      height,
+      this.explorerLayout,
+      this.shellWindow.webContents.zoomFactor,
+    )
   }
 
   /** Grow/restore a tab view over the tab strip on request (slides show fullscreen) */
@@ -171,16 +175,22 @@ export class TabManager {
     this.layout()
   }
 
-  /**
-   * When a tab's page enters HTML fullscreen (the slides slideshow calls requestFullscreen),
-   * grow its view over the tab strip so nothing of the shell chrome shows;
-   * restore the normal bounds on leave.
-   */
-  private trackHtmlFullScreen(view: WebContentsView): void {
-    if (this.fullScreenTracked.has(view)) return
-    this.fullScreenTracked.add(view)
+  // Each editor is a separate renderer. Scale its UI without changing the document's own zoom.
+  private syncWindowZoom(view: WebContentsView): void {
+    if (view.webContents.isDestroyed()) return
+    const factor = this.shellWindow.webContents.zoomFactor
+    if (view.webContents.zoomFactor !== factor) view.webContents.zoomFactor = factor
+  }
+
+  private trackView(view: WebContentsView): void {
+    if (this.trackedViews.has(view)) return
+    this.trackedViews.add(view)
     // resolved at event time: the same view gets a fresh id every time it docks
     const currentId = () => this.tabs.find((t) => t.view === view)?.id
+    view.webContents.on('did-finish-load', () => {
+      if (!this.shellWindow.isDestroyed() && currentId() === this.activeId)
+        this.syncWindowZoom(view)
+    })
     view.webContents.on('enter-html-full-screen', () => {
       const id = currentId()
       if (id === undefined) return
@@ -200,6 +210,7 @@ export class TabManager {
     if (this.shellWindow.isDestroyed()) return
     const active = this.tabs.find((t) => t.id === this.activeId)
     if (active?.view) {
+      this.syncWindowZoom(active.view)
       active.view.setBounds(this.contentBounds())
       active.view.setVisible(!this.explorerLayout.suspended)
     }
@@ -298,6 +309,7 @@ export class TabManager {
       return existing.id
     }
     const view = createHelpView()
+    this.trackView(view)
     const id = `t${this.nextId++}`
     this.shellWindow.contentView.addChildView(view)
     view.setVisible(false)
@@ -347,7 +359,7 @@ export class TabManager {
       this.shellWindow.contentView.addChildView(view)
       view.setVisible(false)
     }
-    this.trackHtmlFullScreen(view)
+    this.trackView(view)
     this.tabs.push({
       id,
       kind,
@@ -365,7 +377,7 @@ export class TabManager {
     const id = `t${this.nextId++}`
     this.shellWindow.contentView.addChildView(view)
     view.setVisible(false)
-    this.trackHtmlFullScreen(view)
+    this.trackView(view)
     this.tabs.push({
       id,
       kind: 'html',
@@ -389,7 +401,10 @@ export class TabManager {
     const target = this.tabs.find((t) => t.id === id)
     if (!target) return
     for (const t of this.tabs) t.view?.setVisible(t.id === id && !this.explorerLayout.suspended)
-    if (target.view) target.view.setBounds(this.contentBounds())
+    if (target.view) {
+      this.syncWindowZoom(target.view)
+      target.view.setBounds(this.contentBounds())
+    }
     this.activeId = id
     if (target.kind === 'sheets') this.scheduleSpareSheetsView(3000)
     else this.discardSpareSheetsView()
@@ -650,7 +665,7 @@ export class TabManager {
     const { view } = record
     this.shellWindow.contentView.addChildView(view)
     view.setVisible(false)
-    this.trackHtmlFullScreen(view)
+    this.trackView(view)
     const slot =
       index === undefined || !Number.isFinite(index)
         ? this.tabs.length

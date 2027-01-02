@@ -1,3 +1,4 @@
+import { logChatFailure } from './chat-diagnostics'
 import { FluentIcon } from './fluent-icons'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { Lang } from '@nawa/i18n'
@@ -112,7 +113,7 @@ export function ChatSkillChips({
   return (
     <div className="chat-skill-chips" aria-label={t.title}>
       {ids.map((id) => {
-        const name = names.get(id) ?? id
+        const name = names.get(id) ?? t.title
         return (
           <span className="chat-skill-chip" key={id}>
             <span title={name}>
@@ -138,20 +139,19 @@ export function ChatSkillsMenu({
   draft,
   lang,
   disabled = false,
-  embedded = false,
+  panel = 'editor',
+  managing = false,
 }: {
   draft: ChatSkillsDraft
   lang: Lang
   disabled?: boolean
-  /** Render inside an existing task-options popover instead of adding a nested trigger. */
-  embedded?: boolean
+  panel?: 'agent' | 'editor'
+  managing?: boolean
 }): ReactNode {
   const t = chatSkillsLabels(lang)
   const [entries, setEntries] = useState<ChatSkillSummary[] | null>(null)
   const [deleted, setDeleted] = useState<ChatSkillRemoval[]>([])
   const [query, setQuery] = useState('')
-  const [office, setOffice] = useState(false)
-  const [managing, setManaging] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<ChatSkillSummary | null>(null)
   const [working, setWorking] = useState(false)
   const workingRef = useRef(false)
@@ -188,16 +188,23 @@ export function ChatSkillsMenu({
         }
       } catch (reason) {
         if (version === generation.current && alive.current) {
-          setError(reason instanceof Error ? reason.message : String(reason))
+          logChatFailure(panel, reason)
+          setError(
+            {
+              en: 'Could not load skills.',
+              ja: 'スキルを読み込めませんでした。',
+              ar: 'تعذّر تحميل المهارات.',
+            }[lang],
+          )
           setEntries((previous) => previous ?? [])
         }
       }
     },
-    [api, managing],
+    [api, managing, lang, panel],
   )
   useEffect(() => {
-    if (embedded && draft.available) void refresh()
-  }, [embedded, draft.available, refresh])
+    if (managing && draft.available) void refresh()
+  }, [managing, draft.available, refresh])
   const action = async (run: () => Promise<void>) => {
     if (workingRef.current || disabled) return
     workingRef.current = true
@@ -215,36 +222,10 @@ export function ChatSkillsMenu({
       if (alive.current) setWorking(false)
     }
   }
-  const manage = (next: boolean) => {
-    setManaging(next)
-    setPendingDelete(null)
-    setQuery('')
-    setError('')
-    setStatus('')
-    void refresh(next)
-    requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }))
-  }
   if (!draft.available) return null
-  const shown = entries?.filter(
-    (entry) =>
-      (managing || !office || entry.relevant) &&
-      `${entry.name} ${entry.description}`.toLowerCase().includes(query.trim().toLowerCase()),
+  const shown = entries?.filter((entry) =>
+    `${entry.name} ${entry.description}`.toLowerCase().includes(query.trim().toLowerCase()),
   )
-  const requirements = (entry: ChatSkillSummary) =>
-    entry.requirements && (
-      <span className="chat-skills-requirements">
-        {!!entry.requirements.tools.length && (
-          <small>
-            {t.tools}: <bdi>{entry.requirements.tools.join(', ')}</bdi>
-          </small>
-        )}
-        {!!entry.requirements.mcp.length && (
-          <small>
-            {t.mcp}: <bdi>{entry.requirements.mcp.join(', ')}</bdi>
-          </small>
-        )}
-      </span>
-    )
   const content = (
     <div
       onKeyDown={(event) => {
@@ -317,22 +298,15 @@ export function ChatSkillsMenu({
         </section>
       ) : (
         <>
-          <input
-            className="chat-skills-search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            aria-label={t.search}
-            placeholder={t.search}
-          />
-          {!managing && (
-            <button
-              type="button"
-              className="chat-skills-filter"
-              aria-pressed={office}
-              onClick={() => setOffice((value) => !value)}
-            >
-              {t.office}
-            </button>
+          {(managing || (entries?.length ?? 0) > 8 || !!query) && (
+            <input
+              type="search"
+              className="chat-skills-search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              aria-label={t.search}
+              placeholder={t.search}
+            />
           )}
           {managing && (
             <div className="chat-skills-import">
@@ -408,8 +382,7 @@ export function ChatSkillsMenu({
                       <span>
                         <bdi>{entry.name}</bdi>
                       </span>
-                      <small>{entry.description}</small>
-                      {requirements(entry)}
+                      {draft.selected.includes(entry.id) && <span aria-hidden="true">✓</span>}
                     </button>
                   )}
                 </div>
@@ -454,14 +427,6 @@ export function ChatSkillsMenu({
                   ))}
                 </section>
               )}
-              <button
-                type="button"
-                className="chat-skills-filter"
-                disabled={working}
-                onClick={() => manage(false)}
-              >
-                {t.back}
-              </button>
             </>
           ) : (
             <>
@@ -470,20 +435,13 @@ export function ChatSkillsMenu({
                   {t.limit}
                 </p>
               )}
-              <p className="chat-skills-hint">{t.hint}</p>
-              {shown?.some((entry) => entry.requirements) && (
-                <p className="chat-skills-hint">{t.requirementsHint}</p>
-              )}
-              <button type="button" className="chat-skills-filter" onClick={() => manage(true)}>
-                {t.manage}
-              </button>
             </>
           )}
         </>
       )}
     </div>
   )
-  if (embedded) return <div className="chat-skills-menu is-embedded">{content}</div>
+  if (managing) return <div className="chat-skills-menu is-embedded">{content}</div>
   return (
     <ChatComposerMenu
       lang={lang}
@@ -493,12 +451,12 @@ export function ChatSkillsMenu({
       className="chat-skills-control"
       panelClassName="chat-skills-menu"
       onOpen={() => {
-        setManaging(false)
+        setQuery('')
         setPendingDelete(null)
         setStatus('')
         void refresh(false)
       }}
-      icon={<FluentIcon name="DocumentText" size={16} />}
+      icon={<FluentIcon name="Sparkle" size={16} />}
     >
       {content}
     </ChatComposerMenu>

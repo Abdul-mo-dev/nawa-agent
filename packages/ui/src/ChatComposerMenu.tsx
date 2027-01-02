@@ -71,19 +71,23 @@ export function ChatComposerMenu({
         )}
         <FluentIcon name={placement === 'above' ? 'ChevronUp' : 'ChevronDown'} size={12} />
       </button>
-      <AnchoredPopover
-        id={menuId}
-        open={open}
-        anchor={trigger.current}
-        role={role}
-        label={label}
-        className={`chat-composer-menu-panel ${panelClassName}`}
-        placement={placement}
-        heightLimit={(height) => Math.min(height - 16, 360)}
-        onClose={close}
-      >
-        <div dir={htmlDir(lang)}>{typeof children === 'function' ? children(close) : children}</div>
-      </AnchoredPopover>
+      {open && (
+        <AnchoredPopover
+          id={menuId}
+          open={open}
+          anchor={trigger.current}
+          role={role}
+          label={label}
+          className={`chat-composer-menu-panel ${panelClassName}`}
+          placement={placement}
+          heightLimit={(height) => Math.min(height - 16, 360)}
+          onClose={close}
+        >
+          <div dir={htmlDir(lang)}>
+            {typeof children === 'function' ? children(close) : children}
+          </div>
+        </AnchoredPopover>
+      )}
     </div>
   )
 }

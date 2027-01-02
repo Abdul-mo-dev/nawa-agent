@@ -1,14 +1,16 @@
+import { logChatFailure } from '@nawa/ui'
+import { chatError } from '@nawa/ui/chat-feedback'
 import {
   FluentIcon,
   ChatToolActivity,
   ChatScrollArea,
-  ChatComposerToolbar,
+  ChatContextMenu,
   useChatScroll,
 } from '@nawa/ui'
 import { insertMindMapPicture } from './mind-map-insert'
 import { MindMapCard } from '@nawa/ui'
 import type { MindMapTreeNode } from '@nawa/agent-core'
-import { useChatSkills, ChatSkillsMenu, ChatSkillChips } from '@nawa/ui'
+import { useChatSkills } from '@nawa/ui'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { AiPanelResizer } from '@nawa/ui'
 import { CHAT_LABELS, ChatPanelHeader, ChatNewButton } from '@nawa/ui'
@@ -25,12 +27,13 @@ import { ChatModelPicker } from '@nawa/ui'
 import {
   setRendererChatModel,
   getRendererChatModel,
+  getRendererReasoning,
   rendererAgentPolicyOf,
 } from '@nawa/ai-provider/browser'
 import '@nawa/ui/chat-model-picker.css'
 import { AiPanelSideButton, useAiPanelWidth } from '@nawa/ui'
 import { AiQueueStrip, AI_QUEUE_LABELS, useChatRunQueue } from '@nawa/ui'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Editor } from '@tiptap/core'
 import type { Block } from '@nawa/docx-engine'
 import {
@@ -85,7 +88,6 @@ import { useI18n, t as tModule, aiLangDirective, type StringKey } from '../i18n/
 import { createFileNav, Markdown } from '@nawa/ui'
 import { AiComposer, AiScopeQuote, AiTypingIndicator, type AiScopeQuoteData } from '@nawa/ui'
 import { NawaMark } from '../components/icons'
-import attachIcon from '../assets/attach-icon.png'
 import filePdfIcon from '../assets/file-pdf.png'
 import fileWordIcon from '../assets/file-word.png'
 import fileExcelIcon from '../assets/file-excel.png'
@@ -167,7 +169,6 @@ const EDIT_STARTER_PROMPTS: StringKey[] = [
 /** resizable panel width: persisted, clamped so neither pane collapses */
 const PANEL_WIDTH_KEY = 'docs-ai-panel-width'
 /** persisted UI preference: highlight AI edits in yellow and ask for confirmation */
-const TRACK_CHANGES_KEY = 'ai-docs-track-changes'
 
 /** Clipboard bitmap MIME → attachment extension (corresponds to ATTACHMENT_IMAGE_EXTS) */
 const PASTE_MIME_EXT: Record<string, string> = {
@@ -297,6 +298,7 @@ function SentAttachments({
 export const AI_REVISION_AUTHOR = 'AI Assistant'
 
 interface AiPanelProps {
+  trackChanges?: boolean
   editor: Editor
   blocks: Block[]
   settings: AiSettings
@@ -336,6 +338,7 @@ interface AiPanelProps {
 }
 
 export function AiPanel({
+  trackChanges = false,
   editor,
   blocks,
   settings,
@@ -406,9 +409,6 @@ export function AiPanel({
   const writerEpochRef = useRef(0)
   /** Past conversation restored from JSONL (read-only transcript, not fed to the model) */
   const [historicChat, setHistoricChat] = useState<ChatEntry[]>([])
-  const [trackChanges, setTrackChanges] = useState(
-    () => localStorage.getItem(TRACK_CHANGES_KEY) === '1',
-  )
   const [attachments, setAttachments] = useState<AttachmentMeta[]>([])
   const [attachNotice, setAttachNotice] = useState<string | null>(null)
 
@@ -530,7 +530,7 @@ export function AiPanel({
   notesAccessRef.current = notesAccess
 
   /** drop every aiChanged flag; silent = skip undo history (auto-accept path) */
-  const clearAiHighlights = (silent = false) => {
+  const clearAiHighlights = useCallback((silent = false) => {
     const view = editorRef.current.view
     let tr = view.state.tr
     let touched = false
@@ -546,7 +546,7 @@ export function AiPanel({
       // AI-pipeline housekeeping, not a user edit: keep the freshness baseline current
       markDocSeen(editorRef.current)
     }
-  }
+  }, [])
   /** instruction of the in-flight run */
   const instructionRef = useRef('')
   /** document state before the run's first edit — attached to the turn's final
@@ -916,6 +916,7 @@ export function AiPanel({
           }
         },
         onError: (error) => {
+          logChatFailure('editor', error)
           msgQueue.setPaused(true)
           setChat((prev) => {
             const next = [...prev]
@@ -924,7 +925,7 @@ export function AiPanel({
               next[next.length - 1] = {
                 ...last,
                 streaming: false,
-                error,
+                error: chatError(lang, error),
                 tools: last.tools?.filter((tl) => !tl.running),
                 snapshot: runSnapshotRef.current ?? undefined,
               }
@@ -1250,18 +1251,14 @@ export function AiPanel({
   const removeAttachment = (path: string) =>
     setAttachments((prev) => prev.filter((a) => a.path !== path))
 
-  const acceptChanges = () => {
-    applyRevisionsBy(editorRef.current, AI_REVISION_AUTHOR, 'accept')
-    clearAiHighlights()
-  }
-
-  const toggleTrackChanges = () => {
-    const next = !trackChanges
-    setTrackChanges(next)
-    localStorage.setItem(TRACK_CHANGES_KEY, next ? '1' : '0')
-    // switching off keeps nothing pending: accept whatever is still highlighted
-    if (!next) acceptChanges()
-  }
+  const wasTracking = useRef(trackChanges)
+  useEffect(() => {
+    if (wasTracking.current && !trackChanges) {
+      applyRevisionsBy(editorRef.current, AI_REVISION_AUTHOR, 'accept')
+      clearAiHighlights()
+    }
+    wasTracking.current = trackChanges
+  }, [trackChanges, clearAiHighlights])
 
   const rollback = (entryIdx: number, snapshot: PmNode) => {
     editor
@@ -1282,13 +1279,15 @@ export function AiPanel({
     getDraftContext: () => ({
       version: 1,
       modelId: getRendererChatModel(),
+      reasoning: getRendererReasoning(),
       skills: chatSkills.capture(),
       attachments,
     }),
     restoreDraftContext: (context) => {
       chatSkills.restore(context?.skills ?? [])
       setAttachments([...(context?.attachments ?? [])])
-      if (context?.modelId !== undefined) setRendererChatModel(context.modelId)
+      if (context?.modelId !== undefined)
+        setRendererChatModel(context.modelId, context.reasoning ?? 'default')
     },
     busy,
     lang,
@@ -1373,6 +1372,31 @@ export function AiPanel({
       <ChatPanelHeader
         lang={lang}
         leadingControl={<span className="nawa-chat-title">{CHAT_LABELS[lang].fileChat}</span>}
+        controls={
+          <>
+            <ChatContextMenu
+              lang={lang}
+              placement="below"
+              sources={chatManagement.sources}
+              onAttach={pickAttachments}
+              disabled={busy || chatManagement.archived}
+            />
+            <ChatModelPicker
+              lang={lang}
+              onOpenSettings={window.desktop?.openAiModelSettings}
+              loadSettings={loadChatModelSettings}
+              onChange={(id, effort) => {
+                setRendererChatModel(id, effort)
+                chatManagement.draftContextChanged()
+              }}
+              initialId={getRendererChatModel()}
+              reasoning={getRendererReasoning()}
+              disabled={busy || chatManagement.archived}
+              compact
+              placement="below"
+            />
+          </>
+        }
         newChatControl={<ChatNewButton lang={lang} onClick={newChat} disabled={busy} />}
         disabled={busy}
         options={
@@ -1529,7 +1553,9 @@ export function AiPanel({
                 />
               )}
               {entry.error && (
-                <div className="ai-msg-error">{t('aiErrorPrefix', { error: entry.error })}</div>
+                <div role="alert" className="ai-msg-error">
+                  {t('aiErrorPrefix', { error: chatError(lang, entry.error) })}
+                </div>
               )}
 
               {showToolbar && (
@@ -1598,39 +1624,7 @@ export function AiPanel({
           onSend={sendQueue}
           onFocus={(qid) => onQueueFocus?.(qid)}
         />
-        <ChatComposerToolbar
-          trailingControl={
-            <ChatModelPicker
-              lang={lang}
-              onOpenSettings={window.desktop?.openAiModelSettings}
-              loadSettings={loadChatModelSettings}
-              onChange={(id) => {
-                setRendererChatModel(id)
-                chatManagement.draftContextChanged()
-              }}
-              initialId={getRendererChatModel()}
-              disabled={busy}
-              compact
-            />
-          }
-        >
-          <div className="ai-composer-tools">
-            <button
-              className={`ai-track-btn${trackChanges ? ' on' : ''}`}
-              aria-pressed={trackChanges}
-              onClick={toggleTrackChanges}
-              data-tip={trackChanges ? t('aiTrackOnTitle') : t('aiTrackOffTitle')}
-            >
-              <span className="ai-track-dot" aria-hidden />
-              <span className="ai-track-label">{t('aiTrackChanges')}</span>
-            </button>
-          </div>
-          {chatManagement.sources}
-          {chatSkills.available && <ChatSkillsMenu draft={chatSkills} lang={lang} />}
-        </ChatComposerToolbar>
-        {chatSkills.available && (
-          <ChatSkillChips ids={chatSkills.selected} lang={lang} onRemove={chatSkills.toggle} />
-        )}
+
         <AiComposer
           layout="inline"
           queueStrip={
@@ -1746,18 +1740,6 @@ export function AiPanel({
           onSend={run}
           onStop={cancel}
           onPasteFiles={(files) => void onPasteFiles(files)}
-          footerStart={
-            <>
-              <button
-                className="ai-attach-btn"
-                onClick={pickAttachments}
-                data-tip={t('aiAttachTitle')}
-                aria-label={t('aiAttachTitle')}
-              >
-                <img src={attachIcon} alt="" aria-hidden />
-              </button>
-            </>
-          }
         />
       </div>
     </aside>
@@ -1776,9 +1758,10 @@ function RollbackButton({ disabled, onClick }: { disabled: boolean; onClick: () 
 }
 
 function ToolChipList({ tools }: { tools: ToolActivity[] }) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   return (
     <ChatToolActivity
+      lang={lang}
       tools={tools}
       workingLabel={t('aiGroupWorking')}
       completedLabel={t('aiWorkedSteps', { n: tools.length })}

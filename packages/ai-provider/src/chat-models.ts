@@ -1,4 +1,4 @@
-import type { AiProviderId, AiProviderConfig, AiSettings } from './types'
+import type { AiProviderId, AiProviderConfig, AiReasoningSelection, AiSettings } from './types'
 import { agentPolicyOf, normalizeModelPolicy, validateModelPolicy } from './model-policy'
 
 export interface AiChatModel {
@@ -106,9 +106,14 @@ export function validateChatModels(settings: AiSettings): string | null {
 }
 /** One editor per WebContentsView: these values are isolated between editor tabs. */
 let rendererModelId = ''
+let rendererReasoning: AiReasoningSelection = 'default'
 let rendererModels: Pick<AiSettings, 'chatModels' | 'defaultChatModelId'> | null = null
-export function setRendererChatModel(id: string): void {
+export function setRendererChatModel(id: string, reasoning?: AiReasoningSelection): void {
+  rendererReasoning = reasoning ?? (rendererModelId === id ? rendererReasoning : 'default')
   rendererModelId = id
+}
+export function getRendererReasoning(): AiReasoningSelection {
+  return rendererReasoning
 }
 export function getRendererChatModel(): string {
   return rendererModelId
@@ -121,10 +126,11 @@ export function rememberChatModels(settings: AiSettings): AiSettings {
   return settings
 }
 export function resolveRendererChatSettings(settings: AiSettings): AiSettings {
-  return applyChatModel(
+  const resolved = applyChatModel(
     rendererModels ? { ...settings, ...rendererModels } : settings,
     rendererModelId,
   )
+  return { ...resolved, selectedReasoning: rendererReasoning }
 }
 /** Match the resolved profile used by editor transports, including per-chat model selection. */
 export function rendererAgentPolicyOf(settings: AiSettings | null | undefined) {
@@ -137,6 +143,7 @@ export function chatModelSessionKey(settings: AiSettings): string {
   return JSON.stringify([
     settings.settingsRevision,
     settings.selectedChatModelId,
+    settings.selectedReasoning,
     settings.provider,
     settings.providers[settings.provider],
   ])

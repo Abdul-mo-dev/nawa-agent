@@ -206,17 +206,14 @@ describe('embedded Settings lifecycle', () => {
 })
 
 describe('native Settings window lifecycle', () => {
-  it('tracks caption theme changes until the native Settings window closes', async () => {
+  it('uses the hidden title bar without native caption overlay on Windows/Linux', async () => {
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
     const { controller } = fixture()
     await controller.open()
     const dialog = windows[0]
     expect(dialog.options.titleBarStyle).toBe('hidden')
-    expect(dialog.options.titleBarOverlay).toMatchObject({ height: 40 })
-    nativeTheme.shouldUseDarkColors = true
-    nativeTheme.emit('updated')
-    expect(dialog.setTitleBarOverlay).toHaveBeenCalledOnce()
-    expect(dialog.setTitleBarOverlay.mock.calls[0][0]).not.toEqual(dialog.options.titleBarOverlay)
+    expect(dialog.options).not.toHaveProperty('titleBarOverlay')
+    expect(dialog.setTitleBarOverlay).not.toHaveBeenCalled()
     dialog.destroy()
     expect(nativeTheme.listenerCount('updated')).toBe(0)
   })

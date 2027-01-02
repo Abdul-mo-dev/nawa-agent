@@ -533,9 +533,19 @@ export class AnalyticsService {
       },
       signal,
     )) as AnalyticsEnvelope
-    if (owner !== 0)
-      await this.options.onPrepared?.(folder, result.sources ?? []).catch(() => undefined)
-    return object(result.value).preparation as AnalyticsPreparationSummary
+    const summary = object(result.value).preparation as AnalyticsPreparationSummary
+    if (owner !== 0) {
+      try {
+        await this.options.onPrepared?.(folder, result.sources ?? [])
+      } catch (cause) {
+        summary.issues.push({
+          kind: 'refresh',
+          path: folder,
+          reason: 'Tables prepared. Automatic refresh registration failed. ' + String(cause),
+        })
+      }
+    }
+    return summary
   }
   /** Main-process only: pruning never becomes a model or renderer action. */
   async relocate(oldPath: string, newPath: string, directory: boolean): Promise<void> {

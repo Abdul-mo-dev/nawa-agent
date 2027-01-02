@@ -1,118 +1,158 @@
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { AnchoredPopover, SOURCE_LABELS } from '@nawa/ui'
+import { useContext, type ReactNode } from 'react'
+import { ChatContextMenu, contextLabels } from '@nawa/ui'
 import type { DirectorySelection } from '../../../application/ai/directory-selection'
 import { SourceStatusBar } from '../SourceStatus'
 import { Icon } from '../explorer/Icons'
-import { useSidebarText } from '../explorer/sidebar-i18n'
 import { useI18n } from '../locale'
 import { resourcePaths } from '../../../shared/resource-selection'
 import { PanelVisibility } from '../explorer/panel-state'
+
+interface Resources {
+  selection: DirectorySelection
+  disabled?: boolean | undefined
+  onSelectFiles?: (() => void) | undefined
+  onAddFolder?: (() => void) | undefined
+  folders?: readonly { name: string; path: string }[] | undefined
+  onChooseFolder?: ((path: string) => void) | undefined
+  onDetachFolder?: (() => void) | undefined
+  onRemoveContext?: ((path: string | null) => void) | undefined
+  contextNotice?: ReactNode | undefined
+}
+
+export function ContextChips({ selection, onDetachFolder, onRemoveContext, disabled }: Resources) {
+  const { lang } = useI18n()
+  const t = contextLabels[lang]
+  const paths = resourcePaths(selection)
+  if (!paths.length) return null
+  return (
+    <div className="chat-skill-chips nawa-context-chips" aria-label={t.manage}>
+      {paths.map((path) => {
+        const remove =
+          selection.opened === path
+            ? onDetachFolder
+            : onRemoveContext && (() => onRemoveContext(path))
+        const name = path.split(/[\\/]/).filter(Boolean).at(-1) || path
+        return (
+          <span className="chat-skill-chip" key={path} title={path}>
+            <Icon name={selection.files.includes(path) ? 'files' : 'folder'} size={14} />
+            <span>
+              <bdi>{name}</bdi>
+            </span>
+            {remove && (
+              <button
+                type="button"
+                disabled={disabled}
+                aria-label={t.remove + ' · ' + name}
+                onClick={remove}
+              >
+                ×
+              </button>
+            )}
+          </span>
+        )
+      })}
+    </div>
+  )
+}
 
 export function ChatResourceMenu({
   selection,
   disabled,
   onSelectFiles,
   onAddFolder,
-  contextActions,
+  folders,
+  onChooseFolder,
+  onDetachFolder,
+  onRemoveContext,
   contextNotice,
-}: {
-  selection: DirectorySelection
-  disabled?: boolean
-  onSelectFiles?: () => void
-  onAddFolder?: () => void
-  contextActions?: (close: () => void) => ReactNode
-  contextNotice?: ReactNode
-}) {
-  const { s } = useSidebarText()
+}: Resources) {
   const { lang } = useI18n()
+  const t = contextLabels[lang]
   const paths = resourcePaths(selection)
-  const [open, setOpen] = useState(false)
   const visible = useContext(PanelVisibility)
-  useEffect(() => {
-    if (!visible) setOpen(false)
-  }, [visible])
-  const anchor = useRef<HTMLButtonElement>(null)
-  const close = () => setOpen(false)
+  if (!visible) return null
   return (
     <SourceStatusBar
       paths={[...paths]}
       disabled={disabled}
-      renderMenu={({ summary, count, content }) => (
-        <div className="chat-composer-menu nawa-context-control">
-          <button
-            ref={anchor}
-            type="button"
-            className="chat-composer-menu-button nawa-composer-add"
-            aria-label={s('Chat context')}
-            aria-description={summary}
-            title={summary}
-            aria-expanded={open}
-            onClick={() => setOpen((value) => !value)}
-          >
-            <Icon name="plus" size={18} />
-            <span className="chat-menu-summary">{summary}</span>
-            <span className="chat-menu-count" aria-hidden="true">
-              {count}
-            </span>
-          </button>
-          {open && (
-            <AnchoredPopover
-              anchor={anchor.current}
-              className="chat-composer-menu-panel nawa-chat-context-menu"
-              label={s('Chat context')}
-              role="region"
-              placement="above"
-              align={lang === 'ar' ? 'right' : 'left'}
-              heightLimit={(height) => Math.min(height - 16, 420)}
-              onClose={close}
-            >
-              <div className="nawa-context-actions">
-                {onSelectFiles && (
+      renderMenu={({ summary, content }) => (
+        <ChatContextMenu
+          lang={lang}
+          placement="below"
+          description={t.add + ' · ' + summary}
+          sources={
+            paths.length || contextNotice
+              ? (close) => (
+                  <>
+                    {contextNotice}
+                    {onRemoveContext &&
+                      (selection.files.length + selection.directories.length > 0 ||
+                        (onDetachFolder && selection.opened)) && (
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => {
+                            close()
+                            onRemoveContext(null)
+                          }}
+                        >
+                          {t.clear}
+                        </button>
+                      )}
+                    {content(close)}
+                  </>
+                )
+              : null
+          }
+        >
+          {(close) => (
+            <>
+              {onAddFolder && (
+                <details>
+                  <summary>{t.workspace}</summary>
+                  {folders?.map(({ path, name }) => (
+                    <button
+                      key={path}
+                      type="button"
+                      disabled={disabled}
+                      title={path}
+                      aria-pressed={selection.opened === path}
+                      onClick={() => {
+                        close()
+                        onChooseFolder?.(path)
+                      }}
+                    >
+                      <Icon name="folder" size={16} />
+                      <bdi>{name}</bdi>
+                    </button>
+                  ))}
                   <button
                     type="button"
-                    className="set-btn"
-                    onClick={() => {
-                      close()
-                      onSelectFiles()
-                    }}
-                  >
-                    <Icon name="folder" size={16} />
-                    {s('Choose files in workspace')}
-                  </button>
-                )}
-                {onAddFolder && (
-                  <button
-                    type="button"
-                    className="set-btn"
+                    disabled={disabled}
                     onClick={() => {
                       close()
                       onAddFolder()
                     }}
                   >
-                    <Icon name="plus" size={16} />
-                    {s('Add / open folder')}
+                    {t.folder}
                   </button>
-                )}
-                {contextActions?.(close)}
-              </div>
-              {contextNotice}
-              {!!paths.length && (
-                <ul className="nawa-chat-context-files">
-                  {paths.map((path) => (
-                    <li key={path} dir="auto" title={path}>
-                      <Icon name={selection.files.includes(path) ? 'files' : 'folder'} size={15} />
-                      <span>{path.split(/[\\/]/).filter(Boolean).at(-1) || path}</span>
-                    </li>
-                  ))}
-                </ul>
+                </details>
               )}
-              <details className="nawa-context-details">
-                <summary>{SOURCE_LABELS[lang].details}</summary>
-                <div className="chat-source-status-body">{content(close)}</div>
-              </details>
-            </AnchoredPopover>
+              {onSelectFiles && (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => {
+                    close()
+                    onSelectFiles()
+                  }}
+                >
+                  {t.browse}
+                </button>
+              )}
+            </>
           )}
-        </div>
+        </ChatContextMenu>
       )}
     />
   )

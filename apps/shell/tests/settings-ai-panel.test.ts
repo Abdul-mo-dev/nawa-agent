@@ -83,10 +83,10 @@ describe('Settings AI panel preferences', () => {
       await Promise.resolve()
     })
 
-    const general = Array.from(host.querySelectorAll<HTMLButtonElement>('.set-nav-item')).find(
-      (button) => button.textContent?.includes('General'),
+    const chatAgents = Array.from(host.querySelectorAll<HTMLButtonElement>('.set-nav-item')).find(
+      (button) => button.textContent?.includes('Chat & Agents'),
     )
-    await click(general!)
+    await click(chatAgents!)
 
     const spellcheck = host.querySelector<HTMLButtonElement>(
       '.set-switch[aria-label="Spell check in AI chat"]',
@@ -145,10 +145,10 @@ describe('Settings AI panel preferences', () => {
       await Promise.resolve()
     })
 
-    const general = Array.from(host.querySelectorAll<HTMLButtonElement>('.set-nav-item')).find(
-      (button) => button.textContent?.includes('General'),
+    const chatAgents = Array.from(host.querySelectorAll<HTMLButtonElement>('.set-nav-item')).find(
+      (button) => button.textContent?.includes('Chat & Agents'),
     )
-    await click(general!)
+    await click(chatAgents!)
 
     const side = host.querySelector<HTMLButtonElement>('[aria-label="AI sidebar position"]')
     expect(side).not.toBeNull()
@@ -209,10 +209,10 @@ describe('Settings AI panel preferences', () => {
       )
       await Promise.resolve()
     })
-    const general = Array.from(host.querySelectorAll<HTMLButtonElement>('.set-nav-item')).find(
-      (button) => button.textContent?.includes('General'),
+    const chatAgents = Array.from(host.querySelectorAll<HTMLButtonElement>('.set-nav-item')).find(
+      (button) => button.textContent?.includes('Chat & Agents'),
     )
-    await click(general!)
+    await click(chatAgents!)
 
     const input = host.querySelector<HTMLInputElement>('.set-num-input')
     expect(input?.value).toBe('20')

@@ -157,6 +157,7 @@ export interface ConversationDraftApi {
 export interface ConversationHistoryApi extends ConversationDraftApi {
   initialize(legacy?: LegacyConversation[]): Promise<{ databasePath: string; imported: number }>
   list(input: {
+    workspaceOnly?: boolean
     folder?: string | null
     query?: string
     offset?: number
@@ -166,6 +167,7 @@ export interface ConversationHistoryApi extends ConversationDraftApi {
     total: number
   }>
   listFolders(input?: {
+    workspaceOnly?: boolean
     view?: 'active' | 'archived' | 'trash'
   }): Promise<Array<{ folder: string | null; folderName: string }>>
   create(input: {

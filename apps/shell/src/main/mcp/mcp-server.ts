@@ -142,11 +142,11 @@ export class McpServerService {
           const started = Date.now()
           try {
             const result = await tool.handler(args ?? {})
-            this.logger(`[mcp] tool ${tool.name} ok (${Date.now() - started}ms)`)
+            this.logger(`[mcp] tool ok (${Date.now() - started}ms)`)
             return { content: [{ type: 'text' as const, text: stringifyResult(result) }] }
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error)
-            this.logger(`[mcp] tool ${tool.name} error (${Date.now() - started}ms): ${message}`)
+            this.logger(`[mcp] tool error (${Date.now() - started}ms)`)
             return { content: [{ type: 'text' as const, text: message }], isError: true }
           }
         }) as never,
@@ -159,7 +159,7 @@ export class McpServerService {
 
   private handleRequest = (req: IncomingMessage, res: ServerResponse): void => {
     void this.route(req, res).catch((error) => {
-      this.logger(`[mcp] unhandled request error: ${String(error)}`)
+      this.logger(`[mcp] unhandled request error`)
       if (!res.headersSent) {
         res.statusCode = 500
         res.setHeader('content-type', 'application/json')
@@ -282,7 +282,7 @@ export class McpServerService {
       const created: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
         sessionIdGenerator: () => newSessionId,
         onsessioninitialized: (sid) => {
-          this.logger(`[mcp] session initialized: ${sid}`)
+          this.logger(`[mcp] session initialized`)
         },
       })
       created.onclose = () => {
@@ -345,7 +345,7 @@ export class McpServerService {
       await server.connect(transport)
     } catch (error) {
       cleanup()
-      this.logger(`[mcp] legacy SSE connect failed: ${String(error)}`)
+      this.logger(`[mcp] legacy SSE connect failed`)
       if (!res.headersSent) res.statusCode = 500
       res.end()
     }
@@ -413,7 +413,7 @@ export class McpServerService {
     } catch {
       // fall through to rejection
     }
-    this.logger(`[mcp] rejected invalid Host header: ${host ?? '(missing)'}`)
+    this.logger(`[mcp] rejected invalid Host header`)
     this.json(res, 403, { error: 'Invalid host' })
     return false
   }
@@ -431,7 +431,7 @@ export class McpServerService {
     } catch {
       // fall through to rejection
     }
-    this.logger(`[mcp] rejected invalid Origin header: ${origin}`)
+    this.logger(`[mcp] rejected invalid Origin header`)
     this.json(res, 403, { error: 'Invalid origin' })
     return false
   }
@@ -454,7 +454,7 @@ export class McpServerService {
       try {
         await this.listenOnce(generation)
         this.running = true
-        this.logger(`[mcp] listening on ${this.getUrl()} (streamable /mcp, legacy /sse)`)
+        this.logger(`[mcp] listening (streamable /mcp, legacy /sse)`)
         return
       } catch (error) {
         lastError = error
@@ -483,7 +483,7 @@ export class McpServerService {
 
       server.on('error', (error: NodeJS.ErrnoException) => {
         if (settled) {
-          this.logger(`[mcp] server error after listen: ${String(error)}`)
+          this.logger(`[mcp] server error after listen`)
           return
         }
         settled = true

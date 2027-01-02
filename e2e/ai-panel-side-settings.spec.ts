@@ -59,7 +59,7 @@ test('AI panel side persists across restart and updates an open Docs tab without
       `${modelName} · local-model-with-a-long-file-chat-server-name (custom)`,
     )
     await expect(model).toHaveCSS('text-overflow', 'ellipsis')
-    expect((await model.boundingBox())!.y).toBeLessThan((await draft.boundingBox())!.y)
+    expect((await model.boundingBox())!.y).toBeGreaterThan((await draft.boundingBox())!.y)
     await draft.fill('Keep this unsent draft when switching sides')
 
     await editor.locator('.nawa-chat-options-button').click()

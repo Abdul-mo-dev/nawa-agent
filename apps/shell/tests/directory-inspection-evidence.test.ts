@@ -1,4 +1,6 @@
 import { expect, it, vi } from 'vitest'
+import { createDirectorySkill } from '../src/application/ai/directory-skill'
+import { createDirectorySkill as createRendererSkill } from '../src/renderer/src/ai/directory-skill'
 import type { DirectoryActionsApi, DirectoryInspection } from '../src/shared/directory-actions-api'
 import {
   ApprovalController,
@@ -59,6 +61,32 @@ function fixture() {
   })
   return { api, client, skill: directoryInspectionSkill(client, selection), description, path }
 }
+
+it.each([createDirectorySkill, createRendererSkill])(
+  'forwards read filters only for selected files and rejects invalid coordinates',
+  async (create) => {
+    const path = 'C:\\data\\Report.pdf'
+    const readSelected = vi
+      .fn()
+      .mockResolvedValue({
+        untrustedDocumentText: 'sample',
+        extraction: { warnings: ['check OCR'] },
+      })
+    const skill = create({
+      selection: { opened: 'C:\\data', files: [path], directories: [] },
+      api: { listWorkspaceFolder: vi.fn(), readFolderChatFile: vi.fn() },
+      readSelected,
+    })
+    const read = (input: Record<string, unknown>) =>
+      skill.executeTool!({ id: 'read', name: 'read_file', input })
+    const result = await read({ path, page: 2, offset: 12, maxChars: 20 })
+    expect(result.output).toContain('check OCR')
+    expect(readSelected).toHaveBeenCalledWith(path, 12, 20, { page: 2 })
+    expect((await read({ path, page: -1 })).isError).toBe(true)
+    expect((await read({ path: 'C:\\data\\other.pdf', page: 1 })).isError).toBe(true)
+    expect(readSelected).toHaveBeenCalledTimes(1)
+  },
+)
 
 it('separates workbook bounds from record counts in both inspection discovery and query results', async () => {
   const { skill, description, path } = fixture()

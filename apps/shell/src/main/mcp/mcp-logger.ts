@@ -52,6 +52,11 @@ export class McpLogger {
     this.buffer.push(line)
     if (this.buffer.length > MAX_BUFFER_LINES) this.buffer.shift()
     try {
+      if (
+        existsSync(this.filePath) &&
+        statSync(this.filePath).size + Buffer.byteLength(line) + 1 > 10 * 1024 * 1024
+      )
+        truncateSync(this.filePath, 0)
       appendFileSync(this.filePath, line + '\n', 'utf8')
     } catch {
       // a broken log target must never take the MCP server down

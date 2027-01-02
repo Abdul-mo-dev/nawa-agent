@@ -58,3 +58,48 @@ it('honors a restored conversation model and validates changes without falling b
   expect(host.querySelector('[role="alert"]')!.textContent).toContain('removed')
   expect(change).toHaveBeenLastCalledWith('remote')
 })
+
+it('commits a model and supported effort together, or returns to models without changing the draft', async () => {
+  load.mockResolvedValue({
+    chatModels: [
+      {
+        ...models[0],
+        config: {
+          model: 'local-model',
+          policy: {
+            reasoning: {
+              protocol: 'openai-effort',
+              levels: ['low', 'high'],
+              defaultLevel: 'default',
+            },
+          },
+        },
+      },
+      models[1],
+    ],
+    defaultChatModelId: 'local',
+  })
+  await render('remote')
+  const click = (name: string) =>
+    act(async () =>
+      host.querySelector<HTMLButtonElement>('button[aria-label="' + name + '"]')!.click(),
+    )
+  await click('Chat model')
+  await click('Local')
+  expect(host.textContent).toContain('Reasoning effort')
+  expect(
+    [...host.querySelectorAll('[role="menuitemradio"]')].map((node) =>
+      node.getAttribute('aria-label'),
+    ),
+  ).toEqual(['Model default', 'Low', 'High'])
+  expect(change).toHaveBeenLastCalledWith('remote')
+  await click('Back to models')
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Local')
+  await click('Default · Local')
+  await click('High')
+  expect(change).toHaveBeenLastCalledWith('', 'high')
+  expect(host.querySelector('[role="menu"]')).toBeNull()
+  await click('Chat model')
+  await click('Remote')
+  expect(change).toHaveBeenLastCalledWith('remote', 'default')
+})

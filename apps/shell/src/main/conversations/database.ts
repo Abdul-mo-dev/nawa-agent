@@ -60,11 +60,28 @@ export function migrateGeneralAgentHistory(db: DatabaseSync, legacyPath: string)
       if (db.prepare('SELECT 1 FROM chats JOIN legacy_agent.chats USING(id) LIMIT 1').get())
         throw new Error('General Agent history IDs conflict; the original database was preserved.')
       const count = Number(db.prepare('SELECT count(*) AS n FROM legacy_agent.chats').get()?.n ?? 0)
-      const historyState = ['archivedAt', 'trashedAt', 'deletedAt'].map((column) =>
-        chats.has(column) ? column : 'NULL',
+      const historyColumns = [
+        'id',
+        'title',
+        'cwd',
+        'modelId',
+        'updatedAt',
+        'running',
+        'archivedAt',
+        'trashedAt',
+        'deletedAt',
+        'builtinRole',
+        'specialistId',
+        'specialistName',
+        'specialistInstructions',
+        'specialistCapabilities',
+        'specialistMcpAccess',
+      ]
+        .filter((column) => chats.has(column))
+        .join(',')
+      db.exec(
+        `INSERT INTO chats(${historyColumns}) SELECT ${historyColumns} FROM legacy_agent.chats`,
       )
-      db.exec(`INSERT INTO chats(id,title,cwd,modelId,updatedAt,running,archivedAt,trashedAt,deletedAt)
-        SELECT id,title,cwd,modelId,updatedAt,running,${historyState.join(',')} FROM legacy_agent.chats`)
       // seq is local to the destination; ID-based cursors remain stable and legacy row order is preserved.
       const oldActivity = entries.has('activity') && !entries.has('toolInput')
       const text = oldActivity

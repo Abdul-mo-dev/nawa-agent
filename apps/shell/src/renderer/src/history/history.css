@@ -69,6 +69,20 @@
   gap: 8px;
   min-width: 0;
 }
+.nawa-history-heading,
+.nawa-history-tools {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+}
+.nawa-history-heading strong {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 600;
+}
 .nawa-history-filters {
   flex-wrap: wrap;
 }
@@ -97,24 +111,16 @@
   min-inline-size: 0;
 }
 .nawa-history-filter-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-block-size: 32px;
-  padding: 6px 9px;
-  color: inherit;
-  background: var(--ex-surface, var(--surface));
-  border: 1px solid var(--ex-line, var(--border));
-  border-radius: var(--radius-8);
-  font: inherit;
-  cursor: pointer;
+  position: relative;
 }
-.nawa-history-filter-trigger:hover,
-.nawa-history-filter-trigger[aria-expanded='true'] {
+.nawa-history-tools .nawa-history-icon[aria-expanded='true'] {
   background: var(--ex-hover, var(--hover));
 }
 .nawa-history-filter-count {
+  position: absolute;
+  inset-block-start: -3px;
+  inset-inline-end: -3px;
+  pointer-events: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -195,7 +201,6 @@
 .nawa-history-rows {
   flex: 1 1 auto;
   margin-inline-end: calc(-1 * var(--history-inset));
-  padding-inline-end: 6px;
   overflow: auto;
   min-height: 60px;
 }
@@ -249,8 +254,9 @@
   font-size: 12px;
   color: var(--ex-muted, var(--text-secondary));
 }
-.nawa-history-open strong {
+.nawa-history-row-title > bdi {
   display: block;
+  font-weight: 400;
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -393,4 +399,12 @@
 }
 .ex-inspector .ws-chat.workspace-chat-main .ws-chat-head > button {
   padding: 5px 9px;
+}
+
+.nawa-pinned {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--text-secondary);
+  margin-block-end: 4px;
 }

@@ -6,6 +6,8 @@ import { HomeDashboard } from '../src/renderer/src/explorer/HomeDashboard'
 import { LocaleProvider } from '../src/renderer/src/locale'
 
 let host: HTMLDivElement, root: Root
+const openFile = vi.fn()
+const openRecent = vi.fn()
 const openWorkspace = vi.fn(),
   openAgent = vi.fn()
 const workspace = {
@@ -51,8 +53,12 @@ async function render() {
         createElement(HomeDashboard, {
           active: true,
           revision: 0,
-          onWorkspace: openWorkspace,
-          onAgent: openAgent,
+          onOpenFile: openFile,
+          onRecent: openRecent,
+          onBrowse: vi.fn(),
+          onAddFolder: vi.fn(),
+          newChatOpen: false,
+          onNewChat: vi.fn(),
           onOpenWorkspace: openWorkspace,
           onOpenAgent: openAgent,
         }),
@@ -60,6 +66,20 @@ async function render() {
     ),
   )
 }
+
+it('opens a recent file directly and offers the full Recent view', async () => {
+  vi.stubGlobal('aiOffice', {
+    recents: async () => ({ entries: [{ path: '/notes.md', name: 'notes.md', ext: 'md' }] }),
+  })
+  await render()
+  const button = host.querySelector<HTMLButtonElement>('.ex-home-chat[title="/notes.md"]')!
+  await act(async () => button.click())
+  expect(openFile).toHaveBeenCalledWith('/notes.md')
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('.ex-home-recent-chats header button')!.click(),
+  )
+  expect(openRecent).toHaveBeenCalledOnce()
+})
 
 it('merges recent conversations by recency and opens their existing sessions', async () => {
   await render()

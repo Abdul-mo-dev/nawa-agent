@@ -2535,6 +2535,8 @@ export type WorkbookConditionalRule = z.infer<typeof conditionalRuleSchema>
 // site, which has every known provider key once merged through
 // resolveAiSettings/defaultAiSettings. ----
 
+const reasoningLevel = z.enum(['off', 'low', 'medium', 'high'])
+const reasoningSelection = z.union([z.literal('default'), reasoningLevel])
 const aiProviderConfigSchema = z
   .object({
     apiKey: z.string(),
@@ -2547,6 +2549,22 @@ const aiProviderConfigSchema = z
         contextTokens: z.number().int().min(4096).max(2_000_000).optional(),
         outputTokens: z.number().int().min(1024).max(131072).optional(),
         outputField: z.enum(['max_tokens', 'max_completion_tokens']).optional(),
+        reasoning: z
+          .object({
+            protocol: z.enum([
+              'none',
+              'openai-effort',
+              'llama-cpp',
+              'anthropic',
+              'anthropic-adaptive',
+              'google',
+              'google-level',
+            ]),
+            levels: z.array(reasoningLevel).max(4),
+            defaultLevel: reasoningSelection,
+          })
+          .strict()
+          .optional(),
         vision: z.boolean().optional(),
         tested: z
           .object({
@@ -2574,6 +2592,7 @@ const aiMediaProviderConfigSchema = z
 
 const aiCustomEndpointSchema = z
   .object({
+    policy: aiProviderConfigSchema.shape.policy,
     id: z.string().min(1),
     name: z.string(),
     baseUrl: z.string(),
@@ -2712,7 +2731,7 @@ export const aiStreamRequestSchema = z
   .object({
     requestId: z.string().min(1),
     sessionId: z.string().uuid().optional(),
-    settings: aiSettingsInputSchema,
+    settings: aiSettingsInputSchema.extend({ selectedReasoning: reasoningSelection.optional() }),
     system: z.string(),
     messages: z.array(agentMessageSchema).max(MAX_AI_MESSAGES),
     tools: z.array(agentToolDefSchema).max(MAX_AI_TOOLS).optional(),

@@ -140,7 +140,7 @@
   flex-direction: column;
   gap: 12px;
   overflow-wrap: anywhere;
-  padding: 6px 6px 6px 0;
+  padding-block: 6px;
   user-select: text;
 }
 .creator-thread > div {

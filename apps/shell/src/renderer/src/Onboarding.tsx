@@ -1,6 +1,6 @@
 // Modified for Nawa: remove hosted-service integrations.
 import { useEffect, useRef, useState } from 'react'
-import appIcon from './assets/app-icon.png'
+import { NAWA_LOGO } from './brand-logos'
 import { Icon } from './explorer/Icons'
 import { useI18n } from './locale'
 import './onboarding.css'
@@ -86,7 +86,7 @@ export function Onboarding({ onDone }: OnboardingProps) {
         <div className="onb-stage">
           <div className="onb-slide active">
             {slide.art === 'logo' ? (
-              <img className="onb-art" src={appIcon} alt="" />
+              <img className="onb-art onb-art-logo" src={NAWA_LOGO} alt="" />
             ) : (
               <span className="onb-art" aria-hidden="true">
                 <Icon name={slide.art} size={36} />

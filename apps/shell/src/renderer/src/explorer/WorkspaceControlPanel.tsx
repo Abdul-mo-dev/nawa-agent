@@ -21,7 +21,11 @@ import {
 import { useSidebarText } from './sidebar-i18n'
 import { Icon } from './Icons'
 import { ChatHeaderTarget } from './chat-header'
-import { IndexSelectedButton, type SelectedFileActions } from './IndexSelectedButton'
+import {
+  IndexSelectedButton,
+  type PreparationBatch,
+  type SelectedFileActions,
+} from './IndexSelectedButton'
 import { generalAgentLabels } from '../general-agent/labels'
 import type { ChatMode } from './chat-mode'
 import './workspace-control-panel.css'
@@ -31,6 +35,8 @@ interface Props {
   presentation?: 'main' | 'inspector'
   mode?: ChatMode
   agent?: ReactNode
+  tabNavigation?: ReactNode
+  historyControl?: ReactNode
   historyTarget?: HTMLElement | null
   historyPanel?: HTMLElement | null
   historyAnchor?: RefObject<HTMLElement | null>
@@ -49,6 +55,7 @@ interface Props {
   filesVisible?: boolean
   fileActionsRef?: Ref<SelectedFileActions>
   onIndexBusyChange?(busy: boolean): void
+  onBatch?(batch: PreparationBatch): void
   onFileOverlayChange?(open: boolean): void
   assistant: ReactNode
   onOpenSettings(): void
@@ -60,9 +67,11 @@ export function WorkspaceControlPanel(props: Props) {
   const { lang } = useI18n()
   const visible = props.visible !== false
   const primary = props.presentation === 'main'
+  const sharedHistory = props.historyTarget || props.historyPanel || props.historyAnchor || primary
   const labels = generalAgentLabels(lang)
   const mode = props.mode ?? 'workspace'
   const [newChatTarget, setNewChatTarget] = useState<HTMLDivElement | null>(null)
+  const [controlsTarget, setControlsTarget] = useState<HTMLDivElement | null>(null)
   const [titleTarget, setTitleTarget] = useState<HTMLSpanElement | null>(null)
   const [versionsTarget, setVersionsTarget] = useState<HTMLDivElement | null>(null)
   const [optionsTarget, setOptionsTarget] = useState<HTMLDivElement | null>(null)
@@ -89,10 +98,11 @@ export function WorkspaceControlPanel(props: Props) {
   )
   const headerTarget = useMemo(
     () =>
-      newChatTarget && historyHost && optionsTarget
+      newChatTarget && controlsTarget && historyHost && optionsTarget
         ? {
             title: titleTarget,
             versions: versionsTarget,
+            controls: controlsTarget,
             newChat: newChatTarget,
             history: historyHost,
             options: optionsTarget,
@@ -115,6 +125,7 @@ export function WorkspaceControlPanel(props: Props) {
       titleTarget,
       versionsTarget,
       newChatTarget,
+      controlsTarget,
       historyHost,
       optionsTarget,
       panelActions,
@@ -218,6 +229,7 @@ export function WorkspaceControlPanel(props: Props) {
           onOpenSettings={props.onOpenSettings}
           actionsRef={props.fileActionsRef}
           onBusyChange={props.onIndexBusyChange}
+          onBatch={props.onBatch}
           onDetailsOpenChange={props.onFileOverlayChange}
           showAction={props.showIndexAction}
         />
@@ -244,6 +256,7 @@ export function WorkspaceControlPanel(props: Props) {
           className="nawa-workspace-chat-header"
           leadingControl={
             <>
+              {props.tabNavigation}
               <span ref={setTitleTarget} className="nawa-workspace-chat-title">
                 <Icon name={mode === 'agent' ? 'sparkles' : 'folder'} size={17} />
                 <span className="nawa-chat-title-fallback">{s('New chat')}</span>
@@ -251,7 +264,13 @@ export function WorkspaceControlPanel(props: Props) {
               <div ref={setVersionsTarget} className="nawa-workspace-chat-versions" />
             </>
           }
-          newChatControl={<div ref={setNewChatTarget} className="nawa-workspace-chat-actions" />}
+          newChatControl={
+            <>
+              {props.historyControl}
+              <div ref={setControlsTarget} className="nawa-chat-header-controls" />
+              <div ref={setNewChatTarget} className="nawa-workspace-chat-actions" />
+            </>
+          }
           onCollapse={primary ? undefined : props.onClose}
           collapseLabel={props.closeLabel}
         >
@@ -276,8 +295,7 @@ export function WorkspaceControlPanel(props: Props) {
                 headerTarget && {
                   ...headerTarget,
                   active: mode === 'workspace',
-                  sharedHistory:
-                    props.historyTarget || props.historyPanel || primary ? 'owner' : undefined,
+                  sharedHistory: sharedHistory ? 'owner' : undefined,
                 }
               }
             >
@@ -298,8 +316,7 @@ export function WorkspaceControlPanel(props: Props) {
                   headerTarget && {
                     ...headerTarget,
                     active: mode === 'agent',
-                    sharedHistory:
-                      props.historyTarget || props.historyPanel || primary ? 'consumer' : undefined,
+                    sharedHistory: sharedHistory ? 'consumer' : undefined,
                   }
                 }
               >

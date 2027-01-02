@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, writeFile, readFile, rm, truncate } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
@@ -472,6 +472,20 @@ it('restores citation links only for accepted history with a matching evidence v
     },
   ])
   expect(client.citationSnapshot()).toEqual([citation])
+})
+
+it('uses analytics verification for evidence above the text extraction limit', async () => {
+  await truncate(file, 65 * 1024 * 1024)
+  const hash = await hashFile(file)
+  const source = { path: file, hash, datasetId: 'table', generation: 'current' }
+  deps.analytics = vi.fn().mockResolvedValue({ value: { valid: [true] }, sources: [] })
+  expect(
+    await manager.restoreEvidence(1, run, [
+      { id: 'analytical', evidence: [{ path: file, hash, analytics: [source] }] },
+      { id: 'text', evidence: [{ path: file, hash }] },
+    ]),
+  ).toEqual(['analytical'])
+  expect(deps.analytics).toHaveBeenCalledOnce()
 })
 
 it('restores current analytical history independently but requires every source within each answer', async () => {

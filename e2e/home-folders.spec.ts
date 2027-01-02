@@ -36,7 +36,7 @@ test.describe('home folders panel', () => {
     })
     const { page } = launched
     try {
-      await page.getByTestId('shell-destination-files').click()
+      await page.getByTestId('shell-destination-recent').click()
       const tree = page.getByRole('tree', { name: 'Files', exact: true })
       await expect(tree.getByRole('treeitem', { name: 'Clients' })).toBeVisible()
       await expect(tree.getByRole('treeitem', { name: 'Personal' })).toBeVisible()
@@ -113,7 +113,6 @@ test.describe('home folders panel', () => {
     })
     const { page } = launched
     try {
-      await page.getByTestId('shell-destination-files').click()
       await page.getByRole('treeitem', { name: 'Personal' }).click()
       await expect(page.locator('.nawa-file-location')).toHaveText('Personal')
       await createNewFile(page, 'PDF')
@@ -124,7 +123,7 @@ test.describe('home folders panel', () => {
       await expect(page.getByRole('tab', { name: /\.pdf$/i })).toBeVisible()
 
       await page.getByTestId('shell-show-chat').click()
-      await page.getByTestId('shell-destination-files').click()
+      await page.getByTestId('shell-destination-recent').click()
       await expect(page.locator('.nawa-file-location')).toHaveText('Personal')
       await createNewFile(page, 'Spreadsheet')
       expect(hasFile(join(root, 'Personal'), '.xlsx')).toBe(false)

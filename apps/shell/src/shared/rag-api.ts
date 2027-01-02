@@ -8,6 +8,8 @@ export interface RagSettings {
   baseUrl: string
   model: string
   modelRevision: string
+  visionModel: string
+  visionPort: number
   allowRemote: boolean
   dimensions: number
   documentPrefix: string
@@ -28,6 +30,8 @@ export const DEFAULT_RAG_SETTINGS: RagSettings = {
   baseUrl: 'http://127.0.0.1:8081/v1',
   model: '',
   modelRevision: '',
+  visionModel: '',
+  visionPort: 8080,
   allowRemote: false,
   dimensions: 0,
   documentPrefix: '',
@@ -70,6 +74,7 @@ export interface RagProgress {
   chunks: number
   current: string
   message: string
+  refreshWarning?: string
   incomplete: boolean
   scope?: 'directory' | 'selected'
   files?: {
@@ -81,7 +86,13 @@ export interface RagProgress {
     totalChunks?: number
   }[]
 }
+export interface RagPreview {
+  chunks: string[]
+  warnings: string[]
+  truncated: boolean
+}
 export interface RagApi {
+  preview(folder: string, path: string): Promise<RagPreview>
   settings(): Promise<RagSettingsView>
   save(settings: RagSettings, apiKey?: string): Promise<RagSettingsView>
   test(settings: RagSettings, apiKey?: string): Promise<{ dimensions: number; message: string }>

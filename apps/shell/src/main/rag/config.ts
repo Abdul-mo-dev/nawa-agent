@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { DEFAULT_RAG_SETTINGS, type RagSettings } from '../../shared/rag-api'
-export const CHUNKER_VERSION = 'nawa-structure-rag-1.1.0'
+export const CHUNKER_VERSION = 'nawa-structure-rag-2.0.0'
 export const NATIVE_MODEL = 'Xenova/multilingual-e5-small'
 export const NATIVE_MODEL_REVISION = '761b726dd34fb83930e26aab4e9ac3899aa1fa78'
 export function embeddingUrl(base: string): URL {
@@ -41,6 +41,21 @@ export function validateSettings(raw: unknown): RagSettings {
     throw new Error('Invalid RAG backend.')
   // Settings created before backend selection retain their original local endpoint.
   s.backend = r.backend === 'native' ? 'native' : 'local'
+  if (r.visionModel !== undefined) {
+    if (typeof r.visionModel !== 'string' || r.visionModel.length > 256)
+      throw new Error('Invalid local vision model.')
+    s.visionModel = r.visionModel.trim()
+  }
+  if (r.visionPort !== undefined) {
+    if (
+      typeof r.visionPort !== 'number' ||
+      !Number.isInteger(r.visionPort) ||
+      r.visionPort < 1 ||
+      r.visionPort > 65535
+    )
+      throw new Error('Local vision port must be 1–65535.')
+    s.visionPort = r.visionPort
+  }
   for (const key of ['enabled', 'allowRemote'] as const) {
     if (typeof r[key] !== 'boolean') throw new Error(`Invalid ${key}.`)
     s[key] = r[key]
@@ -105,10 +120,12 @@ export function validateSettings(raw: unknown): RagSettings {
 }
 /** A new model, prefix or parsing policy cannot silently reuse incompatible vectors. */
 export function profileId(s: RagSettings): string {
+  const vision = s.visionModel ? [s.visionModel, s.visionPort] : null
   if (s.backend === 'native')
     return hashText(
       JSON.stringify({
         version: CHUNKER_VERSION,
+        vision,
         model: NATIVE_MODEL,
         revision: NATIVE_MODEL_REVISION,
         dtype: 'q8',
@@ -120,6 +137,7 @@ export function profileId(s: RagSettings): string {
     .update(
       JSON.stringify({
         version: CHUNKER_VERSION,
+        vision,
         baseUrl: embeddingUrl(s.baseUrl).toString(),
         model: s.model,
         revision: s.modelRevision,

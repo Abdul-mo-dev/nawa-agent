@@ -1,3 +1,4 @@
+import { chatError } from '@nawa/ui/chat-feedback'
 import { computerPrerequisites } from '../../../shared/computer-use'
 import { mcpLabels } from './mcp-labels'
 import type { McpInventoryItem } from '../../../shared/general-agent-api'
@@ -127,7 +128,7 @@ export function AgentCreator({ initial, active, onClose, onSave, onDelete, onOpe
       if (current.current !== job) return
       current.current = null
       setPending(undefined)
-      setError(reason)
+      setError(reason === t.empty || reason === t.invalid ? reason : chatError(lang, reason))
     }
     try {
       const settings = await window.aiOffice.getAiSettings()
@@ -230,7 +231,7 @@ export function AgentCreator({ initial, active, onClose, onSave, onDelete, onOpe
         onOpen(chat.id)
       }
     } catch (reason) {
-      setError(String(reason))
+      setError(chatError(lang, reason))
     } finally {
       setWorking(false)
     }
@@ -358,11 +359,19 @@ export function AgentCreator({ initial, active, onClose, onSave, onDelete, onOpe
                   <input
                     type="checkbox"
                     checked={caps.includes(key)}
+                    disabled={(key === 'search' || key === 'analysis') && !caps.includes('read')}
                     onChange={(e) => {
                       const selected = e.target.checked
                       setCaps(
                         capabilityKeys.filter((item) =>
-                          item === key ? selected : caps.includes(item),
+                          item === key
+                            ? selected
+                            : caps.includes(item) &&
+                              !(
+                                key === 'read' &&
+                                !selected &&
+                                (item === 'search' || item === 'analysis')
+                              ),
                         ),
                       )
                       change(draft)
@@ -372,6 +381,7 @@ export function AgentCreator({ initial, active, onClose, onSave, onDelete, onOpe
                 </label>
               ))}
             </fieldset>
+            <p>{labels.sourceScope}</p>
             {caps.includes('mcp') && (
               <fieldset disabled={busy || !!confirm}>
                 {access === undefined && (

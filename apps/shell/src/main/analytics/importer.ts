@@ -390,6 +390,7 @@ export async function importFile(
     if ((await hashFile(path)) !== hash)
       throw new Error('Source changed during import. The new generation was discarded.')
     check()
+    for (const d of drafts.values()) if (!populated.includes(d)) store.dropTable(d.rawTable)
     store.replaceFile(
       {
         path,
@@ -403,14 +404,20 @@ export async function importFile(
       },
       datasets,
     )
-    for (const d of drafts.values()) if (!populated.includes(d)) store.dropTable(d.rawTable)
     return 'imported'
   } catch (e) {
     if (transaction && store.db.isTransaction) {
       store.db.exec('ROLLBACK')
       transaction = false
     }
-    for (const t of created) store.dropTable(t)
+    for (const t of created) {
+      try {
+        store.dropTable(t)
+      } catch (cause) {
+        // The store sweeps unreferenced tables on recovery. Keep the import error.
+        console.warn('Could not remove an unpublished analytical table', cause)
+      }
+    }
     store.putFile({
       path,
       hash,
@@ -423,7 +430,9 @@ export async function importFile(
     })
     throw e
   } finally {
-    await rm(staging, { recursive: true, force: true })
+    await rm(staging, { recursive: true, force: true }).catch((cause) =>
+      console.warn('Could not clean analytical staging directory', cause),
+    )
   }
 }
 export async function approveDataset(

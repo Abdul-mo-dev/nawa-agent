@@ -1,6 +1,5 @@
 import { FluentIcon } from '@nawa/ui'
-import nawaLogoMark from '../assets/nawa-logo-mark.png'
-import nawaLogoWide from '../assets/nawa-logo-wide.png'
+import { NAWA_COLLAPSED_LOGO, NAWA_LOGO } from '../brand-logos'
 import type { CSSProperties } from 'react'
 
 const fluentExplorerIcons = {
@@ -17,6 +16,7 @@ const fluentExplorerIcons = {
   up: 'ArrowUp',
   refresh: 'ArrowSync',
   search: 'Search',
+  filter: 'Filter',
   chevron: 'ChevronRight',
   down: 'ChevronDown',
   close: 'Dismiss',
@@ -180,27 +180,14 @@ export function DocumentIcon({
   )
 }
 
-/**
- * Nawa brand logo for the workspace sidebar: wide wordmark when expanded, N mark when collapsed.
- * Both images stay mounted and decoded so collapsing the sidebar never flashes an empty frame.
- */
 export function NawaBrandLogo({ collapsed = false }: { collapsed?: boolean }) {
   return (
-    <>
-      <img
-        className={`nawa-brand-logo is-wide${collapsed ? ' is-inactive' : ' nawa-icon'}`}
-        src={nawaLogoWide}
-        alt=""
-        aria-hidden="true"
-        draggable={false}
-      />
-      <img
-        className={`nawa-brand-logo is-mark${collapsed ? ' nawa-icon' : ' is-inactive'}`}
-        src={nawaLogoMark}
-        alt=""
-        aria-hidden="true"
-        draggable={false}
-      />
-    </>
+    <img
+      className={`nawa-brand-logo nawa-icon${collapsed ? ' is-mark' : ' is-wide'}`}
+      src={collapsed ? NAWA_COLLAPSED_LOGO : NAWA_LOGO}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+    />
   )
 }

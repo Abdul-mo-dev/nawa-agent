@@ -9,8 +9,6 @@ import {
   closeAndSaveVideo,
   waitForPageWithUrl,
   screenshotPath,
-  closeSettingsPage,
-  openSettingsPage,
   type LaunchedApp,
 } from './helpers'
 
@@ -22,11 +20,14 @@ const labels = {
 }
 
 async function switchLanguage(launched: LaunchedApp, from: Language, to: Language) {
-  const settingsPage = await openSettingsPage(launched, { section: 'general' })
+  const settingsPage = launched.page
+  await settingsPage.getByTestId('shell-destination-settings').click()
+  await settingsPage.locator('#shell-settings-page [data-section="general"]').click()
   await settingsPage.getByRole('button', { name: labels[from].language, exact: true }).click()
   await settingsPage.getByRole('option', { name: labels[to].option, exact: true }).click()
   await expect(launched.page.locator('html')).toHaveAttribute('dir', to === 'ar' ? 'rtl' : 'ltr')
-  await closeSettingsPage(launched, settingsPage)
+  await settingsPage.locator('#shell-settings-page .set-close').click()
+  await expect(settingsPage.locator('#shell-settings-page')).toBeHidden()
 }
 
 async function panelPosition(panel: Locator, content: Locator, side: 'left' | 'right') {
@@ -39,8 +40,8 @@ async function panelPosition(panel: Locator, content: Locator, side: 'left' | 'r
     .toBe(true)
 }
 
-async function sourcesAboveComposer(editor: Page, panel: Locator, lang: 'en' | 'ar') {
-  const button = panel.locator('.chat-source-menu-button:visible')
+async function contextInComposer(editor: Page, panel: Locator, lang: 'en' | 'ar') {
+  const button = panel.locator('.nawa-composer-toolbar .nawa-composer-add:visible')
   await expect(button).toHaveCount(1)
   const source = (await button.boundingBox())!,
     composer = (await panel.locator('.ai-input-box').boundingBox())!
@@ -49,7 +50,7 @@ async function sourcesAboveComposer(editor: Page, panel: Locator, lang: 'en' | '
   expect(source.x + source.width).toBeLessThanOrEqual(composer.x + composer.width + 2)
   await button.click()
   const popup = editor.getByRole('region', {
-    name: lang === 'ar' ? 'تفاصيل المصدر' : 'Source details',
+    name: lang === 'ar' ? 'إضافة سياق' : 'Add context',
     exact: true,
   })
   await expect(popup).toBeVisible()
@@ -93,7 +94,12 @@ for (const [kind, app] of [
       ).toBeVisible()
       await expect(editor.locator('.nawa-chat-options-dialog')).toHaveCount(0)
       await editor.keyboard.press('Escape')
-      await sourcesAboveComposer(editor, panel, 'en')
+      await expect(draft).toHaveCSS('min-height', '38px')
+      const input = (await panel.locator('.ai-input-box').boundingBox())!
+      const toolbar = (await panel.locator('.nawa-composer-toolbar').boundingBox())!
+      expect(Math.abs(input.height - 60)).toBeLessThanOrEqual(1)
+      expect(Math.abs(input.y - toolbar.y - toolbar.height - 3)).toBeLessThanOrEqual(1)
+      await contextInComposer(editor, panel, 'en')
       await draft.fill(`Review draft for ${app}\nالعربية 日本語`)
       const selectedModel = await model.inputValue(),
         width = await handle.getAttribute('aria-valuenow')
@@ -101,8 +107,8 @@ for (const [kind, app] of [
       await switchLanguage(launched, 'en', 'ar')
       await expect(editor.locator('html')).toHaveAttribute('dir', 'rtl')
       await panelPosition(panel, content, 'left')
-      await sourcesAboveComposer(editor, panel, 'ar')
-      const sidebar = (await shell.getByTestId('shell-icon-rail').boundingBox())!,
+      await contextInComposer(editor, panel, 'ar')
+      const sidebar = (await shell.locator('nav.nawa-shell-rail').boundingBox())!,
         slot = (await shell.locator('.ex-center').boundingBox())!
       expect(sidebar.x).toBeGreaterThanOrEqual(slot.x + slot.width - 1)
       await expect

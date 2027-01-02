@@ -1,4 +1,5 @@
 export const en = {
+  debugExport: 'Export full chat (debug JSON)',
   workspace: 'Workspace chat',
   workspaceAgent: 'Workspace Agent',
   agent: 'General agent',

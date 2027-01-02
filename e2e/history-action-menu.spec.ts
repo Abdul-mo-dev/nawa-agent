@@ -5,9 +5,24 @@ import { tmpdir } from 'node:os'
 import { CHAT_LABELS } from '../packages/ui/src/ChatMessageActions'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } from './helpers'
 
-async function visibleActions(menu: Locator, history: Locator) {
+async function expectCompactScrollbar(list: Locator) {
+  const metrics = await list.evaluate((element) => {
+    const bar = getComputedStyle(element, '::-webkit-scrollbar')
+    const thumb = getComputedStyle(element, '::-webkit-scrollbar-thumb')
+    return {
+      width: bar.width,
+      height: bar.height,
+      inset: getComputedStyle(element).paddingInlineEnd,
+      color: thumb.backgroundColor,
+    }
+  })
+  expect(metrics).toMatchObject({ width: '5px', height: '5px', inset: '0px' })
+  expect(metrics.color).not.toBe('rgba(0, 0, 0, 0)')
+}
+
+async function visibleActions(menu: Locator, history: Locator, count: number) {
   await expect(menu).toBeVisible()
-  await expect(menu.getByRole('menuitem')).toHaveCount(5)
+  await expect(menu.getByRole('menuitem')).toHaveCount(count)
   await expect
     .poll(() =>
       menu.evaluate((element) => {
@@ -39,13 +54,14 @@ async function actionFlow(
   history: Locator,
   trigger: Locator,
   menu: Locator,
-  lang: 'en' | 'ar',
+  lang: 'en' | 'ja' | 'ar',
   shot: string,
 ) {
   const labels = CHAT_LABELS[lang]
   await trigger.scrollIntoViewIfNeeded()
   await trigger.click()
-  await visibleActions(menu, history)
+  await visibleActions(menu, history, shot.startsWith('workspace-') ? 7 : 6)
+  await expect(menu.getByRole('menuitem', { name: labels.exportJson, exact: true })).toBeVisible()
   await page.keyboard.press('End')
   await expect(menu.getByRole('menuitem').last()).toBeFocused()
   await page.screenshot({ path: screenshotPath(shot) })
@@ -62,7 +78,7 @@ async function actionFlow(
   await expect(history.getByText('Renamed from visible actions', { exact: true })).toBeVisible()
 }
 
-for (const lang of ['en', 'ar'] as const) {
+for (const lang of ['en', 'ja', 'ar'] as const) {
   test(`history row actions escape list clipping in workspace and file chat (${lang})`, async () => {
     const scratch = await mkdtemp(join(tmpdir(), 'nawa-history-menu-'))
     const folder = join(scratch, 'History menu fixture'),
@@ -82,7 +98,7 @@ for (const lang of ['en', 'ar'] as const) {
     const { page } = launched
     try {
       await page.getByRole('treeitem', { name: 'History menu fixture', exact: true }).click()
-      await expect(page.locator('.ex-quick-nav .nawa-chat-history')).toBeVisible()
+      await expect(page.getByTestId('files-history')).toBeVisible()
       await page.evaluate(async (folder) => {
         for (let index = 0; index < 18; index++) {
           const record = await window.nawaHistory.create({
@@ -92,11 +108,12 @@ for (const lang of ['en', 'ar'] as const) {
           await window.nawaHistory.rename(record.id, `Conversation ${index + 1}`)
         }
       }, folder)
-      await page.locator('.ex-quick-nav .nawa-chat-history').click()
+      await page.getByTestId('files-history').click()
       const workspaceHistory = page.locator('.nawa-history-panel')
       await expect
         .poll(() => workspaceHistory.locator('.nawa-history-row').count())
         .toBeGreaterThanOrEqual(18)
+      await expectCompactScrollbar(workspaceHistory.locator('.nawa-history-rows'))
       await actionFlow(
         page,
         workspaceHistory,
@@ -114,12 +131,20 @@ for (const lang of ['en', 'ar'] as const) {
       const editor = await waitForPageWithUrl(launched.app, '://docs/')
       const newChat = editor.locator('.nawa-chat-header .nawa-chat-new')
       await expect(newChat).toBeVisible()
+      await editor.locator('.nawa-chat-options-button').click()
+      await editor.locator('.nawa-chat-options-menu').getByRole('menuitem').last().click()
+      const diagnostics = editor.locator('dialog.nawa-chat-diagnostics')
+      await expect(diagnostics).toBeVisible()
+      await expect(diagnostics.locator('pre')).toHaveText('[]')
+      await editor.keyboard.press('Escape')
+      await expect(diagnostics).not.toBeVisible()
       for (let index = 0; index < 18; index++) await newChat.click()
       await editor.locator('.editor-chat-history-menu-anchor > button').click()
       const fileHistory = editor.locator('.chat-history-panel')
       await expect
         .poll(() => fileHistory.locator('.chat-history-row').count())
         .toBeGreaterThanOrEqual(18)
+      await expectCompactScrollbar(fileHistory)
       await actionFlow(
         editor,
         fileHistory,

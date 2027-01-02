@@ -88,18 +88,33 @@ export async function readCappedResponseText(
   }
 }
 
-/** Flatten an OpenAI `content` field to text: gateways may answer with a string or an array of parts. */
-export function openAiContentText(content: unknown): string {
+/** Only answer parts belong in a transcript. Keep provider reasoning on its own channel. */
+export function openAiContentText(content: unknown, onReasoning?: (text: string) => void): string {
   if (typeof content === 'string') return content
-  if (Array.isArray(content)) {
-    return content
-      .map((part) => {
-        const text = (part as { text?: unknown } | null)?.text
-        return typeof text === 'string' ? text : ''
-      })
-      .join('')
+  if (!Array.isArray(content)) return ''
+  let answer = ''
+  for (const part of content) {
+    if (!part || typeof part !== 'object') continue
+    const type = typeof part.type === 'string' ? part.type.toLowerCase() : ''
+    if (
+      part.thought === true ||
+      part.channel === 'analysis' ||
+      [
+        'reasoning',
+        'reasoning_text',
+        'reasoning_content',
+        'thinking',
+        'thought',
+        'analysis',
+      ].includes(type)
+    ) {
+      const value = part.text ?? part.thinking ?? part.reasoning_content ?? part.reasoning
+      if (typeof value === 'string' && value) onReasoning?.(value)
+    } else if (['', 'text', 'output_text'].includes(type) && typeof part.text === 'string') {
+      answer += part.text
+    }
   }
-  return ''
+  return answer
 }
 
 export async function* sseLines(

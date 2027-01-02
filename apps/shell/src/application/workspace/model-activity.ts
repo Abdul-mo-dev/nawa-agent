@@ -1,3 +1,4 @@
+import { chatFailure } from '@nawa/i18n'
 import type { AgentTransport } from '@nawa/agent-core'
 import type { DirectoryActivity } from '../../shared/directory-activity'
 import { finishActivityStep, startActivityStep } from '../directory-actions/activity'
@@ -49,7 +50,7 @@ export function recordModelActivity(
               returnedToolCalls: calls,
               advertisedTools: request.tools.length,
               stopReason,
-              error,
+              error: error ? chatFailure(error) : undefined,
             },
           ),
         )

@@ -4,6 +4,9 @@ import { fileStatusStrings } from './strings-file-status'
 
 /** English is the fallback for untranslated copy, as in the Explorer catalog. */
 export const sidebarArabic: Record<string, string> = {
+  'Local vision model ID (optional)': 'معرّف نموذج الرؤية المحلي (اختياري)',
+  'Vision server port (127.0.0.1)': 'منفذ خادم الرؤية (127.0.0.1)',
+  'Leave the model ID blank to disable captions. When enabled, indexing sends images to your local vision server. Generated descriptions go to the configured embedding model.': 'اترك المعرّف فارغًا لتعطيل وصف الصور. عند تفعيله، ترسل الفهرسة الصور إلى خادم الرؤية المحلي والأوصاف الناتجة إلى نموذج التضمين المحدد.',
   'Retry connection': 'إعادة محاولة الاتصال',
   'Restore this conversation before sending.': 'استعد هذه المحادثة قبل الإرسال.',
   'Chat context': 'سياق المحادثة',
@@ -99,8 +102,8 @@ export const sidebarArabic: Record<string, string> = {
     'يختلف الملف المحفوظ عن نسخة الجداول المجهزة.',
   'Right-click the file and choose Prepare tables for analysis, then review any flagged table decisions.':
     'انقر بزر الفأرة الأيمن على الملف واختر تجهيز الجداول للتحليل، ثم راجع القرارات المطلوبة للجداول.',
-  'Review the table headers, included rows, column types and units using Review table data in More actions.':
-    'راجع عناوين الجداول والصفوف المشمولة وأنواع الأعمدة والوحدات باستخدام مراجعة بيانات الجداول في مزيد من الإجراءات.',
+  'Review the table headers, included rows, column types and units using Review table data in Sources.':
+    'راجع عناوين الجداول والصفوف المشمولة وأنواع الأعمدة والوحدات باستخدام مراجعة بيانات الجداول في المصادر.',
   'Check the server address and API key in Knowledge settings, then retry indexing.':
     'تحقق من عنوان الخادم ومفتاح API في إعدادات المعرفة، ثم أعد محاولة الفهرسة.',
   'Unlock the file or save an unencrypted copy, then retry.':

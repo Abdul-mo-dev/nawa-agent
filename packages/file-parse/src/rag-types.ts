@@ -5,6 +5,7 @@ export interface RagBlock {
   headings: string[]
   page?: number
   sheet?: string
+  table?: string
   slide?: number
   rowStart?: number
   rowEnd?: number
@@ -14,9 +15,13 @@ export interface RagBlock {
   context?: string
 }
 export interface RagDocument {
+  /** Original decoded text for exact offset reads of source and delimited files. */
+  sourceText?: string
   title: string
   format: string
   blocks: RagBlock[]
   warnings: string[]
   partial: boolean
+  /** A later explicit indexing attempt should retry missing OCR or vision content. */
+  retryExtraction?: boolean
 }

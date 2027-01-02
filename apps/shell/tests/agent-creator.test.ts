@@ -1,3 +1,9 @@
+import {
+  allowedTool,
+  decodeCapabilities,
+  defaultCapabilities,
+  analysisReadTools,
+} from '../src/shared/agent-capabilities'
 import { COMPUTER_SPECIALIST_ID } from '../src/shared/computer-specialist'
 import { it, expect } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -8,6 +14,26 @@ import { creatorRequest, readBuilderReply } from '../src/renderer/src/general-ag
 import { specialistPrompt } from '../src/shared/specialist'
 
 const role = { name: 'Writing coach', instructions: 'Use plain English.' }
+
+it('grants selected-file search and table reads independently without authorizing writes or export', () => {
+  const search = decodeCapabilities(['search', 'read'])
+  const analysis = decodeCapabilities(['analysis', 'read'])
+  for (const name of ['search_contents', ...analysisReadTools]) {
+    expect(allowedTool(defaultCapabilities, name)).toBe(false)
+    expect(allowedTool(search, name)).toBe(name === 'search_contents')
+    expect(allowedTool(analysis, name)).toBe(name !== 'search_contents')
+    expect(allowedTool(['search', 'analysis'], name)).toBe(false)
+  }
+  for (const key of ['analysis', 'search']) expect(() => decodeCapabilities([key])).toThrow()
+  for (const name of [
+    'prepare_data',
+    'propose_table_policy',
+    'export_sqlite',
+    'apply_sheet_ops',
+    'web_search',
+  ])
+    expect(allowedTool(['read', 'search', 'analysis'], name)).toBe(false)
+})
 
 it('accepts questions and complete role drafts, never executes output or applies malformed edits', () => {
   expect(readBuilderReply('{"reply":"Who is your audience?"}')).toEqual({

@@ -34,6 +34,25 @@ const invoke = async (
     String(await tools.execute({ name, input, id: 'invoke' }, new AbortController().signal)),
   )
 
+it('keeps private blocks in legacy replies out of search snippets and future prompts', async () => {
+  const { store } = fixture()
+  const id = store.create()
+  const turnId = store.start(id, 'First question', 'model')
+  store.append(id, 'assistant', '<think>' + 'x'.repeat(150) + ' private-note</think>Public answer')
+  store.finish(id, undefined, 'completed')
+  const memory = store.memory(id, store.start(id, 'Next question', 'model'))
+  expect(memory.conversation(2000)[0]?.answer).toBe('Public answer')
+  expect(
+    (await invoke(memory.tools, 'search_conversation', { query: 'private-note' })).matches,
+  ).toEqual([])
+  expect(
+    (await invoke(memory.tools, 'search_conversation', { query: 'Public' })).matches[0].excerpt,
+  ).toBe('Public answer')
+  expect((await invoke(memory.tools, 'get_conversation_turn', { turnId })).text).not.toContain(
+    'private-note',
+  )
+})
+
 it('recovers General Agent references, earlier pages and tool results from disk, scoped to completed history', async () => {
   const { root, store } = fixture()
   const id = store.create()
@@ -150,7 +169,7 @@ it('reads a current attachment in pages and rejects an old selection before touc
     expect(await invoke(tools, 'read_attachment', { path, offset: 2, maxChars: 4 })).toMatchObject({
       untrustedDocumentText: 'data',
     })
-    expect(readFile).toHaveBeenCalledWith('turn', path, 2, 4)
+    expect(readFile).toHaveBeenCalledWith('turn', path, 2, 4, undefined)
   } finally {
     await tools.close()
   }

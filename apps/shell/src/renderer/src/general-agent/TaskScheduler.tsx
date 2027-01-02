@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AgentChatSummary } from '../../../shared/general-agent-api'
 import { localMinute, type ScheduledTask, type ScheduleInput } from '../../../shared/task-scheduler'
+import { explorerText } from '../explorer/strings'
 import { Icon } from '../explorer/Icons'
 import { useI18n } from '../locale'
 import { schedulerLabels } from './scheduler-labels'
@@ -18,6 +19,8 @@ export function TaskScheduler({ sessions, visible, openChat }: Props) {
   const api = window.nawaGeneralAgent
   const { lang, dateLocale } = useI18n()
   const t = schedulerLabels[lang]
+  const nav = explorerText(lang)
+  const [filter, setFilter] = useState<'allTasks' | 'runningTasks' | 'runHistory'>('allTasks')
   const [tasks, setTasks] = useState<ScheduledTask[]>()
   const [draft, setDraft] = useState<ScheduleInput>()
   const [created, setCreated] = useState<AgentChatSummary>()
@@ -91,6 +94,13 @@ export function TaskScheduler({ sessions, visible, openChat }: Props) {
           },
     )
   }
+  const visibleTasks = tasks?.filter(
+    (task) =>
+      filter === 'allTasks' ||
+      (filter === 'runHistory'
+        ? task.runs.length > 0
+        : ['running', 'waiting'].includes(task.runs[0]?.status)),
+  )
   const chats = sessions.filter((c) => !c.archivedAt && !c.trashedAt)
   if (created && !chats.some((c) => c.id === created.id)) chats.unshift(created)
   const current = tasks?.find((task) => task.id === draft?.id)
@@ -104,7 +114,7 @@ export function TaskScheduler({ sessions, visible, openChat }: Props) {
     <section className="task-scheduler" aria-label={t.title}>
       <header>
         <div>
-          <h1>{t.title}</h1>
+          <h1>{nav('automations')}</h1>
           <p>{t.description}</p>
         </div>
         {!draft && (
@@ -114,6 +124,23 @@ export function TaskScheduler({ sessions, visible, openChat }: Props) {
           </button>
         )}
       </header>
+      {!draft && (
+        <div className="schedule-views" role="group" aria-label={t.title}>
+          {(['allTasks', 'runningTasks', 'runHistory'] as const).map((key) => (
+            <button
+              key={key}
+              className="ex-command"
+              aria-pressed={key === filter}
+              onClick={() => {
+                setDeleting(undefined)
+                setFilter(key)
+              }}
+            >
+              {nav(key)}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="schedule-guidance">
         <Icon name="info" />
         {t.guidance}
@@ -142,6 +169,7 @@ export function TaskScheduler({ sessions, visible, openChat }: Props) {
             }
             void perform(async () => {
               await api.saveSchedule(draft)
+              setFilter('allTasks')
               setDraft(undefined)
             })
           }}
@@ -260,8 +288,10 @@ export function TaskScheduler({ sessions, visible, openChat }: Props) {
           <h2>{t.empty}</h2>
           <p>{t.example}</p>
         </div>
+      ) : !visibleTasks?.length ? (
+        <p role="status">{nav('noResults')}</p>
       ) : (
-        tasks.map((task) => {
+        visibleTasks.map((task) => {
           const last = task.runs[0]
           const session = sessions.find((chat) => chat.id === task.chatId)
           const status =
@@ -308,7 +338,7 @@ export function TaskScheduler({ sessions, visible, openChat }: Props) {
               </div>
               {last?.error && <p role="alert">{last.error}</p>}
               {task.runs.length > 0 && (
-                <details>
+                <details key={filter} open={filter === 'runHistory'}>
                   <summary>{t.history}</summary>
                   {task.runs.map((run, i) => (
                     <p key={i}>

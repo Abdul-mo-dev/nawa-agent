@@ -13,6 +13,16 @@
   min-height: 30px;
   flex: 1;
 }
+.nawa-chat-header-controls .nawa-composer-source-status.pi-folder-row {
+  flex: 0 1 200px;
+  max-inline-size: 220px;
+  min-height: 28px;
+  padding: 0;
+  gap: 4px;
+}
+.nawa-chat-header-controls .nawa-composer-source-status.pi-folder-row > span {
+  font-size: 12px;
+}
 .pi-running-folder {
   margin: 0 0 6px;
   color: var(--ex-muted);

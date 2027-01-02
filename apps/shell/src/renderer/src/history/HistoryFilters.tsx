@@ -37,9 +37,9 @@ export function HistoryFilters({
       <button
         ref={trigger}
         type="button"
-        className="nawa-history-filter-trigger"
+        className="nawa-history-icon nawa-history-filter-trigger"
         aria-label={labels.historyFilters}
-        title={summary}
+        title={labels.historyFilters + ' · ' + summary}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
@@ -49,9 +49,8 @@ export function HistoryFilters({
           setOpen(true)
         }}
       >
-        <span>{labels.filters}</span>
+        <Icon name="filter" size={17} />
         {activeCount > 0 && <span className="nawa-history-filter-count">{activeCount}</span>}
-        <Icon name="down" size={13} />
       </button>
       {open && (
         <AnchoredMenu

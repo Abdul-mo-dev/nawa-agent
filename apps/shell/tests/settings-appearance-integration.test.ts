@@ -93,9 +93,9 @@ async function click(element: HTMLElement) {
   })
 }
 
-async function general() {
+async function openAppearance() {
   const button = [...host.querySelectorAll<HTMLButtonElement>('.set-nav-item')].find(
-    (button) => button.textContent === 'General',
+    (button) => button.textContent === 'Appearance',
   )!
   await click(button)
 }
@@ -104,13 +104,13 @@ async function open() {
   await act(async () => {
     root.render(createElement(SettingsHarness))
   })
-  await general()
+  await openAppearance()
 }
 
-describe('Settings General appearance integration', () => {
-  it('shows Appearance in General and restores a saved choice after closing and reopening', async () => {
+describe('Settings appearance integration', () => {
+  it('shows Appearance and restores a saved choice after closing and reopening', async () => {
     await open()
-    expect(host.querySelector('.set-nav-item.active')!.textContent).toBe('General')
+    expect(host.querySelector('.set-nav-item.active')!.textContent).toBe('Appearance')
     expect(host.querySelector('.nawa-appearance-settings h4')!.textContent).toBe('Appearance')
     expect(host.querySelector<HTMLInputElement>('input[value="arabesque"]')!.checked).toBe(true)
 
@@ -124,7 +124,7 @@ describe('Settings General appearance integration', () => {
     // the stored preference instead of merely retaining the old settings tree.
     appearanceStore.dispose()
     await click(host.querySelector('[data-open-settings]')!)
-    await general()
+    await openAppearance()
     expect(read).toHaveBeenCalledTimes(2)
     expect(host.querySelector<HTMLInputElement>('input[value="floral"]')!.checked).toBe(true)
     expect(host.querySelector<HTMLInputElement>('input[value="arabesque"]')!.checked).toBe(false)

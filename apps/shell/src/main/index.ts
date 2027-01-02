@@ -44,7 +44,7 @@ import {
 } from 'electron'
 import type { MenuItemConstructorOptions, NativeImage, WebContents } from 'electron'
 import { atomicCopyFile, atomicWriteFile } from './atomic-write'
-import { tabStripOverlay } from './title-bar-overlay'
+import { attachWindowControls, registerWindowControlsIpc } from './window-controls'
 import menuDocxIcon1x from './assets/menu-docx.png?asset'
 import menuDocxIcon2x from './assets/menu-docx@2x.png?asset'
 import menuXlsxIcon1x from './assets/menu-xlsx.png?asset'
@@ -314,6 +314,7 @@ import {
   pathsUnder,
   listFolder,
   movePathsInto,
+  trashBatch,
   rebasePath,
   renameFolder,
   uniqueNameIn,
@@ -1011,11 +1012,6 @@ function applyMenuFor(kind: TabKind): void {
   withUserGuide()
 }
 
-function refreshTitleBarOverlay(): void {
-  if (process.platform === 'darwin' || !shellWindow || shellWindow.isDestroyed()) return
-  shellWindow.setTitleBarOverlay(tabStripOverlay(nativeTheme.shouldUseDarkColors))
-}
-
 function createShellWindow(): void {
   const win = new BrowserWindow({
     width: 1360,
@@ -1028,11 +1024,12 @@ function createShellWindow(): void {
     ...(process.platform === 'darwin'
       ? { titleBarStyle: 'hiddenInset' as const, vibrancy: 'sidebar' as const }
       : {
-          // the tab strip is the title bar, as on macOS; the application menu
-          // stays registered for its accelerators and opens from the strip's
-          // menu button (Alt still reveals the native bar where one exists)
+          // the tab strip is the title bar, as on macOS; on Windows/Linux the
+          // renderer draws the window controls so they follow the UI direction
+          // and stay clear of the RTL sidebar. The application menu stays
+          // registered for its accelerators and opens from the strip's menu
+          // button (Alt still reveals the native bar where one exists).
           titleBarStyle: 'hidden' as const,
-          titleBarOverlay: tabStripOverlay(nativeTheme.shouldUseDarkColors),
           autoHideMenuBar: true,
         }),
     webPreferences: {
@@ -1043,8 +1040,7 @@ function createShellWindow(): void {
     },
   })
   shellWindow = win
-  nativeTheme.on('updated', refreshTitleBarOverlay)
-  win.once('closed', () => nativeTheme.off('updated', refreshTitleBarOverlay))
+  attachWindowControls(win)
   // dragging the window by the tab strip's blank (draggable) area produces no
   // DOM event anywhere — will-move is the only signal to dismiss popovers
   win.on('will-move', () => broadcastChromePressed())
@@ -2060,21 +2056,13 @@ function registerHomeIpc(): void {
     const list = stringPaths(paths).filter(
       (p) => isUserVisibleFile(p, targets) && statMaybeFile(p)?.isFile() !== false,
     )
-    const removed: string[] = []
-    const failed: string[] = []
-    for (const p of list) {
-      try {
-        await shell.trashItem(p)
-        workspaceAccess?.sourceDeleted(p, false)
-        removed.push(p)
-      } catch (cause) {
-        failed.push(`${p}: ${cause instanceof Error ? cause.message : String(cause)}`)
-      }
-    }
+    const { removed, failed } = await trashBatch(list, (path) => shell.trashItem(path))
+    for (const path of stringPaths(paths))
+      if (!list.includes(path)) failed.push({ path, error: tm('errBadArgs') })
+    for (const path of removed) workspaceAccess?.sourceDeleted(path, false)
     removeRecentFiles(removed)
     removeStarredFiles(removed)
-    if (failed.length)
-      throw new Error(`Some items could not be moved to the Recycle Bin:\n${failed.join('\n')}`)
+    return { removed, failed }
   })
 
   ipcMain.handle(HOME_CHANNELS.openTrash, () => {
@@ -2135,7 +2123,6 @@ function registerHomeIpc(): void {
     writeAppSetting(APP_SETTINGS_PATH(), 'theme', theme)
     cachedTheme = theme
     nativeTheme.themeSource = theme
-    refreshTitleBarOverlay()
     for (const wc of webContents.getAllWebContents()) wc.send('app:theme-changed', theme)
   })
 
@@ -2415,9 +2402,10 @@ function registerHomeIpc(): void {
       // and everything keyed on its path (recents, stars, chat history) leaves
       // with it so the incoming file does not inherit another document's record
       const displaced: string[] = []
-      const result = movePathsInto(sources, targetDir, conflictPolicy, folderErrors(), {
+      const result = await movePathsInto(sources, targetDir, conflictPolicy, folderErrors(), {
+        cancelled: () => _event.sender.isDestroyed(),
         replaceExisting: (path) => {
-          const parked = join(dirname(path), `.nawa-replaced-${Date.now()}-${basename(path)}`)
+          const parked = join(dirname(path), `.nawa-replaced-${randomUUID()}-${basename(path)}`)
           const files = isDir(path) ? trackedFilesUnder(path) : [path]
           renameSync(path, parked)
           return {
@@ -2427,17 +2415,20 @@ function registerHomeIpc(): void {
               removeStarredFiles(files)
               for (const file of files) projectFileRenamed(file, rebasePath(file, path, parked))
             },
-            rollback: () => renameSync(parked, path),
+            rollback: () => {
+              try {
+                if (existsSync(path)) throw new Error('Destination occupied.')
+                renameSync(parked, path)
+              } catch (cause) {
+                throw new Error(`Recover the previous item at ${parked}. ${String(cause)}`)
+              }
+            },
           }
         },
       })
-      for (const parked of displaced) {
-        try {
-          await shell.trashItem(parked)
-        } catch {
-          rmSync(parked, { recursive: true, force: true })
-        }
-      }
+      const recycled = await trashBatch(displaced, (path) => shell.trashItem(path))
+      for (const { path, error } of recycled.failed)
+        result.failed.push({ path, error: `Previous item retained at ${path}. ${error}` })
       for (const { from, to } of result.moved) {
         const files = dirFiles.get(from)
         if (files) afterFolderMoved(from, to, files)
@@ -3685,6 +3676,7 @@ registerIntegrationsIpc({
 })
 registerTabsIpc()
 registerDroppedFilesIpc()
+registerWindowControlsIpc()
 
 // sheets' project:resolveChat goes through the handler registered by docs-main; the sessionId reverse lookup hooks in here
 setSessionPathResolver(resolveSheetsSessionPath)

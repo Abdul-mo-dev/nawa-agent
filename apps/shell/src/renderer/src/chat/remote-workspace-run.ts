@@ -1,4 +1,4 @@
-import type { Lang } from '@nawa/i18n'
+import { chatError, type Lang } from '@nawa/i18n'
 import type { DirectoryInteractionReply } from '@nawa/agent-core'
 import type { HistoryScope } from '../../../shared/conversation-api'
 import type {
@@ -20,7 +20,6 @@ const idle: RunView = {
   activityMessageId: null,
   explanationOnly: false,
 }
-const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
 
 /** A renderer projection only. Detaching the view never stops the backend's task. */
 export class RemoteWorkspaceRun {
@@ -73,7 +72,7 @@ export class RemoteWorkspaceRun {
       if (token)
         void this.api
           .approve(this.id, token, key, allow, confirmation)
-          .catch((error) => this.notice(message(error)))
+          .catch((error) => this.notice(chatError(this.language(), error)))
     },
   }
   readonly workflow = {
@@ -85,7 +84,7 @@ export class RemoteWorkspaceRun {
         try {
           await this.api.respond(this.id, token, reply)
         } catch (error) {
-          this.notice(message(error))
+          this.notice(chatError(this.language(), error))
         }
     },
   }
@@ -124,7 +123,9 @@ export class RemoteWorkspaceRun {
       const revision = this.submittedDraft.revision
       this.submittedDraft = null
       // The backend proves that the user message and draft consumption committed atomically.
-      void this.buffer.consumeDraft(revision).catch((error) => this.notice(message(error)))
+      void this.buffer
+        .consumeDraft(revision)
+        .catch((error) => this.notice(chatError(this.language(), error)))
     }
     if (previous?.notice !== next.notice) this.notice(next.notice)
     this.reconnectRequired = false
@@ -153,7 +154,7 @@ export class RemoteWorkspaceRun {
           this.apply(next)
       } while (this.refreshAgain && this.mounted)
     } catch (error) {
-      if (this.mounted) this.notice(message(error))
+      if (this.mounted) this.notice(chatError(this.language(), error))
     } finally {
       this.refreshPending = false
     }
@@ -201,14 +202,14 @@ export class RemoteWorkspaceRun {
           this.buffer.abandonRemote()
           this.view = idle
           this.pauseQueue()
-          this.notice(message(error))
+          this.notice(chatError(this.language(), error))
           this.emit()
         }
       } catch {
         // Preserve exactly the submitted request. Retry must never execute a different prompt.
         this.reconnectRequired = true
         this.pauseQueue()
-        this.notice(message(error))
+        this.notice(chatError(this.language(), error))
         this.emit()
       }
     } finally {
@@ -224,6 +225,7 @@ export class RemoteWorkspaceRun {
     preparation?: PrepareSelection,
     options?: PendingSend,
     onStart?: () => void,
+    reasoning?: WorkspaceRunStart['reasoning'],
   ) {
     if (this.busy || this.starting || this.attempt || !this.mounted) return
     this.submissionEpoch++
@@ -249,6 +251,7 @@ export class RemoteWorkspaceRun {
         revision,
         scope,
         language: this.language(),
+        ...(reasoning ? { reasoning } : {}),
         preparation,
         options: { ...options, question },
         draftRevision: options?.question === undefined ? submitted?.revision : undefined,
@@ -263,7 +266,7 @@ export class RemoteWorkspaceRun {
       this.buffer.abandonRemote()
       this.view = idle
       this.pauseQueue()
-      this.notice(message(error))
+      this.notice(chatError(this.language(), error))
       this.emit()
     }
   }
@@ -277,7 +280,7 @@ export class RemoteWorkspaceRun {
     )
       void this.api.stop(this.id, token).then(
         () => this.refresh(),
-        (error) => this.notice(message(error)),
+        (error) => this.notice(chatError(this.language(), error)),
       )
   }
 }

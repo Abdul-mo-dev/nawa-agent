@@ -54,6 +54,38 @@ it('fits beside a wide sidebar when possible and keeps the popup inside a narrow
   expect(narrow.top + narrow.maxHeight).toBeLessThanOrEqual(488)
 })
 
+it('places history beside the exact trigger and flips near either window edge', () => {
+  const at = (left: number, rtl: boolean, viewportWidth = 1100) =>
+    historyPopupPosition({
+      anchor: { top: 85, bottom: 115, left, right: left + 30 },
+      sidebar: { top: 0, bottom: 800, left: 0, right: 250 },
+      placement: 'beside',
+      rtl,
+      viewportWidth,
+      viewportHeight: 800,
+    })
+  for (const rtl of [true, false]) {
+    expect(at(20, rtl)).toMatchObject({ left: 58, top: 85, width: 300 })
+    expect(at(1000, rtl)).toMatchObject({ left: 692, top: 85, width: 300 })
+    expect(at(300, rtl, 360)).toMatchObject({ left: 12, top: 85, width: 280 })
+    expect(at(160, rtl, 360)).toMatchObject({ left: rtl ? 48 : 12, top: 123, width: 300 })
+  }
+})
+
+it('matches the panel height beside a low trigger without a content-height cap', () => {
+  const place = (top: number) =>
+    historyPopupPosition({
+      anchor: { top: 600, bottom: 630, left: 20, right: 160 },
+      placement: 'beside',
+      rtl: false,
+      viewportWidth: 900,
+      viewportHeight: 800,
+      panel: { top, bottom: 780, left: 0, right: 180 },
+    })
+  expect(place(0)).toMatchObject({ left: 168, top: 0, height: 780, maxHeight: 780 })
+  expect(place(130)).toMatchObject({ left: 168, top: 130, height: 650, maxHeight: 650 })
+})
+
 it('retains below-trigger placement for non-sidebar callers', () => {
   const position = historyPopupPosition({
     anchor: { top: 80, bottom: 112, left: 800, right: 1000 },

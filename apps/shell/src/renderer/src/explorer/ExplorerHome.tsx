@@ -1,11 +1,11 @@
 // Modified for Nawa: product branding and upgrade compatibility.
 import { useSidebarText } from './sidebar-i18n'
 import { WorkspaceControlPanel } from './WorkspaceControlPanel'
-import { createPortal } from 'react-dom'
-import { useFolderTabs } from './useFolderTabs'
 import { SettingsModal } from '../SettingsModal'
 import { TabBar } from '../TabBar'
-import { HomeDashboard } from './HomeDashboard'
+import { WindowZoom } from './WindowZoom'
+import type { AgentHistoryScope } from '../../../shared/general-agent-api'
+import { HomeDashboard, AgentsPage } from './HomeDashboard'
 import { initialChatMode, rememberChatMode, type ChatMode } from './chat-mode'
 import { SOURCE_LABELS, useAiPanelPrefs } from '@nawa/ui'
 import { EmptySpacePattern, SidebarPattern } from '../appearance/EmptySpacePattern'
@@ -15,11 +15,12 @@ import { RagToolbar } from '../rag/RagToolbar'
 import { AnalyticsToolbar } from '../analytics/AnalyticsToolbar'
 import { RagBadge, useRagStatuses } from '../rag/RagStatus'
 import { AnalyticsBadge, useAnalyticsStatuses } from '../analytics/AnalyticsStatus'
-import type { SelectedFileActions } from './IndexSelectedButton'
+import { PreparationPanel, type PreparationView } from './PreparationPanel'
+import type { SelectedFileActions, PreparationBatch } from './IndexSelectedButton'
 import { fileChatSelection, fileIndexAction } from './file-chat-actions'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { activeSession, useAgentSessions } from '../navigation/agent-sessions'
-import { TaskScheduler, schedulerLabels } from '../general-agent/TaskScheduler'
+import { TaskScheduler } from '../general-agent/TaskScheduler'
 import { useWorkspaceRuns } from '../chat/useWorkspaceRuns'
 import '../navigation/navigation.css'
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react'
@@ -36,12 +37,16 @@ import {
 } from '../../../shared/settings-window-api'
 import { WorkspaceChat } from '../WorkspaceChat'
 import { generalAgentLabels } from '../general-agent/labels'
+import { computerLabels } from '../general-agent/computer-labels'
+import { creatorLabels } from '../general-agent/creator-labels'
+import { COMPUTER_SPECIALIST_ID } from '../../../shared/computer-specialist'
 import { SourceManagementPanel } from '../SourceStatus'
 import { chatUxLabels } from '../i18n/strings-chat-ux'
 import { requestSourceManagement, sourceManagementPaths } from '../source-management-events'
 import { FilePreview } from '../FilePreview'
 import { collectFolderFiles, folderChecks } from './folder-selection'
 import { DirectoryTree } from './Tree'
+import { DirectoryPreparation } from './DirectoryPreparation'
 import { FileList } from './FileList'
 import { FolderGlyph, Icon, NawaBrandLogo } from './Icons'
 import { Dialog, Menu, Splitter, useEditorSlot } from './Controls'
@@ -54,7 +59,9 @@ import {
   DEFAULT_PREFERENCES,
   isWithin,
   LAST_LOCATION_KEY,
+  locationKey,
   parentPath,
+  pathKey,
   parsePreferences,
   PREFERENCES_KEY,
   rootFor,
@@ -65,7 +72,7 @@ import {
   validName,
   visit,
 } from './model'
-import type { Item, Location, Preferences, SortKey } from './model'
+import type { Item, Location, Navigation, Preferences, SortKey } from './model'
 import './explorer.css'
 import '../navigation/unified-shell.css'
 
@@ -73,6 +80,7 @@ declare global {
   interface Window {
     aiOffice: HomeApi
     nawaExplorer?: {
+      setWindowZoom?: (percent: number) => void
       setLayout: (layout: ExplorerLayout) => void
       locations?: () => Promise<ExplorerLocations>
       listFolder?: (path: string) => Promise<FolderListing>
@@ -80,6 +88,7 @@ declare global {
   }
 }
 interface Props {
+  nativeTabs?: TabSummary[]
   editorTab?: TabSummary
 }
 type DialogState =
@@ -94,17 +103,58 @@ const GeneralAgentChat = lazy(() =>
   })),
 )
 const PAGE_SIZE = 200
-const CHAT_FOLDER_KEY = 'nawa.shell.chat-folder.v1'
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-type PageView = 'files' | 'agent' | 'scheduler' | 'settings'
+type PageView = 'home' | 'agents' | 'files' | 'agent' | 'scheduler' | 'settings'
+type WorkspaceView = {
+  history: Navigation
+  selectionChat: boolean
+  selections: Map<string, Set<string>>
+  search: string
+  conversations: Map<string | null, string>
+}
 
-export function ExplorerHome({ editorTab }: Props) {
+function workspaceView(folder: string | null = null): WorkspaceView {
+  return {
+    history: {
+      entries: [folder ? { kind: 'folder', path: folder } : { kind: 'recent' }],
+      index: 0,
+    },
+    selectionChat: false,
+    selections: new Map(),
+    search: '',
+    conversations: new Map(),
+  }
+}
+
+type PageTab = {
+  id: string
+  page: PageView
+  chatId?: string
+  specialist?: { id: string; name: string }
+  workspace?: WorkspaceView
+}
+
+export function ExplorerHome({ editorTab, nativeTabs = [] }: Props) {
   const { lang, dateLocale, t: homeText } = useI18n()
   const { s, dir } = useSidebarText()
-  const [pageView, setPageView] = useState<PageView>(() =>
-    initialChatMode() === 'agent' ? 'agent' : 'files',
+  const [basePage, setBasePage] = useState<PageView>(() =>
+    initialChatMode() === 'agent' ? 'agent' : 'home',
   )
+  const [pageTabs, setPageTabs] = useState<PageTab[]>([])
+  const [baseHidden, setBaseHidden] = useState(false)
+  const documents = nativeTabs.filter((tab) => tab.kind !== 'home')
+  const [pageId, setPageId] = useState<string>()
+  const selectedPage = pageTabs.find((tab) => tab.id === pageId)
+  const destination = selectedPage?.page ?? basePage
+  const setPageView = useCallback((page: PageView) => {
+    setBaseHidden(false)
+    setPageId(undefined)
+    setBasePage(page)
+  }, [])
+  // A native editor covers the workspace without changing its destination.
+  const editorActive = !!editorTab && editorTab.kind !== 'home'
+  const pageView = editorActive ? 'editor' : destination
   const { side: chatSide } = useAiPanelPrefs()
   const [navigationCollapsed, setNavigationCollapsed] = useState(() => {
     try {
@@ -114,7 +164,6 @@ export function ExplorerHome({ editorTab }: Props) {
     }
   })
   const [compactNavigationExpanded, setCompactNavigationExpanded] = useState(false)
-  const [workspaceLanding, setWorkspaceLanding] = useState(true)
   const [chatOpen, setChatOpen] = useState(() => {
     try {
       return localStorage.getItem('nawa.explorer.chat-open.v1') !== 'false'
@@ -132,43 +181,17 @@ export function ExplorerHome({ editorTab }: Props) {
   const [settingsTarget, setSettingsTarget] = useState<SettingsTarget | null>(null)
   const [settingsVisited, setSettingsVisited] = useState(false)
   const [schedulerVisited, setSchedulerVisited] = useState(false)
-  const schedulerTitle = schedulerLabels[lang].title
-  const pageReturns = useRef<
-    Record<Exclude<PageView, 'files'>, { page: PageView; tabId?: string }>
-  >({
-    agent: { page: 'files' },
-    scheduler: { page: 'files' },
-    settings: { page: 'files' },
-  })
-  // Record the page beneath a page tab, skipping writes that would make the
-  // tab return targets loop back on themselves when switching between open tabs.
-  const recordPageReturn = useCallback(
-    (target: Exclude<PageView, 'files'>, from: PageView, tabId?: string) => {
-      let cursor: PageView | undefined = from
-      const visited = new Set<PageView>()
-      while (cursor && !visited.has(cursor)) {
-        if (cursor === target) return
-        visited.add(cursor)
-        cursor = cursor === 'files' ? undefined : pageReturns.current[cursor].page
-      }
-      pageReturns.current[target] = {
-        page: from,
-        tabId: from === 'files' ? tabId : undefined,
-      }
+  const [historyTrigger, setHistoryTrigger] = useState<'sidebar' | 'files' | 'chat' | null>(null)
+  useEffect(() => setHistoryTrigger(null), [editorTab?.id])
+  const previousSettings = useRef<{ page: PageView; tabId?: string }>({ page: 'home' })
+  const visitPage = useCallback(
+    (page: PageView) => {
+      setPageView(page)
+      setHistoryTrigger(null)
+      if (editorActive) void window.aiOfficeTabs.activate('home').catch(console.error)
     },
-    [],
+    [editorActive, setPageView],
   )
-  // Closing a page tab rewrites every return pointing at it to its fallback so
-  // the remaining page tabs can still be closed without cycling.
-  const closePageReturn = useCallback((closed: Exclude<PageView, 'files'>) => {
-    const fallback = pageReturns.current[closed]
-    pageReturns.current[closed] = { page: 'files' }
-    for (const page of ['agent', 'scheduler', 'settings'] as const) {
-      if (page !== closed && pageReturns.current[page].page === closed)
-        pageReturns.current[page] = { ...fallback }
-    }
-    return fallback
-  }, [])
   const settingsCloseRef = useRef<() => void>(null)
   const pendingSettingsClose = useRef<SettingsCloseRequest | null>(null)
   const settingsState = useRef<SettingsWindowState>({
@@ -188,31 +211,37 @@ export function ExplorerHome({ editorTab }: Props) {
   }, [])
   const openSettings = useCallback(
     (section?: SettingsSection | SettingsTarget) => {
-      // Switching back to a Settings tab already beneath another page tab keeps
-      // the original return target so closing the tabs cannot cycle.
-      if (pageView !== 'settings') recordPageReturn('settings', pageView, editorTab?.id)
+      if (basePage !== 'settings' && destination !== 'settings')
+        previousSettings.current = { page: destination, tabId: editorTab?.id }
       setSettingsTarget(typeof section === 'string' ? { section } : (section ?? null))
       setSettingsVisited(true)
-      setPageView('settings')
-      setHistoryOpen(false)
-      if (editorTab) void window.aiOfficeTabs.activate('home').catch(console.error)
+      if (
+        basePage !== 'settings' &&
+        (selectedPage || pageTabs.some((tab) => tab.page === 'settings'))
+      ) {
+        const tab: PageTab = { id: 'page:settings', page: 'settings' }
+        setPageTabs((tabs) => (tabs.some((item) => item.id === tab.id) ? tabs : [...tabs, tab]))
+        setPageId(tab.id)
+        setHistoryTrigger(null)
+        if (editorActive) void window.aiOfficeTabs.activate('home').catch(console.error)
+        return
+      }
+      visitPage('settings')
     },
-    [pageView, editorTab, recordPageReturn],
+    [basePage, destination, editorTab, visitPage, selectedPage, pageTabs, editorActive],
   )
-  const requestSettingsClose = () => {
-    if (pageView !== 'settings' && (settingsState.current.dirty || settingsState.current.busy))
-      openSettings()
-    settingsCloseRef.current?.()
-  }
   const closeSettings = () => {
     const pending = pendingSettingsClose.current
     pendingSettingsClose.current = null
     publishSettingsState({ ...settingsState.current, busy: false, dirty: false })
     setSettingsVisited(false)
-    const previous = closePageReturn('settings')
-    if (pageView === 'settings') {
-      setPageView(previous.page)
-      if (previous.tabId && !pending)
+    setPageTabs((tabs) => tabs.filter((tab) => tab.page !== 'settings'))
+    const previous = previousSettings.current
+    if (selectedPage?.page === 'settings') {
+      selectNeighbor(selectedPage)
+    } else if (basePage === 'settings') {
+      setBasePage(previous.page)
+      if (!selectedPage && !editorActive && previous.tabId && !pending)
         void window.aiOfficeTabs.activate(previous.tabId).catch(console.error)
     }
     if (pending && window.nawaSettingsWindow) {
@@ -246,38 +275,91 @@ export function ExplorerHome({ editorTab }: Props) {
     window.addEventListener('beforeunload', beforeUnload)
     return () => window.removeEventListener('beforeunload', beforeUnload)
   }, [openSettings])
-  const [folderTabsTarget, setFolderTabsTarget] = useState<HTMLDivElement | null>(null)
-  const folderTabs = useFolderTabs(() => {
+  const [prefs, setPrefs] = useState<Preferences>(() => {
     try {
       return parsePreferences(localStorage.getItem(PREFERENCES_KEY))
     } catch {
       return { ...DEFAULT_PREFERENCES }
     }
   })
-  const { history, search, preferences: prefs } = folderTabs.active
-  const { setHistory, setSearch, setPreferences: setPrefs } = folderTabs
-  useEffect(() => {
-    folderTabsTarget
-      ?.querySelector<HTMLElement>(`[data-folder-tab="${folderTabs.active.id}"]`)
-      ?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
-  }, [folderTabs.active.id, folderTabsTarget])
-  const [historyPanel, setHistoryPanel] = useState<HTMLDivElement | null>(null)
+  const [baseWorkspace, setBaseWorkspace] = useState(() => workspaceView())
+  const workspace = selectedPage?.workspace ?? baseWorkspace
+  const workspaceTabId = selectedPage?.workspace ? selectedPage.id : undefined
+  const { history: workspaceHistory, search: workspaceSearch } = workspace
+  const workspaceLocation = workspaceHistory.entries[workspaceHistory.index]
+  const selectionKey = locationKey(workspaceLocation)
+  const workspaceSelected = workspace.selections.get(selectionKey) ?? new Set<string>()
+  const updateWorkspace = useCallback(
+    (change: (view: WorkspaceView) => WorkspaceView) => {
+      if (!workspaceTabId) return setBaseWorkspace(change)
+      setPageTabs((tabs) =>
+        tabs.map((tab) =>
+          tab.id === workspaceTabId && tab.workspace
+            ? { ...tab, workspace: change(tab.workspace) }
+            : tab,
+        ),
+      )
+    },
+    [workspaceTabId],
+  )
+  const setWorkspaceSearch = useCallback(
+    (search: string) => {
+      updateWorkspace((view) => ({ ...view, search }))
+    },
+    [updateWorkspace],
+  )
+  const setWorkspaceSelected = useCallback(
+    (value: Set<string> | ((previous: Set<string>) => Set<string>)) => {
+      updateWorkspace((view) => {
+        // A single action can navigate and then attach files to the destination.
+        const key = locationKey(view.history.entries[view.history.index])
+        const selections = new Map(view.selections)
+        const next = typeof value === 'function' ? value(selections.get(key) ?? new Set()) : value
+        if (next.size) selections.set(key, next)
+        else selections.delete(key)
+        return { ...view, selections }
+      })
+    },
+    [updateWorkspace],
+  )
+  const setHistory = useCallback(
+    (change: (history: Navigation) => Navigation) => {
+      updateWorkspace((view) => ({ ...view, history: change(view.history), selectionChat: false }))
+    },
+    [updateWorkspace],
+  )
+  const [agentSearch, setAgentSearch] = useState('')
+  const [agentBrowserHidden, setAgentBrowserHidden] = useState(false)
+  const [agentNavigation, setAgentNavigation] = useState<Navigation | null>(null)
+  const [agentSelected, setAgentSelected] = useState(new Set<string>())
+  const [agentSelectionOwner, setAgentSelectionOwner] = useState<string>()
+  const [agentDirectoryPaths, setAgentDirectoryPaths] = useState<readonly string[]>([])
+  const agentBrowser =
+    pageView === 'agent' &&
+    !!agentNavigation &&
+    !agentBrowserHidden &&
+    (!selectedPage?.chatId || selectedPage.chatId === agentSelectionOwner)
+  const search = agentBrowser ? agentSearch : workspaceSearch
+  const setSearch = agentBrowser ? setAgentSearch : setWorkspaceSearch
+  const [detailsVisible, setDetailsVisible] = useState(false)
+  const toggleDetails = () => setDetailsVisible((value) => !value)
   const [addressEditing, setAddressEditing] = useState(false)
   const [address, setAddress] = useState('')
-  const [chatMode, updateChatMode] = useState<ChatMode>(initialChatMode)
-  const chatModeRef = useRef(chatMode)
-  const setChatMode = useCallback((mode: ChatMode) => {
-    chatModeRef.current = mode
-    updateChatMode(mode)
-  }, [])
+  const [chatMode, setChatMode] = useState<ChatMode>(initialChatMode)
   const [agentOpened, setAgentOpened] = useState(chatMode === 'agent')
   const [agentRequest, setAgentRequest] = useState<{ key: number; id: string | null }>()
-  const [workspaceRequest, setWorkspaceRequest] = useState<{ key: number; id: string }>()
+  const [workspaceRequest, setWorkspaceRequest] = useState<{ key: number; id: string | null }>()
   const [currentAgentId, setCurrentAgentId] = useState<string | null>(null)
+  const [activeAgent, setActiveAgent] = useState<AgentHistoryScope>({ kind: 'general' })
+  const trackAgent = useCallback((id: string | null, agent: AgentHistoryScope) => {
+    setCurrentAgentId(id)
+    setActiveAgent(agent)
+  }, [])
   const [sessions, setSessions] = useAgentSessions(agentOpened)
   const [agentFocusRequest, setAgentFocusRequest] = useState(0)
-  const [historyOpen, setHistoryOpen] = useState(false)
   const historyButtonRef = useRef<HTMLButtonElement>(null)
+  const fileHistoryButton = useRef<HTMLButtonElement>(null)
+  const chatHistoryButton = useRef<HTMLButtonElement>(null)
   const run = activeSession(sessions)
   const workspaceRuns = useWorkspaceRuns()
   const workspaceRun = [...workspaceRuns].sort((a, b) => {
@@ -324,9 +406,9 @@ export function ExplorerHome({ editorTab }: Props) {
   }, [])
   const registeredRoots = useRef<FolderRoot[]>([])
   const [rootsLoading, setRootsLoading] = useState(true)
-  const [chatFolder, setChatFolder] = useState<string | null>(null)
   const [revision, setRevision] = useState(0)
-  const [selected, setSelected] = useState(new Set<string>())
+  const selected = agentBrowser ? agentSelected : workspaceSelected
+  const setSelected = agentBrowser ? setAgentSelected : setWorkspaceSelected
   // Later checkbox choices take precedence over an in-flight recursive selection.
   // Each request tracks the paths explicitly changed while its listing was loading.
   const pendingFolders = useRef(new Map<string, Set<string>>())
@@ -344,10 +426,44 @@ export function ExplorerHome({ editorTab }: Props) {
     cancelFolderSelection()
     setSelected(new Set())
     anchor.current = null
-  }, [cancelFolderSelection])
-  const selectedRef = useRef(selected)
-  selectedRef.current = selected
+  }, [cancelFolderSelection, setSelected])
+  // Never let a recursive selection finish in a different folder or tab.
+  useLayoutEffect(
+    () => cancelFolderSelection(),
+    [selectionKey, workspaceTabId, agentBrowser, cancelFolderSelection, destination],
+  )
+  // Highlighted rows drive file commands only.
+  const [highlighted, setHighlighted] = useState(new Set<string>())
+  const rowAnchor = useRef<string | null>(null)
+  const resetRows = useCallback(() => {
+    setHighlighted(new Set())
+    rowAnchor.current = null
+  }, [])
+  const forgetSources = (paths: string[]) => {
+    cancelFolderSelection()
+    setSelected(
+      (old) => new Set([...old].filter((file) => !paths.some((path) => isWithin(file, path)))),
+    )
+  }
   const knownTreeItems = useRef(new Map<string, Item>())
+  const showAgentWorkspace = useCallback(
+    (
+      owner: string,
+      path: string | null,
+      files: readonly string[],
+      directories: readonly string[],
+    ) => {
+      cancelFolderSelection()
+      resetRows()
+      setAgentSearch('')
+      setAgentBrowserHidden(false)
+      setAgentSelectionOwner(owner)
+      setAgentDirectoryPaths(directories)
+      setAgentNavigation(path ? { entries: [{ kind: 'folder', path }], index: 0 } : null)
+      setAgentSelected(new Set([...files, ...directories]))
+    },
+    [cancelFolderSelection, resetRows],
+  )
   const [starredGroup, setStarredGroup] = useState<string | null>(null)
   const [groupPaths, setGroupPaths] = useState<string[] | null>(null)
   const anchor = useRef<string | null>(null)
@@ -361,10 +477,17 @@ export function ExplorerHome({ editorTab }: Props) {
     anchor?: HTMLElement
     items?: Item[]
     isRoot?: boolean
+    newTab?: boolean
+    newChat?: boolean
+    specialists?: { id: string; name: string }[]
+    loadFailed?: boolean
   } | null>(null)
   const fileActionsRef = useRef<SelectedFileActions>(null)
+  const [exportTarget, setExportTarget] = useState<HTMLDivElement | null>(null)
   const [indexTarget, setIndexTarget] = useState<HTMLDivElement | null>(null)
   const [indexBusy, setIndexBusy] = useState(false)
+  const [batch, setBatch] = useState<PreparationBatch>()
+  const [prep, setPrep] = useState<{ view: PreparationView; folder: string; files: Item[] }>()
   const [fileOverlayOpen, setFileOverlayOpen] = useState(false)
   const [fileDetails, setFileDetails] = useState<Item[] | null>(null)
   const [dialog, setDialog] = useState<DialogState | null>(null)
@@ -392,20 +515,36 @@ export function ExplorerHome({ editorTab }: Props) {
   const center = useRef<HTMLElement>(null)
   const explorer = useRef<HTMLDivElement>(null)
   const [windowWidth, setWindowWidth] = useState(() => window.innerWidth)
+  const showFiles = pageView === 'files' || agentBrowser
+  const history = agentBrowser ? agentNavigation : workspaceHistory
   const location = history.entries[history.index]
   const folder = location.kind === 'folder' ? location.path : null
-  const effectiveChatFolder = chatFolder && rootFor(chatFolder, roots) ? chatFolder : null
-  const editorActive = pageView === 'files' && !!editorTab && editorTab.kind !== 'home'
-  useEffect(() => {
-    if (editorTab?.id) setPageView('files')
-  }, [editorTab?.id])
+  // Navigation is the only source of the workspace folder. Recent and Starred
+  // may open a selection chat explicitly, but never inherit the last folder.
+  const effectiveChatFolder =
+    destination === 'files' &&
+    workspaceLocation.kind === 'folder' &&
+    rootFor(workspaceLocation.path, roots)
+      ? workspaceLocation.path
+      : null
+  const workspaceChatActive =
+    destination === 'files' && (!!effectiveChatFolder || workspace.selectionChat)
+  const baseLocation = baseWorkspace.history.entries[baseWorkspace.history.index]
+  const workspaceTabs = {
+    home: { label: t('home'), icon: 'Home' },
+    files: {
+      label: baseLocation.kind === 'folder' ? basename(baseLocation.path) : t('workspace'),
+      icon: 'Folder',
+    },
+    agent: { label: t('chat'), icon: 'Chat' },
+    agents: { label: t('agents'), icon: 'Sparkle' },
+    scheduler: { label: t('automations'), icon: 'Calendar' },
+    settings: { label: t('settings'), icon: 'Settings' },
+  } as const
   const browsingRoots = [...roots, ...localLocations.folders, ...localLocations.drives]
   const currentRootPath = folder ? rootFor(folder, browsingRoots) : undefined
   useEffect(() => {
-    if (folder) setChatFolder(folder)
-  }, [folder, folderTabs.active.id])
-  useEffect(() => {
-    if (pageView !== 'files' || editorTab) return
+    if (!showFiles || editorTab) return
     const keyboard = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return
       if (
@@ -419,17 +558,43 @@ export function ExplorerHome({ editorTab }: Props) {
     }
     window.addEventListener('keydown', keyboard)
     return () => window.removeEventListener('keydown', keyboard)
-  }, [folder, pageView, editorTab])
+  }, [folder, showFiles, editorTab])
   const currentFolderRoot = browsingRoots.find((root) => samePath(root.path, currentRootPath || ''))
-  // Folder tabs retain their browsing state while document tabs are active.
   const state = folder ? directory(folder) : undefined
-  const showFiles = pageView === 'files' && !editorActive
-  const showHome = showFiles && location.kind === 'home' && workspaceLanding
+  const showHome = pageView === 'home'
   const compactShell = windowWidth <= 1000
+  const historyVisible = historyTrigger !== null
+  const chatScope = pageView === 'agent' ? 'agent' : 'workspace'
+  const historyScope =
+    historyTrigger === 'chat' ? chatScope : historyTrigger === 'files' ? 'workspace' : 'all'
+  const agentName =
+    activeAgent.kind === 'computer'
+      ? computerLabels[lang].specialist
+      : activeAgent.kind === 'specialist'
+        ? activeAgent.name
+        : agentLabels.agent
+  const workspaceHistoryTitle = `${agentLabels.workspaceAgent} · ${s('Conversation history')}`
+  const chatHistoryTitle =
+    chatScope === 'workspace'
+      ? workspaceHistoryTitle
+      : `${agentName} · ${s('Conversation history')}`
+  const historyTitle = historyScope === 'all' ? t('conversations') : chatHistoryTitle
+  const historyAnchor =
+    historyTrigger === 'sidebar'
+      ? historyButtonRef
+      : historyTrigger === 'files'
+        ? fileHistoryButton
+        : chatHistoryButton
   const navigationIsCollapsed = compactShell ? !compactNavigationExpanded : navigationCollapsed
-  const inspectorVisible =
-    pageView === 'agent' ||
-    (showFiles && chatOpen && (location.kind !== 'home' || !workspaceLanding))
+  const navigationLabel = navigationIsCollapsed ? t('expandNavigation') : t('collapseNavigation')
+  const sidebarLogo = (
+    <span className="ex-sidebar-logo" data-testid="shell-window-brand" role="img" aria-label="Nawa">
+      <NawaBrandLogo collapsed={navigationIsCollapsed} />
+    </span>
+  )
+  const workspaceChatVisible = pageView === 'files' && workspaceChatActive && chatOpen
+  const inspectorVisible = pageView === 'agent' || workspaceChatVisible
+  const splitChat = showFiles && inspectorVisible
   const navigationWidth = navigationIsCollapsed
     ? 52
     : Math.min(prefs.navigationWidth, compactShell ? 200 : 360)
@@ -443,8 +608,9 @@ export function ExplorerHome({ editorTab }: Props) {
     !!groupPaths ||
     !!fileTools ||
     !!fileDetails ||
+    !!prep ||
     fileOverlayOpen ||
-    historyOpen
+    historyVisible
   const statusFiles = (fileDetails ?? menu?.items ?? [])
     .filter(
       (item) =>
@@ -468,69 +634,157 @@ export function ExplorerHome({ editorTab }: Props) {
     [failure],
   )
   const closeMenu = useCallback(() => setMenu(null), [])
-  const changePrefs = (patch: Partial<Preferences>) => setPrefs((p) => ({ ...p, ...patch }))
-  const showAssistant = () => {
-    setHistoryOpen(false)
-    setWorkspaceLanding(false)
-    setPageView(chatModeRef.current === 'agent' ? 'agent' : 'files')
-    setChatOpen(true)
-    void window.aiOfficeTabs.activate('home').catch(failure)
-  }
-  const closeAssistant = () => {
-    setChatOpen(false)
-    if (location.kind === 'home') setWorkspaceLanding(true)
-  }
-  const openScheduler = () => {
-    // Switching back to a Scheduler tab already beneath another page tab keeps
-    // the original return target so closing the tabs cannot cycle.
-    if (pageView !== 'scheduler') recordPageReturn('scheduler', pageView, editorTab?.id)
-    setHistoryOpen(false)
-    setSchedulerVisited(true)
-    setPageView('scheduler')
-    if (editorTab) void window.aiOfficeTabs.activate('home').catch(failure)
-  }
-  const closeScheduler = () => {
-    setSchedulerVisited(false)
-    const previous = closePageReturn('scheduler')
-    if (pageView === 'scheduler') {
-      setPageView(previous.page)
-      if (previous.tabId) void window.aiOfficeTabs.activate(previous.tabId).catch(failure)
+  useEffect(() => {
+    if ((!menu?.newTab && !menu?.newChat) || !window.nawaGeneralAgent?.specialists) return
+    let live = true
+    void window.nawaGeneralAgent.specialists().then(
+      (rows) => {
+        const specialists = rows.map(({ id, name }) => ({ id, name }))
+        if (live) setMenu((current) => current && { ...current, specialists })
+      },
+      () => {
+        if (live) setMenu((current) => current && { ...current, loadFailed: true })
+      },
+    )
+    return () => {
+      live = false
     }
+  }, [menu?.newTab, menu?.newChat])
+  const changePrefs = (patch: Partial<Preferences>) => setPrefs((p) => ({ ...p, ...patch }))
+  const withChat = (view: WorkspaceView) => {
+    const current = view.history.entries[view.history.index]
+    return { ...view, selectionChat: current.kind !== 'folder' || !rootFor(current.path, roots) }
   }
-  const handleHistoryOpenChange = useCallback((open: boolean) => {
-    setHistoryOpen(open)
-  }, [])
+  const showAssistant = () => {
+    updateWorkspace(withChat)
+    setChatMode('workspace')
+    setChatOpen(true)
+    if (pageView !== 'files') visitPage('files')
+  }
+  const closeAssistant = () => setChatOpen(false)
+  const openScheduler = () => {
+    setSchedulerVisited(true)
+    visitPage('scheduler')
+  }
+  const handleHistoryOpenChange = useCallback(
+    (open: boolean) => setHistoryTrigger(open ? 'chat' : null),
+    [],
+  )
+  const baseChat = useRef<string | null>(null)
   const openAgent = (id?: string | null) => {
-    if (pageView !== 'agent') recordPageReturn('agent', pageView, editorTab?.id)
+    if (id === undefined && selectedPage) id = baseChat.current
     if (id !== undefined) setAgentRequest((prev) => ({ key: (prev?.key ?? 0) + 1, id }))
     setChatMode('agent')
     setAgentOpened(true)
-    setPageView('agent')
-    setHistoryOpen(false)
-    void window.aiOfficeTabs.activate('home').catch(failure)
+    visitPage('agent')
   }
-  const leaveAgent = () => {
-    const previous = pageReturns.current.agent
-    setChatMode('workspace')
-    setPageView(previous.page)
-    if (previous.tabId) void window.aiOfficeTabs.activate(previous.tabId).catch(failure)
-  }
-  const closeAgent = () => {
-    setAgentOpened(false)
-    setChatMode('workspace')
-    const previous = closePageReturn('agent')
-    if (pageView === 'agent') {
-      setPageView(previous.page)
-      if (previous.tabId) void window.aiOfficeTabs.activate(previous.tabId).catch(failure)
-    }
-  }
-
   const enterAgent = (id?: string | null) => {
     setAgentFocusRequest((value) => value + 1)
     openAgent(id)
   }
+  const activatePage = (tab?: PageTab, reveal = true) => {
+    if (!selectedPage && basePage === 'agent') baseChat.current = currentAgentId
+    const page = tab?.page ?? basePage
+    if (page === 'agent') {
+      const id = tab?.chatId ?? baseChat.current
+      if (id !== currentAgentId || id !== agentRequest?.id)
+        setAgentRequest((prev) => ({ key: (prev?.key ?? 0) + 1, id }))
+      setChatMode('agent')
+      setAgentOpened(true)
+    } else if (page === 'files') {
+      setChatMode('workspace')
+      if (tab?.workspace) setChatOpen(true)
+    } else if (page === 'scheduler') setSchedulerVisited(true)
+    else if (page === 'settings') setSettingsVisited(true)
+    setHistoryTrigger(null)
+    setPageId(tab?.id)
+    if (reveal && editorActive) void window.aiOfficeTabs.activate('home').catch(failure)
+  }
+  const addPage = (page: PageView) => {
+    const id = `page:${page}`
+    const tab = { id, page }
+    if (page === 'settings' && !baseHidden && basePage === 'settings') return activatePage()
+    setPageTabs((tabs) => (tabs.some((item) => item.id === id) ? tabs : [...tabs, tab]))
+    activatePage(tab)
+  }
+  const addAgent = (specialist?: PageTab['specialist']) =>
+    void act(async () => {
+      const api = window.nawaGeneralAgent
+      const chat = specialist ? await api.startSpecialist(specialist.id) : await api.create()
+      const tab: PageTab = { id: `chat:${chat.id}`, page: 'agent', chatId: chat.id, specialist }
+      setPageTabs((tabs) => [...tabs, tab])
+      activatePage(tab)
+    })
+  const pageLabel = (tab: PageTab) => {
+    if (tab.workspace) {
+      const location = tab.workspace.history.entries[tab.workspace.history.index]
+      return location.kind === 'folder' ? basename(location.path) : t(location.kind)
+    }
+    if (tab.specialist?.id === COMPUTER_SPECIALIST_ID) return computerLabels[lang].specialist
+    if (tab.page === 'agent') return tab.specialist?.name ?? agentLabels.agent
+    return workspaceTabs[tab.page].label
+  }
+  const openTabs = [
+    ...(!baseHidden
+      ? [{ id: 'home', label: workspaceTabs[basePage].label, activate: () => activatePage() }]
+      : []),
+    ...pageTabs.map((tab) => ({
+      id: tab.id,
+      label: pageLabel(tab),
+      activate: () => activatePage(tab),
+    })),
+    ...documents.map((tab) => ({
+      id: tab.id,
+      label: tab.title,
+      activate: () => void window.aiOfficeTabs.activate(tab.id).catch(failure),
+    })),
+  ]
+  const tabIndex = openTabs.findIndex((tab) => tab.id === (pageId ?? 'home'))
+  const selectNeighbor = (tab?: PageTab) => {
+    setHistoryTrigger(null)
+    // Keep a valid page underneath the editor, including when the last page closes.
+    const index = tab ? pageTabs.indexOf(tab) : -1
+    const next = pageTabs[index + 1]
+    const previous = pageTabs[index - 1]
+    if (next || previous || (!baseHidden && tab)) activatePage(next ?? previous, false)
+    else setPageId(undefined)
+    if (!editorActive && !next && documents.length) {
+      void window.aiOfficeTabs.activate(documents[0].id).catch(failure)
+    }
+  }
+  const closeBase = () => {
+    if (basePage === 'settings') {
+      if (settingsState.current.dirty || settingsState.current.busy) activatePage()
+      return settingsCloseRef.current?.()
+    }
+    if (!selectedPage) selectNeighbor()
+    if (basePage === 'files') setBaseWorkspace(workspaceView())
+    setBasePage('home')
+    setBaseHidden(true)
+  }
+  const closePage = (tab: PageTab) => {
+    if (tab.page === 'settings') {
+      if (settingsState.current.dirty || settingsState.current.busy) activatePage(tab)
+      return settingsCloseRef.current?.()
+    }
+    if (tab.id === pageId) selectNeighbor(tab)
+    setPageTabs((tabs) => tabs.filter((item) => item.id !== tab.id))
+  }
+  const replaceChat = (id: string) => {
+    setPageTabs((tabs) => tabs.map((tab) => (tab.id === pageId ? { ...tab, chatId: id } : tab)))
+  }
+  const openHistoryChat = (id: string) => {
+    const existing = pageTabs.find((tab) => tab.chatId === id)
+    if (existing) return activatePage(existing)
+    if (historyScope === 'agent' && selectedPage?.page === 'agent') {
+      replaceChat(id)
+      setAgentRequest((prev) => ({ key: (prev?.key ?? 0) + 1, id }))
+      setHistoryTrigger(null)
+    } else enterAgent(id)
+  }
   const enterWorkspace = (id: string) => {
-    setWorkspaceLanding(false)
+    setBaseWorkspace(withChat)
+    setHistoryTrigger(null)
     setWorkspaceRequest((previous) => ({ key: (previous?.key ?? 0) + 1, id }))
     setChatMode('workspace')
     setPageView('files')
@@ -547,21 +801,32 @@ export function ExplorerHome({ editorTab }: Props) {
       if (current !== rootSequence.current) return result
       const previousRoots = registeredRoots.current
       registeredRoots.current = result
-      setSelected((current) => {
+      const retainSources = (current: Set<string>) => {
         // An external Recent/Starred source remains a deliberate choice. Only revoke
         // selections whose registered folder was removed, including by another window.
         const paths = [...current].filter(
           (path) => !rootFor(path, previousRoots) || !!rootFor(path, result),
         )
         return paths.length === current.size ? current : new Set(paths)
+      }
+      const retainWorkspace = (view: WorkspaceView) => ({
+        ...view,
+        selections: new Map(
+          [...view.selections].map(([key, paths]) => [key, retainSources(paths)] as const),
+        ),
       })
+      setBaseWorkspace(retainWorkspace)
+      setPageTabs((tabs) =>
+        tabs.map((tab) =>
+          tab.workspace ? { ...tab, workspace: retainWorkspace(tab.workspace) } : tab,
+        ),
+      )
+      setAgentSelected(retainSources)
       setRoots(result)
-      setChatFolder((current) => (current && rootFor(current, result) ? current : null))
       if (!restored.current) {
         restored.current = true
         try {
-          const savedChatFolder = localStorage.getItem(CHAT_FOLDER_KEY)
-          if (savedChatFolder && rootFor(savedChatFolder, result)) setChatFolder(savedChatFolder)
+          localStorage.removeItem('nawa.shell.chat-folder.v1')
           const saved: unknown = JSON.parse(localStorage.getItem(LAST_LOCATION_KEY) || 'null')
           if (
             saved &&
@@ -572,12 +837,15 @@ export function ExplorerHome({ editorTab }: Props) {
             typeof saved.path === 'string' &&
             rootFor(saved.path, result)
           ) {
-            setChatFolder(saved.path)
-            setWorkspaceLanding(false)
-            setHistory({
-              entries: [{ kind: 'home' }, { kind: 'folder', path: saved.path }],
-              index: 1,
-            })
+            const path = saved.path
+            setBasePage((current) => (current === 'home' ? 'files' : current))
+            setBaseWorkspace((view) => ({
+              ...view,
+              history: {
+                entries: [{ kind: 'recent' }, { kind: 'folder', path }],
+                index: 1,
+              },
+            }))
           }
         } catch {
           /* Ignore invalid or inaccessible preferences. */
@@ -590,7 +858,7 @@ export function ExplorerHome({ editorTab }: Props) {
     } finally {
       if (current === rootSequence.current) setRootsLoading(false)
     }
-  }, [failure, setHistory])
+  }, [failure])
   useEffect(() => {
     void loadRoots()
     const off = window.aiOffice.onWorkspaceRootsChanged(() => {
@@ -631,20 +899,11 @@ export function ExplorerHome({ editorTab }: Props) {
   useEffect(() => {
     if (rootsLoading) return
     try {
-      localStorage.setItem(LAST_LOCATION_KEY, JSON.stringify(location))
+      localStorage.setItem(LAST_LOCATION_KEY, JSON.stringify(workspaceLocation))
     } catch {
       /* Storage is optional. */
     }
-  }, [location, rootsLoading])
-  useEffect(() => {
-    if (rootsLoading) return
-    try {
-      if (effectiveChatFolder) localStorage.setItem(CHAT_FOLDER_KEY, effectiveChatFolder)
-      else localStorage.removeItem(CHAT_FOLDER_KEY)
-    } catch {
-      /* Storage is optional. */
-    }
-  }, [effectiveChatFolder, rootsLoading])
+  }, [workspaceLocation, rootsLoading])
   useEffect(() => {
     if (folder && (currentFolderRoot?.readable ?? currentFolderRoot?.usable)) {
       void loadDirectory(folder)
@@ -685,35 +944,67 @@ export function ExplorerHome({ editorTab }: Props) {
     (
       next: Location,
       options?: {
+        workspace?: boolean
         preserveFilter?: boolean
         clearSelection?: boolean
-        workspaceLanding?: boolean
       },
     ) => {
-      setPageView('files')
-      setWorkspaceLanding(options?.workspaceLanding ?? next.kind === 'home')
-      void window.aiOfficeTabs.activate('home').catch(failure)
-      setHistory((old) => visit(old, next))
-      if (next.kind === 'folder') setChatFolder(next.path)
-      if (options?.clearSelection) clearSelection()
+      if (agentBrowser && !options?.workspace) {
+        setAgentNavigation((old) => old && visit(old, next))
+      } else {
+        if (selectedPage?.page !== 'files') setPageView('files')
+        setChatMode('workspace')
+        void window.aiOfficeTabs.activate('home').catch(failure)
+        setHistory((old) => visit(old, next))
+        if (next.kind === 'folder') {
+          setChatOpen(true)
+        }
+      }
+      resetRows()
+      if (options?.clearSelection) {
+        if (options.workspace && agentBrowser) setWorkspaceSelected(new Set())
+        else clearSelection()
+      }
       anchor.current = null
-      if (!options?.preserveFilter) setSearch('')
-      setHistoryOpen(false)
+      if (!options?.preserveFilter) {
+        if (options?.workspace) setWorkspaceSearch('')
+        else setSearch('')
+      }
+      setHistoryTrigger(null)
       setNotice(null)
     },
-    [clearSelection, setHistory, setSearch, failure],
+    [
+      clearSelection,
+      agentBrowser,
+      setHistory,
+      setSearch,
+      setWorkspaceSearch,
+      setWorkspaceSelected,
+      failure,
+      setChatMode,
+      resetRows,
+      setPageView,
+      selectedPage,
+    ],
   )
   const moveHistory = (delta: number) => {
     const next = history.index + delta
     if (next < 0 || next >= history.entries.length) return
     const target = history.entries[next]
-    if (target.kind === 'folder') setChatFolder(target.path)
-    setWorkspaceLanding(target.kind === 'home')
-    setPageView('files')
-    setHistory((old) => ({ ...old, index: next }))
+    if (agentBrowser) {
+      setAgentNavigation({ ...history, index: next })
+    } else {
+      if (target.kind === 'folder') {
+        setChatMode('workspace')
+        setChatOpen(true)
+      }
+      if (selectedPage?.page !== 'files') setPageView('files')
+      setHistory((old) => ({ ...old, index: next }))
+    }
+    resetRows()
     anchor.current = null
     setSearch('')
-    setHistoryOpen(false)
+    setHistoryTrigger(null)
     setNotice(null)
   }
   const refresh = () => {
@@ -770,15 +1061,32 @@ export function ExplorerHome({ editorTab }: Props) {
     if (item.kind === 'folder') navigate({ kind: 'folder', path: item.path })
     else openFile(item.path)
   }
-  const addRoot = async () => {
+  const startWorkspaceChat = (path: string) => {
+    navigate({ kind: 'folder', path }, { clearSelection: true, workspace: true })
+    setWorkspaceRequest((previous) => ({ key: (previous?.key ?? 0) + 1, id: null }))
+  }
+  const pickRoot = async () => {
+    const picked = await window.aiOffice.pickWorkspaceFolder(folder ?? undefined)
+    if (!picked) return null
+    await loadRoots()
+    return picked.path
+  }
+  const addRoot = async (action: 'browse' | 'chat' | 'tab' = 'browse') => {
     if (busy) return
     setBusy(true)
     try {
-      const picked = await window.aiOffice.pickWorkspaceFolder(folder ?? undefined)
-      if (picked) {
-        await loadRoots()
-        navigate({ kind: 'folder', path: picked.path })
-      }
+      const path = await pickRoot()
+      if (!path) return
+      if (action === 'browse') return navigate({ kind: 'folder', path }, { workspace: true })
+      if (action === 'chat') return startWorkspaceChat(path)
+      const chat = await window.nawaHistory.create({ folder: path, folderName: basename(path) })
+      const workspace = workspaceView(path)
+      workspace.conversations.set(pathKey(path), chat.id)
+      const tab: PageTab = { id: `workspace:${chat.id}`, page: 'files', workspace }
+      setPageTabs((tabs) => [...tabs, tab])
+      cancelFolderSelection()
+      resetRows()
+      activatePage(tab)
     } catch (error) {
       failure(error)
     } finally {
@@ -814,7 +1122,7 @@ export function ExplorerHome({ editorTab }: Props) {
     prefs.descending,
     dateLocale,
   )
-  // Checked sources stay explicit while users browse folders, collections and previews.
+  // Checked sources belong to the current workspace location.
   const checks = folderChecks(roots, directory, selected)
   const toggleFolder = async (path: string) => {
     const pending = pendingFolders.current
@@ -853,16 +1161,42 @@ export function ExplorerHome({ editorTab }: Props) {
     }
   }
   const currentItems = new Map(allItems.map((item) => [item.path, item]))
-  const selectedItems = [...selected].flatMap((path) => {
+  const selectedItems = items.filter((item) => highlighted.has(item.path))
+  const highlight = (
+    path: string,
+    options: { toggle?: boolean; range?: boolean; additive?: boolean },
+  ) => {
+    if (options.range) {
+      setHighlighted((old) =>
+        selectRange(
+          items.map((item) => item.path),
+          rowAnchor.current,
+          path,
+          old,
+          !!options.additive,
+        ),
+      )
+    } else {
+      rowAnchor.current = path
+      setHighlighted((old) => {
+        if (!options.toggle) return new Set([path])
+        const next = new Set(old)
+        if (!next.delete(path)) next.add(path)
+        return next
+      })
+    }
+  }
+  const attachments = [...selected].flatMap((path) => {
     const item = currentItems.get(path) ?? knownTreeItems.current.get(path)
     return item ? [item] : []
   })
+  const sourceItems = selectedItems.length ? selectedItems : attachments
   const selectedFileScope = fileChatSelection(
-    selectedItems,
+    sourceItems,
     roots,
     folder && currentRootPath ? folder : null,
   ).folder
-  const preparationFolder = selectedItems.some((item) => item.kind === 'file')
+  const preparationFolder = sourceItems.some((item) => item.kind === 'file')
     ? selectedFileScope
     : folder
   const protectedItem = (item: Item) =>
@@ -964,6 +1298,7 @@ export function ExplorerHome({ editorTab }: Props) {
       keepBoth ? 'keepBoth' : 'ask',
     )
     const moved = new Set(result.moved.map((item) => item.from))
+    if (moved.size) forgetSources([...moved])
     setCutItems((old) => old.filter((item) => !moved.has(item.path)))
     refresh()
     if (result.failed.length)
@@ -995,7 +1330,7 @@ export function ExplorerHome({ editorTab }: Props) {
             true,
           )
         else notify(`${result.copied.length} ${t('itemsCopied')}`)
-        if (result.copied.length) setSelected(new Set(result.copied.map((item) => item.to)))
+        if (result.copied.length) setHighlighted(new Set(result.copied.map((item) => item.to)))
       }
     } catch (error) {
       failure(error)
@@ -1005,7 +1340,8 @@ export function ExplorerHome({ editorTab }: Props) {
   }
   const ask = (list: Item[]) => {
     setChatMode('workspace')
-    setPageView('files')
+    if (!workspaceTabId) setPageView('files')
+    if (agentBrowser && folder) navigate({ kind: 'folder', path: folder }, { workspace: true })
     if (!list.length) {
       showAssistant()
       return
@@ -1013,11 +1349,11 @@ export function ExplorerHome({ editorTab }: Props) {
     if (list.length === 1 && !allItems.some((item) => samePath(item.path, list[0].path))) {
       const parent = parentPath(list[0].path)
       if (rootFor(parent, roots)) navigate({ kind: 'folder', path: parent })
-      else navigate({ kind: 'home' })
+      else navigate({ kind: 'recent' })
     }
     for (const item of list) knownTreeItems.current.set(item.path, item)
     cancelFolderSelection()
-    setSelected(new Set(list.map((item) => item.path)))
+    setWorkspaceSelected(new Set(list.map((item) => item.path)))
     showAssistant()
   }
   const chatAction = (list: Item[]): MenuAction => ({
@@ -1210,7 +1546,8 @@ export function ExplorerHome({ editorTab }: Props) {
   const showItemMenu = (event: MouseEvent, item: Item, isRoot = false) => {
     event.preventDefault()
     event.stopPropagation()
-    const list = selected.has(item.path) ? selectedItems : [item]
+    const list = highlighted.has(item.path) ? selectedItems : [item]
+    if (!isRoot && !highlighted.has(item.path)) highlight(item.path, {})
     setMenu({ x: event.clientX, y: event.clientY, actions: [], items: [...list], isRoot })
   }
   const toolbarMenu = (event: MouseEvent, actions: MenuAction[], items?: Item[]) => {
@@ -1240,16 +1577,60 @@ export function ExplorerHome({ editorTab }: Props) {
       action: () => changePrefs({ descending: true }),
     },
   ]
+  const authorizedDirectory = (path: string) =>
+    roots.some((root) => (root.readable ?? root.usable) && isWithin(path, root.path))
+  const openPreparation = (view: 'status' | 'scope') => {
+    if (!folder || !authorizedDirectory(folder) || loading || listError) return
+    setPrep({
+      view,
+      folder,
+      files: items.filter(
+        (item) => item.kind === 'file' && !item.missing && isWithin(item.path, folder),
+      ),
+    })
+  }
+  const openBatch = () => {
+    if (!batch || !authorizedDirectory(batch.folder)) return
+    const files = batch.paths.map(
+      (path): Item =>
+        currentItems.get(path) ??
+        knownTreeItems.current.get(path) ?? {
+          path,
+          name: basename(path),
+          kind: 'file',
+          ext: '',
+          mtimeMs: 0,
+          sizeBytes: 0,
+        },
+    )
+    setPrep({ view: 'batch', folder: batch.folder, files })
+  }
   const sourceActions = (): MenuAction[] => [
-    ...sourcePreparationActions(selectedItems, true),
+    ...(folder
+      ? [
+          {
+            label: t('useIndexed'),
+            icon: 'chat' as const,
+            disabled: !authorizedDirectory(folder) || loading || !!listError,
+            action: () => openPreparation('scope'),
+          },
+          {
+            label: t('prepStatus'),
+            icon: 'activity' as const,
+            disabled: !authorizedDirectory(folder) || loading || !!listError,
+            action: () => openPreparation('status'),
+          },
+        ]
+      : []),
+    ...sourcePreparationActions(sourceItems, true),
     {
       label: chatUxLabels(lang).sourceManagerTitle,
       icon: 'library',
-      divider: selectedItems.some((item) => item.kind === 'file'),
-      disabled: !selectedItems.length && !folder,
+      divider: sourceItems.some((item) => item.kind === 'file'),
+      disabled: !sourceItems.length && !folder,
       action: () =>
         requestSourceManagement(
-          selectedItems.length ? selectedItems.map((item) => item.path) : folder ? [folder] : [],
+          sourceItems.length ? sourceItems.map((item) => item.path) : folder ? [folder] : [],
         ),
     },
     {
@@ -1298,6 +1679,79 @@ export function ExplorerHome({ editorTab }: Props) {
     },
   ]
   const menuRows = (): MenuAction[] => {
+    if (menu?.newTab || menu?.newChat) {
+      const rows: MenuAction[] = menu.newChat
+        ? [
+            {
+              id: 'workspace-chat',
+              label: agentLabels.workspaceAgent,
+              icon: 'folder',
+              children: [
+                ...roots.map((root): MenuAction => ({
+                  label: root.name,
+                  hint: root.path,
+                  icon: 'folder',
+                  disabled: !(root.readable ?? root.usable),
+                  action: () => startWorkspaceChat(root.path),
+                })),
+                {
+                  label: t('add'),
+                  icon: 'folderAdd',
+                  disabled: busy || rootsLoading,
+                  action: () => void addRoot('chat'),
+                },
+              ],
+            },
+          ]
+        : [
+            { label: t('home'), icon: 'home', action: () => addPage('home') },
+            {
+              label: t('workspace'),
+              icon: 'folder',
+              disabled: busy || rootsLoading,
+              action: () => void addRoot('tab'),
+            },
+            { label: t('agents'), icon: 'sparkles', action: () => addPage('agents') },
+            { label: t('automations'), icon: 'calendar', action: () => addPage('scheduler') },
+            { label: t('settings'), icon: 'settings', action: () => addPage('settings') },
+          ]
+      if (window.nawaGeneralAgent) {
+        const computer = { id: COMPUTER_SPECIALIST_ID, name: computerLabels[lang].specialist }
+        if (menu.newChat)
+          rows.push({ label: agentLabels.agent, icon: 'chat', action: () => addAgent() })
+        rows.push({
+          label: computer.name,
+          icon: 'computer',
+          divider: !menu.newChat,
+          action: () => addAgent(computer),
+        })
+        for (const agent of menu.specialists ?? [])
+          rows.push({
+            id: agent.id,
+            label: agent.name,
+            icon: 'sparkles',
+            action: () => addAgent(agent),
+          })
+        if (menu.loadFailed)
+          rows.push({ label: creatorLabels[lang].loadError, disabled: true, action: () => {} })
+      }
+      if (menu.newChat) return rows
+      rows.push({
+        id: 'new-document',
+        label: t('newDocument'),
+        icon: 'files',
+        divider: true,
+        children: [
+          { label: t('document'), action: () => void act(() => window.aiOffice.newDoc()) },
+          { label: t('spreadsheet'), action: () => void act(() => window.aiOffice.newSheet()) },
+          { label: t('presentation'), action: () => void act(() => window.aiOffice.newSlide()) },
+          { label: t('markdown'), action: () => void act(() => window.aiOffice.newMarkdown()) },
+          { label: t('html'), action: () => void act(() => window.aiOffice.newHtml()) },
+          { label: t('pdf'), action: () => void act(() => window.aiOffice.newPdf()) },
+        ],
+      })
+      return rows
+    }
     if (menu?.anchor?.dataset.fileMenu === 'sources') return sourceActions()
     if (!menu?.items) return menu?.actions ?? []
     const actions = fileActions(menu.items, menu.isRoot)
@@ -1340,20 +1794,40 @@ export function ExplorerHome({ editorTab }: Props) {
               ? await window.aiOffice.renameFolder(dialog.item.path, name)
               : await window.aiOffice.renameFile(dialog.item.path, name)
         if (!result.ok) throw new Error(result.error || 'The operation failed.')
-        setSelected(new Set(result.path ? [result.path] : []))
+        if (dialog.kind === 'rename') forgetSources([dialog.item.path])
+        setHighlighted(new Set(result.path ? [result.path] : []))
         anchor.current = result.path ?? null
       } else if (dialog.kind === 'remove') {
         await window.aiOffice.removeWorkspaceFolder(dialog.root.path)
         setSelected((old) => new Set([...old].filter((path) => !isWithin(path, dialog.root.path))))
-        if (folder && isWithin(folder, dialog.root.path)) navigate({ kind: 'home' })
+        if (folder && isWithin(folder, dialog.root.path)) navigate({ kind: 'recent' })
         setCutItems((old) => old.filter((item) => !isWithin(item.path, dialog.root.path)))
         await loadRoots()
       } else if (dialog.kind === 'delete') {
         const files = dialog.items.filter((item) => item.kind === 'file').map((item) => item.path)
-        if (files.length) await window.aiOffice.deleteFiles(files)
-        for (const item of dialog.items.filter((item) => item.kind === 'folder'))
-          await window.aiOffice.deleteFolder(item.path)
-        clearSelection()
+        const { removed, failed } = files.length
+          ? await window.aiOffice.deleteFiles(files)
+          : { removed: [] as string[], failed: [] as { path: string; error: string }[] }
+        for (const item of dialog.items.filter((item) => item.kind === 'folder')) {
+          try {
+            await window.aiOffice.deleteFolder(item.path)
+            removed.push(item.path)
+          } catch (error) {
+            failed.push({ path: item.path, error: errorText(error) })
+          }
+        }
+        forgetSources(removed)
+        setCutItems((old) => old.filter((item) => !removed.some((p) => isWithin(item.path, p))))
+        resetRows()
+        if (failed.length) {
+          setDialog({
+            ...dialog,
+            items: dialog.items.filter((item) => !removed.includes(item.path)),
+          })
+          setDialogError(failed.map((item) => basename(item.path) + ': ' + item.error).join('\n'))
+          refresh()
+          return
+        }
       } else if (dialog.kind === 'conflicts') {
         await moveFiles(dialog.paths, dialog.destination, true)
         return
@@ -1392,13 +1866,13 @@ export function ExplorerHome({ editorTab }: Props) {
     }
   }
   const focusSearch = useCallback(() => {
-    setPageView('files')
-    setHistoryOpen(false)
+    if (!agentBrowser && !workspaceTabId) setPageView('files')
+    setHistoryTrigger(null)
     requestAnimationFrame(() => {
       searchInput.current?.focus()
       searchInput.current?.select()
     })
-  }, [])
+  }, [agentBrowser, workspaceTabId, setPageView])
   const parentFolder = folder ? parentPath(folder) : null
   const upPath =
     parentFolder &&
@@ -1497,13 +1971,13 @@ export function ExplorerHome({ editorTab }: Props) {
         void commands.paste()
       } else if (e.key === 'Escape' && !input) {
         closeMenu()
-        clearSelection()
+        resetRows()
         setCutItems([])
       }
     }
     window.addEventListener('keydown', keyboard)
     return () => window.removeEventListener('keydown', keyboard)
-  }, [clearSelection, closeMenu, focusSearch, showFiles])
+  }, [resetRows, closeMenu, focusSearch, showFiles])
 
   const crumbPath = folder
   const crumbRoot = crumbPath ? rootFor(crumbPath, roots) : undefined
@@ -1518,47 +1992,49 @@ export function ExplorerHome({ editorTab }: Props) {
         ? t('unavailable')
         : state?.error
     : pageError
-  const chatFiles = selectedItems.filter((item) => item.kind === 'file').map((item) => item.path)
-  const chatDirectories = selectedItems
-    .filter((item) => item.kind === 'folder')
-    .map((item) => item.path)
-  const selectChatFiles = () => {
-    setPageView('files')
-    if (chatModeRef.current === 'agent') {
-      setChatOpen(false)
-      if (location.kind === 'home') setWorkspaceLanding(true)
+  const chatScopeFor = (paths: Set<string>, savedDirectories: readonly string[] = []) => {
+    const scopePaths: string[] = []
+    const scopeDirs: string[] = []
+    for (const path of paths) {
+      const item = currentItems.get(path) ?? knownTreeItems.current.get(path)
+      if (item?.kind === 'folder' || (!item && savedDirectories.includes(path)))
+        scopeDirs.push(path)
+      else scopePaths.push(path)
     }
+    return { scopePaths, scopeDirs }
+  }
+  const selectChatFiles = () => {
+    if (!workspaceTabId) setPageView('files')
+    setHistoryTrigger(null)
     void window.aiOfficeTabs.activate('home').catch(failure)
     setTimeout(() => explorer.current?.querySelector<HTMLElement>('.ex-file-list')?.focus(), 0)
   }
 
-  const openWorkspaceChat = () => {
-    if (location.kind === 'home' && roots[0])
-      navigate({ kind: 'folder', path: effectiveChatFolder ?? roots[0].path })
-    setChatMode('workspace')
-    showAssistant()
-  }
-
-  const showLocation = (next: Location) => {
-    setChatMode('workspace')
-    navigate(next)
-  }
-  const selectFolderTab = (id: string) => {
-    const tab = folderTabs.tabs.find((entry) => entry.id === id)
-    if (tab) setWorkspaceLanding(tab.history.entries[tab.history.index].kind === 'home')
-    folderTabs.select(id)
-    setPageView('files')
-    setChatMode('workspace')
-    setHistoryOpen(false)
-    void window.aiOfficeTabs.activate('home').catch(failure)
-  }
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.altKey ||
+        !(event.ctrlKey || event.metaKey) ||
+        document.querySelector('dialog[open], .set-close-prompt, .ex-dialog-backdrop')
+      )
+        return
+      if (event.key === ',') {
+        event.preventDefault()
+        openSettings()
+      }
+    }
+    window.addEventListener('keydown', shortcut)
+    return () => window.removeEventListener('keydown', shortcut)
+  }, [openSettings])
   const submitAddress = () => {
     const path = address.trim()
     if (!rootFor(path, browsingRoots)) {
       notify(t('notMounted'), true)
       return
     }
-    showLocation({ kind: 'folder', path })
+    navigate({ kind: 'folder', path })
     setAddressEditing(false)
   }
 
@@ -1598,114 +2074,34 @@ export function ExplorerHome({ editorTab }: Props) {
         } as CSSProperties
       }
     >
-      {folderTabsTarget &&
-        createPortal(
-          <>
-            <div role="tablist" aria-label={t('rootTabs')} className="ex-folder-tab-list">
-              {folderTabs.tabs.map((tab) => {
-                const entry = tab.history.entries[tab.history.index]
-                const label = entry.kind === 'folder' ? basename(entry.path) : t(entry.kind)
-                const active =
-                  tab.id === folderTabs.active.id && !editorActive && pageView === 'files'
-                return (
-                  <div key={tab.id} className={`ex-folder-tab${active ? ' active' : ''}`}>
-                    <button
-                      type="button"
-                      role="tab"
-                      data-folder-tab={tab.id}
-                      aria-selected={active}
-                      title={entry.kind === 'folder' ? entry.path : label}
-                      onClick={() => selectFolderTab(tab.id)}
-                      onKeyDown={(event) => {
-                        const step =
-                          event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
-                        if (!step) return
-                        event.preventDefault()
-                        const index = folderTabs.tabs.indexOf(tab)
-                        const next =
-                          folderTabs.tabs[
-                            (index + step * (dir === 'rtl' ? -1 : 1) + folderTabs.tabs.length) %
-                              folderTabs.tabs.length
-                          ]
-                        selectFolderTab(next.id)
-                        const buttons =
-                          event.currentTarget.parentElement?.parentElement?.querySelectorAll<HTMLButtonElement>(
-                            '[role="tab"]',
-                          )
-                        buttons?.[folderTabs.tabs.indexOf(next)]?.focus()
-                      }}
-                    >
-                      <Icon name={entry.kind === 'folder' ? 'folder' : 'home'} size={16} />
-                      <span>{label}</span>
-                    </button>
-                    {folderTabs.tabs.length > 1 && (
-                      <button
-                        type="button"
-                        className="ex-folder-tab-close"
-                        aria-label={`${t('close')} ${label}`}
-                        onClick={() => folderTabs.close(tab.id)}
-                      >
-                        <Icon name="close" size={12} />
-                      </button>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          </>,
-          folderTabsTarget,
-        )}
       <div
-        className={`ex-body ex-desktop-body${pageView === 'agent' ? ' showing-agent' : ''}${showFiles && chatOpen && (location.kind !== 'home' || !workspaceLanding) ? ' showing-chat' : ''}`}
+        className={`ex-body ex-desktop-body${pageView === 'agent' && !agentBrowser ? ' showing-agent' : ''}${splitChat ? ' showing-chat' : ''}`}
       >
         <TabBar
-          folderTabsRef={setFolderTabsTarget}
-          agentTab={
-            agentOpened
-              ? {
-                  active: pageView === 'agent',
-                  label: agentLabels.agent,
-                  onActivate: () => openAgent(),
-                  onClose: closeAgent,
-                }
-              : undefined
+          workspace={
+            baseHidden
+              ? undefined
+              : { ...workspaceTabs[basePage], onActivate: () => activatePage(), onClose: closeBase }
           }
-          schedulerTab={
-            schedulerVisited
-              ? {
-                  active: pageView === 'scheduler',
-                  label: schedulerTitle,
-                  onActivate: openScheduler,
-                  onClose: closeScheduler,
-                }
-              : undefined
-          }
-          settingsTab={
-            settingsVisited
-              ? {
-                  active: pageView === 'settings',
-                  onActivate: () => openSettings(),
-                  onClose: requestSettingsClose,
-                }
-              : undefined
-          }
+          pages={pageTabs.map((tab) => ({
+            id: tab.id,
+            label: pageLabel(tab),
+            icon: workspaceTabs[tab.page].icon,
+            active: tab.id === pageId,
+            onActivate: () => activatePage(tab),
+            onClose: () => closePage(tab),
+          }))}
+          newMenu={{
+            open: !!menu?.newTab,
+            toggle: (anchor) =>
+              setMenu((current) =>
+                current?.newTab ? null : { anchor, newTab: true, actions: [], x: 0, y: 0 },
+              ),
+          }}
         />
-        <header className="ex-agent-ribbon" hidden={pageView !== 'agent'}>
-          <button
-            type="button"
-            className="ex-command ex-agent-back"
-            data-testid="shell-agent-back"
-            title={t('back')}
-            onClick={leaveAgent}
-          >
-            <Icon name="left" />
-            <span>{t('back')}</span>
-          </button>
-          <span className="ex-agent-ribbon-title">{agentLabels.agent}</span>
-        </header>
         {!editorActive && (
           <>
-            <div className="ex-address-row" hidden={pageView !== 'files'}>
+            <div className="ex-address-row" hidden={!showFiles}>
               <div className="ex-travel-buttons">
                 <button
                   className="ex-tool"
@@ -1765,13 +2161,13 @@ export function ExplorerHome({ editorTab }: Props) {
                   />
                 ) : (
                   <nav aria-label={t('breadcrumb')} className="ex-explorer-crumbs">
-                    <button onClick={() => showLocation({ kind: 'home' })}>{t('home')}</button>
+                    <button onClick={() => visitPage('home')}>{t('home')}</button>
                     {crumbs.map((crumb) => (
                       <span key={crumb.path}>
                         <Icon name="chevron" size={12} />
                         <button
                           title={crumb.path}
-                          onClick={() => showLocation({ kind: 'folder', path: crumb.path })}
+                          onClick={() => navigate({ kind: 'folder', path: crumb.path })}
                         >
                           {crumb.name}
                         </button>
@@ -1805,13 +2201,16 @@ export function ExplorerHome({ editorTab }: Props) {
                   aria-label={t('searchFiles')}
                   placeholder={folder ? t('search') : t('searchFiles')}
                   value={search}
-                  onChange={(event) => setSearch(event.target.value)}
+                  onChange={(event) => {
+                    resetRows()
+                    setSearch(event.target.value)
+                  }}
                 />
               </label>
             </div>
             <div
               className="ex-command-bar"
-              hidden={pageView !== 'files'}
+              hidden={!showFiles}
               role="toolbar"
               aria-label={t('explorerActions')}
             >
@@ -1852,12 +2251,19 @@ export function ExplorerHome({ editorTab }: Props) {
                 <Icon name="down" size={12} />
               </button>
               <span className="ex-command-divider" />
-              {(selectedItems.length > 0 ||
-                selectingFolders.size > 0 ||
-                (folder && cutItems.length > 0)) && (
+              {(selectedItems.length > 0 || (folder && cutItems.length > 0)) && (
                 <>
                   {selectedItems.length > 0 && (
                     <>
+                      <button
+                        className="ex-command"
+                        onClick={() => ask(selectedItems)}
+                        title={t('ask')}
+                        aria-label={t('ask')}
+                      >
+                        <Icon name="chat" />
+                        <span className="ex-command-label">{t('ask')}</span>
+                      </button>
                       <button
                         className="ex-tool"
                         aria-label={t('cut')}
@@ -1913,13 +2319,13 @@ export function ExplorerHome({ editorTab }: Props) {
                       </button>
                     </>
                   )}
-                  {(selectedItems.length > 0 || selectingFolders.size > 0) && (
+                  {selectedItems.length > 0 && (
                     <button
                       className="ex-command ex-clear-selection"
                       aria-label={t('clearSelection')}
                       title={t('clearSelection')}
                       onClick={() => {
-                        clearSelection()
+                        resetRows()
                         const target =
                           explorer.current?.querySelector<HTMLElement>('.ex-file-list') ??
                           explorer.current?.querySelector<HTMLElement>('[data-file-menu="new"]')
@@ -1959,7 +2365,23 @@ export function ExplorerHome({ editorTab }: Props) {
                 <span className="ex-command-label">{t('view')}</span>
                 <Icon name="down" size={12} />
               </button>
-              {(folder || selectedItems.length > 0 || indexBusy) && (
+              {pageView !== 'agent' && <div className="nawa-export-slot" ref={setExportTarget} />}
+              {folder && (
+                <DirectoryPreparation
+                  key={folder}
+                  folder={folder}
+                  mounted={roots.some(
+                    (root) => (root.readable ?? root.usable) && isWithin(folder, root.path),
+                  )}
+                  busy={indexBusy || loading || !!listError || selectingFolders.size > 0}
+                  items={sourceItems.length ? sourceItems : items}
+                  selected={sourceItems.length > 0}
+                  onPrepare={(paths, mode) =>
+                    void fileActionsRef.current?.prepare(folder, paths, mode)
+                  }
+                />
+              )}
+              {(folder || sourceItems.length > 0 || indexBusy) && (
                 <button
                   className="ex-command ex-sources-menu"
                   aria-label={SOURCE_LABELS[lang].sources}
@@ -1968,11 +2390,11 @@ export function ExplorerHome({ editorTab }: Props) {
                   aria-expanded={menu?.anchor?.dataset.fileMenu === 'sources'}
                   aria-busy={indexBusy}
                   data-file-menu="sources"
-                  disabled={!folder && !selectedItems.length}
+                  disabled={!folder && !sourceItems.length}
                   onClick={(event) => toolbarMenu(event, sourceActions())}
                 >
                   <Icon
-                    name={indexBusy ? 'refresh' : 'index'}
+                    name={indexBusy ? 'refresh' : 'library'}
                     className={indexBusy ? 'nawa-index-spinner' : undefined}
                   />
                   <span className="ex-command-label">{SOURCE_LABELS[lang].sources}</span>
@@ -1981,12 +2403,51 @@ export function ExplorerHome({ editorTab }: Props) {
               )}
               <div className="nawa-files-index-target" ref={setIndexTarget} />
               <span className="ex-command-spacer" />
+              {agentBrowser ? (
+                <button
+                  type="button"
+                  className="ex-tool"
+                  title={t('close')}
+                  aria-label={t('close')}
+                  onClick={() => setAgentBrowserHidden(true)}
+                >
+                  <Icon name="close" />
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    data-testid="shell-show-chat"
+                    className="ex-command"
+                    title={agentLabels.workspace}
+                    aria-label={agentLabels.workspace}
+                    aria-pressed={workspaceChatVisible}
+                    onClick={() => (workspaceChatVisible ? closeAssistant() : showAssistant())}
+                  >
+                    <Icon name="chat" />
+                    <span className="ex-command-label">{t('chat')}</span>
+                  </button>
+                  <button
+                    className="ex-command"
+                    type="button"
+                    ref={fileHistoryButton}
+                    data-testid="files-history"
+                    title={workspaceHistoryTitle}
+                    aria-label={workspaceHistoryTitle}
+                    aria-haspopup="dialog"
+                    aria-expanded={historyTrigger === 'files'}
+                    onClick={() => setHistoryTrigger(historyTrigger === 'files' ? null : 'files')}
+                  >
+                    <Icon name="recent" />
+                  </button>
+                </>
+              )}
               <button
                 className="ex-command"
                 aria-label={t('detailsPane')}
                 title={t('detailsPane')}
-                aria-pressed={folderTabs.active.detailsVisible}
-                onClick={folderTabs.toggleDetails}
+                aria-pressed={detailsVisible}
+                onClick={toggleDetails}
               >
                 <Icon name="info" />
                 <span className="ex-command-label">{t('details')}</span>
@@ -2027,37 +2488,21 @@ export function ExplorerHome({ editorTab }: Props) {
           aria-label={t('navigation')}
           onKeyDown={focusNavigation}
         >
-          <div className="ex-sidebar-brand">
+          <div className="ex-sidebar-brand" data-testid="shell-home">
+            {!navigationIsCollapsed && <div className="ex-sidebar-home">{sidebarLogo}</div>}
             <button
               type="button"
-              className="ex-sidebar-home"
-              data-testid="shell-home"
-              title={t('home')}
-              aria-label={t('home')}
-              onClick={() => showLocation({ kind: 'home' })}
-            >
-              <span
-                className="ex-sidebar-logo"
-                data-testid="shell-window-brand"
-                role="img"
-                aria-label="Nawa"
-              >
-                <NawaBrandLogo collapsed={navigationIsCollapsed} />
-              </span>
-            </button>
-            <button
-              type="button"
-              className="ex-sidebar-toggle"
-              aria-label={navigationIsCollapsed ? t('expandNavigation') : t('collapseNavigation')}
-              title={navigationIsCollapsed ? t('expandNavigation') : t('collapseNavigation')}
+              className={navigationIsCollapsed ? 'ex-sidebar-expand' : 'ex-sidebar-toggle'}
+              aria-label={navigationLabel}
+              title={navigationLabel}
               aria-expanded={!navigationIsCollapsed}
               onClick={() =>
                 compactShell
-                  ? setCompactNavigationExpanded((value) => !value)
-                  : setNavigationCollapsed((value) => !value)
+                  ? setCompactNavigationExpanded(navigationIsCollapsed)
+                  : setNavigationCollapsed(!navigationIsCollapsed)
               }
             >
-              <Icon name="pane" size={20} />
+              {navigationIsCollapsed ? sidebarLogo : <Icon name="pane" size={20} />}
             </button>
           </div>
           <div className="ex-navigation-scroll">
@@ -2069,125 +2514,128 @@ export function ExplorerHome({ editorTab }: Props) {
                 aria-label={t('home')}
                 data-testid="shell-destination-home"
                 aria-current={showHome ? 'page' : undefined}
-                onClick={() => showLocation({ kind: 'home' })}
+                onClick={() => visitPage('home')}
               >
                 <Icon name="home" />
                 <span>{t('home')}</span>
               </button>
-              <button
-                type="button"
-                className="ex-nav-destination"
-                title={agentLabels.workspaceAgent}
-                aria-label={agentLabels.workspaceAgent}
-                data-testid="shell-show-chat"
-                aria-current={
-                  showFiles &&
-                  chatOpen &&
-                  !showHome &&
-                  location.kind !== 'recent' &&
-                  location.kind !== 'starred'
-                    ? 'page'
-                    : undefined
-                }
-                onClick={openWorkspaceChat}
-              >
-                <Icon name="chat" />
-                <span>{agentLabels.workspaceAgent}</span>
-              </button>
-              <button
-                type="button"
-                className="ex-nav-destination"
-                title={agentLabels.agent}
-                aria-label={agentLabels.agent}
-                aria-current={pageView === 'agent' ? 'page' : undefined}
-                data-testid="shell-destination-chat"
-                onClick={() => openAgent()}
-              >
-                <Icon name="sparkles" />
-                <span>{agentLabels.agent}</span>
-              </button>
-              <button
-                type="button"
-                className="ex-nav-destination"
-                title={schedulerTitle}
-                aria-label={schedulerTitle}
-                aria-current={pageView === 'scheduler' ? 'page' : undefined}
-                data-testid="shell-destination-scheduler"
-                onClick={openScheduler}
-              >
-                <Icon name="calendar" />
-                <span>{schedulerTitle}</span>
-              </button>
-              {navigationIsCollapsed && (
-                <button
-                  className="ex-nav-destination"
-                  aria-label={t('add')}
-                  title={t('add')}
-                  data-testid="shell-files-add"
-                  disabled={busy || rootsLoading}
-                  onClick={() => void addRoot()}
-                >
-                  <Icon name="folderAdd" />
-                </button>
-              )}
               {(['recent', 'starred'] as const).map((kind) => (
                 <button
                   key={kind}
                   className="ex-nav-destination"
+                  aria-label={t(kind)}
                   title={t(kind)}
                   aria-current={showFiles && location.kind === kind ? 'page' : undefined}
                   data-testid={`shell-destination-${kind}`}
-                  onClick={() => showLocation({ kind })}
+                  onClick={() =>
+                    navigate(
+                      { kind },
+                      { workspace: true, preserveFilter: workspaceLocation.kind === kind },
+                    )
+                  }
                 >
                   <Icon name={kind === 'starred' ? 'star' : kind} />
                   <span>{t(kind)}</span>
                 </button>
               ))}
-              <div className="ex-navigation-divider" />
-              <div className="ex-navigation-folders" hidden={navigationIsCollapsed}>
-                <div className="ex-nav-folder-heading">
-                  <span>{t('folders')}</span>
-                  <button
-                    className="ex-tool"
-                    aria-label={t('add')}
-                    title={t('add')}
-                    disabled={busy}
-                    onClick={() => void addRoot()}
-                  >
-                    <Icon name="folderAdd" size={16} />
-                  </button>
-                </div>
-                <DirectoryTree
-                  roots={roots}
-                  revision={revision}
-                  selectedPath={folder ?? undefined}
-                  selected={new Set([...selected, ...checks.checked])}
-                  mixed={checks.mixed}
-                  selecting={selectingFolders}
-                  onSelect={(item, options) => {
-                    knownTreeItems.current.set(item.path, item)
-                    choose(item.path, options)
-                  }}
-                  get={directory}
-                  load={loadDirectory}
-                  navigate={(path) => showLocation({ kind: 'folder', path })}
-                  onContext={(event, item, isRoot) => showItemMenu(event, item, isRoot)}
-                  onRemoveRoot={(root) => beginDialog({ kind: 'remove', root })}
-                  busy={busy}
-                />
-              </div>
-              <div className="ex-navigation-divider" />
               <button
-                ref={historyButtonRef}
+                type="button"
                 className="ex-nav-destination"
-                title={s('Conversation history')}
-                aria-expanded={historyOpen}
+                ref={historyButtonRef}
                 data-testid="shell-destination-history"
-                onClick={() => setHistoryOpen((value) => !value)}
+                title={t('conversations')}
+                aria-label={t('conversations')}
+                aria-haspopup="dialog"
+                aria-expanded={historyTrigger === 'sidebar'}
+                onClick={() => setHistoryTrigger(historyTrigger === 'sidebar' ? null : 'sidebar')}
               >
                 <Icon name="recent" />
-                <span>{s('Conversation history')}</span>
+                <span>{t('conversations')}</span>
               </button>
+              <button
+                type="button"
+                className="ex-nav-destination"
+                data-testid="shell-destination-chat"
+                title={t('chat')}
+                aria-label={t('chat')}
+                aria-current={pageView === 'agent' ? 'page' : undefined}
+                onClick={() => openAgent()}
+              >
+                <Icon name="chat" />
+                <span>{t('chat')}</span>
+              </button>
+              <button
+                type="button"
+                className="ex-nav-destination"
+                data-testid="shell-destination-agents"
+                title={t('agents')}
+                aria-label={t('agents')}
+                aria-current={pageView === 'agents' ? 'page' : undefined}
+                onClick={() => visitPage('agents')}
+              >
+                <Icon name="sparkles" />
+                <span>{t('agents')}</span>
+              </button>
+              <button
+                type="button"
+                className="ex-nav-destination"
+                data-testid="shell-destination-scheduler"
+                title={t('automations')}
+                aria-label={t('automations')}
+                aria-current={pageView === 'scheduler' ? 'page' : undefined}
+                onClick={openScheduler}
+              >
+                <Icon name="calendar" />
+                <span>{t('automations')}</span>
+              </button>
+              <div className="ex-files-navigation">
+                <div className="ex-navigation-divider" />
+                {navigationIsCollapsed && (
+                  <button
+                    className="ex-nav-destination"
+                    aria-label={t('add')}
+                    title={t('add')}
+                    data-testid="shell-files-add"
+                    disabled={busy || rootsLoading}
+                    onClick={() => void addRoot()}
+                  >
+                    <Icon name="folderAdd" />
+                  </button>
+                )}
+                <div className="ex-navigation-folders" hidden={navigationIsCollapsed}>
+                  <div className="ex-nav-folder-heading">
+                    <span>{t('folders')}</span>
+                    <button
+                      className="ex-tool"
+                      aria-label={t('add')}
+                      title={t('add')}
+                      disabled={busy}
+                      onClick={() => void addRoot()}
+                    >
+                      <Icon name="folderAdd" size={16} />
+                    </button>
+                  </div>
+                  <DirectoryTree
+                    roots={roots}
+                    showCheckboxes={false}
+                    revision={revision}
+                    selectedPath={showFiles ? (folder ?? undefined) : undefined}
+                    selected={new Set([...selected, ...checks.checked])}
+                    mixed={checks.mixed}
+                    selecting={selectingFolders}
+                    onSelect={(item, options) => {
+                      knownTreeItems.current.set(item.path, item)
+                      choose(item.path, options)
+                    }}
+                    get={directory}
+                    load={loadDirectory}
+                    navigate={(path) => navigate({ kind: 'folder', path }, { workspace: true })}
+                    onContext={(event, item, isRoot) => showItemMenu(event, item, isRoot)}
+                    onRemoveRoot={(root) => beginDialog({ kind: 'remove', root })}
+                    busy={busy}
+                  />
+                </div>
+              </div>
               {activity && (
                 <button
                   className={`ex-nav-destination${activity.runState === 'waiting' || activity.runState === 'save-failed' ? ' is-waiting' : ''}`}
@@ -2206,6 +2654,7 @@ export function ExplorerHome({ editorTab }: Props) {
           <button
             className="ex-nav-destination"
             title={t('settings')}
+            aria-label={t('settings')}
             aria-current={pageView === 'settings' ? 'page' : undefined}
             data-testid="shell-destination-settings"
             onClick={() => openSettings()}
@@ -2216,10 +2665,11 @@ export function ExplorerHome({ editorTab }: Props) {
           <button
             className="ex-nav-destination"
             title={homeText('navUserGuide')}
+            aria-label={t('help')}
             onClick={() => void act(() => window.aiOffice.openHelp())}
           >
             <Icon name="help" />
-            <span>{homeText('navUserGuide')}</span>
+            <span>{t('help')}</span>
           </button>
         </nav>
         {!navigationIsCollapsed && !compactShell && (
@@ -2233,11 +2683,40 @@ export function ExplorerHome({ editorTab }: Props) {
             onChange={(navigationWidth) => changePrefs({ navigationWidth })}
           />
         )}
+        <section className="ex-destination-page" hidden={!showHome} aria-label={t('home')}>
+          <HomeDashboard
+            active={showHome}
+            revision={revision}
+            newChatOpen={!!menu?.newChat}
+            onNewChat={(anchor) =>
+              setMenu((current) =>
+                current?.newChat ? null : { anchor, newChat: true, actions: [], x: 0, y: 0 },
+              )
+            }
+            onOpenWorkspace={enterWorkspace}
+            onOpenAgent={enterAgent}
+            onOpenFile={openFile}
+            onRecent={() => navigate({ kind: 'recent' })}
+            onBrowse={() => void act(() => window.aiOffice.browse())}
+            onAddFolder={() => void addRoot()}
+          />
+        </section>
+        <section
+          className="ex-destination-page"
+          hidden={pageView !== 'agents'}
+          aria-label={t('agents')}
+        >
+          <AgentsPage
+            active={pageView === 'agents'}
+            onAgent={() => addAgent()}
+            onOpenAgent={enterAgent}
+          />
+        </section>
         <main
           ref={center}
           className="ex-center ex-desktop-center"
-          hidden={pageView !== 'files'}
-          aria-label={editorActive ? t('editor') : t('files')}
+          hidden={!showFiles && !editorActive}
+          aria-label={editorActive ? t('editor') : t('workspace')}
         >
           {editorTab?.kind === 'preview' && editorTab.filePath ? (
             <FilePreview
@@ -2251,176 +2730,158 @@ export function ExplorerHome({ editorTab }: Props) {
               <Icon name="open" size={28} />
               <span>{editorTab?.title}</span>
             </div>
-          ) : (
-            <div
-              id="shell-section-panel"
-              className={`nawa-files-panel ex-browser${location.kind === 'home' ? ' is-home-dashboard' : ''}`}
-              onContextMenu={(event) => {
-                if (event.defaultPrevented) return
-                event.preventDefault()
-                setMenu({
-                  x: event.clientX,
-                  y: event.clientY,
-                  actions: [
-                    {
-                      label: t('paste'),
-                      icon: 'paste',
-                      disabled: !folder || !cutItems.length || busy,
-                      action: () => void paste(),
-                    },
-                    { label: t('refresh'), icon: 'refresh', action: refresh },
-                  ],
-                })
-              }}
-            >
-              {location.kind === 'home' && (
-                <HomeDashboard
-                  active={showFiles}
-                  revision={revision}
-                  onWorkspace={openWorkspaceChat}
-                  onAgent={() => openAgent()}
-                  onOpenWorkspace={enterWorkspace}
-                  onOpenAgent={enterAgent}
-                />
-              )}
-              {location.kind === 'starred' && (
-                <StarredGroupFilter
-                  revision={revision}
-                  group={starredGroup}
-                  onChange={(group) => {
-                    setStarredGroup(group)
-                    anchor.current = null
-                  }}
-                />
-              )}
-              {folder && !rootFor(folder, roots) && (
-                <div className="ex-browse-registration">
-                  <span>{t('addForWorkspace')}</span>
-                  <button className="ex-secondary" disabled={busy} onClick={() => void addRoot()}>
-                    {t('add')}
-                  </button>
-                </div>
-              )}
-              {location.kind === 'home' && (
-                <h2 className="ex-home-files-heading">{t('recentFiles')}</h2>
-              )}
-              <div className="ex-file-area">
-                <div className="ex-file-area-list">
-                  {listError ? (
-                    <div className="ex-empty">
-                      <Icon name="info" size={40} />
-                      <h2>{t('unavailable')}</h2>
-                      <p>{listError}</p>
-                      <button className="ex-primary" onClick={refresh}>
-                        {t('retry')}
-                      </button>
-                    </div>
-                  ) : loading && !items.length ? (
-                    <div className="ex-empty" role="status">
-                      <span className="ex-spinner" />
-                      <p>{t('loading')}</p>
-                    </div>
-                  ) : !items.length ? (
-                    <div className="ex-empty nawa-pattern-surface">
-                      <EmptySpacePattern placement="directory" />
-                      <FolderGlyph size={64} />
-                      <h2>
-                        {search
-                          ? t('noResults')
-                          : folder
-                            ? t('empty')
-                            : t(
-                                location.kind === 'computer'
-                                  ? 'computer'
-                                  : location.kind === 'starred'
-                                    ? 'starredEmpty'
-                                    : 'recentEmpty',
-                              )}
-                      </h2>
-                      <p>
-                        {search
-                          ? t('noResultsHelp')
-                          : folder
-                            ? t('emptyHelp')
-                            : t('recentEmptyHelp')}
-                      </p>
-                      {search && (
-                        <button className="ex-secondary" onClick={() => setSearch('')}>
-                          {t('clearSearch')}
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <FileList
-                      decorate
-                      key={folder ?? location.kind}
-                      items={items}
-                      roots={roots}
-                      selected={new Set([...selected, ...checks.checked])}
-                      mixed={checks.mixed}
-                      selecting={selectingFolders}
-                      cutPaths={cutPaths}
-                      preferences={prefs}
-                      locale={dateLocale}
-                      text={t}
-                      onSelect={choose}
-                      onSelectAll={selectAll}
-                      onOpen={openItem}
-                      onContext={(event, item) => showItemMenu(event, item)}
-                      onRename={() => requestRename()}
-                      onDelete={() => requestDelete()}
-                      onSort={sort}
-                    />
-                  )}
-                  {location.kind !== 'computer' && !folder && page.entries.length < page.total && (
-                    <div className="ex-pagination">
-                      <button disabled={pageLoading} onClick={() => void loadMore()}>
-                        {pageLoading ? t('loading') : t('loadMore')}
-                      </button>
-                    </div>
-                  )}
-                </div>
-                {folderTabs.active.detailsVisible && (
-                  <aside className="ex-file-details" aria-label={t('details')}>
-                    <header>
-                      <h2>{t('details')}</h2>
-                      <button
-                        className="ex-tool"
-                        aria-label={t('close')}
-                        onClick={folderTabs.toggleDetails}
-                      >
-                        <Icon name="close" size={16} />
-                      </button>
-                    </header>
-                    {selectedItems.length ? (
-                      <>
-                        <h3 dir="auto">
-                          {selectedItems.length === 1
-                            ? selectedItems[0].name
-                            : `${selectedItems.length} ${t('selected')}`}
-                        </h3>
-                        <dl>
-                          <dt>{t('path')}</dt>
-                          <dd dir="auto">{selectedItems[0].path}</dd>
-                          <dt>{t('totalSize')}</dt>
-                          <dd>
-                            {sizeLabel(
-                              selectedItems.reduce((total, item) => total + item.sizeBytes, 0),
-                              dateLocale,
+          ) : null}
+          <div
+            hidden={editorActive}
+            id="shell-section-panel"
+            className="nawa-files-panel ex-browser"
+            onContextMenu={(event) => {
+              if (event.defaultPrevented) return
+              event.preventDefault()
+              setMenu({
+                x: event.clientX,
+                y: event.clientY,
+                actions: [
+                  {
+                    label: t('paste'),
+                    icon: 'paste',
+                    disabled: !folder || !cutItems.length || busy,
+                    action: () => void paste(),
+                  },
+                  { label: t('refresh'), icon: 'refresh', action: refresh },
+                ],
+              })
+            }}
+          >
+            {location.kind === 'starred' && (
+              <StarredGroupFilter
+                revision={revision}
+                group={starredGroup}
+                onChange={(group) => {
+                  setStarredGroup(group)
+                  anchor.current = null
+                }}
+              />
+            )}
+            {folder && !rootFor(folder, roots) && (
+              <div className="ex-browse-registration">
+                <span>{t('addForWorkspace')}</span>
+                <button className="ex-secondary" disabled={busy} onClick={() => void addRoot()}>
+                  {t('add')}
+                </button>
+              </div>
+            )}
+            <div className="ex-file-area">
+              <div className="ex-file-area-list">
+                {listError ? (
+                  <div className="ex-empty">
+                    <Icon name="info" size={40} />
+                    <h2>{t('unavailable')}</h2>
+                    <p>{listError}</p>
+                    <button className="ex-primary" onClick={refresh}>
+                      {t('retry')}
+                    </button>
+                  </div>
+                ) : loading && !items.length ? (
+                  <div className="ex-empty" role="status">
+                    <span className="ex-spinner" />
+                    <p>{t('loading')}</p>
+                  </div>
+                ) : !items.length ? (
+                  <div className="ex-empty nawa-pattern-surface">
+                    <EmptySpacePattern placement="directory" />
+                    <FolderGlyph size={64} />
+                    <h2>
+                      {search
+                        ? t('noResults')
+                        : folder
+                          ? t('empty')
+                          : t(
+                              location.kind === 'computer'
+                                ? 'computer'
+                                : location.kind === 'starred'
+                                  ? 'starredEmpty'
+                                  : 'recentEmpty',
                             )}
-                          </dd>
-                          <dt>{t('modified')}</dt>
-                          <dd>{new Date(selectedItems[0].mtimeMs).toLocaleString(dateLocale)}</dd>
-                        </dl>
-                      </>
-                    ) : (
-                      <p>{t('selectDetails')}</p>
+                    </h2>
+                    <p>
+                      {search ? t('noResultsHelp') : folder ? t('emptyHelp') : t('recentEmptyHelp')}
+                    </p>
+                    {search && (
+                      <button className="ex-secondary" onClick={() => setSearch('')}>
+                        {t('clearSearch')}
+                      </button>
                     )}
-                  </aside>
+                  </div>
+                ) : (
+                  <FileList
+                    decorate
+                    key={folder ?? location.kind}
+                    items={items}
+                    roots={roots}
+                    highlighted={highlighted}
+                    onHighlight={highlight}
+                    onHighlightAll={() => setHighlighted(new Set(items.map((item) => item.path)))}
+                    selected={new Set([...selected, ...checks.checked])}
+                    mixed={checks.mixed}
+                    selecting={selectingFolders}
+                    cutPaths={cutPaths}
+                    preferences={prefs}
+                    locale={dateLocale}
+                    text={t}
+                    onSelect={choose}
+                    onSelectAll={selectAll}
+                    onOpen={openItem}
+                    onContext={(event, item) => showItemMenu(event, item)}
+                    onRename={() => requestRename()}
+                    onDelete={() => requestDelete()}
+                    onSort={sort}
+                  />
+                )}
+                {location.kind !== 'computer' && !folder && page.entries.length < page.total && (
+                  <div className="ex-pagination">
+                    <button disabled={pageLoading} onClick={() => void loadMore()}>
+                      {pageLoading ? t('loading') : t('loadMore')}
+                    </button>
+                  </div>
                 )}
               </div>
+              {detailsVisible && (
+                <aside className="ex-file-details" aria-label={t('details')}>
+                  <header>
+                    <h2>{t('details')}</h2>
+                    <button className="ex-tool" aria-label={t('close')} onClick={toggleDetails}>
+                      <Icon name="close" size={16} />
+                    </button>
+                  </header>
+                  {selectedItems.length ? (
+                    <>
+                      <h3 dir="auto">
+                        {selectedItems.length === 1
+                          ? selectedItems[0].name
+                          : `${selectedItems.length} ${t('selected')}`}
+                      </h3>
+                      <dl>
+                        <dt>{t('path')}</dt>
+                        <dd dir="auto">{selectedItems[0].path}</dd>
+                        <dt>{t('totalSize')}</dt>
+                        <dd>
+                          {sizeLabel(
+                            selectedItems.reduce((total, item) => total + item.sizeBytes, 0),
+                            dateLocale,
+                          )}
+                        </dd>
+                        <dt>{t('modified')}</dt>
+                        <dd>{new Date(selectedItems[0].mtimeMs).toLocaleString(dateLocale)}</dd>
+                      </dl>
+                    </>
+                  ) : (
+                    <p>{t('selectDetails')}</p>
+                  )}
+                </aside>
+              )}
             </div>
-          )}
+          </div>
         </main>
         {schedulerVisited && (
           <div
@@ -2452,7 +2913,7 @@ export function ExplorerHome({ editorTab }: Props) {
             />
           </div>
         )}
-        {showFiles && chatOpen && (location.kind !== 'home' || !workspaceLanding) && (
+        {splitChat && (
           <Splitter
             label={t('assistant')}
             className="ex-chat-splitter"
@@ -2466,27 +2927,82 @@ export function ExplorerHome({ editorTab }: Props) {
         <WorkspaceControlPanel
           id={pageView === 'agent' ? 'shell-agent-page' : undefined}
           presentation={pageView === 'agent' ? 'main' : 'inspector'}
-          historyPanel={historyPanel}
           mode={pageView === 'agent' ? 'agent' : 'workspace'}
-          historyAnchor={historyButtonRef}
-          historyOpen={historyOpen}
+          tabNavigation={
+            (pageView === 'agent' || selectedPage?.workspace) &&
+            ([-1, 1] as const).map((delta) => {
+              const target = openTabs[tabIndex + delta]
+              const label = t(delta === -1 ? 'previousTab' : 'nextTab')
+              return (
+                <button
+                  key={delta}
+                  className="ex-tool"
+                  type="button"
+                  data-testid={delta === -1 ? 'chat-previous-tab' : 'chat-next-tab'}
+                  aria-label={label}
+                  title={target ? `${label} · ${target.label}` : label}
+                  disabled={!target}
+                  onClick={target?.activate}
+                >
+                  <Icon name={delta === -1 ? 'left' : 'right'} size={16} />
+                </button>
+              )
+            })
+          }
+          historyControl={
+            <button
+              className="ex-tool"
+              type="button"
+              ref={chatHistoryButton}
+              data-testid="chat-history"
+              disabled={selectedPage?.page === 'agent' && selectedPage.chatId !== currentAgentId}
+              aria-label={chatHistoryTitle}
+              title={chatHistoryTitle}
+              aria-haspopup="dialog"
+              aria-expanded={historyTrigger === 'chat'}
+              onClick={() => handleHistoryOpenChange(historyTrigger !== 'chat')}
+            >
+              <Icon name="recent" size={16} />
+            </button>
+          }
+          historyAnchor={historyAnchor}
+          historyOpen={historyVisible}
           onHistoryOpenChange={handleHistoryOpenChange}
           onShowChat={showAssistant}
           agent={
             agentOpened && !!window.nawaGeneralAgent ? (
               <Suspense fallback={<p role="status">{agentLabels.loading}</p>}>
                 <GeneralAgentChat
-                  visible={pageView === 'agent' && chatMode === 'agent'}
-                  workspaceFolder={effectiveChatFolder}
-                  scopePaths={chatFiles}
-                  scopeDirs={chatDirectories}
-                  onSelectFiles={selectChatFiles}
+                  visible={pageView === 'agent'}
+                  workspacePicker={{
+                    owner: agentSelectionOwner,
+                    remove: (path) => {
+                      cancelFolderSelection()
+                      setAgentSelected(
+                        (previous) =>
+                          new Set([...previous].filter((item) => path !== null && item !== path)),
+                      )
+                    },
+                    folders: roots.filter((root) => root.readable ?? root.usable),
+                    pick: pickRoot,
+                    show: showAgentWorkspace,
+                  }}
+                  {...chatScopeFor(agentSelected, agentDirectoryPaths)}
+                  onSelectFiles={() => {
+                    setAgentBrowserHidden(false)
+                    setAgentNavigation(
+                      (current) => current ?? { entries: [{ kind: 'recent' }], index: 0 },
+                    )
+                    requestAnimationFrame(() =>
+                      explorer.current?.querySelector<HTMLElement>('.ex-file-list')?.focus(),
+                    )
+                  }}
                   focusTitleRequest={agentFocusRequest}
                   request={agentRequest}
                   onSessionsChange={setSessions}
-                  onSessionChange={setCurrentAgentId}
+                  onSessionChange={trackAgent}
+                  onReplaceChat={selectedPage?.page === 'agent' ? replaceChat : undefined}
                   onOpenModels={() => openSettings('aiModel')}
-                  onAddFolder={() => void addRoot()}
                 />
               </Suspense>
             ) : undefined
@@ -2500,7 +3016,8 @@ export function ExplorerHome({ editorTab }: Props) {
           indexTarget={indexTarget}
           showIndexAction={false}
           onIndexBusyChange={setIndexBusy}
-          selectedFiles={selectedItems
+          onBatch={setBatch}
+          selectedFiles={sourceItems
             .filter((item) => item.kind === 'file')
             .map((item) => item.path)}
           onOpenSettings={() => openSettings('knowledge')}
@@ -2508,85 +3025,145 @@ export function ExplorerHome({ editorTab }: Props) {
           assistant={
             <WorkspaceChat
               navigationReady={!rootsLoading}
+              detached={!workspaceChatActive}
               request={workspaceRequest}
+              conversationIds={workspace.conversations}
               currentAgentId={currentAgentId}
+              historyScope={historyScope === 'agent' ? activeAgent : historyScope}
+              historyTitle={historyTitle}
               folder={effectiveChatFolder}
               folderName={
                 effectiveChatFolder ? basename(effectiveChatFolder) : s('Workspace selection')
               }
               registeredRoots={roots.map((root) => root.path)}
-              onOpenAgentHistory={window.nawaGeneralAgent ? enterAgent : undefined}
+              onOpenAgentHistory={window.nawaGeneralAgent ? openHistoryChat : undefined}
               onActivateWorkspaceMode={() => setChatMode('workspace')}
               onSelectFiles={selectChatFiles}
+              exportTarget={exportTarget}
+              folders={roots.filter((root) => root.readable ?? root.usable)}
+              onRemoveContext={(path) => {
+                cancelFolderSelection()
+                setWorkspaceSelected(
+                  (previous) =>
+                    new Set([...previous].filter((item) => path !== null && item !== path)),
+                )
+              }}
               onNavigateToFolder={(path) => {
                 if (path === null) {
-                  setChatFolder(null)
-                  navigate({ kind: 'home' }, { clearSelection: true, workspaceLanding: false })
+                  navigate({ kind: 'recent' }, { clearSelection: true, workspace: true })
+                  showAssistant()
                   return true
                 }
                 if (!rootFor(path, roots)) {
                   notify(s('This folder is not in a registered workspace.'), true)
                   return false
                 }
-                navigate({ kind: 'folder', path }, { clearSelection: true })
+                navigate({ kind: 'folder', path }, { clearSelection: true, workspace: true })
                 return true
               }}
               onAddFolder={() => {
                 void addRoot()
               }}
-              scopePaths={chatFiles}
-              scopeDirs={chatDirectories}
+              {...chatScopeFor(workspaceSelected)}
               onOpenFile={openFile}
               onOpenModels={() => openSettings('aiModel')}
               onClose={closeAssistant}
             />
           }
         />
-        <div
-          className="ex-history-page"
-          hidden={!historyOpen}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              setHistoryOpen(false)
-              historyButtonRef.current?.focus()
-            }
-          }}
-        >
-          <header>
-            <h2>{s('Conversation history')}</h2>
-            <button
-              className="ex-tool"
-              aria-label={s('Close history')}
-              onClick={() => setHistoryOpen(false)}
-            >
-              <Icon name="close" size={16} />
-            </button>
-          </header>
-          <div ref={setHistoryPanel} className="ex-history-content" />
-        </div>
-        <footer className="ex-desktop-status" role="status" aria-busy={selectingFolders.size > 0}>
-          <span>
-            {editorActive
-              ? (editorTab?.filePath ?? editorTab?.title)
-              : pageView === 'settings'
-                ? t('settings')
-                : pageView === 'scheduler'
-                  ? schedulerTitle
-                  : pageView === 'agent'
-                    ? agentLabels.agent
-                    : `${items.length.toLocaleString(dateLocale)} ${t('items')}`}
-          </span>
-          {showFiles && (
-            <>
-              <span className="ex-selection-count">
-                {chatFiles.length.toLocaleString(dateLocale)} {t('selected')}
-              </span>
-            </>
-          )}
+
+        <footer className="ex-app-footer">
+          <div className="ex-desktop-status" role="status" aria-busy={selectingFolders.size > 0}>
+            <span>
+              {editorActive
+                ? (editorTab?.filePath ?? editorTab?.title)
+                : !showFiles
+                  ? workspaceTabs[destination].label
+                  : `${items.length.toLocaleString(dateLocale)} ${t('items')}`}
+            </span>
+            {showFiles && (
+              <>
+                <span className="ex-selection-count">
+                  {selectedItems.length.toLocaleString(dateLocale)} {t('selected')}
+                </span>
+              </>
+            )}
+            {showFiles && batch && authorizedDirectory(batch.folder) && (
+              <button
+                type="button"
+                className="ex-batch-progress"
+                onClick={openBatch}
+                aria-haspopup="dialog"
+                title={batch.folder}
+              >
+                <Icon
+                  name={indexBusy ? 'refresh' : 'activity'}
+                  className={indexBusy ? 'nawa-index-spinner' : undefined}
+                  size={14}
+                />
+                {indexBusy
+                  ? t('preparing')
+                  : batch.errors.length
+                    ? t('prepFailed')
+                    : t('prepStatus')}{' '}
+                · {batch.paths.length}
+              </button>
+            )}
+            {showFiles && (attachments.length > 0 || selectingFolders.size > 0) && (
+              <button
+                type="button"
+                className="ex-clear-sources"
+                aria-label={t('clearSources')}
+                title={t('clearSources')}
+                onClick={clearSelection}
+              >
+                <Icon name="chat" size={13} />
+                {t('selectedSources')} · {attachments.length}
+                <Icon name="close" size={13} />
+              </button>
+            )}
+          </div>
+          {window.nawaExplorer?.setWindowZoom && <WindowZoom />}
         </footer>
       </div>
-      {menu && <Menu {...menu} actions={menuRows()} onClose={closeMenu} />}
+      {prep && authorizedDirectory(prep.folder) && (showFiles || pageView === 'agent') && (
+        <PreparationPanel
+          view={prep.view}
+          folder={prep.folder}
+          files={prep.files}
+          batch={prep.view === 'batch' ? batch : undefined}
+          busy={indexBusy}
+          close={() => setPrep(undefined)}
+          setup={() => {
+            setPrep(undefined)
+            openSettings('knowledge')
+          }}
+          attach={(files, agent) => {
+            setPrep(undefined)
+            cancelFolderSelection()
+            for (const file of files) knownTreeItems.current.set(file.path, file)
+            const paths = new Set(files.map((file) => file.path))
+            anchor.current = null
+            resetRows()
+            if (agent) {
+              setAgentSelected(paths)
+              if (!agentBrowser) openAgent()
+            } else {
+              navigate({ kind: 'folder', path: prep.folder }, { workspace: true })
+              setWorkspaceSelected(paths)
+              showAssistant()
+            }
+          }}
+        />
+      )}
+      {menu && (
+        <Menu
+          {...menu}
+          label={menu.newTab ? homeText('newTab') : menu.newChat ? t('newChat') : undefined}
+          actions={menuRows()}
+          onClose={closeMenu}
+        />
+      )}
       {groupPaths && (
         <StarredGroupPicker
           paths={groupPaths}
@@ -2757,7 +3334,7 @@ export function ExplorerHome({ editorTab }: Props) {
         {fileTools === 'search' && (
           <RagToolbar
             folder={selectedFileScope}
-            selectedFiles={selectedItems
+            selectedFiles={sourceItems
               .filter((item) => item.kind === 'file')
               .map((item) => item.path)}
             inSidebar

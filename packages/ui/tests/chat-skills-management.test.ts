@@ -23,12 +23,12 @@ const skill: ChatSkillSummary = {
 }
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>, draft: ChatSkillsDraft
 let entries: ChatSkillSummary[], deleted: ChatSkillRemoval[], api: ChatSkillsApi
-function Harness() {
+function Harness({ managing = false }: { managing?: boolean }) {
   draft = useChatSkills('message')
   return createElement(
     Fragment,
     {},
-    createElement(ChatSkillsMenu, { draft, lang: 'en' }),
+    createElement(ChatSkillsMenu, { draft, lang: 'en', managing }),
     createElement(ChatSkillChips, {
       ids: draft.selected,
       lang: 'en',
@@ -82,10 +82,12 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-it('keeps the primary picker attach-only, shows requirements and uses readable names in detachable chips', async () => {
+it('keeps the primary picker attach-only, hides technical requirements and uses readable names in detachable chips', async () => {
   expect(host.querySelector('.chat-skills-delete')).toBeNull()
-  expect(host.textContent).toContain('Required tools: read_file')
-  expect(host.textContent).toContain('Required MCP connections: research')
+  expect(host.textContent).not.toContain('read_file')
+  expect(host.querySelector('.chat-skills-search')).toBeNull()
+  expect(button('Manage skills')).toBeUndefined()
+  expect(host.textContent).not.toContain('research')
   await act(async () => host.querySelector<HTMLButtonElement>('[role="checkbox"]')!.click())
   expect(draft.capture()).toEqual([skill.id])
   expect(host.querySelector('.chat-skill-chip')!.textContent).toContain('Plain language')
@@ -97,7 +99,7 @@ it('keeps the primary picker attach-only, shows requirements and uses readable n
 
 it('requires a named confirmation in Manage and permits Undo without attaching the recovered skill', async () => {
   await act(async () => host.querySelector<HTMLButtonElement>('[role="checkbox"]')!.click())
-  await click('Manage skills')
+  await act(async () => root.render(createElement(Harness, { managing: true })))
   expect(host.querySelector('[role="checkbox"]')).toBeNull()
   await click('Delete skill: Plain language')
   expect(document.activeElement).toBe(button('Cancel'))
@@ -115,13 +117,14 @@ it('requires a named confirmation in Manage and permits Undo without attaching t
   expect(api.restore).toHaveBeenCalledWith('a'.repeat(32))
   expect(draft.capture()).toEqual([])
   expect(host.textContent).toContain('Skill restored')
-  await click('Back to attaching skills')
+  await act(async () => root.render(createElement(Harness, { managing: false })))
+  await click('Skills')
   expect(host.querySelector('[role="checkbox"]')!.getAttribute('aria-checked')).toBe('false')
 })
 
 it('retains confirmation after a failed delete, supports retry and preserves recovery after failed Undo', async () => {
   vi.mocked(api.remove).mockRejectedValueOnce(new Error('Skill is busy'))
-  await click('Manage skills')
+  await act(async () => root.render(createElement(Harness, { managing: true })))
   await click('Delete skill: Plain language')
   await click('Delete skill')
   expect(host.querySelector('[role="alert"]')!.textContent).toContain('Skill is busy')
@@ -139,7 +142,7 @@ it('retains confirmation after a failed delete, supports retry and preserves rec
 
 it('keeps both native import flows in Manage and disables deletion when recovery is unsupported', async () => {
   delete api.restore
-  await click('Manage skills')
+  await act(async () => root.render(createElement(Harness, { managing: true })))
   expect(button('Delete skill: Plain language').disabled).toBe(true)
   entries = []
   await click('Import skill file…')

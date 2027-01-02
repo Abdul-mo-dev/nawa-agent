@@ -9,13 +9,14 @@ interface AppFrameProps {
 }
 
 export function AppFrame({ initialOnboardingSeen }: AppFrameProps) {
-  const [active, setActive] = useState<TabSummary | undefined>()
+  const [tabs, setTabs] = useState<TabSummary[]>([])
+  const active = tabs.find((tab) => tab.active)
   const [showOnboarding, setShowOnboarding] = useState(!initialOnboardingSeen)
   const homeActive = !active || active.kind === 'home'
   useEffect(() => {
     let alive = true
     const apply = (tabs: TabSummary[]) => {
-      if (alive) setActive(tabs.find((tab) => tab.active))
+      if (alive) setTabs(tabs)
     }
     void window.aiOfficeTabs.list().then(apply).catch(console.error)
     const off = window.aiOfficeTabs.onChanged(apply)
@@ -36,7 +37,7 @@ export function AppFrame({ initialOnboardingSeen }: AppFrameProps) {
   return (
     <div className="app-frame">
       <div className="app-frame-content ex-frame-content">
-        <ExplorerHome editorTab={homeActive ? undefined : active} />
+        <ExplorerHome editorTab={homeActive ? undefined : active} nativeTabs={tabs} />
       </div>
       {showOnboarding && homeActive && <Onboarding onDone={finishOnboarding} />}
       <RuntimeSetupWelcome visible={!showOnboarding && homeActive} />

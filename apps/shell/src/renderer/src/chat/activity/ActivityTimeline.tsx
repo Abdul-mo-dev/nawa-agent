@@ -1,9 +1,9 @@
 // Modified for Nawa: product branding and upgrade compatibility.
-import { memo, useEffect, useState } from 'react'
+import { memo, useEffect, useState, useRef } from 'react'
 import { activitySteps } from '../../../../application/activity/model'
 import type { ActivityStep, ChatActivity } from '../../../../shared/chat-activity'
 import type { LoadStepDetails, StepDetails } from '../../../../application/activity/model'
-import { AiTypingIndicator } from '@nawa/ui'
+import { AiTypingIndicator, DiagnosticPreview, supportReport, logRun, chatLabel } from '@nawa/ui'
 import { useSidebarText } from '../../explorer/sidebar-i18n'
 import { useI18n } from '../../locale'
 import { agentTaskLabels } from '../../i18n/strings-general-agent-task'
@@ -117,7 +117,10 @@ const Step = memo(function Step({
                 ? outcomeLabels[step.action.kind]
                 : step.tool === 'model_request'
                   ? outcomeLabels.modelResponse
-                  : (guardedSummary ?? s(step.summary || step.tool))}
+                  : (guardedSummary ??
+                    (step.summary && step.summary !== step.tool
+                      ? s(step.summary)
+                      : chatLabel(lang, 'action')))}
               {step.action?.target && (
                 <>
                   {' '}
@@ -139,7 +142,7 @@ const Step = memo(function Step({
             {step.decision === 'approved' && (
               <span>{step.policyApproval ? taskLabels.allowedByPolicy : s('Approved')}</span>
             )}
-            <code>{step.tool}</code>
+
             {step.kind === 'native' && <span>{s('Native editor')}</span>}
           </div>
           {step.retry && (
@@ -149,9 +152,6 @@ const Step = memo(function Step({
                   ? outcomeLabels.retryContext
                   : outcomeLabels.retryProvider}
               </p>
-              <span>
-                {outcomeLabels.retryOf} · <code>{step.retry.of}</code>
-              </span>
             </div>
           )}
           {step.policyApproval && (
@@ -168,11 +168,10 @@ const Step = memo(function Step({
               ))}
             </ul>
           )}
-          {step.facts && (
-            <details className="directory-step-data">
-              <summary>{s('Operation summary')}</summary>
-              <pre dir="auto">{JSON.stringify(step.facts, null, 2)}</pre>
-            </details>
+          {step.facts && typeof step.facts.sourceCount === 'number' && (
+            <p>
+              {s('Sources')} · {step.facts.sourceCount}
+            </p>
           )}
           {loadDetails && open && !details && !failure && <p role="status">{s('Loading…')}</p>}
           {failure && (
@@ -183,16 +182,24 @@ const Step = memo(function Step({
               </button>
             </p>
           )}
-          {input && (
+          {(input || output) && (
             <details className="directory-step-data">
-              <summary>{s('Tool arguments')}</summary>
-              <pre dir="auto">{input}</pre>
-            </details>
-          )}
-          {output && (
-            <details className="directory-step-data">
-              <summary>{s('Result details')}</summary>
-              <pre dir="auto">{output}</pre>
+              <summary>{chatLabel(lang, 'exact')}</summary>
+              <p>
+                {s('Local, bounded tool details. May include file content. Review before sharing.')}
+              </p>
+              {input && (
+                <details className="directory-step-data">
+                  <summary>{s('Tool arguments')}</summary>
+                  <pre dir="auto">{input}</pre>
+                </details>
+              )}
+              {output && (
+                <details className="directory-step-data">
+                  <summary>{s('Result details')}</summary>
+                  <pre dir="auto">{output}</pre>
+                </details>
+              )}
             </details>
           )}
         </details>
@@ -209,10 +216,12 @@ const Step = memo(function Step({
 export const ActivityTimeline = memo(function ActivityTimeline({
   activity,
   onReview,
+  verification,
   loadDetails,
 }: {
   activity: ChatActivity
   loadDetails?: LoadStepDetails
+  verification?: 'passed' | 'failed' | 'declined' | 'cancelled' | undefined
   onReview?: () => void
 }) {
   const { s } = useSidebarText()
@@ -224,21 +233,43 @@ export const ActivityTimeline = memo(function ActivityTimeline({
   const resultLabels = agentResultsLabels(lang)
   const [expanded, setExpanded] = useState(false)
   const [now, setNow] = useState(Date.now())
-  const [copy, setCopy] = useState('')
+
   const running = activity.status === 'running' || activity.status === 'waiting'
   useEffect(() => {
     if (!running) return
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [running])
-  const failures = activity.steps.filter(
+  const steps = activitySteps(activity)
+  const failures = steps.visible.filter(
     (step) => step.status === 'failed' && !step.recoveredBy,
   ).length
-  const steps = activitySteps(activity)
+  const panel = activity.scope ? 'agent' : 'workspace'
+  const wasRunning = useRef<string | null>(null)
+  useEffect(() => {
+    if (running) wasRunning.current = activity.id
+    else if (wasRunning.current === activity.id) {
+      wasRunning.current = null
+      logRun(panel, activity)
+    }
+  }, [running, activity, panel])
   const open = expanded
+  const executionLabel =
+    activity.lifecycleKnown === false
+      ? outcomeLabels.unavailable
+      : activity.status === 'completed'
+        ? outcomeLabels.finished
+        : activity.status === 'failed'
+          ? outcomeLabels.failed
+          : activity.status === 'cancelled'
+            ? outcomeLabels.stopped
+            : outcomeLabels.incomplete
   const outcomeLabel =
     activity.taskOutcome && !running
-      ? `${activity.lifecycleKnown === false ? outcomeLabels.unavailable : activity.status === 'completed' ? outcomeLabels.finished : activity.status === 'failed' ? outcomeLabels.failed : activity.status === 'cancelled' ? outcomeLabels.stopped : outcomeLabels.incomplete} · ${outcomeLabels.unverified}`
+      ? [
+          executionLabel,
+          ...(verification ? [chatLabel(lang, 'check'), taskLabels[verification]] : []),
+        ].join(' · ')
       : undefined
   const label =
     activity.status === 'incomplete'
@@ -257,17 +288,9 @@ export const ActivityTimeline = memo(function ActivityTimeline({
   const showActivity =
     !!activity.taskOutcome ||
     !!activity.taskContext ||
-    activity.status === 'waiting' ||
+    ['failed', 'incomplete', 'cancelled', 'waiting'].includes(activity.status) ||
     failures > 0 ||
     steps.visible.length > 0
-  const copyDetails = async () => {
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(activity, null, 2))
-      setCopy('Copied')
-    } catch {
-      setCopy('Could not copy. Select details below.')
-    }
-  }
   if (!showActivity)
     return running ? (
       <div className="directory-thinking">
@@ -304,7 +327,7 @@ export const ActivityTimeline = memo(function ActivityTimeline({
               outcomeLabel
             ) : steps.visible.length ? (
               <>
-                {s(label)} ·{' '}
+                {activity.status === 'completed' ? chatLabel(lang, 'details') : s(label)} ·{' '}
                 {steps.visible.length === 1
                   ? s('1 step')
                   : s('{count} steps', { count: steps.visible.length })}
@@ -317,11 +340,6 @@ export const ActivityTimeline = memo(function ActivityTimeline({
           </span>
           {!!results?.count && (
             <span>{resultLabels.count.replace('{count}', String(results.count))}</span>
-          )}
-          {activity.startedAt !== undefined && (activity.finishedAt !== undefined || running) && (
-            <time aria-hidden="true">
-              {elapsed(activity.startedAt, activity.finishedAt ?? now)}
-            </time>
           )}
           <span className={`directory-activity-caret${open ? ' is-open' : ''}`} aria-hidden="true">
             ›
@@ -348,7 +366,7 @@ export const ActivityTimeline = memo(function ActivityTimeline({
       {open && (
         <div className="directory-activity-content">
           <ArtifactResults />
-          {activity.taskOutcome && !running && (
+          {activity.taskOutcome && !verification && !running && (
             <p className="agent-outcome-verification">{outcomeLabels.verificationNote}</p>
           )}
           {!activity.taskContext && (
@@ -385,63 +403,46 @@ export const ActivityTimeline = memo(function ActivityTimeline({
             </details>
           )}
           <details className="directory-activity-debug">
-            <summary>{s('Debug details')}</summary>
-            <p>
-              {s('Local, bounded tool details. May include file content. Review before sharing.')}
-            </p>
-            <button type="button" className="ws-chat-close" onClick={() => void copyDetails()}>
-              {s('Copy diagnostics')}
-            </button>
-            {copy && <span role="status">{s(copy)}</span>}
-            <pre dir="ltr">
-              {JSON.stringify(
-                {
-                  requestId: activity.id,
-                  model: activity.model,
-                  ...(activity.scope
-                    ? { workingFolder: activity.scope.cwd }
-                    : { selectedFiles: activity.selectedFiles }),
-                  startedAt:
-                    activity.startedAt === undefined
-                      ? undefined
-                      : new Date(activity.startedAt).toISOString(),
-                  status: activity.status,
-                },
-                null,
-                2,
-              )}
-            </pre>
-            {!!steps.diagnostic.length && (
-              <>
-                <p>{s('Technical steps')}</p>
-                <ol className="directory-activity-skipped">
-                  {steps.diagnostic.map((step) => (
-                    <Step
-                      key={step.id}
-                      step={step}
-                      now={step.finishedAt ?? now}
-                      loadDetails={loadDetails}
-                    />
-                  ))}
-                </ol>
-              </>
-            )}
-            {!!steps.skipped.length && (
-              <>
-                <p>{s('Skipped preparation')}</p>
-                <ol className="directory-activity-skipped">
-                  {steps.skipped.map((step) => (
-                    <Step
-                      key={step.id}
-                      step={step}
-                      now={step.finishedAt ?? now}
-                      loadDetails={loadDetails}
-                    />
-                  ))}
-                </ol>
-              </>
-            )}
+            <summary>{chatLabel(lang, 'support')}</summary>
+            <DiagnosticPreview
+              lang={lang}
+              report={JSON.stringify(supportReport(panel, activity), null, 2)}
+            />
           </details>
+          {(!!steps.diagnostic.length || !!steps.skipped.length) && (
+            <details className="directory-activity-debug">
+              <summary>{s('Technical steps')}</summary>
+              {!!steps.diagnostic.length && (
+                <>
+                  <ol className="directory-activity-skipped">
+                    {steps.diagnostic.map((step) => (
+                      <Step
+                        key={step.id}
+                        step={step}
+                        now={step.finishedAt ?? now}
+                        loadDetails={loadDetails}
+                      />
+                    ))}
+                  </ol>
+                </>
+              )}
+              {!!steps.skipped.length && (
+                <>
+                  <p>{s('Skipped preparation')}</p>
+                  <ol className="directory-activity-skipped">
+                    {steps.skipped.map((step) => (
+                      <Step
+                        key={step.id}
+                        step={step}
+                        now={step.finishedAt ?? now}
+                        loadDetails={loadDetails}
+                      />
+                    ))}
+                  </ol>
+                </>
+              )}
+            </details>
+          )}
         </div>
       )}
     </section>

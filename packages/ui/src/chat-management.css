@@ -175,6 +175,7 @@
   width: min(440px, calc(100vw - 32px));
   max-height: min(60vh, 480px);
   padding: 8px;
+  padding-inline-end: 0;
   overflow: auto;
   border: 1px solid var(--ex-line, var(--border));
   border-radius: var(--radius-10);

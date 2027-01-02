@@ -780,6 +780,8 @@ interface ReviewTabProps extends TabProps {
   onDeleteComment: () => void
   onDeleteAllComments: (resolvedOnly: boolean) => void
   onGotoComment: (dir: 1 | -1) => void
+  trackAiChanges?: boolean
+  onTrackAiChanges?: (on: boolean) => void
   trackChanges: boolean
   onTrackChanges: (on: boolean) => void
   /** native check-as-you-type spellcheck (red squiggle) */
@@ -819,6 +821,8 @@ export function ReviewTab({
   onDeleteComment,
   onDeleteAllComments,
   onGotoComment,
+  trackAiChanges,
+  onTrackAiChanges,
   trackChanges,
   onTrackChanges,
   spellcheck,
@@ -1066,6 +1070,21 @@ export function ReviewTab({
             </span>
             <span>{t('ribbonTrackChanges')}</span>
           </button>
+          {onTrackAiChanges && (
+            <button
+              type="button"
+              className={trackAiChanges ? 'rb-big active' : 'rb-big'}
+              disabled={!hasDoc || isProtected}
+              aria-pressed={trackAiChanges}
+              data-tip={trackAiChanges ? t('aiTrackOnTitle') : t('aiTrackOffTitle')}
+              onClick={() => onTrackAiChanges(!trackAiChanges)}
+            >
+              <span className="rb-big-icon">
+                <IconTrackChanges size={BIG} />
+              </span>
+              <span>AI · {t('aiTrackChanges')}</span>
+            </button>
+          )}
           <div className="rb-split-wrap">
             <button
               className={`rb-big ${revisionDisplay === 'none' || revisionDisplay === 'original' ? 'active' : ''}`}

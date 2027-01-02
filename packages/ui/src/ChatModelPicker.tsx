@@ -1,4 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { ChatComposerMenu } from './ChatComposerMenu'
+import { CHAT_LABELS } from './ChatMessageActions'
+import { logChatFailure } from './chat-diagnostics'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  reasoningSelectionsFor,
+  type AiReasoningSelection,
+  type AiProviderConfig,
+  type AiProviderId,
+} from '@nawa/ai-provider/browser'
 import type { Lang } from '@nawa/i18n'
 import { subscribeModelSettingsRefresh } from './model-settings-refresh'
 
@@ -6,15 +15,23 @@ interface ModelChoice {
   id: string
   name: string
   provider: string
+  config: Pick<AiProviderConfig, 'model' | 'policy'>
+}
+type Choice = Omit<ModelChoice, 'config'> & {
   config: { model: string }
+  levels: AiReasoningSelection[]
 }
 interface ModelSettings {
+  provider?: AiProviderId
+  providers?: Partial<Record<AiProviderId, AiProviderConfig>>
   chatModels?: ModelChoice[] | undefined
   defaultChatModelId?: string | undefined
 }
 export interface ChatModelPickerProps {
+  panel?: 'editor' | 'preview' | 'agent' | 'workspace'
+  reasoning?: AiReasoningSelection
   loadSettings: () => Promise<ModelSettings>
-  onChange: (id: string) => void
+  onChange: (id: string, reasoning?: AiReasoningSelection) => void
   /** Per-file/per-directory preference. Only the profile ID, never credentials, is stored here. */
   storageKey?: string
   initialId?: string
@@ -25,6 +42,7 @@ export interface ChatModelPickerProps {
   emptyHint?: string
   /** Short display names for a compact composer; full details remain in the tooltip. */
   compact?: boolean
+  placement?: 'above' | 'below'
 }
 const identity = (text: string) => text
 const MODEL_LABELS: Record<Lang, Record<string, string>> = {
@@ -60,13 +78,19 @@ export function ChatModelPicker({
   emptyHint,
   onOpenSettings,
   lang = 'en',
+  panel = 'editor',
   compact = false,
+  placement = 'above',
+  reasoning = 'default',
 }: ChatModelPickerProps) {
   const tr = (text: string) => {
     const translated = translate(text)
     return translated === text ? (MODEL_LABELS[lang][text] ?? text) : translated
   }
-  const [models, setModels] = useState<ModelChoice[]>([])
+  const [models, setModels] = useState<Choice[]>([])
+  const [providerLevels, setProviderLevels] = useState<AiReasoningSelection[]>(['default'])
+  const reasoningRef = useRef(reasoning)
+  reasoningRef.current = reasoning
   const [selected, setSelected] = useState(() => {
     try {
       return storageKey ? localStorage.getItem(storageKey) || '' : initialId
@@ -96,14 +120,19 @@ export function ChatModelPicker({
         if (!alive || current !== sequence || disabledRef.current) return
         const choices = settings.chatModels ?? []
         // Retain only display data in this component, not the fetched API keys.
-        setModels(
-          choices.map((m) => ({
-            id: m.id,
-            name: m.name,
-            provider: m.provider,
-            config: { model: m.config.model },
-          })),
-        )
+        const available = choices.map((m) => ({
+          id: m.id,
+          name: m.name,
+          provider: m.provider,
+          config: { model: m.config.model },
+          levels: reasoningSelectionsFor(m.provider as AiProviderId, { apiKey: '', ...m.config }),
+        }))
+        const provider = settings.provider
+        const config = provider && settings.providers?.[provider]
+        const fallback: AiReasoningSelection[] =
+          provider && config ? reasoningSelectionsFor(provider, config) : ['default']
+        setProviderLevels(fallback)
+        setModels(available)
         setDefaultId(settings.defaultChatModelId || '')
         let id = selectedRef.current
         if (!restored) {
@@ -120,10 +149,16 @@ export function ChatModelPicker({
         } else setError(null)
         selectedRef.current = id
         setSelected(id)
-        changeRef.current(id)
+        const supported =
+          available.find((item) => item.id === (id || settings.defaultChatModelId))?.levels ??
+          fallback
+        if (!supported.includes(reasoningRef.current)) changeRef.current(id, 'default')
+        else changeRef.current(id)
       } catch (cause) {
-        if (alive && current === sequence)
-          setError(cause instanceof Error ? cause.message : String(cause))
+        if (alive && current === sequence) {
+          logChatFailure(panel, cause)
+          setError('loadFailed')
+        }
       }
     }
     refreshRef.current = () => {
@@ -136,7 +171,7 @@ export function ChatModelPicker({
       sequence++
       unsubscribe()
     }
-  }, [storageKey])
+  }, [storageKey, panel])
   const wasDisabled = useRef(disabled)
   const previousInitial = useRef(initialId)
   useEffect(() => {
@@ -163,42 +198,84 @@ export function ChatModelPicker({
       ? modelLabel(current)
       : tr('Removed model — choose another')
     : defaultLabel
+  const options = [
+    {
+      id: '',
+      name: defaultLabel,
+      levels: models.find((m) => m.id === defaultId)?.levels ?? providerLevels,
+    },
+    ...models,
+  ]
+  const labels = effortLabels[lang]
+  const summary = current?.name ?? (selected ? selectedLabel : tr('Default'))
+  const choose = (id: string, effort: AiReasoningSelection = 'default') => {
+    selectedRef.current = id
+    setSelected(id)
+    setError(null)
+    changeRef.current(id, effort)
+    try {
+      if (storageKey) localStorage.setItem(storageKey, id)
+    } catch {
+      /* Preference storage is optional. */
+    }
+  }
   return (
     <div className={`nawa-chat-model-control${compact ? ' is-compact' : ''}`}>
-      <label className="nawa-chat-model-label">
-        <select
-          aria-label={tr('Chat model')}
-          title={selectedLabel}
-          value={selected}
+      {options.some((option) => option.levels.length > 1) ? (
+        <ChatComposerMenu
+          lang={lang}
+          label={tr('Chat model')}
+          role="menu"
+          summary={reasoning === 'default' ? summary : summary + ' · ' + labels[reasoning]}
+          description={selectedLabel + ' · ' + labels[reasoning]}
+          icon={null}
           disabled={disabled}
-          onFocus={() => refreshRef.current()}
-          onChange={(event) => {
-            const id = event.target.value
-            selectedRef.current = id
-            setSelected(id)
-            setError(null)
-            changeRef.current(id)
-            try {
-              if (storageKey) localStorage.setItem(storageKey, id)
-            } catch {
-              /* Preference storage is optional. */
-            }
-          }}
+          placement={placement}
+          onOpen={() => refreshRef.current()}
+          panelClassName="nawa-model-options"
         >
-          <option value="">{compact && !defaultId ? tr('Default') : defaultLabel}</option>
-          {selected && !models.some((m) => m.id === selected) && (
-            <option value={selected}>{tr('Removed model — choose another')}</option>
+          {(close) => (
+            <ModelOptions
+              key={selected}
+              lang={lang}
+              models={options}
+              selected={selected}
+              reasoning={reasoning}
+              onSelect={(id, level) => {
+                choose(id, level)
+                close()
+              }}
+            />
           )}
-          {models.map((model) => (
-            <option key={model.id} value={model.id}>
-              {compact ? model.name : modelLabel(model)}
-            </option>
-          ))}
-        </select>
-      </label>
+        </ChatComposerMenu>
+      ) : (
+        <label className="nawa-chat-model-label">
+          <select
+            aria-label={tr('Chat model')}
+            title={selectedLabel}
+            value={selected}
+            disabled={disabled}
+            onFocus={() => refreshRef.current()}
+            onChange={(event) => {
+              const id = event.target.value
+              choose(id)
+            }}
+          >
+            <option value="">{compact && !defaultId ? tr('Default') : defaultLabel}</option>
+            {selected && !models.some((m) => m.id === selected) && (
+              <option value={selected}>{tr('Removed model — choose another')}</option>
+            )}
+            {models.map((model) => (
+              <option key={model.id} value={model.id}>
+                {compact ? model.name : modelLabel(model)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {error && (
         <span role="alert" className="nawa-chat-model-error">
-          {tr(error)}
+          {error === 'loadFailed' ? CHAT_LABELS[lang].failed : tr(error)}
           {onOpenSettings && (
             <button
               type="button"
@@ -207,7 +284,8 @@ export function ChatModelPicker({
                 try {
                   await onOpenSettings()
                 } catch (cause) {
-                  setError(cause instanceof Error ? cause.message : String(cause))
+                  logChatFailure(panel, cause)
+                  setError('loadFailed')
                 }
               }}
             >
@@ -222,5 +300,117 @@ export function ChatModelPicker({
         </span>
       )}
     </div>
+  )
+}
+
+const effortLabels = {
+  en: {
+    title: 'Reasoning effort',
+    back: 'Back to models',
+    default: 'Model default',
+    off: 'Off',
+    low: 'Low',
+    medium: 'Medium',
+    high: 'High',
+  },
+  ar: {
+    title: 'مستوى الاستدلال',
+    back: 'العودة إلى النماذج',
+    default: 'إعداد النموذج الافتراضي',
+    off: 'إيقاف',
+    low: 'منخفض',
+    medium: 'متوسط',
+    high: 'مرتفع',
+  },
+  ja: {
+    title: '推論の強度',
+    back: 'モデルに戻る',
+    default: 'モデルの既定値',
+    off: 'オフ',
+    low: '低',
+    medium: '中',
+    high: '高',
+  },
+}
+
+function ModelOptions({
+  lang,
+  models,
+  selected,
+  reasoning,
+  onSelect,
+}: {
+  lang: Lang
+  models: Pick<Choice, 'id' | 'name' | 'levels'>[]
+  selected: string
+  reasoning: AiReasoningSelection
+  onSelect: (id: string, level: AiReasoningSelection) => void
+}) {
+  const labels = effortLabels[lang]
+  const [pending, setPending] = useState<string | null>(null)
+  const model = models.find((item) => item.id === pending && item.levels.length > 1)
+  const focusTarget = useRef<HTMLButtonElement>(null)
+  const previous = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    if (previous.current !== pending) focusTarget.current?.focus()
+    previous.current = pending
+  }, [pending])
+  if (!model)
+    return (
+      <>
+        {models.map((item) => {
+          const hasEffort = item.levels.length > 1
+          return (
+            <button
+              type="button"
+              role="menuitemradio"
+              key={item.id}
+              aria-label={item.name}
+              ref={item.id === previous.current ? focusTarget : undefined}
+              aria-checked={selected === item.id}
+              onClick={() => (hasEffort ? setPending(item.id) : onSelect(item.id, 'default'))}
+            >
+              <bdi>{item.name}</bdi>
+              {selected === item.id && <span aria-hidden="true">✓</span>}
+              {hasEffort && (
+                <span className="nawa-model-arrow" aria-hidden="true">
+                  ›
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </>
+    )
+  const active = selected === model.id && model.levels.includes(reasoning) ? reasoning : 'default'
+  return (
+    <>
+      <button
+        type="button"
+        role="menuitem"
+        aria-label={labels.back}
+        onClick={() => setPending(null)}
+      >
+        <span className="nawa-model-arrow" aria-hidden="true">
+          ‹
+        </span>
+        <bdi>{model.name}</bdi>
+      </button>
+      <div className="nawa-effort-title">{labels.title}</div>
+      {model.levels.map((level) => (
+        <button
+          type="button"
+          key={level}
+          aria-label={labels[level]}
+          role="menuitemradio"
+          ref={active === level ? focusTarget : undefined}
+          aria-checked={active === level}
+          onClick={() => onSelect(model.id, level)}
+        >
+          <bdi>{labels[level]}</bdi>
+          {active === level && <span aria-hidden="true">✓</span>}
+        </button>
+      ))}
+    </>
   )
 }

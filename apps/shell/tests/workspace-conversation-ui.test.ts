@@ -100,8 +100,13 @@ it('deletes a continuation through the rendered message menu and restores it wit
     'u1',
     'a1',
   ])
-  const versionMenu = host.querySelector<HTMLElement>('.nawa-chat-header .chat-header-versions')!
-  act(() => versionMenu.querySelector<HTMLButtonElement>('.chat-composer-menu-button')!.click())
+  act(() => host.querySelector<HTMLButtonElement>('.nawa-chat-options-button')!.click())
+  const versionMenu = host.querySelector<HTMLElement>('.nawa-chat-options-menu')!
+  act(() =>
+    [...versionMenu.querySelectorAll<HTMLButtonElement>('button')]
+      .find((item) => item.textContent === 'Conversation versions')!
+      .click(),
+  )
   const undo = [...versionMenu.querySelectorAll<HTMLButtonElement>('button')].find(
     (button) => button.textContent === 'Undo chat change',
   )!
@@ -126,8 +131,13 @@ it('branches from a rendered answer and links back to the original conversation'
   await flush()
   const conversations = store.list({}).conversations
   expect(conversations).toHaveLength(2)
-  const versionMenu = host.querySelector<HTMLElement>('.nawa-chat-header .chat-header-versions')!
-  act(() => versionMenu.querySelector<HTMLButtonElement>('.chat-composer-menu-button')!.click())
+  act(() => host.querySelector<HTMLButtonElement>('.nawa-chat-options-button')!.click())
+  const versionMenu = host.querySelector<HTMLElement>('.nawa-chat-options-menu')!
+  act(() =>
+    [...versionMenu.querySelectorAll<HTMLButtonElement>('button')]
+      .find((item) => item.textContent === 'Conversation versions')!
+      .click(),
+  )
   const source = versionMenu.querySelector<HTMLButtonElement>('.chat-session-source')!
   act(() => source.click())
   await flush()
@@ -214,9 +224,14 @@ it('saves an edited version without the old continuation and retains the origina
   ).toHaveLength(1)
   expect(record.messages.some((message: { id: string }) => message.id === 'u2')).toBe(false)
   expect(host.querySelector('.chat-session-toolbar select')).toBeNull()
-  const versions = host.querySelector('.nawa-chat-header .chat-header-versions')!
+  act(() => host.querySelector<HTMLButtonElement>('.nawa-chat-options-button')!.click())
+  const versions = host.querySelector<HTMLElement>('.nawa-chat-options-menu')!
   expect(host.querySelector('.nawa-composer-toolbar .chat-composer-versions')).toBeNull()
-  act(() => versions.querySelector<HTMLButtonElement>('.chat-composer-menu-button')!.click())
+  act(() =>
+    [...versions.querySelectorAll<HTMLButtonElement>('button')]
+      .find((item) => item.textContent === 'Conversation versions')!
+      .click(),
+  )
   const choices = versions.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')
   expect(choices).toHaveLength(2)
   expect(choices[1].getAttribute('aria-checked')).toBe('true')
@@ -246,4 +261,86 @@ it('places answer actions only after the final reply segment in each exchange', 
   expect(answers[1].querySelectorAll('.chat-message-tools')).toHaveLength(1)
   expect(answers[2].querySelectorAll('.chat-message-tools')).toHaveLength(1)
   expect(host.querySelectorAll('.chat-message-tools')).toHaveLength(4)
+})
+
+it('keeps legacy failed export details out of the answer and never offers them as a continuation', async () => {
+  const record = store.get(originalId)
+  store.save({
+    ...record,
+    draft: 'Keep my draft',
+    messages: [
+      {
+        id: 'u',
+        role: 'user',
+        text: 'Export tables',
+        createdAt: 1,
+        request: { id: 'r', phase: 'user', outcome: 'incomplete' },
+      },
+      {
+        id: 'a',
+        role: 'assistant',
+        error: true,
+        text: 'Export unfinished PRIVATE_BODY',
+        createdAt: 2,
+        request: { id: 'r', phase: 'final', outcome: 'incomplete' },
+      },
+    ],
+  })
+  act(() => reopen())
+  await flush()
+  await flush()
+  expect(host.querySelector('.ws-chat-assistant [role="alert"]')).toBeTruthy()
+  expect(host.textContent).not.toContain('PRIVATE_BODY')
+  expect(host.querySelector('.nawa-continue-answer')).toBeNull()
+  expect(host.querySelector<HTMLTextAreaElement>('.ws-chat-composer textarea')?.value).toBe(
+    'Keep my draft',
+  )
+})
+
+it('manages the current chat in More and only trashes it after confirmation', async () => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+    this.dispatchEvent(new Event('close'))
+  }
+  const action = (name: string) => {
+    act(() => host.querySelector<HTMLButtonElement>('.nawa-chat-options-button')!.click())
+    const option = [
+      ...host.querySelectorAll<HTMLButtonElement>('.nawa-chat-options-menu [role="menuitem"]'),
+    ].find((button) => button.textContent === name)!
+    act(() => option.click())
+  }
+  action('Star conversation')
+  expect(JSON.parse(localStorage.getItem('nawa.history.pinned')!)).toContain(
+    'workspace:' + originalId,
+  )
+  action('Rename')
+  const input = host.querySelector<HTMLInputElement>('dialog[open] input')!
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      input,
+      'Quarterly report',
+    )
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  const submit = () =>
+    act(() => host.querySelector<HTMLButtonElement>('dialog[open] button[type="submit"]')!.click())
+  submit()
+  await flush()
+  expect(store.get(originalId).title).toBe('Quarterly report')
+  action('Archive')
+  await flush()
+  expect(store.get(originalId).archivedAt).toBeTruthy()
+  action('Restore')
+  await flush()
+  expect(store.get(originalId).archivedAt).toBeFalsy()
+  action('Trash')
+  expect(store.get(originalId).trashedAt).toBeFalsy()
+  submit()
+  await flush()
+  expect(store.list({ view: 'trash' }).conversations).toContainEqual(
+    expect.objectContaining({ id: originalId, title: 'Quarterly report' }),
+  )
 })

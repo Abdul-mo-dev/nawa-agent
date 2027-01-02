@@ -66,3 +66,18 @@ it('reveals native output without requiring text and preserves its result action
   act(() => result.click())
   expect(openResult).toHaveBeenCalledTimes(1)
 })
+
+it('announces failed steps even when collapsed and hides raw failure payloads', () => {
+  act(() =>
+    root.render(
+      createElement(ChatToolActivity, {
+        tools: [{ summary: 'PRIVATE', output: 'PRIVATE', isError: true }],
+        workingLabel: 'Working',
+        completedLabel: 'Worked',
+      }),
+    ),
+  )
+  expect(host.querySelector('[role=status]')?.textContent).toContain('Failed steps · 1')
+  act(() => host.querySelector('button')!.click())
+  expect(host.textContent).not.toContain('PRIVATE')
+})

@@ -86,6 +86,66 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   gap: 2px;
   margin-inline-start: auto;
 }
+.nawa-chat-header .nawa-chat-header-controls {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+}
+.nawa-chat-header-controls .chat-composer-menu {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.nawa-chat-header-controls .chat-composer-menu-button {
+  min-height: 28px;
+  padding: 3px 6px;
+  border-radius: var(--radius-6);
+  color: var(--color-text-secondary);
+  font: 12px/1.4 var(--gs-font-sans);
+}
+.nawa-chat-header-controls .nawa-composer-add {
+  width: 28px;
+  min-width: 28px;
+  height: 30px;
+  padding: 0;
+  justify-content: center;
+}
+.nawa-chat-header-controls .nawa-composer-add > :not(:first-child) {
+  display: none;
+}
+.nawa-chat-header-controls .nawa-chat-model-control {
+  flex: 0 1 150px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+}
+.nawa-chat-header-controls .nawa-chat-model-label {
+  gap: 0;
+  min-width: 0;
+}
+.nawa-chat-header-controls .nawa-chat-model-label select {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 140px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-6);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: 12px/1.4 var(--gs-font-sans);
+}
+.nawa-chat-header-controls .nawa-chat-model-label select:hover {
+  background: var(--color-bg-subtle);
+}
+.nawa-chat-header-controls .nawa-chat-model-error,
+.nawa-chat-header-controls .nawa-chat-model-hint {
+  display: none;
+}
 .editor-chat-header-tools {
   display: inline-flex;
   flex: none;
@@ -213,8 +273,8 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
 .nawa-chat-panel .ai-composer,
 .nawa-chat-panel .ws-chat-composer {
   flex: none;
-  /* Same as the workspace composer capsule in directory-chat.css (10px 12px 14px). */
-  padding: 10px 12px 14px;
+  /* Same as the workspace composer capsule in directory-chat.css. */
+  padding: 8px 10px 10px;
   margin: 0;
   border: 0;
   background: var(--sidebar-background);
@@ -238,10 +298,10 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   display: block;
   box-sizing: border-box;
   width: 100%;
-  min-height: 48px;
-  max-height: 168px;
+  min-height: 36px;
+  max-height: 140px;
   padding: 0 14px;
-  margin: 12px 0 4px;
+  margin: 6px 0 2px;
   border: 0;
   border-radius: var(--radius-16) var(--radius-16) 0 0;
   resize: none;
@@ -261,27 +321,27 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px 8px 10px;
+  padding: 2px 6px 6px 8px;
 }
 .nawa-chat-panel .ai-send-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 36px;
-  width: 36px;
-  height: 36px;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
   margin-inline-start: auto;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-12);
+  border-radius: var(--radius-10);
   color: var(--color-bg-page);
   background: var(--color-text-primary);
 }
 .nawa-chat-panel .ai-send-btn img,
 .nawa-chat-panel .ai-send-btn svg {
   display: block;
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
 }
 .nawa-chat-panel .ai-send-btn:disabled {
   opacity: 0.35;
@@ -311,16 +371,17 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   color: var(--danger);
 }
 
-/* Every chat keeps the draft above its attachment and send actions. */
+/* Keep the send action beside the draft in every chat. */
 .nawa-chat-panel .ai-input-box.ai-input-inline {
+  box-sizing: border-box;
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) 38px;
-  grid-template-areas: 'draft draft draft' 'add model send';
-  align-items: center;
-  gap: 8px;
-  min-height: 58px;
-  padding: 12px;
-  border-radius: var(--radius-24);
+  grid-template-columns: minmax(0, 1fr) 32px;
+  grid-template-areas: 'draft send';
+  align-items: end;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: var(--radius-20);
   background: var(--color-bg-subtle);
   border: 1px solid var(--color-border-default);
   box-shadow: none;
@@ -330,7 +391,7 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   box-shadow: 0 0 0 1px var(--border-strong, var(--accent));
 }
 .nawa-chat-panel .ai-input-box.ai-input-inline:has(> .ai-composer-context:not(:empty)) {
-  grid-template-areas: 'context context context' 'draft draft draft' 'add model send';
+  grid-template-areas: 'context context' 'draft send';
 }
 .nawa-chat-panel .ai-input-inline > .ai-composer-context {
   grid-area: context;
@@ -345,12 +406,12 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   grid-area: draft;
   min-width: 0;
   width: 100%;
-  min-height: 52px;
-  max-height: min(168px, 26vh);
+  min-height: 28px;
+  max-height: min(140px, 26vh);
   margin: 0;
-  padding: 2px 4px;
+  padding: 4px;
   border-radius: 0;
-  font: 15px/24px var(--gs-font-sans);
+  font: 14px/20px var(--gs-font-sans);
 }
 .nawa-chat-panel
   .ai-input-box.ai-input-inline
@@ -376,9 +437,9 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
 }
 .nawa-chat-panel .ai-input-box.ai-input-inline .ai-send-btn {
   grid-area: send;
-  width: 38px;
-  height: 38px;
-  min-height: 38px;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
   margin: 0;
   padding: 0;
   border-radius: var(--radius-circle);
@@ -475,7 +536,7 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
 @container nawa-chat (max-width: 440px) {
   .nawa-chat-panel .ai-input-box.ai-input-inline {
     gap: 6px;
-    padding: 10px;
+    padding: 6px 8px;
   }
 }
 @media (forced-colors: active) {
@@ -494,11 +555,10 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   gap: 6px;
   min-inline-size: 0;
   max-inline-size: 100%;
-  margin-block-end: 8px;
-  padding: 2px 4px;
+  margin-block-end: 3px;
+  padding: 0 4px;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
-  scrollbar-width: thin;
 }
 .nawa-chat-panel .nawa-composer-toolbar > * {
   flex: 0 0 auto;
@@ -566,7 +626,6 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   min-inline-size: 0;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
-  scrollbar-width: thin;
 }
 .nawa-chat-panel .nawa-composer-toolbar-main > * {
   flex: none;
@@ -601,7 +660,7 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
 }
 /* Space depends on the mode, active model, editor and font zoom, not
    just the window width. The full accessible name and tooltip stay put. */
-@container composer-actions (max-width: 328px) {
+@container composer-actions (max-width: 158px) {
   .nawa-composer-toolbar-main .chat-composer-menu-button {
     gap: 4px;
     padding-inline: 7px;
@@ -647,4 +706,146 @@ body:has(.nawa-chat-panel.ai-panel-resizing) iframe {
   .nawa-chat-panel .ai-chat-empty {
     margin-block-start: 0;
   }
+}
+
+.nawa-chat-diagnostics {
+  width: min(32rem, 86vw);
+  max-height: 85vh;
+  overflow: auto;
+  color: inherit;
+  background: var(--panel, Canvas);
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: var(--radius-12);
+  padding: 20px;
+}
+.nawa-chat-diagnostics::backdrop {
+  background: var(--color-bg-overlay);
+}
+.nawa-chat-diagnostics button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: var(--radius-6);
+  cursor: pointer;
+}
+
+.nawa-chat-panel .nawa-composer-toolbar .nawa-composer-add {
+  inline-size: 32px;
+  justify-content: center;
+  padding: 0;
+}
+.nawa-chat-panel .nawa-composer-add > :not(:first-child) {
+  display: none;
+}
+.nawa-chat-panel
+  .nawa-composer-toolbar-trailing
+  :is(.chat-composer-menu, .chat-composer-menu-button, select) {
+  min-width: 0;
+  max-width: 100%;
+}
+.nawa-chat-panel .nawa-composer-toolbar-trailing .chat-composer-menu-button {
+  margin-inline-start: auto;
+}
+.nawa-chat-panel .nawa-composer-toolbar-trailing .chat-menu-summary {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nawa-chat-panel .ai-composer-context:not(:empty) {
+  padding-inline: 10px;
+  max-block-size: min(25vh, 180px);
+  overflow-y: auto;
+}
+.nawa-chat-panel .nawa-context-chips .chat-skill-chip {
+  max-inline-size: min(100%, 210px);
+}
+.nawa-chat-panel .nawa-context-chips .chat-skill-chip > :is(button, svg) {
+  flex: none;
+}
+.nawa-context-actions,
+.nawa-model-options > div {
+  display: grid;
+  gap: 4px;
+}
+.nawa-context-actions :is(button, summary),
+.nawa-model-options button {
+  border: 0;
+  border-radius: var(--radius-6);
+  background: transparent;
+  color: inherit;
+  padding: 7px 10px;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.nawa-context-actions button,
+.nawa-model-options button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.nawa-context-actions :is(button, summary):hover,
+.nawa-model-options button:hover,
+.nawa-context-actions [aria-pressed='true'] {
+  background: var(--bg-hover);
+}
+.nawa-context-actions details > button {
+  padding-inline-start: 24px;
+}
+.nawa-model-options [aria-checked='true'] {
+  background: var(--bg-hover);
+}
+.nawa-model-options button > bdi {
+  min-width: 0;
+  flex: 1;
+}
+.nawa-model-options .nawa-effort-title {
+  padding: 6px 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.nawa-model-options [dir='rtl'] .nawa-model-arrow {
+  transform: scaleX(-1);
+}
+.nawa-chat-options-menu .chat-option-section {
+  padding-inline-start: 12px;
+  overflow-wrap: anywhere;
+}
+.nawa-export-slot:empty {
+  display: none;
+}
+
+.nawa-conversation-prompt {
+  max-width: min(90vw, 400px);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-12);
+  overflow-wrap: anywhere;
+}
+.nawa-conversation-prompt form > div {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-block-start: 14px;
+}
+.nawa-conversation-prompt input {
+  display: block;
+  min-width: 240px;
+  max-width: 100%;
+  margin-block-start: 8px;
+}
+.nawa-conversation-prompt :is(input, button) {
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  border-radius: var(--radius-6);
+}
+.nawa-conversation-prompt button:hover {
+  background: var(--bg-hover);
 }

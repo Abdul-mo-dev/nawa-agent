@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useDismissablePopover } from '@nawa/ui'
 
-export type HistoryPlacement = 'below' | 'sidebar'
+export type HistoryPlacement = 'below' | 'sidebar' | 'beside'
 interface Rect {
   top: number
   bottom: number
@@ -23,6 +23,7 @@ export function historyPopupPosition({
   rail,
   placement,
   rtl,
+  panel,
   viewportWidth,
   viewportHeight,
 }: {
@@ -31,11 +32,48 @@ export function historyPopupPosition({
   rail?: Rect
   placement: HistoryPlacement
   rtl: boolean
+  panel?: Rect
   viewportWidth: number
   viewportHeight: number
 }): Position {
   const margin = 12
   const gap = 8
+  const maxHeight = Math.max(0, Math.min(560, viewportHeight * 0.7, viewportHeight - margin * 2))
+  if (placement === 'beside') {
+    const preferredWidth = 300
+    const leftSpace = anchor.left - margin - gap
+    const rightSpace = viewportWidth - anchor.right - margin - gap
+    const available = Math.max(leftSpace, rightSpace)
+    if (available >= 240) {
+      const openLeft = leftSpace === rightSpace ? rtl : leftSpace > rightSpace
+      const width = Math.min(preferredWidth, available)
+      const height = panel ? Math.min(viewportHeight, panel.bottom - panel.top) : maxHeight
+      return {
+        left: openLeft ? anchor.left - gap - width : anchor.right + gap,
+        top: panel
+          ? Math.max(0, Math.min(panel.top, anchor.top, viewportHeight - height))
+          : Math.max(margin, Math.min(anchor.top, viewportHeight - margin - height)),
+        width,
+        height,
+        maxHeight: height,
+      }
+    }
+    // Neither side can fit the search controls. Keep the trigger reachable above or below.
+    const below = viewportHeight - anchor.bottom - gap - margin
+    const above = anchor.top - gap - margin
+    const height = Math.max(0, Math.min(maxHeight, Math.max(above, below)))
+    const width = Math.max(0, Math.min(preferredWidth, viewportWidth - margin * 2))
+    return {
+      left: Math.max(
+        margin,
+        Math.min(rtl ? anchor.left : anchor.right - width, viewportWidth - margin - width),
+      ),
+      top: below >= above ? anchor.bottom + gap : anchor.top - gap - height,
+      width,
+      height,
+      maxHeight: height,
+    }
+  }
   const beside = placement === 'sidebar'
   const railBounds = beside ? rail : undefined
   let width = Math.max(0, Math.min(railBounds ? 300 : 420, viewportWidth - margin * 2))
@@ -59,7 +97,6 @@ export function historyPopupPosition({
     const height = Math.max(0, Math.min(railBounds.bottom, viewportHeight) - top)
     return { left, top, width, height, maxHeight: height }
   }
-  const maxHeight = Math.max(0, Math.min(560, viewportHeight * 0.7, viewportHeight - margin * 2))
   return {
     left,
     top: Math.max(
@@ -69,6 +106,13 @@ export function historyPopupPosition({
     width,
     maxHeight,
   }
+}
+
+function historyHost(anchor: HTMLElement) {
+  return (
+    anchor.closest('.nawa-workspace-control-panel, .ex-explorer-navigation') ??
+    anchor.closest('.ex-desktop-body')?.querySelector('.ex-desktop-center')
+  )
 }
 
 function focusAnchor(anchor: HTMLElement | null) {
@@ -109,6 +153,7 @@ export function useHistoryPopup({
     const bounds = navigation?.getBoundingClientRect()
     const next = historyPopupPosition({
       anchor: anchor.getBoundingClientRect(),
+      panel: placement === 'beside' ? historyHost(anchor)?.getBoundingClientRect() : undefined,
       sidebar: bounds,
       rail: navigation?.classList.contains('nawa-shell-rail') ? bounds : undefined,
       placement,
@@ -116,6 +161,18 @@ export function useHistoryPopup({
       viewportWidth: window.innerWidth,
       viewportHeight: window.innerHeight,
     })
+    const desktop = anchor.closest('.ex-desktop-body')
+    if (desktop && placement !== 'below') {
+      const header = desktop.querySelector(':scope > .tab-bar')?.getBoundingClientRect()
+      const footer = desktop.querySelector(':scope > .ex-app-footer')?.getBoundingClientRect()
+      const bottom = Math.min(
+        next.top + next.maxHeight,
+        footer?.height ? footer.top : window.innerHeight,
+      )
+      next.top = Math.max(next.top, header?.bottom ?? 0)
+      next.maxHeight = Math.max(0, bottom - next.top)
+      if (next.height !== undefined) next.height = next.maxHeight
+    }
     setPosition((old) =>
       old &&
       old.top === next.top &&
@@ -140,7 +197,13 @@ export function useHistoryPopup({
       anchorRef.current?.closest('.ex-quick-nav')
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
     if (navigation) observer?.observe(navigation)
+    anchorRef.current
+      ?.closest('.ex-desktop-body')
+      ?.querySelectorAll(':scope > .tab-bar, :scope > .ex-app-footer')
+      .forEach((element) => observer?.observe(element))
     if (anchorRef.current) observer?.observe(anchorRef.current)
+    const host = placement === 'beside' && anchorRef.current && historyHost(anchorRef.current)
+    if (host && host !== navigation) observer?.observe(host)
     window.addEventListener('resize', update)
     window.addEventListener('scroll', update, true)
     return () => {
@@ -148,14 +211,14 @@ export function useHistoryPopup({
       window.removeEventListener('resize', update)
       window.removeEventListener('scroll', update, true)
     }
-  }, [anchorRef, enabled, update])
+  }, [anchorRef, enabled, update, placement])
 
   useDismissablePopover(enabled, onClose, { inside: () => [anchorRef.current, panelRef.current] })
   useLayoutEffect(() => {
     if (!focused.current && panelRef.current) {
       focused.current = true
       panelRef.current
-        .querySelector<HTMLInputElement>('input[type="search"]')
+        .querySelector<HTMLElement>('.nawa-history-search-toggle, input[type="search"]')
         ?.focus({ preventScroll: true })
     }
   })
@@ -188,7 +251,7 @@ export function useHistoryPopup({
     const frame = window.requestAnimationFrame(() => {
       if (!interacted && panel.isConnected)
         panel
-          .querySelector<HTMLInputElement>('input[type="search"]')
+          .querySelector<HTMLElement>('.nawa-history-search-toggle, input[type="search"]')
           ?.focus({ preventScroll: true })
     })
     return () => {

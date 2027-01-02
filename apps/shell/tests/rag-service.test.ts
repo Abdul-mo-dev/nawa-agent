@@ -306,6 +306,43 @@ it('does not enroll or resume a selected indexing job after the user stops it', 
   expect(onIndexed).not.toHaveBeenCalled()
   s.stop()
 })
+it('isolates queued and active cancellations without dropping another reader', async () => {
+  vi.restoreAllMocks()
+  mocks.readFile.mockResolvedValue(JSON.stringify(saved()))
+  const s = service()
+  const worker = Object.assign(new EventEmitter(), { postMessage: vi.fn(), terminate: vi.fn() })
+  vi.spyOn(s as never, 'getWorker').mockReturnValue(worker as never)
+  const a = new AbortController(),
+    b = new AbortController(),
+    c = new AbortController()
+  const read = (signal: AbortSignal) =>
+    s.readSelected(selectedFile, { offset: 0, maxChars: 20, sourceHash: 'h' }, signal)
+  try {
+    const first = read(a.signal)
+    await vi.waitFor(() => expect(worker.postMessage).toHaveBeenCalledTimes(1))
+    const second = read(b.signal),
+      third = read(c.signal)
+    await new Promise((resolve) => setTimeout(resolve, 1))
+    b.abort()
+    await expect(second).rejects.toThrow()
+    expect(worker.postMessage).toHaveBeenCalledTimes(1)
+    a.abort()
+    const id = worker.postMessage.mock.calls[0]![0].id
+    expect(worker.postMessage).toHaveBeenLastCalledWith({ id, cancel: true })
+    worker.emit('message', { id, error: 'read cancelled' })
+    await expect(first).rejects.toThrow('cancelled')
+    await vi.waitFor(() => expect(worker.postMessage).toHaveBeenCalledTimes(3))
+    worker.emit('message', {
+      id: worker.postMessage.mock.calls[2]![0].id,
+      result: { ok: true, text: 'third' },
+    })
+    await expect(third).resolves.toMatchObject({ text: 'third' })
+    expect(worker.terminate).not.toHaveBeenCalled()
+  } finally {
+    s.stop()
+  }
+})
+
 beforeEach(() => {
   vi.restoreAllMocks()
   vi.clearAllMocks()

@@ -21,6 +21,43 @@ function visibleText(value: string) {
   )
 }
 
+/** Only summarize shapes where every argument is displayed. Unknown actions stay expanded. */
+function describeComputerStep(raw: string, lang: 'en' | 'ja' | 'ar') {
+  const names: Record<string, string[]> = {
+    click: ['Click', 'クリック', 'نقر'],
+    double_click: ['Double-click', 'ダブルクリック', 'نقر مزدوج'],
+    type_text: ['Type text', 'テキスト入力', 'كتابة نص'],
+    press_key: ['Press key', 'キーを押す', 'ضغط مفتاح'],
+    scroll: ['Scroll', 'スクロール', 'تمرير'],
+    move_mouse: ['Move pointer', 'ポインター移動', 'تحريك المؤشر'],
+    screenshot: ['Capture screen', '画面を撮影', 'التقاط الشاشة'],
+    focus_window: ['Focus window', 'ウィンドウを選択', 'تحديد النافذة'],
+  }
+  try {
+    const data = JSON.parse(raw)
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return
+    const keys = Object.keys(data)
+    const wrapped =
+      typeof data.tool === 'string' &&
+      keys.every((k) => k === 'tool' || k === 'args' || k === 'arguments')
+    if ((!wrapped && keys.length !== 1) || ('args' in data && 'arguments' in data)) return
+    const tool = wrapped ? data.tool : keys[0]
+    if (!Object.hasOwn(names, tool)) return
+    const args = wrapped ? ('args' in data ? data.args : data.arguments) : data[tool]
+    const values =
+      typeof args === 'object' && args && !Array.isArray(args)
+        ? Object.entries(args)
+            .map(([key, value]) => visibleText(key) + ' = ' + visibleText(JSON.stringify(value)))
+            .join(' · ')
+        : args === undefined
+          ? ''
+          : visibleText(JSON.stringify(args))
+    return names[tool]![lang === 'ar' ? 2 : lang === 'ja' ? 1 : 0] + (values ? ' · ' + values : '')
+  } catch {
+    return
+  }
+}
+
 type ActionLabel =
   | 'command'
   | 'readFile'
@@ -226,7 +263,6 @@ export function AgentToolApproval({
     <section className="pi-approval" aria-label={t.approval}>
       <div className="pi-approval-heading">
         <strong>{names.get(approval.tool) ?? ux[action.label]}</strong>
-        <code dir="ltr">{visibleText(approval.tool)}</code>
       </div>
       <div className="pi-approval-body" tabIndex={0} aria-label={t.approval}>
         {accountLabel && (
@@ -290,7 +326,9 @@ export function AgentToolApproval({
                   }
                 />
                 <span>{index + 1}</span>
-                <pre dir="ltr">{visibleText(step)}</pre>
+                <span dir="auto" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                  {describeComputerStep(step, lang) ?? visibleText(step)}
+                </span>
               </label>
             ))}
           </fieldset>
@@ -301,6 +339,7 @@ export function AgentToolApproval({
           onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
         >
           <summary>{ux.exactDetails}</summary>
+          <code dir="ltr">{visibleText(approval.tool)}</code>
           <pre dir="ltr">{visibleText(approval.details)}</pre>
         </details>
         <p>{t.permissions}</p>

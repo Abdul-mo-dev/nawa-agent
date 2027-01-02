@@ -12,9 +12,11 @@ const MAX_RELATIONSHIP_BYTES = 2 * 1024 * 1024
 export async function ocrOfficeMedia(
   bytes: Uint8Array,
   recognize: (image: Uint8Array) => Promise<string | null>,
-): Promise<{ blocks: RagBlock[]; warnings: string[] }> {
+  describe?: (image: Uint8Array) => Promise<string>,
+): Promise<{ blocks: RagBlock[]; warnings: string[]; retryExtraction?: boolean }> {
   const zip = await JSZip.loadAsync(bytes)
   const warnings: string[] = []
+  let retryExtraction = false
   const references = new Map<string, Set<string>>()
   const relationNames = Object.keys(zip.files).filter((name) => name.endsWith('.rels'))
   if (relationNames.length > MAX_RELATIONSHIPS)
@@ -75,6 +77,23 @@ export async function ocrOfficeMedia(
         warnings.push(`${name}: image exceeds the 16 MiB OCR limit.`)
         continue
       }
+      if (describe) {
+        try {
+          const caption = await describe(image)
+          blocks.push({
+            kind: 'notes',
+            headings: ['Generated description', name],
+            text: 'AI-generated image description (verify against source): ' + caption,
+            locator: `embedded image ${name} (referenced by ${[...references.get(name)!].join(', ')}), local vision model`,
+          })
+        } catch {
+          retryExtraction = true
+          warnings.push(
+            name +
+              ': image description unavailable. Check the vision server and the 12-image limit.',
+          )
+        }
+      }
       const text = (await recognize(image))?.trim()
       if (text)
         blocks.push({
@@ -84,6 +103,7 @@ export async function ocrOfficeMedia(
           locator: `embedded image ${name} (referenced by ${[...references.get(name)!].join(', ')}), OCR`,
         })
     } catch (error) {
+      retryExtraction = true
       warnings.push(
         `${name}: OCR failed (${error instanceof Error ? error.message : String(error)}).`,
       )
@@ -91,7 +111,9 @@ export async function ocrOfficeMedia(
   }
   if (blocks.length)
     warnings.push(
-      `Local OCR recognized text in ${blocks.length} embedded image(s). Verify wording and image location against the source; visual meaning is not interpreted.`,
+      describe
+        ? 'Verify generated image descriptions and OCR against the original graphics.'
+        : `Local OCR recognized text in ${blocks.length} embedded image(s). Verify wording and image location against the source; visual meaning is not interpreted.`,
     )
-  return { blocks, warnings }
+  return { blocks, warnings, ...(retryExtraction ? { retryExtraction } : {}) }
 }

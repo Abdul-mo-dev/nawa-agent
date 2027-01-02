@@ -1,4 +1,5 @@
 import JSZip from 'jszip'
+import { chartRows, diagramText } from './rag-graphics'
 import { posix } from 'node:path'
 import {
   readXml,
@@ -62,6 +63,52 @@ async function relationships(
     }
   return out
 }
+async function graphics(
+  zip: JSZip,
+  part: string,
+  blocks: RagBlock[],
+  warnings: string[],
+  location: Pick<RagBlock, 'headings' | 'sheet' | 'slide'>,
+) {
+  const links = [...(await relationships(zip, part)).values()]
+  for (const rel of links.slice()) {
+    if (rel.type.endsWith('/drawing')) links.push(...(await relationships(zip, rel.path)).values())
+  }
+  const seen = new Set<string>()
+  for (const rel of links) {
+    if (!/\/(chart|diagramData)$/.test(rel.type) || seen.has(rel.path)) continue
+    seen.add(rel.path)
+    try {
+      const root = await xml(zip, rel.path)
+      if (!root) throw new Error()
+      const data: RagBlock[] = rel.type.endsWith('/chart')
+        ? chartRows(root)
+        : [
+            {
+              kind: 'notes',
+              text: diagramText(root),
+              locator: 'SmartArt labels and connections',
+              headings: ['SmartArt'],
+            },
+          ]
+      const where = location.slide
+        ? 'slide ' + location.slide + ', '
+        : location.sheet
+          ? 'sheet ' + location.sheet + ', '
+          : ''
+      for (const b of data)
+        if (b.text.trim())
+          blocks.push({
+            ...b,
+            ...location,
+            headings: [...location.headings, ...b.headings],
+            locator: where + rel.path + ', ' + b.locator,
+          })
+    } catch {
+      warnings.push('Could not read saved graphic data in ' + rel.path)
+    }
+  }
+}
 function tableBlocks(
   node: XmlNode,
   locator: string,
@@ -74,8 +121,10 @@ function tableBlocks(
     ),
   )
   const first = rows[0] ?? []
+  const context = 'Possible headers: ' + first.join(' | ').slice(0, 240)
   return rows.map((row, i) => ({
     kind: 'row',
+    context: i ? context : undefined,
     headings: [...headings],
     locator: `${locator}, row ${i + 1}`,
     ...extra,
@@ -129,9 +178,14 @@ export async function docxDocument(bytes: Uint8Array, title: string): Promise<Ra
             headings: headings.filter(Boolean),
             locator: `paragraph ${paragraph}`,
           })
-      } else if (local(node.name) === 'tbl')
-        blocks.push(...tableBlocks(node, `table ${++table}`, headings.filter(Boolean)))
-      else if (local(node.name) === 'sdt') {
+      } else if (local(node.name) === 'tbl') {
+        table++
+        blocks.push(
+          ...tableBlocks(node, `table ${table}`, headings.filter(Boolean), {
+            table: String(table),
+          }),
+        )
+      } else if (local(node.name) === 'sdt') {
         for (const p of descendants(node, 'p')) {
           const text = officeText(p)
           if (text)
@@ -160,6 +214,7 @@ export async function docxDocument(bytes: Uint8Array, title: string): Promise<Ra
           })
       }
   }
+  await graphics(zip, 'word/document.xml', blocks, warnings, { headings: [] })
   if (descendants(doc, 'drawing').length || descendants(doc, 'pict').length)
     warnings.push(
       'Embedded graphics may require OCR or native inspection; visual meaning is not inferred.',
@@ -234,6 +289,8 @@ export async function xlsxDocument(bytes: Uint8Array, title: string): Promise<Ra
       warnings.push(`Missing worksheet: ${name}`)
       continue
     }
+    if (descendants(root, 'drawing').length)
+      await graphics(zip, part, blocks, warnings, { headings: [name], sheet: name })
     const data = descendants(root, 'sheetData')[0]
     if (!data) {
       partial = true
@@ -272,6 +329,8 @@ export async function xlsxDocument(bytes: Uint8Array, title: string): Promise<Ra
             })
         }
       }
+    const tableHeaders = new Map(tables.map((t) => [t.name, t.labels.join(' | ').slice(0, 240)]))
+    let firstContext = ''
     let actualRows = 0,
       cellCount = 0,
       formulaCount = 0
@@ -309,8 +368,12 @@ export async function xlsxDocument(bytes: Uint8Array, title: string): Promise<Ra
       }))
       if (!parsed.some((c) => c.value || c.formula)) continue
       actualRows++
-      if (actualRows === 1) for (const cell of parsed) firstLabels.set(cell.col, cell.value)
-      const lines: string[] = []
+      if (actualRows === 1) {
+        for (const cell of parsed) firstLabels.set(cell.col, cell.value)
+        firstContext = 'Possible headers: ' + [...firstLabels.values()].join(' | ').slice(0, 220)
+      }
+      // Adjacent named tables may occupy the same worksheet row.
+      const groups = new Map<string, string[]>()
       for (const cell of parsed) {
         if (!cell.value && !cell.formula) continue
         cellCount++
@@ -327,6 +390,9 @@ export async function xlsxDocument(bytes: Uint8Array, title: string): Promise<Ra
           : actualRows > 1
             ? `possible first-row label: ${firstLabels.get(cell.col) ?? ''}`
             : ''
+        const group = table?.name ?? ''
+        const lines = groups.get(group) ?? []
+        groups.set(group, lines)
         lines.push(
           `${cell.ref}${label ? ` [${label}]` : ''}: ${cell.formula ? `=${cell.formula}; cached value: ` : ''}${cell.value || (cell.formula ? '[no cached result]' : '')}`,
         )
@@ -339,18 +405,18 @@ export async function xlsxDocument(bytes: Uint8Array, title: string): Promise<Ra
           stats.set(cell.col, s)
         }
       }
-      const inTables = tables
-        .filter((t) => rowNumber >= t.start && rowNumber <= t.end)
-        .map((t) => t.name)
-      blocks.push({
-        text: lines.join('\n'),
-        kind: 'row',
-        headings: [name, ...inTables],
-        sheet: name,
-        rowStart: rowNumber,
-        rowEnd: rowNumber,
-        locator: `sheet "${name}", row ${rowNumber}`,
-      })
+      for (const [table, lines] of groups)
+        blocks.push({
+          text: lines.join('\n'),
+          kind: 'row',
+          table: table || undefined,
+          context: table ? tableHeaders.get(table) : actualRows > 1 ? firstContext : undefined,
+          headings: table ? [name, table] : [name],
+          sheet: name,
+          rowStart: rowNumber,
+          rowEnd: rowNumber,
+          locator: `sheet "${name}", row ${rowNumber}` + (table ? ', table ' + table : ''),
+        })
     }
     const merges = descendants(root, 'mergeCell').map((n) => attr(n, 'ref'))
     const numeric = [...stats].map(
@@ -413,6 +479,7 @@ export async function pptxDocument(bytes: Uint8Array, title: string): Promise<Ra
       descendants(n, 'ph').some((p) => ['title', 'ctrTitle'].includes(attr(p, 'type'))),
     )
     const heading = titleShape ? officeText(titleShape) : `Slide ${slide}`
+    await graphics(zip, part, blocks, warnings, { headings: [heading], slide })
     for (const [i, shape] of descendants(root, 'sp').entries()) {
       const text = descendants(shape, 'p').map(officeText).filter(Boolean).join('\n')
       if (text)
@@ -425,7 +492,12 @@ export async function pptxDocument(bytes: Uint8Array, title: string): Promise<Ra
         })
     }
     for (const [i, table] of descendants(root, 'tbl').entries())
-      blocks.push(...tableBlocks(table, `slide ${slide}, table ${i + 1}`, [heading], { slide }))
+      blocks.push(
+        ...tableBlocks(table, `slide ${slide}, table ${i + 1}`, [heading], {
+          slide,
+          table: String(i + 1),
+        }),
+      )
     const links = await relationships(zip, part)
     for (const rel of links.values())
       if (rel.type.endsWith('/notesSlide')) {

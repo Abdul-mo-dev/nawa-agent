@@ -30,7 +30,10 @@ export function PanelDialog({
     if (!dialog) return
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
     if (open && visible) {
-      if (!dialog.open) dialog.showModal()
+      if (!dialog.open) {
+        dialog.showModal()
+        dialog.querySelector<HTMLElement>('[data-initial-focus]')?.focus()
+      }
     } else if (dialog.open) dialog.close()
     return () => {
       if (dialog.open) dialog.close()

@@ -1,3 +1,5 @@
+import { logChatFailure } from '@nawa/ui'
+import { chatError } from '@nawa/ui/chat-feedback'
 import { prepareChatSkills, chatSkillModelRequired } from '@nawa/ui'
 import '@nawa/ui/image-viewer.css'
 import { ImageViewer } from '@nawa/ui'
@@ -26,6 +28,7 @@ import { focusWorksheet } from './sheet-focus'
 import { useEditorConversations, useChatSkills } from '@nawa/ui'
 import {
   getRendererChatModel,
+  getRendererReasoning,
   setRendererChatModel,
   rendererAgentPolicyOf,
 } from '@nawa/ai-provider/browser'
@@ -1549,6 +1552,7 @@ export function App({
           void autoSaveCompletedAiRun().finally(() => setAiBusy(false))
         },
         onError: (error) => {
+          logChatFailure('editor', error)
           setMessage(error)
           setChat((previous) => {
             const next = [...previous]
@@ -1564,7 +1568,8 @@ export function App({
             if (last?.role === 'assistant') {
               next[next.length - 1] = {
                 ...last,
-                text: error,
+                partialAnswer: last.text,
+                text: chatError(lang, error),
                 isError: true,
                 streaming: false,
                 tools: last.tools.filter((tl) => !tl.running),
@@ -1832,7 +1837,20 @@ export function App({
           statusBarStatistic: true,
           // OOXML resolves style defaults as cell over row over column; the
           // render skeleton defaults to column-wins unless this flag is set.
-          sheets: { isRowStylePrecedeColumnStyle: true },
+          sheets: {
+            isRowStylePrecedeColumnStyle: true,
+            // The worksheet paints its own tracks on a canvas.
+            scrollConfig: {
+              barSize: 5,
+              barBorder: 0,
+              thumbMargin: 0,
+              trackBackgroundColor: 'transparent',
+              trackBorderColor: 'transparent',
+              thumbBackgroundColor: 'rgba(135, 143, 153, 0.42)',
+              thumbHoverBackgroundColor: 'rgba(135, 143, 153, 0.65)',
+              thumbActiveBackgroundColor: 'rgba(135, 143, 153, 0.85)',
+            },
+          },
         }),
         UniverSheetsDrawingPreset(),
         UniverSheetsConditionalFormattingPreset(),
@@ -5057,13 +5075,15 @@ export function App({
     getDraftContext: () => ({
       version: 1,
       modelId: getRendererChatModel(),
+      reasoning: getRendererReasoning(),
       skills: chatSkills.capture(),
       attachments,
     }),
     restoreDraftContext: (context) => {
       chatSkills.restore(context?.skills ?? [])
       setAttachments([...(context?.attachments ?? [])])
-      if (context?.modelId !== undefined) setRendererChatModel(context.modelId)
+      if (context?.modelId !== undefined)
+        setRendererChatModel(context.modelId, context.reasoning ?? 'default')
     },
     busy: aiBusy,
     lang,

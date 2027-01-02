@@ -1,4 +1,5 @@
 // Modified for Nawa: product branding and upgrade compatibility.
+import { ChatSkillsMenu, useChatSkills } from '@nawa/ui'
 import { ChatModelsEditor } from './ChatModelsEditor'
 import { ModelPolicyEditor } from './ModelPolicyEditor'
 import {
@@ -72,9 +73,14 @@ import { ProviderLogo } from './provider-logos'
 import { IntegrationsPane, skillUpdateDue } from './IntegrationsPane'
 import { LocalModelsSettings } from './local-models/LocalModelsSettings'
 import { KnowledgeSettings } from './KnowledgeSettings'
+import { appearanceStrings } from './i18n/strings-appearance'
+import { localModelStrings } from './i18n/strings-local-models'
+import { explorerText } from './explorer/strings'
+import { computerLabels } from './general-agent/computer-labels'
 import { AppearanceSettings } from './appearance/AppearanceSettings'
 import { settingsCopy } from './settings-copy'
 import { connectionsNavigationCopy } from './connections/connections-navigation-copy'
+import { WindowControls } from './WindowControls'
 import './settings.css'
 
 const ConnectionsSettings = lazy(() =>
@@ -178,15 +184,21 @@ export type SectionId = SettingsSection
 
 const SECTIONS: readonly { id: SettingsSection; labelKey?: StringKey }[] = [
   { id: 'general', labelKey: 'setSecGeneral' },
-  { id: 'connections' },
+  { id: 'appearance' },
   { id: 'aiModel', labelKey: 'setSecAiModel' },
   { id: 'aiMedia', labelKey: 'setSecAiMedia' },
+  { id: 'chat' },
   { id: 'knowledge' },
+  { id: 'connections' },
   { id: 'integrations', labelKey: 'setSecIntegrations' },
+  { id: 'privacy' },
   { id: 'about', labelKey: 'setSecAbout' },
 ]
 
 function SectionIcon({ id }: { id: SettingsSection }) {
+  if (id === 'appearance') return <FluentIcon name="Desktop" size={16} />
+  if (id === 'chat') return <FluentIcon name="Chat" size={16} />
+  if (id === 'privacy') return <FluentIcon name="PersonLink" size={16} />
   if (id === 'connections') return <FluentIcon name="PersonLink" size={16} />
   if (id === 'knowledge') return <FluentIcon name="BookOpen" size={16} />
   if (id === 'aiModel') {
@@ -1667,6 +1679,7 @@ export function SettingsModal({
   const copy = settingsCopy[lang]
   const id = useId()
   const { s, dir } = useSidebarText()
+  const [search, setSearch] = useState('')
   const [section, setSection] = useState<SettingsSection>(target?.section ?? initialSection)
   const [visited, setVisited] = useState<Set<SettingsSection>>(
     () => new Set([target?.section ?? initialSection]),
@@ -1698,6 +1711,7 @@ export function SettingsModal({
   activeSection.current = section
   const chooseSection = useCallback((next: SettingsSection) => {
     if (pane.current) scrollPositions.current[activeSection.current] = pane.current.scrollTop
+    setSearch('')
     setSection(next)
     setVisited((previous) => new Set([...previous, next]))
     if (closePromptRef.current) closeCancelledRef.current?.()
@@ -1763,17 +1777,80 @@ export function SettingsModal({
   const closeRef = useRef(requestClose)
   closeRef.current = requestClose
   useImperativeHandle(closeRequestRef, () => requestClose, [requestClose])
-  const knowledgeLabel = s('Knowledge')
+  const knowledgeLabel = copy.filesSearch
+  const skillLibrary = useChatSkills()
   const sectionLabel = (value: SettingsSection) => {
+    if (value === 'appearance') return appearanceStrings[lang].title
+    if (value === 'chat') return copy.chatAgents
+    if (value === 'privacy') return copy.privacy
     if (value === 'connections') return connectionsNavigationCopy[lang].categoryLabel
     const entry = SECTIONS.find((item) => item.id === value)!
     return entry.labelKey ? t(entry.labelKey) : knowledgeLabel
+  }
+  const models = localModelStrings[lang]
+  const searchTerms: Record<SettingsSection, string[]> = {
+    general: [t('language'), t('saveLocation'), t('setDefaultApp'), t('setAutoSave')],
+    appearance: [
+      t('theme'),
+      t('documentTheme'),
+      copy.pattern,
+      appearanceStrings[lang].patternStyle,
+    ],
+    chat: [t('setAiPanelSide'), t('setAiFontSize'), t('setAiSpellcheck'), t('setAiOpenInNewDocs')],
+    aiModel: [
+      models.tabCloud,
+      models.tabLocal,
+      models.tabSetup,
+      models.embeddingModel,
+      models.chatModel,
+      models.downloadModel,
+      'llama.cpp',
+      'GGUF',
+      'API',
+    ],
+    aiMedia: [
+      t('setAiCapImage'),
+      t('setAiCapAnalysis'),
+      t('setAiCapVideo'),
+      t('setAiCapSearch'),
+      t('setAiCapFileSearch'),
+    ],
+    knowledge: [
+      s('Knowledge'),
+      s('Table analysis'),
+      s('Table preparation'),
+      s('Advanced analysis settings'),
+    ],
+    connections: ['Google', 'Gmail', 'Drive', 'Microsoft', 'Outlook', 'OneDrive', 'Teams'],
+    integrations: [
+      computerLabels[lang].title,
+      'MCP',
+      'CLI',
+      'DeskDive',
+      'Playwright',
+      'Cua Driver',
+    ],
+    privacy: [t('setAnalytics')],
+    about: [t('versionLabel'), t('updateChannel')],
+  }
+  const needle = search.trim().toLocaleLowerCase()
+  const matches = SECTIONS.flatMap(({ id }) => {
+    const term = [sectionLabel(id), ...searchTerms[id]].find((label) =>
+      label.toLocaleLowerCase().includes(needle),
+    )
+    return term ? [{ id, term }] : []
+  })
+  const openMatch = (next: SettingsSection) => {
+    chooseSection(next)
+    requestAnimationFrame(() => {
+      modal.current?.querySelector<HTMLButtonElement>('.set-nav-item.active')?.focus()
+    })
   }
   const activitySection = (source: string): SettingsSection => {
     if (source === 'connections' || source.startsWith('connections-')) return 'connections'
     if (source === 'media-settings') return 'aiMedia'
     if (source === 'analysis-settings') return 'knowledge'
-    if (source === 'appearance-settings') return 'general'
+    if (source === 'appearance-settings') return 'appearance'
     if (['integrations', 'agent-mcp-settings', 'mcp-server-settings'].includes(source))
       return 'integrations'
     return 'aiModel'
@@ -2029,12 +2106,52 @@ export function SettingsModal({
           aria-label={t('settings')}
         >
           {presentation === 'window' ? (
-            <div className="set-window-caption" aria-hidden="true">
-              {t('settings')}
+            <div className="set-window-caption">
+              <span aria-hidden="true">{t('settings')}</span>
+              <WindowControls />
             </div>
           ) : (
             <div className="set-header" inert={closePrompt}>
               <h2 className="set-title">{t('settings')}</h2>
+              <div
+                className="set-search"
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) setSearch('')
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape' && search) {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    setSearch('')
+                  }
+                }}
+              >
+                <input
+                  type="search"
+                  className="set-input"
+                  value={search}
+                  aria-label={explorerText(lang)('searchSettings')}
+                  placeholder={explorerText(lang)('searchSettings')}
+                  onChange={(event) => setSearch(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && needle && matches.length) {
+                      event.preventDefault()
+                      openMatch(matches[0].id)
+                    }
+                  }}
+                />
+                {needle && (
+                  <div className="set-search-results">
+                    {!matches.length && <p role="status">{explorerText(lang)('noSettings')}</p>}
+                    {matches.map((match) => (
+                      <button type="button" key={match.id} onClick={() => openMatch(match.id)}>
+                        {sectionLabel(match.id)}
+                        {match.term !== sectionLabel(match.id) ? ' · ' + match.term : ''}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <button
                 className="set-close"
                 disabled={operationBusy}
@@ -2194,9 +2311,7 @@ export function SettingsModal({
               >
                 {visited.has('general') && (
                   <>
-                    <h3 className="set-pane-title">{t('setSecGeneral')}</h3>
-                    <p className="set-section-intro">{copy.generalHint}</p>
-                    <h4 className="set-group-title">{copy.display}</h4>
+                    <h3 className="set-pane-title">{sectionLabel('general')}</h3>{' '}
                     <div className="set-field">
                       <div className="set-field-text">
                         <label className="set-field-label">{t('language')}</label>
@@ -2212,6 +2327,70 @@ export function SettingsModal({
                         onPick={(v) => void savePreference(() => setLang(v as typeof lang))}
                       />
                     </div>
+                    <h4 className="set-group-title">{copy.files}</h4>
+                    {defaultApp && defaultApp.state !== 'unsupported' && (
+                      <div className="set-field">
+                        <div className="set-field-text">
+                          <div className="set-field-stack">
+                            <div className="set-field-label">{t('setDefaultApp')}</div>
+                            <div className="set-field-desc">{defaultAppDesc}</div>
+                          </div>
+                        </div>
+                        <button
+                          className="set-btn"
+                          disabled={defaultAppBusy || defaultApp.state === 'default'}
+                          onClick={claimDefaultApp}
+                        >
+                          {defaultApp.manualOnly
+                            ? t('setDefaultAppOpenSettings')
+                            : t('setDefaultAppSet')}
+                        </button>
+                      </div>
+                    )}
+                    <Field
+                      label={t('saveLocation')}
+                      value={saveDir || '—'}
+                      valueTitle={saveDir}
+                      action={
+                        <button className="set-btn" onClick={changeSaveDir}>
+                          {t('setChange')}
+                        </button>
+                      }
+                    />
+                    <div className="set-field">
+                      <div className="set-field-text">
+                        <div className="set-field-stack">
+                          <div className="set-field-label">{t('setAutoSave')}</div>
+                          <div className="set-field-desc">{t('setAutoSaveDesc')}</div>
+                        </div>
+                      </div>
+                      <button
+                        className="set-switch"
+                        role="switch"
+                        aria-checked={autoSaveOn}
+                        aria-label={t('setAutoSave')}
+                        onClick={() => {
+                          const next = !autoSaveOn
+                          void savePreference(async () => {
+                            await window.aiOffice.setAutoSaveDefault(next)
+                            setAutoSaveOn(next)
+                          })
+                        }}
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
+              <div
+                role="tabpanel"
+                id={`${id}-panel-appearance`}
+                aria-labelledby={`${id}-appearance`}
+                tabIndex={0}
+                hidden={section !== 'appearance'}
+              >
+                {visited.has('appearance') && (
+                  <>
+                    <h3 className="set-pane-title">{sectionLabel('appearance')}</h3>{' '}
                     <div className="set-field">
                       <div className="set-field-text">
                         <label className="set-field-label">{t('theme')}</label>
@@ -2246,7 +2425,20 @@ export function SettingsModal({
                       <summary>{copy.pattern}</summary>
                       <AppearanceSettings />
                     </details>
-                    <h4 className="set-group-title">{copy.chat}</h4>
+                  </>
+                )}
+              </div>
+              <div
+                role="tabpanel"
+                id={`${id}-panel-chat`}
+                aria-labelledby={`${id}-chat`}
+                tabIndex={0}
+                hidden={section !== 'chat'}
+              >
+                {visited.has('chat') && (
+                  <>
+                    <h3 className="set-pane-title">{sectionLabel('chat')}</h3>
+                    <ChatSkillsMenu lang={lang} draft={skillLibrary} managing />{' '}
                     <div className="set-field">
                       <div className="set-field-text">
                         <label className="set-field-label">{t('setAiPanelSide')}</label>
@@ -2329,58 +2521,26 @@ export function SettingsModal({
                         onClick={() => updateAiPrefs({ openInNewDocs: !aiPrefs.openInNewDocs })}
                       />
                     </div>
-                    <h4 className="set-group-title">{copy.files}</h4>
-                    {defaultApp && defaultApp.state !== 'unsupported' && (
-                      <div className="set-field">
-                        <div className="set-field-text">
-                          <div className="set-field-stack">
-                            <div className="set-field-label">{t('setDefaultApp')}</div>
-                            <div className="set-field-desc">{defaultAppDesc}</div>
-                          </div>
-                        </div>
-                        <button
-                          className="set-btn"
-                          disabled={defaultAppBusy || defaultApp.state === 'default'}
-                          onClick={claimDefaultApp}
-                        >
-                          {defaultApp.manualOnly
-                            ? t('setDefaultAppOpenSettings')
-                            : t('setDefaultAppSet')}
-                        </button>
-                      </div>
-                    )}
-                    <Field
-                      label={t('saveLocation')}
-                      value={saveDir || '—'}
-                      valueTitle={saveDir}
-                      action={
-                        <button className="set-btn" onClick={changeSaveDir}>
-                          {t('setChange')}
-                        </button>
-                      }
-                    />
-                    <div className="set-field">
-                      <div className="set-field-text">
-                        <div className="set-field-stack">
-                          <div className="set-field-label">{t('setAutoSave')}</div>
-                          <div className="set-field-desc">{t('setAutoSaveDesc')}</div>
-                        </div>
-                      </div>
-                      <button
-                        className="set-switch"
-                        role="switch"
-                        aria-checked={autoSaveOn}
-                        aria-label={t('setAutoSave')}
-                        onClick={() => {
-                          const next = !autoSaveOn
-                          void savePreference(async () => {
-                            await window.aiOffice.setAutoSaveDefault(next)
-                            setAutoSaveOn(next)
-                          })
-                        }}
-                      />
-                    </div>
-                    <h4 className="set-group-title">{copy.privacy}</h4>
+                    <button
+                      className="set-btn"
+                      type="button"
+                      onClick={() => chooseSection('integrations')}
+                    >
+                      {computerLabels[lang].title} → {t('setSecIntegrations')}
+                    </button>
+                  </>
+                )}
+              </div>
+              <div
+                role="tabpanel"
+                id={`${id}-panel-privacy`}
+                aria-labelledby={`${id}-privacy`}
+                tabIndex={0}
+                hidden={section !== 'privacy'}
+              >
+                {visited.has('privacy') && (
+                  <>
+                    <h3 className="set-pane-title">{sectionLabel('privacy')}</h3>{' '}
                     <div className="set-field">
                       <div className="set-field-text">
                         <div className="set-field-stack">

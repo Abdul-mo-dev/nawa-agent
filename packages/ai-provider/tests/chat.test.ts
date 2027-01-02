@@ -9,6 +9,27 @@ afterEach(() => {
 })
 
 describe('chatForProvider', () => {
+  it.each(['openai', 'gemini'] as const)(
+    'filters private parts from one-shot %s answers',
+    async (provider) => {
+      const parts = [
+        { type: 'text', thought: true, text: 'private' },
+        { type: 'text', text: '<thinking>internal</thinking>hello' },
+      ]
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue(
+          jsonResponse({
+            choices: [{ message: { content: parts } }],
+            candidates: [{ content: { parts } }],
+          }),
+        ),
+      )
+      const result = await chatForProvider(provider, { apiKey: 'k', model: 'm' }, 'sys', 'hi')
+      expect(result).toEqual({ ok: true, content: 'hello' })
+    },
+  )
+
   it('anthropic: extracts joined text content blocks', async () => {
     vi.stubGlobal(
       'fetch',

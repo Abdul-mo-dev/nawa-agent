@@ -2822,7 +2822,8 @@ div.tiptap-mathematics-render {
 
 .ai-queue-list {
   margin: 0;
-  padding: 0 6px 4px;
+  padding: 0 0 4px;
+  padding-inline-start: 6px;
   list-style: none;
   max-height: 168px;
   overflow-y: auto;

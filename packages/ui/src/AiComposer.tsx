@@ -3,8 +3,8 @@ import React, { useEffect, useRef } from 'react'
 import { IconArrowUp, IconSend, IconStop } from './icons'
 import { useAiPanelPrefs } from './ai-panel-prefs-store'
 
-// Keep in sync with the CSS `max-height` on `.ai-input-box textarea` (7 lines à 24px)
-const MAX_TEXTAREA_HEIGHT = 168
+// Keep in sync with the CSS `max-height` on `.ai-input-box textarea`.
+const MAX_TEXTAREA_HEIGHT = 140
 
 /** Keep the model visible while optional context and task controls share the remaining space. */
 export function ChatComposerToolbar({
@@ -207,7 +207,7 @@ export function AiComposer({
           >
             {iconOnly ? (
               ((canSend ? sendIconEnabled : (sendIconDisabled ?? sendIconEnabled)) ?? (
-                <IconArrowUp size={20} />
+                <IconArrowUp size={16} />
               ))
             ) : (
               <IconSend size={16} />

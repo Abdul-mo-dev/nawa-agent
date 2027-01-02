@@ -9,13 +9,13 @@ import {
   closeAndSaveVideo,
   waitForPageWithUrl,
   screenshotPath,
-  closeSettingsPage,
-  openSettingsPage,
   type LaunchedApp,
 } from './helpers'
 
 async function language(launched: LaunchedApp, from: 'en' | 'ar', to: 'en' | 'ar') {
-  const settingsPage = await openSettingsPage(launched, { section: 'general' })
+  const settingsPage = launched.page
+  await settingsPage.getByTestId('shell-destination-settings').click()
+  await settingsPage.locator('#shell-settings-page [data-section="general"]').click()
   await settingsPage
     .getByRole('button', { name: from === 'en' ? 'Language' : 'اللغة', exact: true })
     .click()
@@ -24,13 +24,14 @@ async function language(launched: LaunchedApp, from: 'en' | 'ar', to: 'en' | 'ar
     .click()
   await expect(settingsPage.locator('html')).toHaveAttribute('dir', to === 'ar' ? 'rtl' : 'ltr')
   await expect(launched.page.locator('html')).toHaveAttribute('dir', to === 'ar' ? 'rtl' : 'ltr')
-  await closeSettingsPage(launched, settingsPage)
+  await settingsPage.locator('#shell-settings-page .set-close').click()
+  await expect(settingsPage.locator('#shell-settings-page')).toBeHidden()
 }
 
 async function workspacePosition(page: Page, panel: Locator) {
   await expect(panel).toBeVisible()
-  const files = page.getByTestId('shell-destination-files')
-  if ((await files.getAttribute('aria-expanded')) !== 'true') await files.click()
+  const files = page.getByTestId('shell-destination-recent')
+  if (!(await page.locator('.ex-browser').isVisible())) await files.click()
   const rail = (await page.getByTestId('shell-icon-rail').boundingBox())!
   const section = (await page.locator('#shell-section-panel').boundingBox())!
   const content = (await page.locator('.nawa-shell-main').boundingBox())!
@@ -100,102 +101,65 @@ async function resizeFileChat(editor: Page, side: 'left' | 'right') {
 }
 
 async function sourceMenu(page: Page, panel: Locator, rtl: boolean) {
-  const source = panel.locator('.chat-source-menu-button')
+  const source = panel.locator('.nawa-composer-toolbar .nawa-composer-add')
   const toolbar = panel.locator('.nawa-composer-toolbar')
-  await expect(toolbar).toHaveCount(1)
-  const rect = (await source.boundingBox())!,
-    composer = (await panel.locator('.ai-input-box').boundingBox())!
-  expect(rect.y + rect.height).toBeLessThanOrEqual(composer.y + 1)
-  const versions = panel.locator('.chat-composer-versions > .chat-composer-menu-button')
-  await expect(versions).toBeVisible()
-  const branch = (await versions.boundingBox())!
-  expect(Math.abs(branch.y + branch.height / 2 - rect.y - rect.height / 2)).toBeLessThan(2)
-  expect(
-    (await toolbar.boundingBox())!.y + (await toolbar.boundingBox())!.height,
-  ).toBeLessThanOrEqual(composer.y + 1)
   await expect(toolbar.locator('.nawa-chat-model-control select')).toBeVisible()
   await expect(panel.locator('.chat-session-toolbar select')).toHaveCount(0)
-  await versions.click()
-  const branchMenu = page.getByRole('menu', {
-    name: rtl ? 'إصدارات المحادثة' : 'Conversation versions',
-    exact: true,
-  })
-  await expect(branchMenu).toBeVisible()
-  await expect(branchMenu.getByRole('menuitemradio')).toHaveCount(2)
-  await expect(branchMenu.locator('[aria-checked="true"]')).toBeFocused()
-  expect((await branchMenu.boundingBox())!.y).toBeLessThan(branch.y)
-  await page.keyboard.press('Home')
-  await expect(branchMenu.getByRole('menuitemradio').first()).toBeFocused()
-  await page.keyboard.press('End')
-  await expect(branchMenu.getByRole('menuitemradio').last()).toBeFocused()
-  await page.screenshot({ path: screenshotPath(`directory-branch-menu-${rtl ? 'ar' : 'en'}`) })
-  await page.keyboard.press('Escape')
-  await expect(branchMenu).not.toBeVisible()
-  await expect(versions).toBeFocused()
-  await expect(panel.locator('.nawa-workspace-expand')).toHaveCount(0)
+  await expect(source).toBeVisible()
+  const bounds = (await toolbar.boundingBox())!
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(
+    (await panel.locator('.ai-input-box').boundingBox())!.y + 1,
+  )
   await source.click()
-  const popup = page.getByRole('region', {
-    name: rtl ? 'تفاصيل المصدر' : 'Source details',
-    exact: true,
-  })
+  const popup = panel.locator('.nawa-chat-context-menu')
   await expect(popup).toBeVisible()
-  expect((await popup.boundingBox())!.y).toBeLessThan(rect.y)
+  await expect(popup.locator('.nawa-context-details summary')).toHaveText(
+    rtl ? 'إدارة السياق' : 'Manage context',
+  )
   await page.keyboard.press('Escape')
-  await expect(popup).not.toBeVisible()
+  await expect(source).toBeFocused()
+  await checkVersionMenu(page, panel, rtl, false)
+}
+
+async function checkVersionMenu(page: Page, panel: Locator, rtl: boolean, file: boolean) {
+  const more = panel.locator('.nawa-chat-options-button')
+  await more.click()
+  const menu = panel.locator('.nawa-chat-options-menu')
+  if (file) {
+    const changes = menu.getByRole('menuitem', { name: rtl ? 'تغييرات الملفات' : 'File changes' })
+    await changes.click()
+    const details = menu.getByRole('group', { name: rtl ? 'تغييرات الملفات' : 'File changes' })
+    await expect(details).toContainText('Updated total to 42')
+    await page.screenshot({ path: screenshotPath(`file-changes-menu-${rtl ? 'ar' : 'en'}`) })
+    await changes.click()
+  }
+  const label = rtl ? 'إصدارات المحادثة' : 'Conversation versions'
+  const branch = menu.getByRole('menuitem', { name: label })
+  await branch.click()
+  const versions = menu.getByRole('group', { name: label })
+  await expect(versions.getByRole('menuitemradio')).toHaveCount(2)
+  await expect(versions.locator('[aria-checked="true"]')).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await expect(versions.getByRole('menuitemradio').first()).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(versions.getByRole('menuitemradio').last()).toBeFocused()
+  await page.screenshot({
+    path: screenshotPath(`${file ? 'file' : 'directory'}-branch-menu-${rtl ? 'ar' : 'en'}`),
+  })
+  await page.keyboard.press('Escape')
+  await expect(menu).not.toBeVisible()
+  await expect(more).toBeFocused()
 }
 
 async function fileComposerMenus(page: Page, rtl: boolean) {
-  const footer = page.locator('.ai-composer .chat-composer-sources'),
-    changes = footer.getByRole('button', {
-      name: rtl ? 'تغييرات الملفات' : 'File changes',
-      exact: true,
-    }),
-    branch = footer.locator('.chat-composer-versions > button'),
-    source = footer.locator('.chat-source-menu-button')
-  await expect(changes).toBeVisible()
-  const file = (await changes.boundingBox())!,
-    version = (await branch.boundingBox())!,
-    evidence = (await source.boundingBox())!,
-    composer = (await page.locator('.ai-input-box').boundingBox())!
-  expect(Math.abs(file.y + file.height / 2 - version.y - version.height / 2)).toBeLessThan(2)
-  expect(Math.abs(evidence.y + evidence.height / 2 - version.y - version.height / 2)).toBeLessThan(
-    2,
-  )
-  expect(Math.max(file.y + file.height, version.y + version.height)).toBeLessThan(composer.y)
-  await expect(page.locator('details.chat-session-source')).toHaveCount(0)
-  await changes.click()
-  const details = page.getByRole('region', {
-    name: rtl ? 'تغييرات الملفات' : 'File changes',
-    exact: true,
-  })
-  await expect(details).toBeVisible()
-  await expect(details).toContainText('Updated total to 42')
-  expect((await details.boundingBox())!.y).toBeLessThan(file.y)
-  await page.screenshot({ path: screenshotPath(`file-changes-menu-${rtl ? 'ar' : 'en'}`) })
+  const panel = page.locator('.nawa-chat-panel')
+  const source = panel.locator('.nawa-composer-toolbar .nawa-composer-add')
   await source.click()
-  await expect(details).not.toBeVisible()
-  const sources = page.getByRole('region', {
-    name: rtl ? 'تفاصيل المصدر' : 'Source details',
-    exact: true,
-  })
-  await expect(sources).toBeVisible()
-  const background = await sources.evaluate((element) => getComputedStyle(element).backgroundColor)
-  await branch.click()
-  await expect(sources).not.toBeVisible()
-  const versions = page.getByRole('menu', {
-    name: rtl ? 'إصدارات المحادثة' : 'Conversation versions',
-    exact: true,
-  })
-  await expect(versions).toBeVisible()
-  await expect(versions).toHaveCSS('background-color', background)
-  await expect(versions.getByRole('menuitemradio')).toHaveCount(2)
-  await expect(versions.locator('[aria-checked="true"]')).toBeFocused()
-  await page.keyboard.press('End')
-  await expect(versions.getByRole('menuitemradio').last()).toBeFocused()
-  await page.screenshot({ path: screenshotPath(`file-branch-menu-${rtl ? 'ar' : 'en'}`) })
+  await expect(panel.locator('.nawa-context-details summary')).toHaveText(
+    rtl ? 'إدارة السياق' : 'Manage context',
+  )
   await page.keyboard.press('Escape')
-  await expect(versions).not.toBeVisible()
-  await expect(branch).toBeFocused()
+  await checkVersionMenu(page, panel, rtl, true)
 }
 
 test('main chat and Files mirror with language while native file-chat placement and width persist', async () => {
@@ -242,8 +206,8 @@ test('main chat and Files mirror with language while native file-chat placement 
     await page.getByTestId('shell-destination-history').click()
     await page.locator('.nawa-history-open[data-conversation-id="' + conversationId + '"]').click()
     await expect(page.locator('.nawa-main-chat')).toContainText('Review sales.')
-    const files = page.getByTestId('shell-destination-files')
-    if ((await files.getAttribute('aria-expanded')) !== 'true') await files.click()
+    const files = page.getByTestId('shell-destination-recent')
+    if (!(await page.locator('.ex-browser').isVisible())) await files.click()
     await page.getByRole('treeitem', { name: 'Documents', exact: true }).click()
     const row = page.getByRole('treeitem', { name: 'sales.csv', exact: true })
     await row.getByRole('checkbox').check()
@@ -345,7 +309,7 @@ test('main chat and Files mirror with language while native file-chat placement 
     )
     await expect(editor.locator('.nawa-chat-header .editor-chat-save-status')).toHaveCount(0)
     const modelSelect = editor.locator('.nawa-composer-toolbar .nawa-chat-model-control select'),
-      composer = editor.locator('.ai-composer .ai-input-inline')
+      composer = editor.locator('.ai-composer .ai-input-box')
     await expect(modelSelect).toBeVisible()
     await expect(composer).toBeVisible()
     await expect(editor.locator('.editor-chat-model-row')).toHaveCount(0)

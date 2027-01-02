@@ -74,6 +74,12 @@ const renderPanel = async (
   )
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+  }
   localStorage.clear()
   delete window.nawaChatSkills
   record = {
@@ -241,7 +247,7 @@ it('preserves a failed draft and reopens a saved chat with its working directory
   await type('Run tests')
   vi.mocked(api.send).mockRejectedValueOnce(new Error('No model configured'))
   await act(async () => button('Send message').click())
-  expect(host.querySelector('[role=alert]')?.textContent).toContain('No model configured')
+  expect(host.querySelector('[role=alert]')?.textContent).toContain('Check the selected model')
   expect(host.querySelector('textarea')?.value).toBe('Run tests')
   await act(async () => button('New agent chat').click())
   expect(host.querySelector('textarea')?.value).toBe('')
@@ -273,7 +279,8 @@ it('keeps a newly selected conversation when a previous refresh finishes late', 
   )
   expect(host.querySelector('.pi-chat')?.textContent).not.toContain('Old answer')
   expect(host.querySelector('.ws-chat-empty h2')?.textContent).toBe('Ask Nawa')
-  expect(host.querySelector('.pi-folder-row bdi')?.textContent).toBe('New folder for this chat')
+  expect(host.querySelector('.pi-folder-row bdi, .pi-folder-label')).toBeNull()
+  expect(button('Choose working folder')).toBeDefined()
 })
 
 it('shows unverified historical activity with the recorded folder and loads step details only when opened', async () => {
@@ -299,8 +306,8 @@ it('shows unverified historical activity with the recorded folder and loads step
   await act(async () => notify(record.id))
   const groups = host.querySelectorAll('.directory-activity-toggle')
   expect(groups.length).toBe(2)
-  expect(groups[0].textContent).toContain('Finished · result not verified')
-  expect(groups[1].textContent).toContain('Execution status unavailable · result not verified')
+  expect(groups[0].textContent).toContain('Finished')
+  expect(groups[1].textContent).toContain('Execution status unavailable')
   expect(groups[0].getAttribute('aria-expanded')).toBe('false')
   await act(async () => (groups[0] as HTMLButtonElement).click())
   expect(host.querySelector('.directory-activity-context')?.textContent).toContain(
@@ -361,7 +368,7 @@ it('shows captured task configuration for a plain answer without replacing it wi
   ]
   await act(async () => notify(record.id))
   const toggle = host.querySelector<HTMLButtonElement>('.directory-activity-toggle')!
-  expect(toggle.textContent).toContain('Finished · result not verified')
+  expect(toggle.textContent).toContain('Finished')
   expect(host.querySelector('.agent-task-context')).toBeNull()
   await act(async () => toggle.click())
   const context = host.querySelector('.agent-task-context')!
@@ -423,17 +430,20 @@ it('keeps unresolved tool attention beside known model retry recovery and restor
     { id: 'answer', role: 'assistant', text: 'I verified everything.' },
   ]
   await act(async () => notify(record.id))
-  expect(host.textContent).toContain('Finished · result not verified')
+  expect(host.textContent).toContain('Finished')
   expect(host.textContent).toContain('Failed actions needing attention: 1')
   expect(host.textContent).toContain('Declined actions: 1')
-  expect(host.textContent).toContain('Known model retry recoveries: 1')
+  expect(host.textContent).not.toContain('Known model retry recoveries:')
   expect(host.textContent).toContain('does not undo completed actions or partial effects')
   expect(host.textContent).not.toContain('Failed model responses:')
   await act(async () =>
     host.querySelector<HTMLButtonElement>('.directory-activity-toggle')!.click(),
   )
   expect(host.querySelectorAll('[data-recovered-by="model-retry"]')).toHaveLength(1)
-  expect(host.querySelector('.directory-step-title')?.textContent).toContain('Model response')
+  expect(host.querySelector('.directory-activity-steps')?.textContent).not.toContain(
+    'Model response',
+  )
+  expect(host.querySelector('.directory-activity-skipped')?.textContent).toContain('Model response')
   expect(
     [...host.querySelectorAll('.directory-step-title')].map((node) => node.textContent),
   ).toContain('Write file · /project/report.txt')
@@ -458,7 +468,7 @@ it('warns about possible partial effects after an interrupted action without cla
     { id: 'tool', role: 'tool', tool: 'edit', text: '', activity: { status: 'cancelled' } },
   ]
   await act(async () => notify(record.id))
-  expect(host.textContent).toContain('Stopped · result not verified')
+  expect(host.textContent).toContain('Stopped')
   expect(host.textContent).toContain('Actions with interrupted or unknown results: 1')
   expect(host.textContent).toContain('does not undo completed actions or partial effects')
   expect(host.textContent).not.toContain('Some actions finished')
@@ -468,12 +478,89 @@ it('warns about possible partial effects after an interrupted action without cla
   expect(api.send).not.toHaveBeenCalled()
 })
 
+it('confirms a full debug download and includes older turns and unloaded tool details', async () => {
+  await act(async () => button('Choose working folder').click())
+  record.entries = [{ id: 'latest', role: 'assistant', text: 'Latest answer' }]
+  await act(async () => notify(record.id))
+  const saved: Awaited<ReturnType<GeneralAgentApi['export']>> = {
+    chat: { id: record.id, title: 'Report', cwd: '/project', modelId: 'local', updatedAt: 1 },
+    entries: [
+      { id: 'older', role: 'user', text: 'Earlier question' },
+      { id: 'attempt', role: 'model', text: 'Timeout', activity: { status: 'failed' } },
+      {
+        id: 'read',
+        role: 'tool',
+        tool: 'read',
+        input: '{"path":"report"}',
+        text: 'Full output',
+        activity: { status: 'completed', decision: 'approved' },
+      },
+      { id: 'notice', role: 'status', text: 'Turn stopped.' },
+      ...record.entries,
+    ],
+  }
+  vi.mocked(api.export).mockResolvedValue(saved)
+  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true)
+  vi.stubGlobal('confirm', confirm)
+  const createObjectURL = vi.fn((_blob: Blob) => 'blob:debug')
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL = createObjectURL
+      static revokeObjectURL = vi.fn()
+    },
+  )
+  let filename = ''
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    filename = this.download
+  })
+  const download = async () => {
+    await act(async () => button('More chat options').click())
+    await act(async () => button('Export full chat (debug JSON)').click())
+  }
+  try {
+    await download()
+    expect(api.export).not.toHaveBeenCalled()
+    expect(createObjectURL).not.toHaveBeenCalled()
+    vi.useFakeTimers()
+    await download()
+    await act(async () => vi.advanceTimersByTimeAsync(1000))
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:debug')
+    vi.useRealTimers()
+    expect(api.export).toHaveBeenCalledWith(record.id)
+    expect(filename).toBe('Report.archive.json')
+    const blob = createObjectURL.mock.calls[0]![0]
+    expect(blob.type).toBe('application/json')
+    const content = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result))
+      reader.onerror = () => reject(reader.error)
+      reader.readAsText(blob)
+    })
+    expect(JSON.parse(content)).toEqual({
+      title: 'Report',
+      messages: [
+        { role: 'user', text: 'Earlier question' },
+        { role: 'assistant', text: 'Latest answer' },
+      ],
+      details: saved,
+    })
+  } finally {
+    vi.useRealTimers()
+    click.mockRestore()
+  }
+})
+
 it('sends the chosen execution limits and shows running jobs independently of approval', async () => {
-  await act(async () => button('Tools').click())
+  await act(async () => button('More chat options').click())
+  await act(async () => button('Agent settings').click())
+  expect(host.querySelector('dialog[open]')).not.toBeNull()
   await select('Model requests', '120')
   await select('Minutes', '30')
   await select('Output tokens', '16000')
-  await act(async () => button('Tools').click())
+  await act(async () => button('Close').click())
   await type('Run tests')
   await act(async () => button('Send message').click())
   expect(vi.mocked(api.send).mock.calls[0]?.[4]?.execution).toEqual({
@@ -501,41 +588,21 @@ it('sends the chosen execution limits and shows running jobs independently of ap
   expect(api.decide).toHaveBeenCalledWith(record.id, 'approval', true, true)
 })
 
-it('captures task options and retains attached skills until the backend accepts the task', async () => {
-  window.nawaChatSkills = {
-    available: async () => true,
-    list: async () => [
-      {
-        id: 'research',
-        name: 'Research',
-        description: 'Read and compare sources',
-        relevant: false,
-      },
-    ],
-    import: async () => null,
-    remove: async () => {},
-    resolve: vi.fn(async () => []),
-  }
+it('captures task options and keeps the draft until the backend accepts the task', async () => {
   await act(async () => root.unmount())
   root = createRoot(host)
   await renderPanel()
   await act(async () => button('General agent').click())
   await select('Chat model', 'local')
-  await act(async () => button('Tools').click())
-  await act(async () => {
-    host.querySelector<HTMLElement>('.agent-task-skills > summary')!.click()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-  })
-  await act(async () =>
-    host.querySelector<HTMLButtonElement>('.chat-skills-row [role="checkbox"]')!.click(),
-  )
+  await act(async () => button('More chat options').click())
+  await act(async () => button('Agent settings').click())
   await select('Tool approvals', 'scoped-read')
   await act(async () => host.querySelector<HTMLInputElement>('.agent-task-checkbox input')!.click())
-  await act(async () => button('Tools').click())
+  await act(async () => button('Close').click())
   await type('Research this topic without a workspace')
   vi.mocked(api.send).mockRejectedValueOnce(new Error('Model temporarily unavailable'))
   await act(async () => button('Send message').click())
-  expect(host.querySelector('.chat-skill-chips')?.textContent).toContain('Research')
+  expect(host.querySelector('textarea')?.value).toBe('Research this topic without a workspace')
   expect(api.send).toHaveBeenLastCalledWith(
     'session',
     'Research this topic without a workspace',
@@ -545,7 +612,7 @@ it('captures task options and retains attached skills until the backend accepts 
       reasoning: 'default',
       projectInstructions: false,
       approvalMode: 'scoped-read',
-      skillIds: ['research'],
+      skillIds: [],
     },
   )
   let accept!: () => void
@@ -556,10 +623,9 @@ it('captures task options and retains attached skills until the backend accepts 
       }),
   )
   await act(async () => button('Send message').click())
-  expect(host.querySelector('.chat-skill-chips')?.textContent).toContain('Research')
+  expect(host.querySelector('textarea')?.value).toBe('Research this topic without a workspace')
   await act(async () => accept())
-  expect(host.querySelector('.chat-skill-chips')).toBeNull()
-  expect(window.nawaChatSkills.resolve).not.toHaveBeenCalled()
+  expect(host.querySelector('textarea')?.value).toBe('')
 })
 
 it('loads an older page, merges the split turn and keeps unknown timings out of the UI', async () => {
@@ -640,6 +706,52 @@ it('publishes an offscreen waiting session without fetching its transcript or re
   expect(api.decide).not.toHaveBeenCalled()
 })
 
+it.each([null, '/workspace'])(
+  'only submits a workspace chosen in this agent composer (%s)',
+  async (chosen) => {
+    const show = vi.fn()
+    const pick = vi.fn(async () => chosen)
+    await act(async () =>
+      root.render(
+        createElement(GeneralAgentChat, {
+          visible: true,
+          workspacePicker: {
+            owner: 'general:new',
+            remove: vi.fn(),
+            folders: [{ name: 'Reports', path: '/workspace' }],
+            pick,
+            show,
+          },
+          onSessionsChange: sessionsChanged,
+        }),
+      ),
+    )
+    await select('Chat model', 'local')
+    await type('Inspect my files')
+    await act(async () => button('Add context').click())
+    await act(async () => host.querySelector<HTMLElement>('.nawa-context-actions summary')!.click())
+    await act(async () => button('Browse for a folder…').click())
+    expect(pick).toHaveBeenCalledOnce()
+    expect(
+      host
+        .querySelector('.nawa-chat-header-controls .nawa-composer-add')
+        ?.getAttribute('aria-description'),
+    ).toContain(`Sources: ${chosen ? 1 : 0}`)
+    expect(host.querySelector('.ai-composer .nawa-context-chips')).toBeNull()
+    expect(show).toHaveBeenLastCalledWith('general:new', chosen, [], [])
+    expect(host.querySelector('textarea')!.value).toBe('Inspect my files')
+    await act(async () => button('Send message').click())
+    expect(host.querySelector('.pi-running-folder')).toBeNull()
+    expect(api.send).toHaveBeenCalledWith(
+      'session',
+      'Inspect my files',
+      'local',
+      { opened: chosen, files: [], directories: [] },
+      defaultTaskOptions,
+    )
+  },
+)
+
 it('uses the opened workspace on the next task and leaves an active run in its original folder', async () => {
   await renderPanel('/workspace')
   expect(api.create).not.toHaveBeenCalled()
@@ -714,22 +826,28 @@ it('keeps the draft and prevents execution when the opened folder cannot be appl
   await act(async () => button('Send message').click())
   expect(api.send).toHaveBeenCalledOnce()
   expect(record.running).toBe(false)
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Workspace is unavailable')
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+    'Check access to the selected resource',
+  )
   expect(host.querySelector('textarea')?.value).toBe('Create a summary in this workspace')
   await act(async () => button('Files').click())
   await act(async () => button('General agent').click())
   expect(host.querySelector('textarea')?.value).toBe('Create a summary in this workspace')
 })
 
-it('keeps the model above the composer without a chat mode selector', async () => {
+it('places composer controls in the header without a chat mode selector', async () => {
   expect(host.querySelector('select[aria-label="Chat mode"]')).toBeNull()
   const model = host.querySelector<HTMLSelectElement>('select[aria-label="Chat model"]')!
   const composer = host.querySelector('.ai-input-box')!
-  const toolbar = host.querySelector('.nawa-composer-toolbar')!
-  expect(toolbar.contains(model)).toBe(true)
-  expect(composer.contains(model)).toBe(false)
-  expect(model.closest('.nawa-composer-model')).not.toBeNull()
-  expect(toolbar.compareDocumentPosition(composer)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  const headerControls = host.querySelector('.nawa-chat-header-controls')!
+  expect(headerControls.contains(model)).toBe(true)
+  expect(headerControls.querySelector('.pi-folder-row')).not.toBeNull()
+  expect(headerControls.querySelector('.pi-folder-button')).not.toBeNull()
+  expect(host.querySelector('.nawa-composer-toolbar')).toBeNull()
+  expect(composer.querySelector('.nawa-composer-add')).toBeNull()
+  expect(composer.classList.contains('ai-input-inline')).toBe(true)
+  expect(model.closest('.nawa-chat-model-control')).not.toBeNull()
+  expect(composer.querySelector('.ai-input-footer .ai-send-btn')).not.toBeNull()
   expect(api.create).not.toHaveBeenCalled()
   expect(api.send).not.toHaveBeenCalled()
 })
@@ -814,7 +932,8 @@ it('blocks another send after final persistence fails and retries saving without
   await act(async () => notify(record.id))
   await type('A later task')
   expect(button('Send message').disabled).toBe(true)
-  expect(host.textContent).toContain('Disk temporarily unavailable')
+  expect(host.textContent).not.toContain('Disk temporarily unavailable')
+  expect(host.textContent).toContain('Keep this tab open and retry saving.')
   await act(async () => button('Retry saving').click())
   expect(api.retrySave).toHaveBeenCalledWith(record.id)
   expect(api.send).toHaveBeenCalledOnce()
@@ -894,6 +1013,19 @@ function reasoningSettings() {
   window.aiOffice.getAiSettings = async () => settings
 }
 
+it('applies the chosen effort with the selected agent model on the next request', async () => {
+  reasoningSettings()
+  await renderPanel(null, { key: 10, id: 'A' })
+  await act(async () => button('Chat model').click())
+  await act(async () => button('Local API').click())
+  await act(async () => button('High').click())
+  expect(button('Chat model').textContent).toContain('High')
+  await type('Review this')
+  await act(async () => button('Send message').click())
+  expect(vi.mocked(api.send).mock.calls[0]?.[2]).toBe('local')
+  expect(vi.mocked(api.send).mock.calls[0]?.[4]?.reasoning).toBe('high')
+})
+
 it('restores complete drafts across conversation switches and renderer remounts without historical settings clobbering them', async () => {
   reasoningSettings()
   record.entries = [
@@ -928,10 +1060,16 @@ it('restores complete drafts across conversation switches and renderer remounts 
   vi.mocked(api.get).mockImplementation(async (id) => ({ ...record, id, modelId: '' }))
   await renderPanel('/current-workspace', { key: 10, id: 'A' })
   expect(host.querySelector('textarea')!.value).toBe('Unsent research')
-  expect(host.querySelector<HTMLSelectElement>('select[aria-label="Chat model"]')!.value).toBe(
-    'local',
+  expect(button('Chat model').textContent).toContain('Local API')
+  await act(async () => button('Chat model').click())
+  await act(async () => button('Local API').click())
+  expect(host.querySelector('[role="menuitemradio"][aria-checked="true"]')?.textContent).toContain(
+    'High',
   )
-  expect(host.querySelector('.chat-skill-chips')?.textContent).toContain('research')
+  await act(async () => button('Chat model').click())
+  expect(host.querySelector('.chat-skill-chips')).toBeNull()
+  expect(host.querySelector('.chat-skills-control')).toBeNull()
+  expect(host.querySelector('.nawa-context-chips')).toBeNull()
   expect(host.textContent).toContain('Saved draft context')
   await type('Unsent research with edits')
   await renderPanel('/current-workspace', { key: 11, id: 'B' })
@@ -1381,6 +1519,8 @@ it('shows active computer use, reviews every step, and offers a stop control', a
   expect(live.textContent).toContain('Esc')
   const boxes = host.querySelectorAll<HTMLInputElement>('.pi-computer-steps input')
   expect(boxes.length).toBe(2)
+  expect(host.querySelector('.pi-computer-steps')?.textContent).toContain('Press key')
+  expect(host.querySelector('.pi-computer-steps')?.textContent).toContain('Enter')
   const allow = host.querySelector<HTMLButtonElement>('.pi-approval .ex-primary')!
   expect(allow.disabled).toBe(true)
   await act(async () => boxes[1]!.click())
@@ -1390,4 +1530,23 @@ it('shows active computer use, reviews every step, and offers a stop control', a
   expect(api.decide).toHaveBeenCalledWith(record.id, 'review', true, false, [0, 1])
   await act(async () => live.querySelector('button')!.click())
   expect(api.manageMcp).toHaveBeenCalledWith({ action: 'stopComputer' })
+})
+
+it('names a passed configured check without declaring the entire result verified or unverified', async () => {
+  await act(async () => button('Choose working folder').click())
+  record.entries = [
+    {
+      id: 'question',
+      role: 'user',
+      text: 'Run checks',
+      activity: { status: 'completed', verification: { status: 'passed', attempts: 1 } },
+    },
+    { id: 'answer', role: 'assistant', text: 'Done' },
+  ]
+  await act(async () => notify(record.id))
+  const toggle = host.querySelector<HTMLButtonElement>('.directory-activity-toggle')!
+  expect(toggle.textContent).toContain('Configured check · Passed')
+  await act(async () => toggle.click())
+  expect(host.textContent).not.toContain('result not verified')
+  expect(host.textContent).not.toContain('No independent check')
 })

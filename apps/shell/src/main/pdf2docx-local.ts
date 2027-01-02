@@ -32,7 +32,7 @@ export { PdfLoadError } from '../../../../packages/pdf2docx/src'
  */
 let ocrEngine: OcrEngine | null | undefined
 export function ensureOcrEngine(): OcrEngine | null {
-  if (ocrEngine !== undefined) return ocrEngine
+  if (ocrEngine) return ocrEngine
   const here = dirname(fileURLToPath(import.meta.url))
   const helper = process.platform === 'darwin' ? 'vision-ocr' : 'win-ocr.exe'
   const create = process.platform === 'darwin' ? createVisionOcrEngine : createWindowsOcrEngine

@@ -226,6 +226,8 @@ export interface AiSearchSettings {
 export interface AiSettings {
   /** Request-only identity; main resolves the saved profile and its credential. */
   selectedChatModelId?: string | undefined
+  /** Request-only effort. The main process validates it against the saved profile. */
+  selectedReasoning?: AiReasoningSelection | undefined
   /** Revision of the protected settings file; saves must compare it before replacing the file. */
   settingsRevision?: string | undefined
   /** Named profiles persisted with existing settings, not in browser storage. */

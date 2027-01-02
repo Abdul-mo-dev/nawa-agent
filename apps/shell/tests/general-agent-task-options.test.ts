@@ -4,13 +4,14 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { defaultAiSettings, type AiSettings } from '@nawa/ai-provider'
 import {
-  AgentTaskOptionsMenu,
+  useAgentTaskControls,
   type AgentTaskPreferences,
 } from '../src/renderer/src/general-agent/AgentTaskOptions'
 
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>, settings: AiSettings
 let load: ReturnType<typeof vi.fn<() => Promise<AiSettings>>>, openModels: ReturnType<typeof vi.fn>
 let current: AgentTaskPreferences
+let selectHigh: () => void
 const supportedSettings = () => {
   const settings = defaultAiSettings()
   settings.provider = 'custom'
@@ -31,24 +32,28 @@ function Harness({ disabled = false, modelId = '' }: { disabled?: boolean; model
     approvalMode: 'scoped-read',
   })
   current = value
+  selectHigh = () => setValue((previous) => ({ ...previous, reasoning: 'high' }))
+  const controls = useAgentTaskControls({
+    lang: 'en',
+    modelId,
+    disabled,
+    loadSettings: load,
+    value,
+    onChange: (update) => setValue((previous) => ({ ...previous, ...update })),
+    onOpenModels: openModels,
+    workingFolder: '/workspace',
+  })
   return createElement(
     Fragment,
     {},
-    createElement(AgentTaskOptionsMenu, {
-      lang: 'en',
-      modelId,
-      disabled,
-      loadSettings: load,
-      value,
-      onChange: (update) => setValue((previous) => ({ ...previous, ...update })),
-      onOpenModels: openModels,
-      workingFolder: '/workspace',
-    }),
+    controls.menuItems,
+    controls.panel,
+    controls.notice && createElement('p', { role: 'alert' }, controls.notice),
   )
 }
 const render = (props = {}) => act(async () => root.render(createElement(Harness, props)))
-const trigger = () => host.querySelector<HTMLButtonElement>('button[aria-label="Task settings"]')!
-const reasoning = () => host.querySelector<HTMLSelectElement>('select[aria-label="Reasoning"]')!
+const trigger = () => host.querySelector<HTMLButtonElement>('button[role="menuitem"]')!
+const dialog = () => host.querySelector('dialog')!
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   settings = supportedSettings()
@@ -64,14 +69,19 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-it('keeps the trigger compact, describes overrides and offers a Models handoff only when loading fails', async () => {
+it('shows the captured approval and instruction settings and offers a Models handoff on failure', async () => {
   await render()
-  expect(trigger().textContent).toBe('Task settings')
-  expect(trigger().getAttribute('aria-description')).toContain('Reasoning: High')
-  expect(trigger().getAttribute('aria-description')).toContain('Automatic instructions off')
-  expect(trigger().getAttribute('aria-description')).toContain('Allow reads in task folder')
+  expect(trigger().textContent).toContain('Agent settings')
+  dialog().showModal = () => {
+    dialog().open = true
+  }
+  dialog().close = () => {
+    dialog().open = false
+  }
   await act(async () => trigger().click())
-  expect(document.activeElement).toBe(reasoning())
+  expect(dialog().open).toBe(true)
+  expect(dialog().querySelector<HTMLInputElement>('input[type=checkbox]')!.checked).toBe(false)
+  expect(dialog().querySelector('select')!.value).toBe('scoped-read')
   expect(host.textContent).toContain('Automatically load project instructions')
   expect(host.textContent).toContain('approved file reads remain available')
   expect(host.textContent).not.toContain('Configure model controls')
@@ -83,7 +93,8 @@ it('keeps the trigger compact, describes overrides and offers a Models handoff o
   )!
   await act(async () => models.click())
   expect(openModels).toHaveBeenCalledOnce()
-  expect(trigger().getAttribute('aria-expanded')).toBe('false')
+  expect(dialog().open).toBe(false)
+  expect(dialog().open).toBe(false)
 })
 
 it('refreshes reasoning on model-settings events and focus, visibly explaining an invalidated selection', async () => {
@@ -91,19 +102,16 @@ it('refreshes reasoning on model-settings events and focus, visibly explaining a
   settings.providers.custom.policy!.reasoning!.levels = ['low']
   await act(async () => window.dispatchEvent(new Event('nawa:models-changed')))
   expect(current.reasoning).toBe('default')
-  expect(host.querySelector('.agent-task-options-notice')!.textContent).toContain(
+  expect(host.querySelector('[role="alert"]')!.textContent).toContain(
     'Model default is now selected',
   )
-  expect(trigger().getAttribute('aria-expanded')).toBe('false')
+  expect(dialog().open).toBe(false)
   settings.providers.custom.policy!.reasoning!.levels = ['high']
   await act(async () => window.dispatchEvent(new Event('focus')))
-  expect([...reasoning().options].map((option) => option.value)).toEqual(['default', 'high'])
-  await act(async () => {
-    reasoning().value = 'high'
-    reasoning().dispatchEvent(new Event('change', { bubbles: true }))
-  })
+  expect(load).toHaveBeenCalledTimes(3)
+  await act(async () => selectHigh())
   expect(current.reasoning).toBe('high')
-  expect(host.querySelector('.agent-task-options-notice')).toBeNull()
+  expect(host.querySelector('[role="alert"]')).toBeNull()
 })
 
 it('does not let an earlier model response erase restored reasoning while the task controls are disabled', async () => {
@@ -132,6 +140,6 @@ it('does not let an earlier model response erase restored reasoning while the ta
   expect(load).toHaveBeenCalledTimes(1)
   await render({ disabled: false, modelId: 'restored' })
   expect(current.reasoning).toBe('high')
-  expect([...reasoning().options].map((option) => option.value)).toContain('high')
-  expect(host.querySelector('.agent-task-options-notice')).toBeNull()
+  expect(load).toHaveBeenCalledTimes(2)
+  expect(host.querySelector('[role="alert"]')).toBeNull()
 })

@@ -26,7 +26,8 @@ export async function ocrPdfPages(
 ): Promise<Map<number, string>> {
   const engine = ensureOcrEngine(),
     recovered = new Map<number, string>()
-  if (!engine || !pages.length) return recovered
+  if (!pages.length) return recovered
+  if (!engine) throw new Error('OCR helper unavailable.')
   const pdfium = await ensurePdfium()
   signal.throwIfAborted()
   withPdfDocument(pdfium, bytes, (document) => {
@@ -57,7 +58,7 @@ export async function ocrPdfPages(
 export async function ocrImage(bytes: Uint8Array, signal: AbortSignal): Promise<string | null> {
   signal.throwIfAborted()
   const engine = ensureOcrEngine()
-  if (!engine) return null
+  if (!engine) throw new Error('OCR helper unavailable.')
   // Normalize still frames to PNG; the packaged helpers share a PNG input contract.
   const png = await normalizeImagePng(bytes)
   signal.throwIfAborted()

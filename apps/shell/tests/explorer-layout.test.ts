@@ -12,6 +12,16 @@ describe('native editor bounds', () => {
     expect(explorerBounds(1400, 900, ltr)).toEqual({ x: 600, y: 100, width: 720, height: 770 })
     expect(explorerBounds(1400, 900, rtl)).toEqual({ x: 80, y: 100, width: 720, height: 770 })
   })
+  it('reserves the scaled title bar without leaving a gap when zoomed out', () => {
+    const layout = { ...DEFAULT_EXPLORER_LAYOUT, top: 28, bottom: 18 }
+    expect(explorerBounds(800, 600, layout, 0.7)).toEqual({
+      x: 0,
+      y: 28,
+      width: 800,
+      height: 554,
+    })
+    expect(explorerBounds(800, 600, layout, 1.5).y).toBe(60)
+  })
   it('keeps the legacy full-width slot and clamps oversized insets', () => {
     expect(explorerBounds(1200, 800, DEFAULT_EXPLORER_LAYOUT)).toEqual({
       x: 0,

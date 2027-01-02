@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { searchOptionsFromSettings, webSearch } from '@nawa/ai-search'
 import type { AiSettings } from '@nawa/ai-provider'
 import { fetchPublicPage } from '@nawa/electron-utils/public-page'
@@ -44,6 +45,18 @@ const definitions = (regions: boolean, servers?: readonly AgentMcpServer[]) => [
         maxResults: { type: 'integer', minimum: 1, maximum: 10 },
       },
       ['query'],
+    ),
+  },
+  {
+    name: 'web_search_detail',
+    description:
+      'Read the original search snippet by resultId without another network request. Follow nextOffset for longer text.',
+    parameters: parameters(
+      {
+        resultId: { type: 'string', minLength: 1, maxLength: 64 },
+        offset: { type: 'integer', minimum: 0 },
+      },
+      ['resultId'],
     ),
   },
   {
@@ -162,6 +175,9 @@ export function createGeneralAgentHostTools(
 ): NonNullable<PiTurn['hostTools']> & { close(): Promise<void>; resetComputerEvidence(): void } {
   let client: GeneralAgentMcpClient | undefined
   let pendingClient: Promise<GeneralAgentMcpClient> | undefined
+  // Each tool instance belongs to one task. Only this instance resolves its
+  // random references. Retrieving a snippet never makes another network call.
+  const searchResults = new Map<string, { title: string; url: string; snippet: string }>()
   let closed = false
   const configuredServers = options.servers?.map((server) => structuredClone(server))
   const resultDirectory = options.resultDirectory ?? directory
@@ -236,16 +252,57 @@ export function createGeneralAgentHostTools(
           )
           signal.throwIfAborted()
           if (response.method === 'error') throw new Error(response.error || 'Web search failed.')
-          return JSON.stringify({
+          const results = response.results
+            .filter(({ url }) => url.length <= 4096)
+            .slice(0, limit)
+            .map(({ title, url, snippet }) => ({ title: title.slice(0, 250), url, snippet }))
+          const full = JSON.stringify({ method: response.method, results })
+          if (full.length <= 1800) return full
+          const previews = results.map((page) => {
+            const snippet = page.snippet
+              .replace(/\[([^\]\n]{1,160})\]\(https?:\/\/[^)\n]+\)/g, '$1')
+              .replace(/\s+/g, ' ')
+              .trim()
+            if (snippet === page.snippet && snippet.length <= 360) return page
+            const resultId = randomUUID()
+            searchResults.set(resultId, page)
+            return {
+              ...page,
+              resultId,
+              truncated: true,
+              snippet: snippet.length > 360 ? snippet.slice(0, 360) + '…' : snippet,
+            }
+          })
+          if (!previews.some((page) => 'resultId' in page)) return full
+          const savedText = JSON.stringify({
             method: response.method,
-            results: response.results
-              .filter(({ url }) => url.length <= 4096)
-              .slice(0, limit)
-              .map(({ title, url, snippet }) => ({
-                title: title.slice(0, 250),
-                url,
-                snippet: snippet.slice(0, 800),
-              })),
+            results: previews.map((preview, index) => ({
+              ...results[index],
+              ...('resultId' in preview ? { resultId: preview.resultId } : {}),
+            })),
+          })
+          return {
+            savedText,
+            text: JSON.stringify({
+              method: response.method,
+              results: previews,
+              more: 'Use web_search_detail with resultId for the original snippet.',
+            }),
+          }
+        }
+        case 'web_search_detail': {
+          const page = searchResults.get(String(input.resultId))
+          if (!page) throw new Error('Search result is unavailable in this task.')
+          const offset = Number(input.offset ?? 0)
+          if (!Number.isSafeInteger(offset) || offset < 0 || offset > page.snippet.length)
+            throw new Error('Invalid snippet offset.')
+          const snippet = page.snippet.slice(offset, offset + 1600)
+          const nextOffset = offset + snippet.length
+          return JSON.stringify({
+            ...page,
+            snippet,
+            offset,
+            ...(nextOffset < page.snippet.length ? { nextOffset } : {}),
           })
         }
         case 'web_fetch':
@@ -357,6 +414,7 @@ export function createGeneralAgentHostTools(
     },
     async close() {
       closed = true
+      searchResults.clear()
       await pendingClient?.catch(() => undefined)
       await client?.close()
     },

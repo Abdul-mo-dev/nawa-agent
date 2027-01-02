@@ -124,24 +124,35 @@
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   scroll-padding-inline: 18px;
-  scrollbar-width: thin;
   border-block-end: 1px solid var(--border-subtle);
 }
 
 /* Reserve just the native caption band. The panel below can use its full width
    in both reading directions, including the scrollbar and first sidebar item. */
 .set-window-caption {
+  position: relative;
   flex: none;
   height: var(--shell-titlebar-height, 40px);
   display: flex;
   align-items: center;
   justify-content: center;
+  padding-inline: 140px;
   font-size: 13px;
   font-weight: 500;
   user-select: none;
   color: var(--tabstrip-text, var(--text-secondary));
   background: var(--tabstrip-bg, var(--surface-subtle));
   -webkit-app-region: drag;
+}
+.set-window-caption > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.set-window-caption > .window-controls {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
 }
 .set-dialog.set-window .set-body,
 .set-dialog.set-panel .set-body {
@@ -154,7 +165,8 @@
   flex-direction: column;
   align-items: stretch;
   gap: 2px;
-  padding: 10px 8px;
+  padding: 10px 0;
+  padding-inline-start: 8px;
   overflow-x: hidden;
   overflow-y: auto;
   border-block-end: none;
@@ -213,15 +225,6 @@
     clip: rect(0 0 0 0);
     white-space: nowrap;
   }
-}
-
-.set-nav::-webkit-scrollbar {
-  height: 6px;
-}
-
-.set-nav::-webkit-scrollbar-thumb {
-  border-radius: var(--radius-4);
-  background: var(--border-strong);
 }
 
 .set-nav-item {
@@ -1373,4 +1376,45 @@
   height: auto;
   padding-block: 5px;
   white-space: normal;
+}
+
+.set-header {
+  gap: 12px;
+}
+.set-search {
+  position: relative;
+  width: min(380px, 55%);
+  min-width: 0;
+}
+.set-search .set-input {
+  width: 100%;
+  min-width: 0;
+}
+.set-search-results {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline: 0;
+  z-index: 10;
+  max-height: 50vh;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-8);
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
+}
+.set-search-results button,
+.set-search-results p {
+  display: block;
+  width: 100%;
+  border: 0;
+  padding: 9px 10px;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  color: inherit;
+  border-radius: var(--radius-6);
+}
+.set-search-results button:hover {
+  background: var(--bg-hover);
 }

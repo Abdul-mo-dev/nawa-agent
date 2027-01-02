@@ -146,13 +146,13 @@ function fixture(presentation: 'modal' | 'panel' = 'modal') {
   }
 }
 
-it('opens the main Settings Knowledge tab without duplicated setup or file status', async () => {
+it('opens the Files & Search settings without duplicated setup or file status', async () => {
   const f = fixture()
   try {
     await f.render()
     expect(f.host.querySelector('.set-overlay')).toBeNull()
     await f.open()
-    expect(f.host.querySelector('.set-nav-item.active')?.textContent).toBe('Knowledge')
+    expect(f.host.querySelector('.set-nav-item.active')?.textContent).toBe('Files & Search')
     expect(f.input('Server address')).toBeNull()
     expect(f.host.querySelector<HTMLDetailsElement>('.nawa-analysis-limits')?.open).toBe(false)
     await f.click('Configure models in AI & Models')
@@ -160,7 +160,7 @@ it('opens the main Settings Knowledge tab without duplicated setup or file statu
     expect(f.input('Server address').value).toBe(DEFAULT_RAG_SETTINGS.baseUrl)
     expect(f.host.querySelector('.nawa-workspace-control-panel .nawa-rag-settings')).toBeNull()
     expect(f.host.querySelectorAll('input[aria-label="Server address"]')).toHaveLength(1)
-    expect(f.host.querySelectorAll('.set-nav [role="tab"]')).toHaveLength(7)
+    expect(f.host.querySelectorAll('.set-nav [role="tab"]')).toHaveLength(10)
     expect(f.host.querySelectorAll('.set-pane [role="tab"]')).toHaveLength(3)
     expect(f.host.querySelector<HTMLDetailsElement>('.nawa-embedding-advanced')?.open).toBe(false)
     expect(f.statuses).not.toHaveBeenCalled()
@@ -203,7 +203,7 @@ it('keeps the embedding draft between main sections and protects it after a fail
     await f.click('Configure models in AI & Models')
     await f.fill(f.input('Server address'), 'http://127.0.0.1:8099/v1')
     await f.click('General')
-    await f.click('Knowledge')
+    await f.click('Files & Search')
     await f.click('Configure models in AI & Models')
     expect(f.input('Server address').value).toBe('http://127.0.0.1:8099/v1')
     f.save.mockRejectedValueOnce(new Error('Connection settings could not be saved'))

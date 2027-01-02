@@ -12,8 +12,10 @@ async function getEngine(): Promise<RagEngine> {
     const dir = dirname(workerData.databasePath)
     await mkdir(dir, { recursive: true })
     const store = new RagStore(workerData.databasePath)
-    if (workerData.indexer) { store.recover(); await rm(join(dir, 'staging'), { recursive: true, force: true }).catch(() => undefined) }
-    engine = new RagEngine(store, dir)
+    const staging = workerData.indexer ? 'staging' : 'read-staging'
+    if (workerData.indexer) store.recover()
+    await rm(join(dir, staging), { recursive: true, force: true }).catch(() => undefined)
+    engine = new RagEngine(store, dir, staging)
   }
   return engine
 }

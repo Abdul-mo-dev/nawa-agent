@@ -10,12 +10,10 @@ export type LoadStepDetails = (id: string) => Promise<StepDetails>
 export function activitySteps(activity: ChatActivity) {
   const internal = new Set<ActivityStep['kind']>(['preparation', 'model', 'validation', 'storage'])
   return {
-    visible: activity.steps.filter(
-      (step) => step.status !== 'skipped' && (step.status === 'failed' || !internal.has(step.kind)),
-    ),
+    visible: activity.steps.filter((step) => step.status !== 'skipped' && !internal.has(step.kind)),
     skipped: activity.steps.filter((step) => step.status === 'skipped'),
     diagnostic: activity.steps.filter(
-      (step) => step.status !== 'skipped' && step.status !== 'failed' && internal.has(step.kind),
+      (step) => step.status !== 'skipped' && internal.has(step.kind),
     ),
   }
 }

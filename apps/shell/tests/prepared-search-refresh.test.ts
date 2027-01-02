@@ -73,7 +73,14 @@ it('excludes changed search snapshots and publishes a complete fresh generation 
   expect((await f.search()).hits).toHaveLength(1)
   await writeFile(f.file, 'Updated refund policy: 60 days.')
   expect((await f.statuses())[0].status).toBe('stale')
-  expect((await f.search()).hits).toEqual([])
+  const calls = mocks.embed.mock.calls.length
+  const fresh = await f.search()
+  expect(fresh.backend).toBe('local-text')
+  expect(fresh.hits[0].sourceHash).toBe(await hashFile(f.file))
+  expect(fresh.hits[0].excerpt).toContain('60 days')
+  expect(fresh.hits[0].excerpt).not.toContain('30 days')
+  expect(mocks.embed).toHaveBeenCalledTimes(calls)
+  expect(f.store.get(f.file)!.status).toBe('stale')
   expect((await f.index()).embedded).toBe(1)
   const after = f.store.get(f.file)!
   expect(after.source_hash).toBe(await hashFile(f.file))

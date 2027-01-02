@@ -2,11 +2,10 @@ import {
   app,
   BrowserWindow,
   ipcMain,
-  nativeTheme,
   type IpcMainInvokeEvent,
   type WebContents,
 } from 'electron'
-import { tabStripOverlay } from './title-bar-overlay'
+import { attachWindowControls } from './window-controls'
 import { HOME_CHANNELS } from '../shared/home-api'
 import {
   SETTINGS_WINDOW_CHANNEL,
@@ -118,13 +117,11 @@ export function registerSettingsWindow(options: Options) {
       title: 'Nawa — Settings',
       show: false,
       autoHideMenuBar: true,
-      // Match the main window’s native controls and draggable title area.
+      // Match the main window’s titlebar: macOS keeps the native traffic lights;
+      // Windows/Linux draw language-aware controls inside the caption band.
       ...(process.platform === 'darwin'
         ? { titleBarStyle: 'hiddenInset' as const, vibrancy: 'sidebar' as const }
-        : {
-            titleBarStyle: 'hidden' as const,
-            titleBarOverlay: tabStripOverlay(nativeTheme.shouldUseDarkColors),
-          }),
+        : { titleBarStyle: 'hidden' as const }),
       backgroundColor: options.backgroundColor(),
       webPreferences: {
         preload: options.preload,
@@ -134,16 +131,9 @@ export function registerSettingsWindow(options: Options) {
       },
     })
     window = created
+    attachWindowControls(created)
     let rendererCrashed = false
     created.setMenu(null)
-    if (process.platform !== 'darwin') {
-      const refreshOverlay = () => {
-        if (!created.isDestroyed())
-          created.setTitleBarOverlay(tabStripOverlay(nativeTheme.shouldUseDarkColors))
-      }
-      nativeTheme.on('updated', refreshOverlay)
-      created.once('closed', () => nativeTheme.off('updated', refreshOverlay))
-    }
     created.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     created.webContents.on('will-navigate', (event) => {
       if (event.url.split('#')[0] !== source.href) event.preventDefault()

@@ -6,6 +6,7 @@ export {
   validateChatModels,
   setRendererChatModel,
   getRendererChatModel,
+  getRendererReasoning,
   rememberChatModels,
   resolveRendererChatSettings,
   chatModelSessionKey,

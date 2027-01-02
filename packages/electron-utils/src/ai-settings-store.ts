@@ -79,6 +79,7 @@ export function createAiSettingsStore(storage: AiKeyStorage) {
     })
     delete protectedSettings.settingsRevision
     delete protectedSettings.selectedChatModelId
+    delete protectedSettings.selectedReasoning
     mkdirSync(dirname(path), { recursive: true })
     saveFileWithStagingSync(path, JSON.stringify(protectedSettings, null, 2), { mode: 0o600 })
   }

@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { SOURCE_LABELS, SourceStatusDetails, SourceStatusMenu, sourceStateLabel } from '@nawa/ui'
+import { chatError } from '@nawa/ui/chat-feedback'
+import {
+  logChatFailure,
+  SOURCE_LABELS,
+  SourceStatusDetails,
+  SourceStatusMenu,
+  sourceStateLabel,
+} from '@nawa/ui'
 import type { SourceView } from '../../shared/source-api'
 import type { DirectoryEvidence } from '../../shared/directory-evidence'
 import { useI18n } from './locale'
@@ -46,16 +53,23 @@ function SourceStatusContent({
           ? await window.nawaSources.statuses(JSON.parse(key), verify)
           : []
         if (epoch.current === id) {
+          for (const value of values) {
+            const issue = value.search?.error || value.errors[0]
+            if (issue) logChatFailure('workspace', issue)
+          }
           setValues(values)
           setError('')
         }
       } catch (cause) {
-        if (epoch.current === id) setError(String(cause))
+        if (epoch.current === id) {
+          logChatFailure('workspace', cause)
+          setError(chatError(lang, cause))
+        }
       } finally {
         if (epoch.current === id) setBusy(false)
       }
     },
-    [key],
+    [key, lang],
   )
   useEffect(() => {
     setValues([])
@@ -130,7 +144,7 @@ function SourceStatusContent({
             </dd>
             <dt>{labels.analysis}</dt>
             <dd>{sourceStateLabel(value.analysis?.state, lang)}</dd>
-            {value.background && (
+            {management && value.background && (
               <>
                 <dt>{labels.updates}</dt>
                 <dd>
@@ -139,16 +153,18 @@ function SourceStatusContent({
                 </dd>
               </>
             )}
-            {value.source && (
+            {management && value.source && (
               <>
                 <dt>{labels.checked}</dt>
                 <dd>{new Date(value.source.checkedAt).toLocaleString(dateLocale)}</dd>
               </>
             )}
           </dl>
-          {value.search?.error && <p>{value.search.error}</p>}
-          {value.analysis?.message && <p>{value.analysis.message}</p>}
-          {value.inventory && (
+          {!!(value.search?.error || value.errors.length) && (
+            <p role="status">{chatError(lang, value.search?.error || value.errors[0])}</p>
+          )}
+
+          {management && value.inventory && (
             <p>
               {ux.sourceInventory
                 .replace(
@@ -163,7 +179,8 @@ function SourceStatusContent({
             </p>
           )}
           {value.background?.limitReached && <p>{ux.enrollmentLimit}</p>}
-          {value.background &&
+          {management &&
+            value.background &&
             [value.background.search, value.background.analysis]
               .filter((state) => state.retryAt)
               .map((state, index) => (
@@ -174,10 +191,10 @@ function SourceStatusContent({
                   )}
                 </p>
               ))}
-          {value.errors.map((error, index) => (
-            <p key={index}>{error}</p>
-          ))}
-          {management &&
+          {(management ||
+            value.search?.error ||
+            value.errors.length > 0 ||
+            value.analysis?.state === 'failed') &&
             value.access === 'attached' &&
             value.source?.kind === 'file' &&
             value.source.availability === 'available' && (
@@ -226,7 +243,7 @@ function SourceStatusContent({
                     }
                     window.dispatchEvent(new CustomEvent('nawa:source-located', { detail: result }))
                   })
-                  .catch((error) => setError(String(error)))
+                  .catch((error) => setError(chatError(lang, error)))
               }}
             >
               {labels.locate}
@@ -241,7 +258,7 @@ function SourceStatusContent({
                   .then((results) =>
                     setReceipts((previous) => ({ ...previous, [value.path]: results })),
                   )
-                  .catch((error) => setError(String(error)))
+                  .catch((error) => setError(chatError(lang, error)))
               }}
             >
               {ux.savedAnalysis}
@@ -284,7 +301,7 @@ function SourceStatusContent({
                         setReceipts((previous) => ({ ...previous, [value.path]: [] }))
                         setForgetPath(null)
                       })
-                      .catch((error) => setError(String(error)))
+                      .catch((error) => setError(chatError(lang, error)))
                   }}
                 >
                   {ux.delete}

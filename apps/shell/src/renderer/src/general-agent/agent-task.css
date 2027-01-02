@@ -204,3 +204,20 @@
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
+
+dialog.agent-task-options {
+  width: min(440px, calc(100vw - 40px));
+  max-height: min(75vh, 680px);
+  overflow: auto;
+  background: var(--color-bg-page);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-16);
+  padding: 18px;
+}
+.agent-settings-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-end: 14px;
+}

@@ -304,6 +304,25 @@ function normalizeMetadata(item, interrupted = false) {
       phase: request.phase,
       outcome: interrupted && request.outcome === 'running' ? 'cancelled' : request.outcome,
     }
+    if (
+      item.role === 'assistant' &&
+      item.error &&
+      request.phase === 'final' &&
+      [
+        'request',
+        'model',
+        'network',
+        'busy',
+        'access',
+        'changed',
+        'export',
+        'stopped',
+        'full',
+        'save',
+        'history',
+      ].includes(request.failure)
+    )
+      normalized.failure = request.failure
     if (request.results !== undefined) {
       if (
         request.phase !== 'final' ||
@@ -794,7 +813,10 @@ class HistoryStore {
           ? normalizeActivity(JSON.parse(message.activity_json), true, row.updated_at)
           : undefined,
         ...(message.metadata_json
-          ? normalizeMetadata(JSON.parse(message.metadata_json), true)
+          ? normalizeMetadata(
+              { ...JSON.parse(message.metadata_json), role: message.role, error: message.error },
+              true,
+            )
           : {}),
       }))
     const actions = [
@@ -846,6 +868,7 @@ class HistoryStore {
           : [input.view === 'archived' ? 'c.archived_at IS NOT NULL' : 'c.archived_at IS NULL']),
       ],
       args = []
+    if (input.workspaceOnly === true) filters.push("c.chat_kind='directory'")
     if (Object.hasOwn(input, 'folder')) {
       filters.push('c.workspace_key=?')
       args.push(workspaceKey(folderValue(input.folder)))
@@ -888,10 +911,11 @@ class HistoryStore {
       SELECT folder,folder_name,ROW_NUMBER() OVER (
         PARTITION BY workspace_key ORDER BY updated_at DESC,id DESC
       ) AS position FROM conversations WHERE deleted_at IS NULL AND ${visibility}
+        ${input.workspaceOnly === true ? "AND chat_kind='directory'" : ''}
     ) WHERE position=1 ORDER BY folder IS NOT NULL,folder_name COLLATE NOCASE,folder`,
       )
       .all()
-    if (this.hasTable('chats')) {
+    if (input.workspaceOnly !== true && this.hasTable('chats')) {
       const columns = new Set(
         this.db
           .prepare('PRAGMA table_info(chats)')

@@ -127,7 +127,7 @@ export function RagSettings({
     }
   }
   const textField = (
-    field: 'baseUrl' | 'model' | 'modelRevision' | 'documentPrefix' | 'queryPrefix',
+    field: 'baseUrl' | 'model' | 'modelRevision' | 'documentPrefix' | 'queryPrefix' | 'visionModel',
     label: string,
     hint?: string,
   ) => (
@@ -151,6 +151,7 @@ export function RagSettings({
   const numberField = (
     field:
       | 'dimensions'
+      | 'visionPort'
       | 'maxInputTokens'
       | 'chunkTokens'
       | 'overlapTokens'
@@ -368,7 +369,14 @@ export function RagSettings({
           {numberField('timeoutMs', 'Request timeout (milliseconds)', 1000, 300000)}
           {numberField('topK', 'Search results', 1, 24)}
           {numberField('contextChars', 'Context character limit', 4000, 64000)}
+          {textField('visionModel', 'Local vision model ID (optional)')}
+          {numberField('visionPort', 'Vision server port (127.0.0.1)', 1, 65535)}
         </div>
+        <p className="nawa-settings-hint">
+          {s(
+            'Leave the model ID blank to disable captions. When enabled, indexing sends images to your local vision server. Generated descriptions go to the configured embedding model.',
+          )}
+        </p>
         <p className="nawa-settings-hint">
           {s('Changing the model or chunking requires re-indexing affected files.')}
         </p>

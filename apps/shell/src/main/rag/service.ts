@@ -9,11 +9,14 @@ import {
   RAG_CHANGED,
   DEFAULT_RAG_SETTINGS,
   type RagProgress,
+  type RagPreview,
   type RagSettings,
   type RagSettingsView,
   type RagFileStatus,
 } from '../../shared/rag-api'
 import type { FileSearchResult } from '../../shared/file-search-api'
+import type { WorkspaceFileText } from '../../shared/home-api'
+import { fileCapabilities } from '../../shared/file-capabilities'
 import type { RagJob } from './engine'
 import {
   authorizePath,
@@ -43,6 +46,7 @@ interface Saved {
 }
 interface Slot {
   worker: Worker | null
+  tail?: Promise<void>
 }
 const blankProgress = (): RagProgress => ({
   running: false,
@@ -258,7 +262,23 @@ export class RagService {
       this.activeRequests--
       throw new Error('Too many pending RAG requests. Retry shortly.')
     }
+    // Only the active job owns the worker and watchdog. Waiters can cancel independently.
+    const previous = slot.tail ?? Promise.resolve()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    slot.tail = previous.then(() => gate)
     try {
+      await new Promise<void>((resolve, reject) => {
+        const cancel = () => reject(signal?.reason)
+        signal?.addEventListener('abort', cancel, { once: true })
+        void previous.then(() => {
+          signal?.removeEventListener('abort', cancel)
+          resolve()
+        })
+      })
+      signal?.throwIfAborted()
       const roots = await this.options.roots()
       job.roots = roots
       if (job.folder) await authorizePath(roots, job.folder)
@@ -267,6 +287,11 @@ export class RagService {
           if (job.action === 'prune') {
             if (!(await confirmedMissing(roots, path)))
               throw new Error('Source deletion is not confirmed.')
+          } else if (job.action === 'retrieve') {
+            // Retrieval validates each file before reading, including missing/oversized siblings.
+            validAbsolute(path)
+            if (!roots.some((root) => within(root, path)))
+              throw new Error('Source outside workspace.')
           } else await authorizePath(roots, job.action === 'statuses' ? dirname(path) : path)
         }
       const worker = this.getWorker(slot)
@@ -291,6 +316,8 @@ export class RagService {
           error ? reject(error) : resolve(result)
         }
         const drop = () => {
+          // An asynchronous permission check can settle after the next job starts.
+          if (ended) return
           if (slot.worker === worker) slot.worker = null
           void worker.terminate()
         }
@@ -306,15 +333,12 @@ export class RagService {
           )
         const abort = () => {
           worker.postMessage({ id, cancel: true })
-          if (slot === this.indexer)
-            killing ??= setTimeout(() => {
-              drop()
-              finish(new Error('Indexing cancelled.'))
-            }, 2500)
-          else {
+          killing ??= setTimeout(() => {
             drop()
-            finish(new Error('RAG request cancelled.'))
-          }
+            finish(
+              new Error(slot === this.indexer ? 'Indexing cancelled.' : 'RAG request cancelled.'),
+            )
+          }, 2500)
         }
         const message = (raw: {
           id: string
@@ -381,6 +405,7 @@ export class RagService {
       if (job.folder) await authorizePath(await this.options.roots(), job.folder)
       return value
     } finally {
+      release()
       this.activeRequests--
     }
   }
@@ -400,6 +425,37 @@ export class RagService {
       settings,
       apiKey: await this.key(settings, replacement),
     })) as { dimensions: number; message: string }
+  }
+  async readSelected(
+    path: string,
+    read: NonNullable<RagJob['read']>,
+    signal: AbortSignal,
+  ): Promise<WorkspaceFileText> {
+    validAbsolute(path)
+    const { settings } = await this.load()
+    const result = await this.request(
+      this.reader,
+      { action: 'read', paths: [path], read, settings, apiKey: '', roots: [] },
+      signal,
+    )
+    return result as WorkspaceFileText
+  }
+  async preview(folder: string, path: string): Promise<RagPreview> {
+    validAbsolute(folder)
+    validAbsolute(path)
+    if (!within(folder, path)) throw new Error('Select a file inside the opened directory.')
+    if (this.indexing) throw new Error('Wait for indexing to finish before previewing.')
+    const { settings } = await this.load()
+    const result = await this.request(this.indexer, {
+      action: 'preview',
+      roots: [],
+      folder,
+      paths: [path],
+      settings,
+      apiKey: '',
+    })
+    await regularFile(await this.options.roots(), path)
+    return result as RagPreview
   }
   async indexSelected(
     owner: number,
@@ -531,12 +587,19 @@ export class RagService {
           this.recordProgress(this.state, profileId(saved.settings))
           if (owner !== 0 && paths && this.options.onIndexed && !abort.signal.aborted) {
             // Remember only successful snapshots, not failed/unavailable selected files.
-            const sources = (await this.statuses(paths).catch(() => []))
-              .filter((file) => file.status === 'embedded' && file.sourceHash)
-              .map((file) => ({ path: file.path, hash: file.sourceHash! }))
-            await this.options
-              .onIndexed(folder, sources, profileId(saved.settings))
-              .catch(() => undefined)
+            try {
+              const sources = (await this.statuses(paths))
+                .filter((file) => file.status === 'embedded' && file.sourceHash)
+                .map((file) => ({ path: file.path, hash: file.sourceHash! }))
+              await this.options.onIndexed(folder, sources, profileId(saved.settings))
+            } catch (error) {
+              const refreshWarning = 'Automatic refresh registration failed. ' + String(error)
+              this.state = {
+                ...this.state,
+                refreshWarning,
+                message: this.state.message + ' ' + refreshWarning,
+              }
+            }
           }
         },
         async (e) => {
@@ -678,10 +741,14 @@ export class RagService {
     fallback: () => Promise<FileSearchResult>,
   ): Promise<FileSearchResult> {
     const saved = await this.load()
-    if (!saved.settings.enabled) return { ...(await fallback()), backend: 'local-text' }
+    if (!saved.settings.enabled && !paths.some((path) => fileCapabilities(path).search))
+      return { ...(await fallback()), backend: 'local-text' }
     if (paths.length > 256) throw new Error('Select at most 256 files for one retrieval request.')
     const roots = await this.options.roots()
-    for (const path of paths) await regularFile(roots, path)
+    for (const path of paths) {
+      validAbsolute(path)
+      if (!roots.some((root) => within(root, path))) throw new Error('Source outside workspace.')
+    }
     const result = (await this.request(
       this.reader,
       {
@@ -690,7 +757,7 @@ export class RagService {
         paths,
         query,
         settings: saved.settings,
-        apiKey: await this.key(saved.settings),
+        apiKey: saved.settings.enabled ? await this.key(saved.settings) : '',
       },
       signal,
     )) as FileSearchResult
@@ -709,7 +776,7 @@ export class RagService {
     return {
       ...result,
       localSourcesVerified: true,
-      backend: 'local-rag',
+      backend: result.backend ?? 'local-rag',
     }
   }
   stop(): void {
@@ -748,6 +815,8 @@ export function registerRagIpc(options: Options): RagService {
         return service.models(args[0], args[1] as string | undefined)
       case 'index':
         return service.index(event.sender.id, folder(), args[1] === true, args[2] === true)
+      case 'preview':
+        return service.preview(folder(), args[1] as string)
       case 'indexSelected':
         return service.indexSelected(
           event.sender.id,

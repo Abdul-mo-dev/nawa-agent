@@ -169,7 +169,13 @@ export function directoryCommitText(result: DirectoryCommit): string {
 export interface DirectoryActionsApi {
   analytics?(run: string, action: AnalyticsReadAction, payload: unknown): Promise<unknown>
   searchContents(run: string, query: string, paths?: string[]): Promise<FileSearchResult>
-  readFile(run: string, path: string, offset?: number, maxChars?: number): Promise<DirectoryRead>
+  readFile(
+    run: string,
+    path: string,
+    offset?: number,
+    maxChars?: number,
+    location?: import('./document-read').DocumentLocation,
+  ): Promise<DirectoryRead>
   validateEvidence(run: string): Promise<DirectoryValidation>
   restoreEvidence(
     run: string,

@@ -61,7 +61,6 @@ test('Index embeds recognized image text and distinguishes successful OCR from a
         baseUrl,
       })
     }, `http://127.0.0.1:${port}/v1`)
-    await page.getByTestId('shell-destination-files').click()
     await page.getByRole('treeitem', { name: 'Images', exact: true }).click()
     const row = page.locator('.ex-tree-file').filter({ hasText: 'readable.png' })
     await row.getByRole('checkbox').check()

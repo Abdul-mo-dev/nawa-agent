@@ -110,6 +110,7 @@ function emitOpenAiJsonMessage(bodyText: string, cb: StreamCallbacks): void {
       message?: {
         content?: unknown
         reasoning_content?: string
+        reasoning?: string
         tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }>
       }
       finish_reason?: string | null
@@ -123,20 +124,7 @@ function emitOpenAiJsonMessage(bodyText: string, cb: StreamCallbacks): void {
   }
   if (msg.error) throw new Error(sseErrorText(msg.error, 'Model error'))
   const choice = msg.choices?.[0]
-  let emitted = false
-  if (choice?.message?.reasoning_content) {
-    emitted = true
-    cb.onReasoningDelta?.(choice.message.reasoning_content)
-  }
-  if (choice?.message?.content) {
-    // A gateway may answer with `content` as an array of parts; concatenated raw it
-    // reaches the loop as "[object Object]", so flatten it first.
-    const text = openAiContentText(choice.message.content)
-    if (text) {
-      emitted = true
-      cb.onDelta(text)
-    }
-  }
+  let emitted = emitContent(choice?.message, cb)
   const toolCalls: AgentToolCall[] = []
   for (const tc of choice?.message?.tool_calls ?? []) {
     if (!tc.function?.name) continue
@@ -169,6 +157,22 @@ export interface OpenAiRequestOptions {
   useMaxCompletionTokens?: boolean | undefined
   /** vendor-specific fields merged into the request body (e.g. DeepSeek's `thinking`) */
   bodyExtras?: Record<string, unknown> | undefined
+}
+
+function emitContent(
+  message: { content?: unknown; reasoning_content?: string; reasoning?: string } | undefined,
+  cb: StreamCallbacks,
+): boolean {
+  let emitted = false
+  const reasoning = (value: string) => {
+    emitted = true
+    cb.onReasoningDelta?.(value)
+  }
+  const separate = message?.reasoning_content ?? message?.reasoning
+  if (typeof separate === 'string' && separate) reasoning(separate)
+  const text = openAiContentText(message?.content, reasoning)
+  if (text) cb.onDelta(text)
+  return emitted || !!text
 }
 
 export async function streamOpenAiCompatible(
@@ -295,19 +299,7 @@ async function openAiCompatibleTurn(
     if (event.error) throw new Error(sseErrorText(event.error, 'Model stream error'))
     const choice = event.choices?.[0]
     if (!choice) continue
-    const reasoning = choice.delta?.reasoning_content ?? choice.delta?.reasoning
-    if (typeof reasoning === 'string' && reasoning) {
-      emitted = true
-      cb.onReasoningDelta?.(reasoning)
-    }
-    if (choice.delta?.content) {
-      // Same array-of-parts shape as the JSON body path above.
-      const text = openAiContentText(choice.delta.content)
-      if (text) {
-        emitted = true
-        cb.onDelta(text)
-      }
-    }
+    if (emitContent(choice.delta, cb)) emitted = true
     for (const tc of choice.delta?.tool_calls ?? []) {
       if (!pendingTools.has(tc.index)) {
         throwIfToolCountOverBudget(pendingTools.size + 1, 'openai-compatible')
@@ -413,16 +405,16 @@ export async function chatOpenAiCompatible(
   // would make response.json() throw; return ok:false instead of leaking a
   // raw SyntaxError to the caller.
   const bodyText = await readCappedResponseText(response, () => wd.touch())
-  let json: { choices?: Array<{ message?: { content?: string } }> }
+  let json: { choices?: Array<{ message?: { content?: unknown } }> }
   try {
-    json = JSON.parse(bodyText) as { choices?: Array<{ message?: { content?: string } }> }
+    json = JSON.parse(bodyText) as { choices?: Array<{ message?: { content?: unknown } }> }
   } catch {
     return {
       ok: false,
       error: `AI returned a non-JSON response: ${httpBodyDetail(bodyText)}`,
     }
   }
-  const content = json.choices?.[0]?.message?.content
+  const content = openAiContentText(json.choices?.[0]?.message?.content)
   if (!content) return { ok: false, error: 'AI returned an empty response' }
   return { ok: true, content }
 }

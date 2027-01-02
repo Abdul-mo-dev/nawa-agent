@@ -15,6 +15,7 @@ export interface DirectoryValidation {
   httpRequests?: number
 }
 export interface DirectoryRead {
+  extraction?: import('./document-read').ExtractionDetails
   path: string
   sourceHash: string
   start: number
@@ -31,6 +32,8 @@ export interface DirectoryCitation {
   excerpt?: string
 }
 export interface HistoryRequest {
+  /** When present, text contains only the partial answer, never the failure. */
+  failure?: import('@nawa/i18n').ChatFailure
   results?: Array<{ name: string; text: string; failed: boolean; truncated: boolean }>
   id: string
   phase: 'user' | 'intermediate' | 'final' | 'receipt'

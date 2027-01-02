@@ -1,8 +1,11 @@
 import { test, expect } from '@playwright/test'
 import { createServer } from 'node:http'
+import { mkdtemp, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { closeAndSaveVideo, launchShell, type LaunchedApp } from './helpers'
 
-test('build, test, refine and use a specialist from Home', async () => {
+test('build, test, refine and use a specialist from Agents', async () => {
   const requests: { messages: unknown[]; tools?: unknown[] }[] = []
   const model = createServer(async (req, res) => {
     const parts: Buffer[] = []
@@ -53,7 +56,13 @@ test('build, test, refine and use a specialist from Home', async () => {
     await new Promise<void>((resolve) => model.listen(0, '127.0.0.1', resolve))
     const address = model.address()
     if (!address || typeof address === 'string') throw new Error('Missing model port')
-    launched = await launchShell({ onboardingSeen: true, videoDir: 'agent-creator' })
+    const folder = await mkdtemp(join(tmpdir(), 'nawa-specialist-'))
+    await writeFile(join(folder, 'report.csv'), 'name,amount\nA,10\n')
+    launched = await launchShell({
+      onboardingSeen: true,
+      settings: { defaultSaveDir: folder },
+      videoDir: 'agent-creator',
+    })
     const { page } = launched
     if (await page.evaluate(async () => (await window.nawaRuntimeSetup!.inspect()).offer))
       await page
@@ -78,6 +87,7 @@ test('build, test, refine and use a specialist from Home', async () => {
       'http://127.0.0.1:' + address.port + '/v1',
     )
     await page.screenshot({ path: test.info().outputPath('home.png') })
+    await page.getByTestId('shell-destination-agents').click()
     await page.getByTestId('agent-creator-card').click()
     const panel = page.getByRole('dialog', { name: 'Agent Creator' })
     const build = panel.getByPlaceholder('Describe your agent or request a change…')
@@ -105,6 +115,17 @@ test('build, test, refine and use a specialist from Home', async () => {
       'Here is a clearer sentence.',
     )
     await panel.locator('.creator-caps summary').click()
+    for (const name of ['Search attached files', 'Data analysis']) {
+      const toggle = panel.getByRole('checkbox', { name, exact: true })
+      await expect(toggle).not.toBeChecked()
+      await toggle.check()
+    }
+    await panel.getByLabel('Read files', { exact: true }).uncheck()
+    await expect(panel.getByLabel('Search attached files')).toBeDisabled()
+    await expect(panel.getByLabel('Data analysis')).not.toBeChecked()
+    await panel.getByLabel('Read files', { exact: true }).check()
+    await panel.getByLabel('Search attached files').check()
+    await panel.getByLabel('Data analysis').check()
     await panel.getByLabel('Write text files').check()
     await panel.getByLabel('Excel').uncheck()
     await panel.getByLabel('Test file tools').check()
@@ -132,6 +153,16 @@ test('build, test, refine and use a specialist from Home', async () => {
     await panel.getByRole('button', { name: 'Save agent' }).click()
     await expect(panel.getByRole('button', { name: 'Start chat' })).toBeVisible()
     await panel.getByRole('button', { name: 'Close' }).click()
+    await page.getByTestId('shell-destination-recent').click()
+    await page.locator('.ex-explorer-address').dblclick()
+    await page.locator('.ex-explorer-address input').fill(folder)
+    await page.locator('.ex-explorer-address input').press('Enter')
+    await page
+      .locator('.ex-file-row')
+      .filter({ hasText: 'report.csv' })
+      .getByRole('checkbox')
+      .check()
+    await page.getByTestId('shell-destination-agents').click()
     await page.getByRole('button', { name: /Copy coach.*Start chat/ }).click()
     await page
       .getByRole('textbox', { name: 'Message Nawa', exact: true })
@@ -141,14 +172,48 @@ test('build, test, refine and use a specialist from Home', async () => {
       timeout: 55_000,
     })
     expect(JSON.stringify(requests.at(-1)?.messages)).toContain('Always suggest three edits.')
-    expect(JSON.stringify(requests.at(-1)?.tools)).not.toMatch(
-      /"name":"(create_xlsx|apply_sheet_ops|powershell|bash|start_command|web_search)"/,
+    // Compact model contexts expose additional authorized tools through the selector.
+    const tools = requests.at(-1)?.tools as {
+      function: {
+        name: string
+        parameters: { properties?: { names?: { items: { enum: string[] } } } }
+      }
+    }[]
+    const available = new Set(
+      tools.flatMap(({ function: tool }) =>
+        tool.name === 'select_task_tools'
+          ? (tool.parameters.properties?.names?.items.enum ?? [])
+          : [tool.name],
+      ),
     )
-    await page.getByTestId('shell-destination-home').click()
+    for (const name of [
+      'search_contents',
+      'discover_datasets',
+      'query_data',
+      'query_sql',
+      'inspect_result',
+    ])
+      expect(available).toContain(name)
+    for (const name of [
+      'prepare_data',
+      'propose_table_policy',
+      'export_sqlite',
+      'create_xlsx',
+      'apply_sheet_ops',
+      'powershell',
+      'bash',
+      'start_command',
+      'web_search',
+    ])
+      expect(available).not.toContain(name)
+    await page.getByTestId('shell-destination-agents').click()
     await page.getByRole('button', { name: 'Edit Copy coach' }).click()
     await expect(panel.getByRole('textbox', { name: 'Instructions' })).toHaveValue(
       'Always suggest three edits.',
     )
+    await panel.locator('.creator-caps summary').click()
+    await expect(panel.getByLabel('Search attached files')).toBeChecked()
+    await expect(panel.getByLabel('Data analysis')).toBeChecked()
     await panel.getByRole('textbox', { name: 'Instructions' }).fill('Explain each suggestion.')
     await panel.getByRole('button', { name: 'Save agent' }).click()
     await expect(panel.getByRole('status')).toContainText('Agent saved')

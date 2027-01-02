@@ -48,6 +48,38 @@ afterEach(async () => {
   rmSync(root, { force: true, recursive: true })
 })
 
+it('keeps only the last completed Pi checkpoint and rejects invalid session chains', () => {
+  const id = store.create()
+  const timestamp = new Date().toISOString()
+  const session = {
+    scope: 'workspace',
+    entries: [
+      { type: 'session', id, cwd: root, timestamp, version: 3 },
+      {
+        type: 'message',
+        id: 'first',
+        parentId: null,
+        timestamp,
+        message: { role: 'user', content: 'Original', timestamp: Date.now() },
+      },
+    ] satisfies NonNullable<PiTurn['sessionEntries']>,
+  }
+  store.start(id, 'Original', '')
+  store.finish(id, undefined, 'completed', session)
+  expect(store.piSession(id, 'other workspace')).toBeUndefined()
+  for (const status of ['failed', 'cancelled', 'incomplete'] as const) {
+    store.start(id, 'Interrupted', '')
+    store.finish(id, 'Stopped', status, { scope: 'other workspace', entries: session.entries })
+    expect(store.piSession(id, session.scope)).toEqual(session.entries)
+  }
+  store.start(id, 'Broken', '')
+  store.finish(id, undefined, 'completed', {
+    scope: session.scope,
+    entries: [...session.entries, ...session.entries.slice(1)],
+  })
+  expect(store.piSession(id, session.scope)).toBeUndefined()
+})
+
 it('validates limits and never accepts command grants as composer preferences', () => {
   for (const execution of [
     { requests: 0 },
@@ -202,7 +234,7 @@ it('runs a real background shell, streams output, and drains it on cancellation'
   expect(store.getToolDetails(id, log.id).output).toContain('ready')
 }, 20000)
 
-it('checks the exit status, gives a repair pass only remaining budget, then verifies again', async () => {
+it('checks the exit status, continues the same budgeted session for repair, then verifies again', async () => {
   const command =
     process.platform === 'win32'
       ? "if (!(Test-Path 'fixed.txt')) { Write-Output missing; exit 1 } else { exit 0 }"
@@ -211,15 +243,17 @@ it('checks the exit status, gives a repair pass only remaining budget, then veri
   const id = setup(async (turn) => {
     turns.push(turn)
     turn.onUsage?.(125)
-    if (turns.length === 2) writeFileSync(join(root, 'fixed.txt'), 'done')
+    const repair = await turn.requestRepair!(new AbortController().signal)
+    expect(repair).toContain('missing')
+    turn.onUsage?.(125)
+    writeFileSync(join(root, 'fixed.txt'), 'done')
   })
   send(id, { requests: 4, tokens: 1000, verify: command, repair: true })
   expect(existsSync(join(root, 'fixed.txt'))).toBe(false)
   expect((await decide(id, true, true)).tool).toBe('verify_project')
   const entries = await settled(id)
-  expect(turns).toHaveLength(2)
-  expect(turns[1]!.model).toMatchObject({ requestLimit: 3, outputBudget: 875 })
-  expect(turns[1]!.prompt).toContain('missing')
+  expect(turns).toHaveLength(1)
+  expect(turns[0]!.model).toMatchObject({ requestLimit: 4, outputBudget: 1000 })
   expect(entries[0]?.activity).toMatchObject({
     verification: { status: 'passed', attempts: 2 },
     usage: { tokens: 250, requests: 2 },

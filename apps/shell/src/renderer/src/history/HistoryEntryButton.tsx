@@ -6,6 +6,8 @@ import { useI18n } from '../locale'
 import { historyRunStatusLabel } from './run-status'
 
 interface HistoryEntryProps {
+  showMode?: boolean
+  sourceLabel?: string | null | undefined
   id: string
   title: string
   updatedAt: number
@@ -18,6 +20,8 @@ interface HistoryEntryProps {
 }
 
 export function HistoryEntryButton({
+  showMode,
+  sourceLabel,
   id,
   title,
   updatedAt,
@@ -31,7 +35,7 @@ export function HistoryEntryButton({
   const { lang, dateLocale } = useI18n()
   const { s } = useSidebarText()
   const labels = generalAgentLabels(lang)
-  const modeLabel = mode === 'agent' ? labels.agent : labels.workspace
+  const modeLabel = sourceLabel ?? (mode === 'agent' ? labels.agent : labels.workspace)
   const time = new Date(updatedAt).toLocaleString(dateLocale, {
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -55,7 +59,7 @@ export function HistoryEntryButton({
       onClick={onOpen}
     >
       <span className="nawa-history-row-title">
-        <strong dir="auto">{title}</strong>
+        <bdi>{title}</bdi>
         <span
           className="nawa-history-mode-icon"
           role="img"
@@ -65,7 +69,11 @@ export function HistoryEntryButton({
           <Icon name={mode === 'agent' ? 'sparkles' : 'folder'} size={14} />
         </span>
       </span>
-      <span>{time}</span>
+      {showMode && (
+        <span>
+          <bdi>{modeLabel}</bdi>
+        </span>
+      )}
       {statusLabel && <span>{s(statusLabel)}</span>}
     </button>
   )

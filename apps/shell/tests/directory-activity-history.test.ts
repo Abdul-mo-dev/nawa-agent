@@ -75,6 +75,32 @@ it('persists a created modern-copy receipt with its legacy source for chat conti
     store.close()
   }
 })
+
+it('retains the typed export failure separately from the answer after reopening', () => {
+  const store = new HistoryStore(':memory:')
+  try {
+    const record = store.create({ folder: null, folderName: 'History' })
+    store.save({
+      ...record,
+      messages: [
+        {
+          id: 'message',
+          role: 'assistant',
+          text: 'Two tables ready',
+          createdAt: 1,
+          error: true,
+          request: { id: 'request', phase: 'final', outcome: 'incomplete', failure: 'export' },
+        },
+      ],
+    })
+    expect(store.get(record.id).messages[0]).toMatchObject({
+      text: 'Two tables ready',
+      request: { failure: 'export' },
+    })
+  } finally {
+    store.close()
+  }
+})
 it('migrates existing history and persists diagnostics while recovering interrupted work as stopped', () => {
   directory = mkdtempSync(join(tmpdir(), 'nawa-activity-history-'))
   const path = join(directory, 'history.sqlite')

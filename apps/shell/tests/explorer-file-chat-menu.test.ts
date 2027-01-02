@@ -12,93 +12,13 @@ import type { SettingsTarget } from '../src/shared/settings-window-api'
 import type { TabSummary } from '../src/shared/tabs-api'
 
 vi.mock('../src/renderer/src/TabBar', () => ({
-  TabBar: ({
-    folderTabsRef,
-    agentTab,
-    schedulerTab,
-    settingsTab,
-  }: {
-    folderTabsRef: (element: HTMLDivElement | null) => void
-    agentTab?: { active: boolean; label: string; onActivate(): void; onClose(): void }
-    schedulerTab?: { active: boolean; label: string; onActivate(): void; onClose(): void }
-    settingsTab?: { active: boolean; onActivate(): void; onClose(): void }
-  }) =>
+  TabBar: ({ workspace }: { workspace: { label: string; onActivate(): void } }) =>
     createElement(
-      'header',
-      { className: 'tab-bar' },
-      createElement('div', { ref: folderTabsRef }),
-      agentTab
-        ? createElement(
-            'button',
-            {
-              type: 'button',
-              'data-testid': 'fixture-agent-tab',
-              'aria-selected': agentTab.active,
-              onClick: agentTab.onActivate,
-            },
-            agentTab.label,
-          )
-        : null,
-      agentTab
-        ? createElement(
-            'button',
-            {
-              type: 'button',
-              'data-testid': 'fixture-close-agent',
-              onClick: agentTab.onClose,
-            },
-            'Close Agent',
-          )
-        : null,
-      schedulerTab
-        ? createElement(
-            'button',
-            {
-              type: 'button',
-              'data-testid': 'fixture-scheduler-tab',
-              'aria-selected': schedulerTab.active,
-              onClick: schedulerTab.onActivate,
-            },
-            schedulerTab.label,
-          )
-        : null,
-      schedulerTab
-        ? createElement(
-            'button',
-            {
-              type: 'button',
-              'data-testid': 'fixture-close-scheduler',
-              onClick: schedulerTab.onClose,
-            },
-            'Close Scheduler',
-          )
-        : null,
-      settingsTab
-        ? createElement(
-            'button',
-            {
-              type: 'button',
-              'data-testid': 'fixture-settings-tab',
-              'aria-selected': settingsTab.active,
-              onClick: settingsTab.onActivate,
-            },
-            'Settings',
-          )
-        : null,
-      settingsTab
-        ? createElement(
-            'button',
-            {
-              type: 'button',
-              'data-testid': 'fixture-close-settings',
-              onClick: settingsTab.onClose,
-            },
-            'Close Settings Tab',
-          )
-        : null,
+      'button',
+      { 'data-testid': 'workspace-tab', onClick: workspace.onActivate },
+      workspace.label,
     ),
 }))
-
 vi.mock('../src/renderer/src/WorkspaceChat', () => ({
   WorkspaceChat: (props: {
     scopePaths: string[]
@@ -176,6 +96,7 @@ let sourceStatuses: ReturnType<typeof vi.fn>
 let changed: Set<() => void>
 let openSettings: ReturnType<typeof vi.fn>
 let requestedSettings: ((target: SettingsTarget) => void) | undefined
+let languageChanged: ((lang: 'en' | 'ja' | 'ar') => void) | undefined
 
 beforeEach(() => {
   localStorage.clear()
@@ -209,6 +130,7 @@ beforeEach(() => {
   changed = new Set()
   openSettings = vi.fn(async () => {})
   requestedSettings = undefined
+  languageChanged = undefined
   vi.stubGlobal('nawaSettingsWindow', {
     open: openSettings,
     onCloseRequested: () => () => {},
@@ -264,6 +186,12 @@ beforeEach(() => {
     aiOffice: {
       workspaceRoots: async () => [{ path: folder, name: 'Workspace', usable: true }],
       onWorkspaceRootsChanged: () => () => {},
+      onLanguageChanged: (callback: (lang: 'en' | 'ja' | 'ar') => void) => {
+        languageChanged = callback
+        return () => {
+          languageChanged = undefined
+        }
+      },
       onFolderChanged: () => () => {},
       onOpenSettings: (callback: (target: SettingsTarget) => void) => {
         requestedSettings = callback
@@ -313,10 +241,10 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-async function render(editorTab?: TabSummary) {
+async function render(editorTab?: TabSummary, lang: 'en' | 'ja' | 'ar' = 'en') {
   await act(async () =>
     root.render(
-      createElement(LocaleProvider, { initial: 'en' }, createElement(ExplorerHome, { editorTab })),
+      createElement(LocaleProvider, { initial: lang }, createElement(ExplorerHome, { editorTab })),
     ),
   )
 }
@@ -344,6 +272,13 @@ const select = (item: Item, additive = false) =>
   })
 const click = (name: string) => act(async () => action(name).click())
 
+const clickId = (id: string) =>
+  act(async () => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click())
+const currentPage = () => host.querySelector<HTMLElement>('[data-shell-page]')!.dataset.shellPage
+const doubleClick = (el: HTMLElement) =>
+  act(async () => {
+    el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+  })
 it('reopens Workspace Chat from navigation while retaining its draft and sources', async () => {
   await render()
   await select(notes)
@@ -360,7 +295,7 @@ it('reopens Workspace Chat from navigation while retaining its draft and sources
   expect(host.querySelector('[data-chat-paths]')!.getAttribute('data-chat-paths')).toBe(
     JSON.stringify([notes.path]),
   )
-  expect(window.aiOfficeTabs.activate).toHaveBeenCalledWith('home')
+  expect(currentPage()).toBe('files')
 })
 
 it('opens the scheduler from the sidebar and manages a task without losing a draft', async () => {
@@ -411,9 +346,7 @@ it('opens the scheduler from the sidebar and manages a task without losing a dra
   }
   await act(async () => type(page.querySelector('input')!, 'Morning review'))
   await act(async () => type(page.querySelector('textarea')!, 'Review notes'))
-  await act(async () =>
-    host.querySelector<HTMLButtonElement>('[data-testid="shell-show-chat"]')!.click(),
-  )
+  await clickId('shell-destination-recent')
   expect(page.hidden).toBe(true)
   await act(async () => open.click())
   expect(page.querySelector('textarea')!.value).toBe('Review notes')
@@ -432,263 +365,141 @@ it('opens the scheduler from the sidebar and manages a task without losing a dra
   expect(page.textContent).toContain('No scheduled tasks')
 })
 
-it('restores the Home landing dashboard when navigating back from a folder', async () => {
-  localStorage.removeItem(LAST_LOCATION_KEY)
+it('shows Home independently from Files and restores the previous location and selections', async () => {
   await render()
-  const home = host.querySelector<HTMLButtonElement>('[data-testid="shell-destination-home"]')!
-  const workspace = host.querySelector<HTMLButtonElement>('[data-testid="shell-show-chat"]')!
-  const panel = host.querySelector<HTMLElement>('.nawa-workspace-control-panel')!
-  expect(home.getAttribute('aria-current')).toBe('page')
-  expect(workspace.hasAttribute('aria-current')).toBe(false)
-  expect(host.querySelector('.ex-home-dashboard')).not.toBeNull()
-  expect(panel.hidden).toBe(true)
-  const rootRow = [...host.querySelectorAll<HTMLElement>('.ex-tree-row')].find(
-    (node) => node.dataset.path === folder,
-  )!
-  await act(async () => rootRow.click())
-  expect(host.querySelector('.ex-home-dashboard')).toBeNull()
-  expect(panel.hidden).toBe(false)
-  const back = host.querySelector<HTMLButtonElement>('button[aria-label="Back"]')!
-  expect(back.disabled).toBe(false)
-  await act(async () => back.click())
-  expect(home.getAttribute('aria-current')).toBe('page')
-  expect(workspace.hasAttribute('aria-current')).toBe(false)
-  expect(host.querySelector('.ex-home-dashboard')).not.toBeNull()
-  expect(panel.hidden).toBe(true)
+  await select(notes)
+  await act(async () => row(sales).click())
+  const fileBrowser = host.querySelector('.ex-browser')
+  await clickId('shell-destination-home')
+  expect(currentPage()).toBe('home')
+  expect(fileBrowser?.closest('[hidden]')).toBeTruthy()
+  expect(host.querySelector('.ex-quick-actions')!.closest('[hidden]')).toBeNull()
+  await act(async () => host.querySelector<HTMLElement>('.ex-tree-row[aria-level="1"]')!.click())
+  expect(currentPage()).toBe('files')
+  expect(host.querySelector('.ex-browser')).toBe(fileBrowser)
+  expect(host.querySelector('.ex-tree-row[aria-current="location"]')).not.toBeNull()
+  expect(row(notes).querySelector('input')!.checked).toBe(true)
 })
 
-it('marks Workspace Agent current only while its inspector is open', async () => {
+it('keeps Files current when its workspace chat opens and closes', async () => {
   await render()
-  const workspace = host.querySelector<HTMLButtonElement>('[data-testid="shell-show-chat"]')!
-  const panel = host.querySelector<HTMLElement>('.nawa-workspace-control-panel')!
-  expect(workspace.getAttribute('aria-current')).toBe('page')
-  await act(async () => host.querySelector<HTMLButtonElement>('.ai-panel-collapse')!.click())
-  expect(panel.hidden).toBe(true)
-  expect(workspace.hasAttribute('aria-current')).toBe(false)
-  await act(async () => workspace.click())
-  expect(panel.hidden).toBe(false)
-  expect(workspace.getAttribute('aria-current')).toBe('page')
-  await act(async () =>
-    host.querySelector<HTMLButtonElement>('[data-testid="shell-destination-recent"]')!.click(),
-  )
-  expect(panel.hidden).toBe(false)
-  expect(workspace.hasAttribute('aria-current')).toBe(false)
+  expect(host.querySelector('[data-testid="shell-destination-files"]')).toBeNull()
+  const files = host.querySelector<HTMLElement>('.ex-tree-row[aria-level="1"]')!
+  const chat = host.querySelector('[data-testid="shell-show-chat"]')!
+  expect(chat.getAttribute('aria-pressed')).toBe('true')
+  await clickId('shell-show-chat')
+  expect(chat.getAttribute('aria-pressed')).toBe('false')
+  expect(files.getAttribute('aria-current')).toBe('location')
+  await act(async () => files.click())
+  expect(chat.getAttribute('aria-pressed')).toBe('true')
+  expect(host.querySelector('.nawa-workspace-control-panel')!.getAttribute('aria-modal')).toBeNull()
 })
 
-it('keeps workspace chat visible when a folderless conversation opens Home', async () => {
+it('keeps workspace chat beside files on folderless history navigation', async () => {
   await render()
-  const panel = host.querySelector<HTMLElement>('.nawa-workspace-control-panel')!
-  expect(panel.hidden).toBe(false)
   await act(async () =>
-    [...host.querySelectorAll<HTMLButtonElement>('button')]
+    [...host.querySelectorAll('button')]
       .find((button) => button.textContent === 'Clear chat folder')!
       .click(),
   )
-  const home = host.querySelector<HTMLButtonElement>('[data-testid="shell-destination-home"]')!
-  const workspace = host.querySelector<HTMLButtonElement>('[data-testid="shell-show-chat"]')!
-  expect(panel.hidden).toBe(false)
-  expect(home.hasAttribute('aria-current')).toBe(false)
-  expect(workspace.getAttribute('aria-current')).toBe('page')
-  await act(async () => host.querySelector<HTMLButtonElement>('.ai-panel-collapse')!.click())
-  expect(panel.hidden).toBe(true)
-  expect(home.getAttribute('aria-current')).toBe('page')
-  expect(workspace.hasAttribute('aria-current')).toBe(false)
+  expect(currentPage()).toBe('files')
+  expect(host.querySelector<HTMLElement>('.nawa-workspace-control-panel')!.hidden).toBe(false)
+  expect(host.querySelector('[data-chat-paths]')!.getAttribute('data-chat-folder')).toBe('')
 })
 
-it('returns from Scheduler to Settings and falls back to Files after Settings closes', async () => {
-  vi.stubGlobal('nawaGeneralAgent', {
-    list: async () => [],
-    onChanged: () => () => {},
-    schedules: async () => [],
-  })
+it('switches the workspace label without making extra tabs and returns after closing Settings', async () => {
   await render()
-  const clickTestId = (id: string) =>
-    act(async () => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click())
-  await clickTestId('shell-destination-settings')
-  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('settings')
-  await clickTestId('shell-destination-scheduler')
-  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('scheduler')
-  await clickTestId('fixture-close-scheduler')
-  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('settings')
-  expect(host.querySelector('#shell-scheduler-page')).toBeNull()
-  expect(host.querySelector<HTMLElement>('#shell-settings-page')!.hidden).toBe(false)
-  await clickTestId('shell-destination-scheduler')
-  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('scheduler')
-  await clickTestId('fixture-close-settings')
-  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('scheduler')
-  expect(host.querySelector('#shell-settings-page')).toBeNull()
-  await clickTestId('fixture-close-scheduler')
-  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('files')
-  expect(host.querySelector('#shell-scheduler-page')).toBeNull()
-  expect(host.querySelector('[data-testid="fixture-scheduler-tab"]')).toBeNull()
-  expect(host.querySelector('[data-testid="fixture-settings-tab"]')).toBeNull()
+  await clickId('shell-destination-agents')
+  expect(currentPage()).toBe('agents')
+  await clickId('shell-destination-settings')
+  expect(host.querySelector('[data-testid="workspace-tab"]')?.textContent).toBe('Settings')
+  await act(async () => host.querySelector<HTMLButtonElement>('.set-panel-host button')!.click())
+  expect(currentPage()).toBe('agents')
+  expect(host.querySelectorAll('[data-testid="workspace-tab"]')).toHaveLength(1)
 })
 
-it('keeps Settings closable after its underlying Scheduler tab closes', async () => {
-  vi.stubGlobal('nawaGeneralAgent', {
-    list: async () => [],
-    onChanged: () => () => {},
-    schedules: async () => [],
-  })
+it('restores the workspace under a native editor without losing its destination', async () => {
   await render()
-  const clickTestId = (id: string) =>
-    act(async () => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click())
-  await clickTestId('shell-destination-scheduler')
-  await clickTestId('shell-destination-settings')
-  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('settings')
-  await clickTestId('fixture-close-scheduler')
-  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('settings')
-  expect(host.querySelector('#shell-scheduler-page')).toBeNull()
-  await clickTestId('fixture-close-settings')
-  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('files')
-  expect(host.querySelector('#shell-settings-page')).toBeNull()
+  await clickId('shell-destination-agents')
+  await render({
+    id: 'doc',
+    title: 'Report',
+    active: true,
+    kind: 'docs',
+    closable: true,
+  } as TabSummary)
+  expect(currentPage()).toBe('editor')
+  await clickId('workspace-tab')
+  expect(window.aiOfficeTabs.activate).toHaveBeenCalledWith('home')
+  await render()
+  expect(currentPage()).toBe('agents')
 })
 
-it('opens Workspace Agent beside its folder instead of a full-window panel', async () => {
-  localStorage.removeItem(LAST_LOCATION_KEY)
-  vi.stubGlobal('nawaGeneralAgent', { list: async () => [], onChanged: () => () => {} })
-  await render()
-  const body = host.querySelector<HTMLElement>('.ex-desktop-body')!
-  const panel = host.querySelector<HTMLElement>('.nawa-workspace-control-panel')!
-  expect(host.querySelector('.ex-home-dashboard')).not.toBeNull()
-  expect(panel.hidden).toBe(true)
-  await act(async () =>
-    host.querySelector<HTMLButtonElement>('[data-testid="shell-show-chat"]')!.click(),
-  )
-  expect(host.querySelector('.ex-home-dashboard')).toBeNull()
-  expect(host.querySelector<HTMLElement>('.ex-desktop-center')!.hidden).toBe(false)
-  expect(panel.hidden).toBe(false)
-  expect(panel.classList.contains('nawa-main-chat')).toBe(false)
-  expect(panel.classList.contains('is-expanded')).toBe(false)
-  expect(panel.querySelector('.nawa-workspace-expand')).toBeNull()
-  expect(body.classList.contains('showing-chat')).toBe(true)
-  expect(body.classList.contains('showing-agent')).toBe(false)
-})
+it('keeps the supplied logo across languages and expands only the sidebar on logo click', async () => {
+  await render(undefined, 'en')
+  await select(notes)
+  const logo = () => {
+    const images = host.querySelectorAll<HTMLImageElement>(
+      '[data-testid="shell-window-brand"] img.nawa-brand-logo',
+    )
+    expect(images).toHaveLength(1)
+    return images[0]
+  }
+  const src = logo().getAttribute('src')
+  expect(src).toMatch(/\/logo\.png$/)
+  expect(logo().closest('button')).toBeNull()
+  await clickId('shell-window-brand')
+  expect(currentPage()).toBe('files')
 
-it('keeps Workspace Agent docked after returning from General Agent', async () => {
-  vi.stubGlobal('nawaGeneralAgent', { list: async () => [], onChanged: () => () => {} })
-  await render()
-  const body = host.querySelector<HTMLElement>('.ex-desktop-body')!
-  const panel = host.querySelector<HTMLElement>('.nawa-workspace-control-panel')!
-  const clickTestId = (id: string) =>
-    act(async () => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click())
-  expect(panel.classList.contains('nawa-main-chat')).toBe(false)
-  expect(body.classList.contains('showing-chat')).toBe(true)
-  await clickTestId('shell-destination-chat')
-  expect(panel.classList.contains('nawa-main-chat')).toBe(true)
-  expect(body.classList.contains('showing-agent')).toBe(true)
-  expect(panel.querySelector('.nawa-workspace-expand')).toBeNull()
-  await clickTestId('shell-agent-back')
-  expect(panel.hidden).toBe(false)
-  expect(panel.classList.contains('nawa-main-chat')).toBe(false)
-  expect(panel.classList.contains('is-expanded')).toBe(false)
-  expect(body.classList.contains('showing-chat')).toBe(true)
-  expect(body.classList.contains('showing-agent')).toBe(false)
-  expect(host.querySelector<HTMLElement>('.ex-desktop-center')!.hidden).toBe(false)
-})
-
-it('keeps both sidebar logo variants mounted across collapse and expand', async () => {
-  await render()
-  const brand = host.querySelector<HTMLElement>('[data-testid="shell-window-brand"]')!
-  const variants = () =>
-    [...brand.querySelectorAll<HTMLImageElement>('img.nawa-brand-logo')].map((image) => ({
-      className: image.className,
-      src: image.getAttribute('src'),
-    }))
-  const initial = variants()
-  expect(initial).toHaveLength(2)
-  expect(initial[0].className).toContain('is-wide')
-  expect(initial[0].className).not.toContain('is-inactive')
-  expect(initial[1].className).toContain('is-mark')
-  expect(initial[1].className).toContain('is-inactive')
-  await act(async () => host.querySelector<HTMLButtonElement>('.ex-sidebar-toggle')!.click())
+  await act(async () => languageChanged?.('ja'))
+  expect(logo().getAttribute('src')).toBe(src)
+  await act(async () => languageChanged?.('ar'))
+  const toggle = host.querySelector<HTMLButtonElement>('.ex-sidebar-toggle')!
+  toggle.focus()
+  await act(async () => toggle.click())
   expect(host.querySelector('.explorer')!.classList.contains('navigation-collapsed')).toBe(true)
-  const collapsed = variants()
-  expect(collapsed[0].className).toContain('is-inactive')
-  expect(collapsed[1].className).not.toContain('is-inactive')
-  expect(collapsed[0].src).toBe(initial[0].src)
-  expect(collapsed[1].src).toBe(initial[1].src)
+  expect(host.querySelector('.ex-sidebar-toggle')).toBeNull()
+  expect(logo().getAttribute('src')).toMatch(/\/logo-collapsed\.png$/)
+  expect(logo().closest('button')).toBe(document.activeElement)
+  expect(logo().closest('button')?.getAttribute('aria-expanded')).toBe('false')
+  await clickId('shell-window-brand')
+  expect(host.querySelector('.navigation-collapsed')).toBeNull()
+  expect(logo().getAttribute('src')).toBe(src)
+  expect(host.querySelector('.ex-sidebar-toggle')).toBe(document.activeElement)
+  expect(logo().closest('button')).toBeNull()
+  expect(currentPage()).toBe('files')
+  expect(row(notes).querySelector('input')!.checked).toBe(true)
 })
 
-it('uses adjacent Workspace Agent and General Agent destinations and preserves both drafts', async () => {
+it('keeps both chat drafts while switching between Files and Chat, with collapsible history', async () => {
   vi.stubGlobal('nawaGeneralAgent', { list: async () => [], onChanged: () => () => {} })
   await render()
   await select(notes)
-  const workspace = host.querySelector<HTMLButtonElement>('[data-testid="shell-show-chat"]')!
-  const agent = host.querySelector<HTMLButtonElement>('[data-testid="shell-destination-chat"]')!
-  expect(workspace.textContent).toBe('Workspace Agent')
-  expect(workspace.nextElementSibling).toBe(agent)
-  expect(host.querySelector('[data-testid="shell-destination-files"]')).toBeNull()
-  const workspaceDraft = host.querySelector<HTMLTextAreaElement>(
-    '[aria-label="Fixture chat draft"]',
-  )!
-  workspaceDraft.value = 'Workspace draft'
-  await act(async () => agent.click())
-  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('agent')
-  expect(agent.getAttribute('aria-current')).toBe('page')
-  const agentDraft = host.querySelector<HTMLTextAreaElement>('[aria-label="Fixture agent draft"]')!
-  agentDraft.value = 'General draft'
-  await act(async () => workspace.click())
-  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('files')
-  expect(workspace.getAttribute('aria-current')).toBe('page')
-  expect(agent.hasAttribute('aria-current')).toBe(false)
-  expect(host.querySelector<HTMLElement>('.nawa-workspace-control-panel')!.hidden).toBe(false)
-  expect(workspaceDraft.value).toBe('Workspace draft')
-  expect(host.querySelector('[data-chat-paths]')!.getAttribute('data-chat-paths')).toBe(
-    JSON.stringify([notes.path]),
-  )
-  await act(async () => agent.click())
-  expect(agentDraft.value).toBe('General draft')
-})
-
-it('shows a closable General Agent header tab and Back ribbon while preserving its draft', async () => {
-  vi.stubGlobal('nawaGeneralAgent', { list: async () => [], onChanged: () => () => {} })
-  await render()
-  const clickTestId = (id: string) =>
-    act(async () => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click())
-  const page = () => host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')
-  const ribbon = host.querySelector<HTMLElement>('.ex-agent-ribbon')!
-  expect(ribbon.hidden).toBe(true)
-  expect(host.querySelector('[data-testid="fixture-agent-tab"]')).toBeNull()
-  await clickTestId('shell-destination-chat')
-  const tab = host.querySelector<HTMLButtonElement>('[data-testid="fixture-agent-tab"]')!
-  expect(tab.textContent).toBe('General agent')
-  expect(tab.getAttribute('aria-selected')).toBe('true')
-  expect(ribbon.hidden).toBe(false)
-  expect(host.querySelector('#shell-agent-page')).not.toBeNull()
-  expect(host.querySelector('[data-testid="shell-agent-back"]')!.textContent).toBe('Back')
-  const draft = host.querySelector<HTMLTextAreaElement>('[aria-label="Fixture agent draft"]')!
-  draft.value = 'Keep through back'
-  await clickTestId('shell-agent-back')
-  expect(page()).toBe('files')
-  expect(ribbon.hidden).toBe(true)
-  expect(tab.getAttribute('aria-selected')).toBe('false')
-  expect(host.querySelector('#shell-agent-page')).toBeNull()
-  expect(draft.value).toBe('Keep through back')
-  await clickTestId('fixture-agent-tab')
-  expect(page()).toBe('agent')
-  expect(ribbon.hidden).toBe(false)
-  expect(tab.getAttribute('aria-selected')).toBe('true')
-  expect(host.querySelector('[aria-label="Fixture agent draft"]')).toBe(draft)
-  await clickTestId('fixture-close-agent')
-  expect(page()).toBe('files')
-  expect(host.querySelector('[data-testid="fixture-agent-tab"]')).toBeNull()
-})
-
-it('rewires page returns when the General Agent tab closes beneath Settings', async () => {
-  vi.stubGlobal('nawaGeneralAgent', { list: async () => [], onChanged: () => () => {} })
-  await render()
-  const clickTestId = (id: string) =>
-    act(async () => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click())
-  const page = () => host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')
-  await clickTestId('shell-destination-chat')
-  await clickTestId('shell-destination-settings')
-  expect(page()).toBe('settings')
-  await clickTestId('fixture-close-agent')
-  expect(host.querySelector('[data-testid="fixture-agent-tab"]')).toBeNull()
-  expect(page()).toBe('settings')
-  await clickTestId('fixture-close-settings')
-  expect(page()).toBe('files')
+  const draft = host.querySelector<HTMLTextAreaElement>('[aria-label="Fixture chat draft"]')!
+  draft.value = 'Workspace draft'
+  await clickId('shell-destination-chat')
+  expect(currentPage()).toBe('agent')
+  const agent = host.querySelector<HTMLTextAreaElement>('[aria-label="Fixture agent draft"]')!
+  agent.value = 'Chat draft'
+  expect(host.querySelector('.ex-agent-ribbon')).toBeNull()
+  await clickId('chat-history')
+  const chatHistory = host.querySelector('[data-testid="chat-history"]')!
+  const allHistory = host.querySelector('[data-testid="shell-destination-history"]')!
+  expect(chatHistory.getAttribute('aria-expanded')).toBe('true')
+  expect(chatHistory.getAttribute('aria-label')).toContain('General agent')
+  await clickId('shell-destination-history')
+  expect(chatHistory.getAttribute('aria-expanded')).toBe('false')
+  expect(allHistory.getAttribute('aria-expanded')).toBe('true')
+  expect(allHistory.getAttribute('aria-label')).toBe('Conversations')
+  await clickId('shell-destination-history')
+  expect(allHistory.getAttribute('aria-expanded')).toBe('false')
+  await act(async () => host.querySelector<HTMLElement>('.ex-tree-row[aria-level="1"]')!.click())
+  expect(host.querySelector('[aria-label="Fixture chat draft"]')).toBe(draft)
+  expect(draft.value).toBe('Workspace draft')
+  expect(row(notes).querySelector('input')!.checked).toBe(true)
+  await clickId('shell-destination-chat')
+  expect(host.querySelector('[aria-label="Fixture agent draft"]')).toBe(agent)
+  expect(agent.value).toBe('Chat draft')
 })
 
 it('keeps Add folder reachable when navigation automatically collapses in a narrow window', async () => {
@@ -707,11 +518,12 @@ it('can expand automatically collapsed navigation to reach workspace-folder cont
   await render()
   const folders = host.querySelector<HTMLElement>('.ex-navigation-folders')!
   expect(folders.hidden).toBe(true)
-  await act(async () =>
-    host.querySelector<HTMLButtonElement>('[aria-label="Expand navigation"]')!.click(),
-  )
+  expect(host.querySelector('.ex-sidebar-toggle')).toBeNull()
+  expect(host.querySelector('[aria-label="Expand navigation"] .ex-sidebar-logo')).not.toBeNull()
+  await clickId('shell-window-brand')
   expect(folders.hidden).toBe(false)
-  expect(folders.querySelector('input[type="checkbox"]')).not.toBeNull()
+  expect(folders.querySelector('[role="treeitem"]')).not.toBeNull()
+  expect(folders.querySelector('input[type="checkbox"]')).toBeNull()
   expect(
     host.querySelector<HTMLElement>('.explorer')!.style.getPropertyValue('--navigation-width'),
   ).toBe('200px')
@@ -721,19 +533,25 @@ it('can expand automatically collapsed navigation to reach workspace-folder cont
   expect(folders.hidden).toBe(true)
 })
 
-it('restores recursive workspace-folder selection and its partial-check state in navigation', async () => {
+it('toggles attached files with Space without changing the active sidebar folder', async () => {
   await render()
   await select(sales)
-  const check = host.querySelector<HTMLInputElement>('.ex-tree-row[aria-level="1"] input')!
-  expect(check.indeterminate).toBe(true)
-  await act(async () => check.click())
+  const root = host.querySelector<HTMLElement>('.ex-tree-row[aria-level="1"]')!
+  expect(root.querySelector('input')).toBeNull()
+  const toggle = () =>
+    act(async () => {
+      root.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+    })
+  await toggle()
   expect(
     JSON.parse(host.querySelector('[data-chat-paths]')!.getAttribute('data-chat-paths')!),
   ).toHaveLength(3)
-  expect(check.checked).toBe(true)
-  await act(async () => check.click())
+  expect(root.getAttribute('aria-selected')).toBe('true')
+  expect(root.getAttribute('aria-checked')).toBe('true')
+  await toggle()
   expect(host.querySelector('[data-chat-paths]')!.getAttribute('data-chat-paths')).toBe('[]')
-  expect(check.indeterminate).toBe(false)
+  expect(root.getAttribute('aria-checked')).toBe('false')
+  expect(root.getAttribute('aria-selected')).toBe('true')
 })
 
 it.each([
@@ -764,9 +582,9 @@ it('resumes the saved agent mode and allows source selection without losing the 
       .find((button) => button.textContent === 'Choose agent sources')!
       .click(),
   )
-  expect(host.querySelector('[data-shell-page]')!.getAttribute('data-shell-page')).toBe('files')
-  expect(host.querySelector<HTMLElement>('.nawa-workspace-control-panel')!.hidden).toBe(true)
-  expect(window.aiOfficeTabs.activate).toHaveBeenCalledWith('home')
+  expect(currentPage()).toBe('agent')
+  expect(host.querySelector<HTMLElement>('.nawa-workspace-control-panel')!.hidden).toBe(false)
+  expect(host.querySelector('.ex-browser')!.closest('[hidden]')).toBeNull()
   await act(async () =>
     host.querySelector<HTMLButtonElement>('[data-testid="shell-destination-chat"]')!.click(),
   )
@@ -844,6 +662,214 @@ it('validates source-management handoffs and opens the selected sources from Sou
   expect(prepareSelected).not.toHaveBeenCalled()
 })
 
+const ribbonAction = (label: string) =>
+  host.querySelector<HTMLButtonElement>(`.ex-command-bar [aria-label="${label}"]`)!
+
+const openSourcesItem = async (name: string) => {
+  await act(async () => host.querySelector<HTMLButtonElement>('.ex-sources-menu')!.click())
+  await click(name)
+}
+const attachIndexed = () =>
+  act(async () =>
+    document.querySelector<HTMLButtonElement>('.ex-prep-panel footer .primary')!.click(),
+  )
+
+it('previews only current indexed files and replaces attachments only on confirmation', async () => {
+  ragValues[sales.path] = { path: sales.path, status: 'embedded', chunks: 2, sourceHash: 'sales' }
+  ragValues[other.path] = { path: other.path, status: 'stale', chunks: 4 }
+  await render()
+  await select(notes)
+  await openSourcesItem('Use indexed directory')
+  const panel = document.querySelector('.ex-prep-panel')!
+  expect(panel.textContent).toContain(sales.name)
+  expect(panel.textContent).not.toContain(other.name)
+  expect(panel.textContent).not.toContain(notes.name)
+  expect(row(notes).querySelector('input')!.checked).toBe(true)
+  await attachIndexed()
+  expect(ragStatuses).toHaveBeenLastCalledWith([sales.path], true)
+  expect(host.querySelector('[data-chat-paths]')?.getAttribute('data-chat-paths')).toBe(
+    JSON.stringify([sales.path]),
+  )
+  expect(row(notes).querySelector('input')!.checked).toBe(false)
+  expect(indexSelected).not.toHaveBeenCalled()
+  expect(prepareSelected).not.toHaveBeenCalled()
+})
+
+it('does not attach changed index entries or replace the existing selection on a failed check', async () => {
+  ragValues[sales.path] = { path: sales.path, status: 'embedded', chunks: 2, sourceHash: 'old' }
+  await render()
+  await select(notes)
+  await openSourcesItem('Use indexed directory')
+  ragValues[sales.path] = { path: sales.path, status: 'embedded', chunks: 2, sourceHash: 'new' }
+  await attachIndexed()
+  expect(document.querySelector('.ex-prep-panel [role=alert]')?.textContent).toMatch(
+    /index changed/i,
+  )
+  expect(row(notes).querySelector('input')!.checked).toBe(true)
+  expect(row(sales).querySelector('input')!.checked).toBe(false)
+})
+
+it('keeps the old scope and offers settings when the index has been disabled', async () => {
+  ragValues[sales.path] = { path: sales.path, status: 'embedded', chunks: 1, sourceHash: 'stable' }
+  settings.mockResolvedValue({ settings: { ...DEFAULT_RAG_SETTINGS, enabled: false } })
+  await render()
+  await select(notes)
+  await openSourcesItem('Use indexed directory')
+  await attachIndexed()
+  const panel = document.querySelector('.ex-prep-panel')!
+  expect(panel.textContent).toContain('Enable file search')
+  expect(row(notes).querySelector('input')!.checked).toBe(true)
+  expect(row(sales).querySelector('input')!.checked).toBe(false)
+  await act(async () => panel.querySelector<HTMLButtonElement>('footer button')!.click())
+  expect(currentPage()).toBe('settings')
+})
+
+it('requires narrowing an oversized directory instead of silently dropping files', async () => {
+  const files = Array.from({ length: 257 }, (_, n) => file('source-' + n + '.md'))
+  window.aiOffice.listWorkspaceFolder = vi.fn(async () => ({ dir: folder, folders: [], files }))
+  const last = files.at(-1)!
+  ragValues[last.path] = { path: last.path, status: 'embedded', chunks: 1, sourceHash: 'last' }
+  await render()
+  await openSourcesItem('Use indexed directory')
+  const panel = document.querySelector('.ex-prep-panel')!
+  expect(panel.textContent).toContain('256 files or fewer')
+  expect(panel.querySelector<HTMLButtonElement>('footer .primary')!.disabled).toBe(true)
+  const filter = panel.querySelector<HTMLInputElement>('input[type=search]')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      filter,
+      last.name,
+    )
+    filter.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(panel.textContent).toContain(last.name)
+  await attachIndexed()
+  expect(host.querySelector('[data-chat-paths]')?.getAttribute('data-chat-paths')).toBe(
+    JSON.stringify([last.path]),
+  )
+})
+
+it('reports search readiness, table review and failures together for the latest preparation', async () => {
+  ragValues[sales.path] = { path: sales.path, status: 'embedded', chunks: 2 }
+  dataValues[sales.path] = {
+    path: sales.path,
+    state: 'needs-review',
+    tables: 1,
+    rows: 2,
+    message: 'Review columns',
+  }
+  ragValues[notes.path] = { path: notes.path, status: 'embedded', chunks: 2 }
+  ragValues[other.path] = {
+    path: other.path,
+    status: 'failed',
+    error: 'Unreadable source',
+    chunks: 0,
+  }
+  await render()
+  expect(row(notes).querySelector('[data-ready]')?.textContent).toBe('Agent ready')
+  expect(row(sales).querySelector('[data-ready]')?.textContent).toBe('Needs review')
+  await openSourcesItem('Preparation status')
+  const panel = document.querySelector('.ex-prep-panel')!
+  expect(panel.querySelectorAll('progress')).toHaveLength(2)
+  expect(panel.textContent).toContain('Unreadable source')
+  expect(panel.textContent).toContain('Review table data')
+  await act(async () => panel.querySelector<HTMLButtonElement>('header button')!.click())
+  await act(async () => row(sales).click())
+  await act(async () => ribbonAction('Data analysis').click())
+  await act(async () => host.querySelector<HTMLButtonElement>('.ex-batch-progress')!.click())
+  expect(document.querySelector('.ex-prep-panel')?.textContent).toContain('Review columns')
+  expect(document.querySelector('.ex-prep-panel')?.textContent).not.toContain(notes.name)
+})
+
+it('previews a selected file as text without starting indexing or analysis', async () => {
+  const preview = vi.fn(async () => ({
+    chunks: ['<b>sample</b>'],
+    warnings: ['partial extraction'],
+    truncated: true,
+  }))
+  Object.assign(window.nawaRag, { preview })
+  await render()
+  await select(sales)
+  await act(async () => ribbonAction('Preview extracted text').click())
+  const dialog = document.querySelector('dialog.ex-extraction[open]')!
+  expect(preview).toHaveBeenCalledExactlyOnceWith(folder, sales.path)
+  expect(dialog.textContent).toContain('partial extraction')
+  expect(dialog.textContent).toContain('limited sample')
+  expect(dialog.querySelector('pre')!.textContent).toBe('<b>sample</b>')
+  expect(dialog.querySelector('pre b')).toBeNull()
+  expect(indexSelected).not.toHaveBeenCalled()
+  expect(prepareSelected).not.toHaveBeenCalled()
+})
+
+it('reviews the current directory before indexing only the listed files', async () => {
+  await render()
+  await act(async () => ribbonAction('Indexing').click())
+  const dialog = document.querySelector<HTMLDialogElement>('dialog.ex-prepare-dialog[open]')!
+  expect(dialog.textContent).toContain(folder)
+  expect(dialog.textContent).not.toContain('Subfolder')
+  expect(indexSelected).not.toHaveBeenCalled()
+  await act(async () => dialog.querySelector<HTMLButtonElement>('footer .primary')!.click())
+  expect(indexSelected).toHaveBeenCalledExactlyOnceWith(
+    folder,
+    [notes.path, other.path, sales.path],
+    true,
+  )
+  expect(prepareSelected).not.toHaveBeenCalled()
+  expect(document.querySelector('.ex-prepare-dialog')).toBeNull()
+})
+
+it('prepares directory tables independently and allows canceling before work starts', async () => {
+  await render()
+  const button = ribbonAction('Data analysis')
+  await act(async () => button.click())
+  const dialog = document.querySelector<HTMLDialogElement>('dialog.ex-prepare-dialog[open]')!
+  expect(dialog.textContent).toContain(sales.name)
+  expect(dialog.textContent).not.toContain(notes.name)
+  await act(async () => dialog.querySelector<HTMLButtonElement>('footer button')!.click())
+  expect(prepareSelected).not.toHaveBeenCalled()
+  await act(async () => button.click())
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('dialog.ex-prepare-dialog footer .primary')!.click(),
+  )
+  expect(prepareSelected).toHaveBeenCalledExactlyOnceWith(folder, [other.path, sales.path])
+  expect(indexSelected).not.toHaveBeenCalled()
+})
+
+it('keeps ribbon actions independent, respects row selection, and leaves checked chat sources intact', async () => {
+  await render()
+  await select(sales)
+  await act(async () => ribbonAction('Indexing').click())
+  expect(indexSelected).toHaveBeenCalledExactlyOnceWith(folder, [sales.path], true)
+  expect(prepareSelected).not.toHaveBeenCalled()
+  await act(async () => row(notes).click())
+  expect(ribbonAction('Data analysis').disabled).toBe(true)
+  await act(async () => row(other).click())
+  await act(async () => ribbonAction('Data analysis').click())
+  expect(prepareSelected).toHaveBeenCalledExactlyOnceWith(folder, [other.path])
+  expect(indexSelected).toHaveBeenCalledTimes(1)
+  expect(row(sales).querySelector<HTMLInputElement>('input')!.checked).toBe(true)
+})
+
+it('prevents overlapping directory work and does not expand a folder row into a batch', async () => {
+  await render()
+  await act(async () => row({ ...file('Subfolder'), kind: 'folder' }).click())
+  expect(ribbonAction('Indexing').disabled).toBe(true)
+  expect(ribbonAction('Data analysis').disabled).toBe(true)
+  await act(async () => row(sales).click())
+  let finish!: () => void
+  prepareSelected.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve
+      }),
+  )
+  await act(async () => ribbonAction('Data analysis').click())
+  expect(ribbonAction('Indexing').disabled).toBe(true)
+  expect(ribbonAction('Data analysis').disabled).toBe(true)
+  await act(async () => finish())
+  expect(ribbonAction('Indexing').disabled).toBe(false)
+})
+
 it('indexes the right-clicked file rather than a previously selected file', async () => {
   await render()
   await select(other)
@@ -860,12 +886,14 @@ it('indexes the right-clicked file rather than a previously selected file', asyn
 
 it('preserves a multi-selection and prepares only its supported tables', async () => {
   await render()
-  await select(sales)
-  await select(notes, true)
+  await act(async () => row(sales).click())
+  await act(async () => {
+    row(notes).dispatchEvent(new MouseEvent('click', { ctrlKey: true, bubbles: true }))
+  })
   await rightClick(sales)
   expect(action('Chat with selected files')).toBeDefined()
   await click('Index for file chat')
-  expect(indexSelected).toHaveBeenCalledExactlyOnceWith(folder, [sales.path, notes.path], true)
+  expect(indexSelected).toHaveBeenCalledExactlyOnceWith(folder, [notes.path, sales.path], true)
   expect(prepareSelected).toHaveBeenCalledExactlyOnceWith(folder, [sales.path])
 })
 
@@ -878,6 +906,7 @@ it('indexes a checked file in another registered root with its own scope and blo
       { path: folder, name: 'Workspace', usable: true },
       { path: archive, name: 'Archive', usable: true },
     ],
+    recents: async () => ({ entries: [archived, sales], total: 2, totalAll: 2 }),
     listWorkspaceFolder: async (path: string) =>
       path === archive ? { dir: archive, folders: [], files: [archived] } : originalList(path),
   })
@@ -903,8 +932,11 @@ it('indexes a checked file in another registered root with its own scope and blo
       .find((element) => element.dataset.path === folder)!
       .click(),
   )
+  expect(host.querySelector('[data-chat-paths]')!.getAttribute('data-chat-paths')).toBe('[]')
+  await clickId('shell-destination-recent')
+  await select(archived)
   await select(sales, true)
-  await act(async () => sources.click())
+  await act(async () => host.querySelector<HTMLButtonElement>('.ex-sources-menu')!.click())
   expect(action('Index for file chat').disabled).toBe(true)
   expect(indexSelected).toHaveBeenCalledTimes(1)
 })
@@ -1000,6 +1032,8 @@ it('opens documents without changing checked sources and offers an explicit clea
   await render()
   await select(sales)
   await act(async () => row(notes).click())
+  expect(window.aiOffice.openPath).not.toHaveBeenCalled()
+  await doubleClick(row(notes))
   expect(window.aiOffice.openPath).toHaveBeenCalledExactlyOnceWith(notes.path)
   expect(host.querySelector('[data-chat-paths]')?.getAttribute('data-chat-paths')).toBe(
     JSON.stringify([sales.path]),
@@ -1012,6 +1046,8 @@ it('opens documents without changing checked sources and offers an explicit clea
   await act(async () => host.querySelector<HTMLButtonElement>('.ex-clear-selection')!.click())
   expect(host.querySelector('.ex-command-bar [aria-label="Cut"]')).toBeNull()
   expect(host.querySelector('.ex-selection-count')?.textContent).toContain('0 selected')
+  expect(row(sales).querySelector('input')!.checked).toBe(true)
+  await act(async () => host.querySelector<HTMLButtonElement>('.ex-clear-sources')!.click())
   expect(host.querySelector('[data-chat-paths]')?.getAttribute('data-chat-paths')).toBe('[]')
 })
 
@@ -1039,31 +1075,46 @@ it('changes sources when Chat with this file is explicitly chosen from a context
   expect(row(sales).querySelector<HTMLInputElement>('input')!.checked).toBe(true)
   expect(row(notes).querySelector<HTMLInputElement>('input')!.checked).toBe(false)
   await click('Chat with this file')
-  expect(window.aiOfficeTabs.activate).toHaveBeenCalledWith('home')
+  expect(currentPage()).toBe('files')
   expect(host.querySelector('[data-chat-paths]')?.getAttribute('data-chat-paths')).toBe(
     JSON.stringify([notes.path]),
   )
   expect(window.aiOffice.openPath).not.toHaveBeenCalled()
 })
 
-it('preserves checked sources and the working folder when browsing Recent and opening another file', async () => {
-  Object.assign(window.aiOffice, {
-    recents: async () => ({ entries: [other], total: 1, totalAll: 1 }),
-  })
-  await render()
-  await select(notes)
-  await act(async () =>
-    host.querySelector<HTMLButtonElement>('[data-testid="shell-destination-recent"]')!.click(),
-  )
-  const chat = host.querySelector('[data-chat-paths]')!
-  expect(chat.getAttribute('data-chat-folder')).toBe(folder)
-  expect(chat.getAttribute('data-chat-paths')).toBe(JSON.stringify([notes.path]))
-  expect(host.querySelector('.ex-selection-count')?.textContent).toContain('1 selected')
-  await act(async () => host.querySelector<HTMLElement>('.ex-file-row')!.click())
-  expect(window.aiOffice.openPath).toHaveBeenCalledExactlyOnceWith(other.path)
-  expect(chat.getAttribute('data-chat-paths')).toBe(JSON.stringify([notes.path]))
-  expect(localStorage.getItem('nawa.shell.chat-folder.v1')).toBe(folder)
-})
+it.each(['recent', 'starred'])(
+  'detaches the workspace on %s and restores only its own checked sources on return',
+  async (collection) => {
+    const collectionItems = async () => ({ entries: [other], total: 1, totalAll: 1 })
+    Object.assign(window.aiOffice, { recents: collectionItems, starred: collectionItems })
+    localStorage.setItem('nawa.shell.chat-folder.v1', folder)
+    await render()
+    await select(notes)
+    await clickId('shell-destination-' + collection)
+    const panel = host.querySelector<HTMLElement>('.nawa-workspace-control-panel')!
+    const chat = host.querySelector('[data-chat-paths]')!
+    expect(panel.hidden).toBe(true)
+    expect(chat.getAttribute('data-chat-folder')).toBe('')
+    expect(chat.getAttribute('data-chat-paths')).toBe('[]')
+    expect(host.querySelector('.ex-clear-sources')).toBeNull()
+    expect(localStorage.getItem('nawa.shell.chat-folder.v1')).toBeNull()
+    await doubleClick(row(other))
+    expect(window.aiOffice.openPath).toHaveBeenCalledExactlyOnceWith(other.path)
+    await select(other)
+    await clickId('shell-show-chat')
+    expect(panel.hidden).toBe(false)
+    expect(chat.getAttribute('data-chat-folder')).toBe('')
+    expect(chat.getAttribute('data-chat-paths')).toBe(JSON.stringify([other.path]))
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>('.ex-travel-buttons button[aria-label="Back"]')!
+        .click(),
+    )
+    expect(chat.getAttribute('data-chat-folder')).toBe(folder)
+    expect(chat.getAttribute('data-chat-paths')).toBe(JSON.stringify([notes.path]))
+    expect(row(notes).querySelector<HTMLInputElement>('input')!.checked).toBe(true)
+  },
+)
 
 async function selectWhileLoading() {
   let finish!: () => void
@@ -1098,20 +1149,19 @@ async function selectWhileLoading() {
   return { check, finish, files, parent }
 }
 
-it('respects later file choices while a recursive folder selection is loading', async () => {
+it('cancels an unfinished folder selection when moving to a different workspace location', async () => {
   const { finish, files, parent } = await selectWhileLoading()
-  await act(async () => parent.click())
-  await select(files[1], true)
+  await doubleClick(parent)
   await select(files[1], true)
   await act(async () => finish())
   for (const item of files)
-    expect(row(item).querySelector<HTMLInputElement>('input')!.checked).toBe(item !== files[1])
-  expect(host.querySelector('.ex-selection-count')?.textContent).toContain('2 selected')
+    expect(row(item).querySelector<HTMLInputElement>('input')!.checked).toBe(item === files[1])
+  expect(host.querySelector('.ex-clear-sources')?.textContent).toContain('1')
 })
 
 it('lets Clear selection cancel even a pending folder with no checked files yet', async () => {
   const { check, finish } = await selectWhileLoading()
-  await act(async () => host.querySelector<HTMLButtonElement>('.ex-clear-selection')!.click())
+  await act(async () => host.querySelector<HTMLButtonElement>('.ex-clear-sources')!.click())
   await act(async () => finish())
   expect(check.indeterminate).toBe(false)
   expect(check.hasAttribute('aria-busy')).toBe(false)
@@ -1120,7 +1170,7 @@ it('lets Clear selection cancel even a pending folder with no checked files yet'
 
 it('restores keyboard focus through Selection actions and back to Files More', async () => {
   await render()
-  await select(sales)
+  await act(async () => row(sales).click())
   const more = host.querySelector<HTMLButtonElement>('.ex-file-options')!
   const press = (key: string) =>
     act(async () => {
@@ -1138,7 +1188,8 @@ it('restores keyboard focus through Selection actions and back to Files More', a
   expect(document.activeElement).toBe(action('Selection actions'))
   await press('Escape')
   expect(document.activeElement).toBe(more)
-  expect(row(sales).querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true)
+  expect(row(sales).getAttribute('aria-selected')).toBe('true')
+  expect(row(sales).querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false)
 })
 
 it('keeps global settings and duplicate sorting choices out of Files More', async () => {
@@ -1201,7 +1252,7 @@ it.each(['recent', 'starred'] as const)(
     await act(async () => rootsChanged())
     expect(JSON.parse(chat.getAttribute('data-chat-paths')!)).toEqual([external.path])
     expect(chat.getAttribute('data-chat-folder')).toBe('')
-    expect(host.querySelector('.ex-selection-count')?.textContent).toContain('1 selected')
+    expect(host.querySelector('.ex-clear-sources')?.textContent).toContain('1')
     const sourceRows = [...host.querySelectorAll<HTMLElement>('.ex-file-row')]
     expect(
       sourceRows

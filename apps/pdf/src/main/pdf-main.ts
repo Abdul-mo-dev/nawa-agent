@@ -1,3 +1,4 @@
+import { publishSplit } from './split-output'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { loadRendererUrl } from '@nawa/electron-utils/renderer-protocol'
 import {
@@ -1213,12 +1214,9 @@ function registerPdfIpc(): void {
           typeof chunkSize === 'number' ? chunkSize : 1,
         )
         const safeBase = String(baseName || 'split').replace(/[/\\:*?"<>|]/g, '_')
-        for (const [i, bytes] of parts.entries()) {
-          await writeFile(join(dir, `${safeBase}-${i + 1}.pdf`), bytes)
-        }
-        // Many output files — don't open tabs; reveal them so success is never silent
-        shell.showItemInFolder(join(dir, `${safeBase}-1.pdf`))
-        return { ok: true, savedDir: dir, count: parts.length }
+        const result = await publishSplit(dir, safeBase, parts)
+        if (result.completed.length) shell.showItemInFolder(result.completed[0]!)
+        return result
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
       }

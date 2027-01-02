@@ -37,7 +37,6 @@
   --docs-input-focus: #0f7fff;
   --docs-input-ring: rgb(15 127 255 / 10%);
   --docs-error-ring: rgb(239 68 68 / 10%);
-  --docs-scroll-thumb: rgb(0 0 0 / 25%);
   --docs-tooltip-bg: #232425;
   --docs-tooltip-ink: #ffffff;
   --docs-shimmer-base: #666666;
@@ -206,7 +205,6 @@
   --docs-input-focus: #4a9eff;
   --docs-input-ring: rgb(74 158 255 / 20%);
   --docs-error-ring: rgb(242 139 130 / 20%);
-  --docs-scroll-thumb: rgb(255 255 255 / 28%);
   --docs-tooltip-bg: #e4e4e4;
   --docs-tooltip-ink: #1e1e1e;
   --docs-shimmer-base: #8a8a8a;
@@ -277,7 +275,6 @@
     --docs-input-focus: #4a9eff;
     --docs-input-ring: rgb(74 158 255 / 20%);
     --docs-error-ring: rgb(242 139 130 / 20%);
-    --docs-scroll-thumb: rgb(255 255 255 / 28%);
     --docs-tooltip-bg: #e4e4e4;
     --docs-tooltip-ink: #1e1e1e;
     --docs-shimmer-base: #8a8a8a;
@@ -612,19 +609,6 @@ html.nawa-popover-open .ribbon-tabs {
      reasoning as the sheets ribbon). */
   overflow-x: scroll;
   overflow-y: hidden;
-}
-
-.ribbon-body::-webkit-scrollbar {
-  height: 5px;
-}
-
-.ribbon-body::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.ribbon-body::-webkit-scrollbar-thumb {
-  border-radius: var(--radius-2);
-  background: var(--docs-scroll-thumb);
 }
 
 .ribbon-group {
@@ -8619,7 +8603,8 @@ body.docs-crop-active
 
 .ai-queue-list {
   margin: 0;
-  padding: 0 6px 4px;
+  padding: 0 0 4px;
+  padding-inline-start: 6px;
   list-style: none;
   max-height: 168px;
   overflow-y: auto;
@@ -8898,7 +8883,7 @@ body.docs-crop-active
 }
 
 .ai-attachments.is-scrolling::-webkit-scrollbar-thumb {
-  background: var(--docs-scroll-thumb);
+  background: var(--nawa-scroll-thumb);
 }
 
 /* Image attachments: square thumbnail with a round dark remove button on its corner */
@@ -9432,7 +9417,6 @@ body.docs-crop-active
   flex: 1;
   overflow-y: auto;
   margin-top: 14px;
-  padding-right: 4px;
 }
 
 .modal-shortcuts .sc-group + .sc-group {

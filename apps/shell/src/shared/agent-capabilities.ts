@@ -1,6 +1,8 @@
 export const engineWriters = ['file_apply', 'file_convert', 'compose_pdf', 'file_text']
 export const capabilityKeys = [
   'read',
+  'search',
+  'analysis',
   'write',
   'word',
   'excel',
@@ -18,13 +20,25 @@ export function decodeCapabilities(value: unknown): AgentCapability[] {
     !Array.isArray(value) ||
     value.length > capabilityKeys.length ||
     value.some((item) => !capabilityKeys.includes(item)) ||
-    new Set(value).size !== value.length
+    new Set(value).size !== value.length ||
+    (!value.includes('read') && (value.includes('search') || value.includes('analysis')))
   )
     throw new Error('Invalid agent capabilities.')
   return capabilityKeys.filter((key) => value.includes(key))
 }
 
-const groups: Record<AgentCapability, string[]> = {
+export const analysisReadTools = [
+  'discover_datasets',
+  'describe_dataset',
+  'query_sql',
+  'query_data',
+  'analyze_data',
+  'inspect_result',
+] as const
+
+const groups: Record<AgentCapability, readonly string[]> = {
+  search: ['search_contents'],
+  analysis: analysisReadTools,
   read: [
     'read',
     'ls',
@@ -62,7 +76,7 @@ const groups: Record<AgentCapability, string[]> = {
     'stop_command',
     'verify_project',
   ],
-  web: ['web_search', 'web_fetch'],
+  web: ['web_search', 'web_search_detail', 'web_fetch'],
   connections: [],
   mcp: [],
 }
@@ -77,6 +91,7 @@ const always = [
   'get_conversation_summary',
   'save_task_checkpoint',
   'select_task_tools',
+  'read_task_result',
 ]
 export function allowedTool(caps: readonly AgentCapability[] | undefined, name: string) {
   if (!caps || always.includes(name)) return true
@@ -99,6 +114,10 @@ export function allowedTool(caps: readonly AgentCapability[] | undefined, name: 
   if (name === 'file_apply' || name === 'file_guide')
     return caps.some((key) => ['word', 'excel', 'slides'].includes(key))
   if (name === 'file_text') return caps.includes('write')
-  if (name.startsWith('read_') && !caps.includes('read')) return false
+  if (
+    !caps.includes('read') &&
+    (name.startsWith('read_') || groups.search.includes(name) || groups.analysis.includes(name))
+  )
+    return false
   return caps.some((key) => groups[key].includes(name))
 }

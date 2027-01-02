@@ -66,6 +66,7 @@ export function registerSourceManagement(options: {
         for (const event of catalog.operations('workspace-preparation')) {
           if (event.kind === 'move')
             await options.preparation.relocate(event.oldPath, event.newPath!, event.directory)
+          else await options.preparation.deleted(event.oldPath, event.directory)
           catalog.acknowledge('workspace-preparation', event.id)
           changed = true
         }

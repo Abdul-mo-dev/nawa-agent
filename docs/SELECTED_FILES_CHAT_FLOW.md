@@ -91,7 +91,15 @@ The selected provider stays selected on errors. Gemini's current tool turn retai
 
 Search supplies candidate context. An exact quote or saved cell value requires a direct source read. Whole-table totals require an analytical query. A missing search hit leaves the presence of information unresolved.
 
-When indexing is unavailable or stale, native reading can still answer questions supported by its readers. If retrieval is necessary, Nawa reports the indexing requirement.
+Nawa checks the saved bytes of each selected file. It uses current index entries for semantic and keyword search, then searches the other supported files locally by text. This also works when embeddings are disabled. A local text hit carries a source hash and location. Searching a changed file leaves its embedding status stale until a refresh succeeds. Direct matches do not trigger embedding or vision requests.
+
+### Read specific passages
+
+For supported formats, indexing, preview and Directory Chat share the same structured extractor. The agent can call `read_file` with a PDF page number, slide number, worksheet name, section heading or table. Numbers start at one. Specify an Excel table by name or a document table by its number. Combine filters to narrow a read, for example a slide and a table. A missing location returns a message instead of content from elsewhere. The agent follows `nextOffset` with the same filters for the next slice of up to 12,000 characters.
+
+Direct reads include extraction warnings, the location and whether the text came from the saved index, session cache or file. Nawa checks file hashes before reusing extracted content. An indexed description from a vision model is labeled as generated content. Direct reading can run local OCR but never sends an image to a model.
+
+Indexing stores a compressed copy of the structured extraction with the local index for reuse across sessions. Clearing the index deletes those copies. Unindexed extractions stay in a bounded worker cache of up to eight entries and 32 MiB. Large extractions above the cache limit are parsed again when needed. Existing indexes acquire the new cache on their next indexing pass.
 
 ### Native reading: check saved content
 
@@ -137,7 +145,7 @@ Index is a separate preparation action. It does not submit a question or call th
 
 Successfully prepared selected files are enrolled in background refresh. Nawa persists only those exact paths and the embedding profile used for their search index. Directory notifications trigger checks, with a 30-second polling fallback. Saves must settle for at least 1.5 seconds before refresh; unchanged content is reused. Tables and search refresh independently, without chat-model calls. Compatible table refresh retains reviewed row meaning, units, keys, types and exclusions for full validation. Increasing decimal precision does not discard exact values. Changed column bindings, previously unresolved policies, formula caches and ambiguous populations require a decision; automatic approval still follows the saved mode. Files added beside an indexed file are not automatically enrolled, and changing the embedding connection/profile requires an explicit Index action before background search may use it.
 
-Changed or unavailable sources cannot supply current evidence. Source hashes and table generations are checked again when analysis is run and before its answer is accepted. Cache cleanup requires two missing-file observations at least five seconds apart and a successful listing of an authorized ancestor; a disconnected root or access error retains the cache. A file recreated at an enrolled path can be refreshed again. Clear removes that engine's background enrollment, and Stop pauses background work for that engine until an explicit selected-file Index/refresh action. Existing chat messages and exported SQLite snapshots remain historical.
+Changed or unavailable sources cannot supply current evidence. Source hashes and table generations are checked again when analysis is run and before its answer is accepted. Cache cleanup requires two missing-file observations at least five seconds apart and a successful listing of an authorized ancestor; a disconnected root or access error retains the cache. Confirmed deletion ends automatic preparation, including for paused sources. Select a replacement file and run Index again to enroll it. Ordinary atomic saves and confirmed moves retain enrollment. Clear removes that engine's background enrollment, and Stop pauses background work for that engine until an explicit selected-file Index/refresh action. Existing chat messages and exported SQLite snapshots remain historical.
 
 For the selection captured when Index is clicked, Nawa starts two independent operations:
 

@@ -4,7 +4,7 @@ export const en = {
   back: 'Back to attaching skills',
   search: 'Search imported skills',
   office: 'Office skills',
-  empty: 'No imported skills yet. Open Manage skills to import one.',
+  empty: 'No skills yet. Import skills in Settings → Chat & agents.',
   manageEmpty: 'No imported skills yet. Import a file or folder above.',
   noMatch: 'No matching skills.',
   file: 'Import skill file…',

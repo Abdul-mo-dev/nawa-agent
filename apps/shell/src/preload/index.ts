@@ -13,7 +13,9 @@ import './local-models'
 import './runtime-setup'
 import './remote-models'
 import './analytics'
-import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import './window-controls'
+import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
+import { validWindowZoom } from '../shared/window-zoom'
 import { installDirectoryActionsApi } from './directory-actions'
 import type { IpcRendererEvent } from 'electron'
 import {
@@ -263,7 +265,7 @@ const homeApi: HomeApi = {
     await ipcRenderer.invoke(HOME_CHANNELS.duplicateFile, path)
   },
   async deleteFiles(paths) {
-    await ipcRenderer.invoke(HOME_CHANNELS.deleteFiles, paths)
+    return await ipcRenderer.invoke(HOME_CHANNELS.deleteFiles, paths)
   },
   async folderRoots() {
     return (await ipcRenderer.invoke(HOME_CHANNELS.folderRoots)) as FolderRoot[]
@@ -683,6 +685,12 @@ const integrationsApi: IntegrationsApi = {
 }
 contextBridge.exposeInMainWorld('aiOfficeIntegrations', integrationsApi)
 
+// The strip reports CSS pixels. Native menu positions and dock previews use window DIPs.
+function menuPoint(x: number, y: number) {
+  const zoom = webFrame.getZoomFactor()
+  return [x * zoom, y * zoom] as const
+}
+
 const tabsApi: TabsApi = {
   async list() {
     const result: unknown = await ipcRenderer.invoke(TABS_CHANNELS.list)
@@ -695,13 +703,13 @@ const tabsApi: TabsApi = {
     await ipcRenderer.invoke(TABS_CHANNELS.close, id)
   },
   async showMenu(x, y) {
-    await ipcRenderer.invoke(TABS_CHANNELS.showMenu, x, y)
+    await ipcRenderer.invoke(TABS_CHANNELS.showMenu, ...menuPoint(x, y))
   },
   async showNewMenu(x, y) {
-    await ipcRenderer.invoke(TABS_CHANNELS.showNewMenu, x, y)
+    await ipcRenderer.invoke(TABS_CHANNELS.showNewMenu, ...menuPoint(x, y))
   },
   async showTabMenu(id, x, y) {
-    await ipcRenderer.invoke(TABS_CHANNELS.showTabMenu, id, x, y)
+    await ipcRenderer.invoke(TABS_CHANNELS.showTabMenu, id, ...menuPoint(x, y))
   },
   async detach(id) {
     await ipcRenderer.invoke(TABS_CHANNELS.detach, id)
@@ -721,7 +729,11 @@ const tabsApi: TabsApi = {
   },
   onDockPreview(handler) {
     const listener = (_event: IpcRendererEvent, preview: { x: number } | null) =>
-      handler(preview && typeof preview.x === 'number' ? { x: preview.x } : null)
+      handler(
+        preview && typeof preview.x === 'number'
+          ? { x: preview.x / webFrame.getZoomFactor() }
+          : null,
+      )
     ipcRenderer.on(TABS_CHANNELS.dockPreview, listener)
     return () => ipcRenderer.removeListener(TABS_CHANNELS.dockPreview, listener)
   },
@@ -729,7 +741,7 @@ const tabsApi: TabsApi = {
     ipcRenderer.send(TABS_CHANNELS.dockIndex, index)
   },
   async showAppMenu(x, y) {
-    await ipcRenderer.invoke(TABS_CHANNELS.showAppMenu, x, y)
+    await ipcRenderer.invoke(TABS_CHANNELS.showAppMenu, ...menuPoint(x, y))
   },
   async reorder(id, toIndex) {
     await ipcRenderer.invoke(TABS_CHANNELS.reorder, id, toIndex)
@@ -756,6 +768,9 @@ installDropOpenBridge()
 
 // Narrow shell-only layout bridge; main validates sender, frame, and dimensions.
 contextBridge.exposeInMainWorld('nawaExplorer', {
+  setWindowZoom: (percent: unknown) => {
+    if (validWindowZoom(percent)) webFrame.setZoomFactor(percent / 100)
+  },
   setLayout: (layout: unknown) => ipcRenderer.send('nawa:explorer-layout', layout),
   locations: () => ipcRenderer.invoke('nawa:explorer-locations'),
   listFolder: (path: string) => ipcRenderer.invoke('nawa:explorer-list-folder', path),

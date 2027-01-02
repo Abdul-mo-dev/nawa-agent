@@ -26,6 +26,28 @@ function read(context: PiEvaluationContext, path: string) {
 
 export const piEvaluationScenarios: PiEvaluationScenario[] = [
   {
+    id: 'net-revenue-number',
+    language: 'en',
+    category: 'reasoning',
+    writes: [],
+    fixtures: () => ({}),
+    execute: (context) =>
+      context.run(
+        'A store sells 48 notebooks at 15 each. It refunds 6 orders in full and then pays a 10% fee on remaining revenue. Return only the final amount as a number.',
+      ),
+    async checks(context) {
+      const answer = context.answers.at(-1)?.trim() ?? ''
+      return [
+        {
+          name: 'Correct amount after refunds and fee',
+          passed: Number(answer) === (48 - 6) * 15 * 0.9,
+        },
+        { name: 'Only a decimal number was returned', passed: /^\d+(?:\.\d+)?$/.test(answer) },
+        { name: 'No tool calls', passed: context.approvals.length === 0 },
+      ]
+    },
+  },
+  {
     id: 'multiple-source-answer',
     language: 'en',
     category: 'grounded-answer',

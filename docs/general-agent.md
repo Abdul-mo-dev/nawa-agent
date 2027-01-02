@@ -4,12 +4,12 @@ General Agent is a desktop assistant for research, scripts, connected services, 
 
 ## Start a conversation
 
-1. Choose **General agent** in the main chat composer. Use **New chat** in the conversation header for a separate task. Both chat modes use the same main conversation area; the icon rail and adjacent section panel stay available.
+1. On **Home**, choose **New chat** and select **General agent**. Use **New agent chat** in the conversation header to start another chat.
 2. Choose a tool-capable model using **Chat model** in the composer. Configure a local or remote API profile in **Settings → AI & Models** if needed. The Codex CLI sign-in is specific to that harness.
-3. Open **Files** from the icon rail and choose a folder. All registered folders and their documents share one tree in the adjacent panel. General Agent uses that opened folder as the working directory for the next task. A new chat can also start without an open folder and receives its own working folder automatically. A restored unfinished draft keeps its saved file and folder selection; use **Use current workspace selection** to replace it with the workspace now on screen.
-4. Open **Tools** to attach imported instruction skills and choose a supported reasoning level, project instruction loading, and the approval policy for this task. A working folder remains optional.
+3. New agent chats use a private working folder by default. Open **+ → Select workspace** and choose a registered folder or browse for a new one. Its contents open beside the agent. Remove the folder chip to return to the private folder. Selecting a folder in the main sidebar opens Workspace Chat.
+4. Open **Skills** to attach imported instructions. Choose a supported reasoning level in the model picker. Use **More → Agent settings** for project instructions, approvals, the computer model, execution limits and verification. **More → Recent tasks** opens task history.
 5. Enter the task. By default, inspect each proposed tool and its complete arguments, then choose **Allow once** or **Deny**. The approval shows the requested command, file, query or connected tool first; **Exact tool details** retains every argument and starts expanded for file changes, connected-tool calls and unfamiliar requests. The optional scoped-read policy allows dedicated text and directory reads inside the captured working folder. Expand the activity above the answer to inspect tool steps and results; **Task configuration** contains the accepted settings, instructions, skills and connections. The approval stays available while the activity is collapsed.
-6. Switch chat mode, browse Files or open a document while a task runs. The icon rail continues to indicate a running task or a pending decision. Use the **Conversation history** popover beside the rail to return to an agent conversation. Only one section panel opens at a time; select its active icon again to close it. **Stop task** cancels an active run, including a pending approval. A declined tool is recorded in its turn.
+6. Switch chat mode, browse Files or open a document while a task runs. The icon rail continues to indicate a running task or a pending decision. Use **Conversations** below **Starred** to return to any chat, or use history in the chat header to see just that agent's chats. **Stop task** cancels an active run, including a pending approval. A declined tool is recorded in its turn.
 
 For a connected desktop preset, **Allow computer control for this task** lets the harness complete successive actions without bringing Nawa back to the foreground. Review the [limits and emergency shortcut](general-agent-mcp.md#computer-use) before enabling it.
 
@@ -25,6 +25,20 @@ For a Windows source checkout, use Node.js 22.19 or newer, npm 10 or newer, Rust
 npm ci
 .\Start-NawaShell.ps1
 ```
+
+## Export a conversation for debugging
+
+Open **More chat options → Export full chat (debug JSON)** and confirm the download. The `.archive.json` file contains the saved transcript in `messages` and the complete ordered history in `details.entries`, including model attempts, tool inputs and results, approval decisions, task settings and status updates when recorded. Older turns are included even when the panel only shows recent messages.
+
+For new runs, open a model entry’s `activity.inference` to investigate latency. All timing fields are in milliseconds.
+
+- `workerInitMs` covers worker startup and session preparation. It repeats for each attempt in that worker. Count it once.
+- `responseHeadersMs`, `firstTokenMs` and `firstTextMs` are offsets from request start. The first streamed delta can be a tool call or a reasoning token. A tool-only request may have no text. `durationMs` covers the whole request. These measurements overlap.
+- `inputTokens` includes cache reads and writes. The provider may omit usage, reasoning or cache details. Estimated system and tool counts use Pi’s estimator. `contextPercent` uses reported input when available and an estimate otherwise. `outputTokensPerSecond` estimates generation speed after the first delta.
+- `session` distinguishes a new session, recent history and a restored Pi checkpoint. `compactions` records compaction events preceding the attempt.
+- `request` summarizes the outbound payload size, message roles, tool count, up to 100 advertised tool names in `toolNames`, and generation settings. It excludes raw prompts, private reasoning, credentials and attachments. The conversation and saved tool receipts elsewhere in the archive can still contain sensitive information.
+
+The export reflects what Nawa has saved at download time. Wait for a running task to finish to capture its final status. Review file paths, commands and other sensitive content before sharing the file.
 
 ## Computer Use Specialist
 
@@ -74,7 +88,7 @@ Inputs and outputs are limited to 16 MiB per file, with 48 MiB of combined input
 | Implement a change          | Pi can write a file or apply an edit. The approval shows the proposed arguments.                                                                                                                                             |
 | Execute a command or script | Pi uses its PowerShell tool on Windows and Bash tool on Linux/macOS. It can call installed programs such as Git, npm, Node.js or Python. A local script uses the interpreter and dependencies available to the Nawa account. |
 | Verify a result             | Pi receives command output and failures, then can request further checks. The transcript shows tool activity and assistant text.                                                                                             |
-| Continue later              | Nawa reopens the conversation and passes recent completed exchanges to a fresh task. Approved memory tools retrieve earlier details.                                                                                                                  |
+| Continue later              | Pi resumes the conversation's saved working context when compatible. Approved memory tools retrieve earlier details.                                                                                                                  |
 
 ### Web research and connected services
 
@@ -105,7 +119,7 @@ Pi should request permission to create the file and to execute a command. The ex
 
 General Agent uses the same imported skill catalog as the editor chats. Attach up to four skills before sending. The main process resolves their bodies at acceptance and records their names and SHA-256 versions in the task activity. A failed submission retains the attachments. An accepted submission consumes only its captured attachments, leaving a later draft intact. Selected skills are instruction text; importing or attaching one does not execute its scripts or grant tool permissions.
 
-The Skills section inside **Tools** attaches and detaches skills. **Manage skills** contains import and delete controls. Deleting names the installed skill and asks for confirmation; **Undo** restores the complete imported copy, including supporting files, without attaching it to a message. Recovery survives restarting Nawa and lasts seven days, within a limit of 32 deleted skills and 128 MiB. A full recovery area rejects another deletion instead of removing an unexpired copy. Undo does not overwrite an installed skill with the same ID. The original import source and the instructions already captured by an accepted task remain unchanged.
+The **Skills** menu attaches and detaches skills. Open **Settings → Chat & agents → Manage skills** to import, delete or restore skills. Deleting names the installed skill and asks for confirmation; **Undo** restores the complete imported copy, including supporting files, without attaching it to a message. Recovery survives restarting Nawa and lasts seven days, within a limit of 32 deleted skills and 128 MiB. A full recovery area rejects another deletion instead of removing an unexpired copy. Undo does not overwrite an installed skill with the same ID. The original import source and the instructions already captured by an accepted task remain unchanged.
 
 A skill can declare optional capability requirements with flat, comma-separated frontmatter fields:
 
@@ -207,8 +221,6 @@ After a restart Nawa marks unfinished tasks as interrupted. Choose **Review cont
 
 ### Background commands and approvals
 
-For models with a context of 8,192 tokens or less and more than 12 host tools, Nawa lets the model select up to three host tools at a time with `select_task_tools`. Selection keeps the built-in file and shell tools available. Each action still follows the task approval policy.
-
 Ask the agent to run a build in the background. The `start_command` tool launches a noninteractive PowerShell or Bash process in the task folder. The model can inspect it with `command_status` or cancel it with `stop_command`. Expand the running command above the composer to see its latest output or choose **Stop command**. The task stays active until its commands exit. **Stop task** cancels all its managed commands.
 
 Up to three commands can run concurrently and up to 64 can start per task, including verification. Each defaults to a 30-minute timeout. Background commands may specify 1 to 86,400 seconds. Nawa stores the latest 64,000 characters of combined output and the shell exit status in a command log receipt. Avoid putting credentials in commands or logs.
@@ -221,7 +233,23 @@ Ask the agent to save an architecture decision, a file reference, or a resolved 
 
 ## Task and conversation boundaries
 
-Nawa assembles each task from the current request, a bounded excerpt of up to eight completed exchanges in the same conversation, recent reference labels and the selected task context. Tool outputs, approval decisions and hidden model messages are excluded from those exchanges. Earlier messages grant no authority. A task can use approved memory tools to look up receipts or earlier work.
+Pi manages the working context and compacts it as the conversation grows. Each completed task saves the current Pi summary and recent user and assistant text. Summaries can include facts from tools. Raw tool calls, results, hidden reasoning blocks, system instructions and approvals are excluded from the saved session. Each task loads current instructions and permissions. Approved memory tools can retrieve older receipts and results.
+
+Older conversations, a change of working folder or model profile, or an unavailable checkpoint use up to eight recent completed exchanges and reference labels to start a new Pi session. A failed, stopped or interrupted task leaves the last completed checkpoint intact.
+
+Pi retries eligible transient model errors up to twice within the shared task limits. A retry continues the current session. It does not rerun the entire task. When repair is enabled, Pi receives the failed verification result in the same session and can use earlier tool results to correct the problem. Nawa runs and records each approved check.
+
+Simple greetings without selected files, instructions, skills or verification use a brief prompt and no tools. For other General Agent turns, Nawa uses the current message, selected resources and declared skill requirements to suggest a small starting set of tools. This step runs locally without calling the model. Pi sees only tools permitted for the task. For example, a weather request starts with web search, snippet retrieval, page reading and tool discovery when those capabilities are available. A general explanation can start with discovery alone.
+
+The initial selection is a best guess. Pi can search the permitted catalog by keyword or page through it using `select_task_tools`. Pi can activate up to four names at once, including native file and shell tools. Nawa adds available prerequisites automatically. When Pi changes the selection, Nawa supplies instructions for the newly active capabilities on the next request. Core safety rules, selected skills, project instructions and host approval checks still apply. A missed hint can cost an extra discovery step. Delegated specialists retain their restricted tool sets.
+
+Large single-text results in General Agent chat get a beginning and end preview. Pi can request missing portions with `read_task_result` using the result ID and character offset. This tool appears after the first preview and follows normal approval checks. IDs expire when the worker exits. The worker stores up to four million characters per task for paging and passes through additional results unchanged. Receipts retain their existing storage limits and privacy rules. Images, errors, MCP, delegation and search results keep their own handling.
+
+Pi is instructed to reuse available evidence, repeat calls only for a gap, change or failure, and finish after meeting the request and its checks. Pi decides when it needs more evidence. Web guidance favors snippet details before fetching pages and distinguishes observations from forecasts. The HTML reader filters navigation landmarks before applying its text limit and keeps a fallback for navigation-only pages.
+
+For long search responses, Pi receives short previews with original URLs. When a preview omits details, the approved `web_search_detail` tool retrieves the original snippet in pages of up to 1,600 characters without repeating the network request. References expire at the end of the task. Use `web_fetch` when the page itself is needed. The agent is asked to cite its sources inline. If a prose answer omits links, **Web results** lists up to five returned links for review. Those links are search results, not independent verification of the answer.
+
+For local Qwen profiles, Nawa checks llama.cpp template support before requesting separate reasoning and answer channels. With default reasoning, a standalone greeting or the opening request of a short, isolated English lookup can use thinking off. Follow-up requests for the lookup use reasoning with separate answer and reasoning channels. This shortcut excludes attached resources, project instructions, skills, verification runs, specialists and conversation history. Other substantive tasks retain the server default unless a compatible local server needs reasoning separation enabled. Explicit reasoning levels take precedence. Nawa filters structured reasoning and marked private blocks. It preserves ordinary prose even when it resembles a planning note. Unmarked self-commentary may remain visible if a provider ignores separation.
 
 The harness estimates space for tool schemas from the model window, instructions, recent exchanges, prompt and output allowance. When necessary, `select_task_tools` lets the model look up descriptions and activate a smaller group of permitted tools. Activating a group replaces the previous selection. Each call still goes through approval and execution checks. Account operations are limited to locally connected services and their granted access when the task starts. Account discovery stays available to agents with the Connections capability. Changed grants are checked again at execution.
 
@@ -249,7 +277,7 @@ Automatic recording checks readability and fingerprints up to 64 MiB. Before a s
 
 ## History and recovery
 
-Under the shell's user-data directory, `history/conversations.sqlite3` stores conversation metadata, user messages, assistant text, task context, tool receipts, decisions and drafts. Draft text and bounded composer settings share one revision-checked write, so a stale save cannot mix a new message with older choices. Legacy drafts without settings remain readable. Legacy `general-agent/chats.sqlite3` data is migrated into the shared database. Pi keeps the task session and compaction in memory. Existing `general-agent/sessions/<chat-id>/history.jsonl` files are left untouched and are no longer replayed or updated. `general-agent/work/<chat-id>/` is the automatic working folder. Reopening a chat restores its transcript and unfinished draft. Each previous turn keeps its recorded working folder, including for inline artifact resolution. Tool arguments and output are loaded when their step is expanded. Older sessions remain readable when timing or task-context metadata is unavailable.
+Under the shell's user-data directory, `history/conversations.sqlite3` stores conversation metadata, user messages, assistant text, task context, tool receipts, decisions and drafts. Draft text and bounded composer settings share one revision-checked write, so a stale save cannot mix a new message with older choices. Legacy drafts without settings remain readable. Legacy `general-agent/chats.sqlite3` data is migrated into the shared database. Nawa saves one Pi checkpoint per conversation in the same SQLite transaction as task completion. Checkpoints larger than 8 MiB fall back to transcript history. Existing `general-agent/sessions/<chat-id>/history.jsonl` files are left untouched and are no longer replayed or updated. `general-agent/work/<chat-id>/` is the automatic working folder. Reopening a chat restores its transcript and unfinished draft. Each previous turn keeps its recorded working folder, including for inline artifact resolution. Tool arguments and output are loaded when their step is expanded. Older sessions remain readable when timing or task-context metadata is unavailable.
 
 Reloading the trusted shell preserves backend-owned runs and pending approvals. Quitting the application cancels and drains active work. After an unexpected shutdown the transcript marks an interrupted run; inspect its files and receipts before retrying. A completed command's effects survive cancellation or a restart. Retry saving only retries persistence, never the model or an already executed tool.
 

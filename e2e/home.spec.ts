@@ -6,46 +6,29 @@ import { test, expect } from '@playwright/test'
 import { launchShell, closeAndSaveVideo, screenshotPath } from './helpers'
 
 test.describe('chat and workspace navigation', () => {
-  test('starts with one Chat destination and opens Files beside it', async () => {
+  test('opens Files and Chat from Home in the same workspace tab', async () => {
     const launched = await launchShell({ onboardingSeen: true, videoDir: 'home-basics' })
     const { page } = launched
     try {
-      const section = page.locator('#shell-section-panel')
-      const chatButton = page.getByTestId('shell-show-chat')
-      const filesButton = page.getByTestId('shell-destination-files')
-      await expect(section).toBeHidden()
-      await expect(page.locator('.nawa-main-chat')).toBeVisible()
-      await expect(chatButton).toHaveAttribute('aria-pressed', 'true')
-      await expect(page.getByTestId('shell-destination-home')).toHaveCount(0)
-      await expect(page.getByTestId('shell-destination-agent')).toHaveCount(0)
-      await filesButton.click()
-      await expect(
-        section.getByRole('heading', { level: 2, name: 'Files', exact: true }),
-      ).toBeVisible()
-      await expect(section.getByTestId('shell-files-add')).toBeVisible()
-      await expect(section.locator('.nawa-index-selected')).toBeVisible()
-      await expect(section.getByTestId('shell-files-recent')).toBeVisible()
-      await expect(section.getByTestId('shell-files-starred')).toBeVisible()
-      const filter = page.getByRole('searchbox', { name: 'Filter files', exact: true })
-      await expect(filter).toBeHidden()
-      await section.getByTestId('shell-files-filter').click()
-      await expect(filter).toBeFocused()
-      await filter.press('Escape')
-      await expect(filter).toBeHidden()
-      await expect(section.locator('.ex-new-button, .ex-file-list')).toHaveCount(0)
+      const workspace = page.getByTestId('workspace-tab')
+      await expect(workspace).toHaveText('Home')
+      await expect(page.locator('.ex-quick-actions')).toBeVisible()
       await page.screenshot({ path: screenshotPath('home-overview') })
-      await filesButton.focus()
-      await page.keyboard.press('Enter')
-      await expect(section).toBeHidden()
-      await expect(filesButton).toBeFocused()
-      const mode = page.locator('.nawa-workspace-panel:not([hidden]) .nawa-chat-mode')
-      await mode.selectOption('agent')
-      await expect(mode).toHaveValue('agent')
-      await filesButton.click()
-      await chatButton.click()
-      await expect(section).toBeHidden()
-      await expect(mode).toHaveValue('agent')
-      await expect(page.locator('.tab-bar .tab-item.tab-home')).toHaveCount(0)
+      const files = page.getByTestId('shell-destination-recent')
+      await files.focus()
+      await files.press('Enter')
+      await expect(workspace).toHaveText('Workspace')
+      await expect(page.getByTestId('shell-destination-recent')).toBeVisible()
+      await expect(page.getByTestId('shell-destination-starred')).toBeVisible()
+      const filter = page.locator('.ex-explorer-search input')
+      await filter.fill('meeting notes')
+      await page.getByTestId('shell-destination-chat').click()
+      await expect(workspace).toHaveText('Chat')
+      await expect(page.locator('#shell-agent-page')).toBeVisible()
+      await expect(filter).toBeHidden()
+      await files.click()
+      await expect(filter).toHaveValue('meeting notes')
+      await expect(page.locator('.tab-bar [role="tab"]')).toHaveCount(1)
     } finally {
       await closeAndSaveVideo(launched, 'home-basics')
     }
@@ -59,15 +42,19 @@ test.describe('chat and workspace navigation', () => {
     })
     const { page } = launched
     try {
-      await expect(page.getByTestId('shell-show-chat')).toHaveAttribute('aria-label', 'チャット')
-      await page.getByTestId('shell-destination-files').click()
-      await expect(page.locator('#shell-section-title')).toHaveText('ファイル')
-      await page.screenshot({ path: screenshotPath('home-ja') })
-      await expect(page.getByTestId('shell-files-add')).toHaveAttribute(
+      await expect(page.getByTestId('shell-destination-chat')).toHaveAttribute(
         'aria-label',
-        'フォルダーを追加',
+        'チャット',
       )
-      await expect(page.locator('.ex-new-button')).toHaveCount(0)
+      await page.getByTestId('shell-destination-recent').click()
+      await expect(page.getByTestId('workspace-tab')).toHaveText('ワークスペース')
+      await page.screenshot({ path: screenshotPath('home-ja') })
+      await expect(
+        page
+          .locator('.ex-explorer-navigation')
+          .getByRole('button', { name: 'フォルダーを追加', exact: true }),
+      ).toHaveAttribute('aria-label', 'フォルダーを追加')
+      await expect(page.locator('.ex-command-bar')).toBeVisible()
     } finally {
       await closeAndSaveVideo(launched, 'home-ja')
     }
@@ -86,9 +73,7 @@ test.describe('chat and workspace navigation', () => {
       try {
         const { page } = launched
         await expect(page.locator('.tab-bar .tab-item:not(.tab-home)')).toHaveCount(1)
-        await page.getByTestId('shell-show-chat').click()
-        await page.getByTestId('shell-destination-files').click()
-        await page.getByTestId('shell-files-recent').click()
+        await page.getByTestId('shell-destination-recent').click()
         const row = page.locator('.ex-file-row', { hasText: 'external.md' })
         await expect(row).toBeVisible()
         await expect(row.locator('.ex-column-indexed')).toHaveText('—')

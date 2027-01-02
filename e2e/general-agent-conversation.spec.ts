@@ -13,7 +13,7 @@ test('A desktop task can observe, act and observe again with one explicit grant'
 test('DeskDive routes one reviewed task through the harness and omits screen content from history', () =>
   runScenario(true, true))
 
-test('Home opens a Computer Use chat restricted to computer engines', () =>
+test('Agents opens a Computer Use chat restricted to computer engines', () =>
   runScenario(true, false, 'standalone'))
 test('General Agent delegates to a vision specialist with one desktop grant and private results', () =>
   runScenario(true, true, 'vision'))
@@ -206,19 +206,23 @@ async function runScenario(
       ? 'Observe the fixture desktop, act once and check the result.'
       : 'Run the sample echo operation.'
     if (mode === 'standalone' || mode === 'vision') {
+      await page.getByTestId('shell-destination-agents').click()
       if (mode === 'standalone') await page.getByTestId('computer-specialist-card').click()
       else {
         await page
           .locator('.ex-home-agent-cards')
           .getByRole('button', { name: /General agent/i })
           .click()
-        const options = page.getByRole('button', { name: /^(Tools|Task settings)$/ })
-        await options.click()
+        await page.getByRole('button', { name: 'More chat options' }).click()
+        await page.getByRole('menuitem', { name: 'Agent settings' }).click()
         const picker = page.getByLabel('Computer specialist model', { exact: true })
         await expect(picker).toBeVisible()
         await picker.selectOption('eyes')
         await expect(picker).toHaveValue('eyes')
-        await options.click()
+        await page
+          .getByRole('dialog', { name: 'Agent settings' })
+          .getByRole('button', { name: 'Close' })
+          .click()
       }
       await page.getByRole('textbox', { name: 'Message Nawa', exact: true }).fill(prompt)
       await page.getByRole('button', { name: 'Send message', exact: true }).click()

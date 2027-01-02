@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const instances: FakeWindow[] = []
 
 class FakeWindow {
+  readonly webContents = { zoomFactor: 1 }
   destroyed = false
   title: string
   shown: boolean
@@ -500,6 +501,8 @@ describe('dockBandFor', () => {
       width: 100,
       height: 40 + 16,
     })
+    win.webContents.zoomFactor = 1.5
+    expect(detached.dockBandFor(win as never)?.height).toBe(76)
     win.shown = false
     expect(detached.dockBandFor(win as never)).toBeNull()
     expect(detached.dockBandFor(null)).toBeNull()

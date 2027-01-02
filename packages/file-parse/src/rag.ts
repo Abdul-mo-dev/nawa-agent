@@ -15,9 +15,10 @@ import {
   RAG_IMAGE_EXTENSIONS,
   RAG_IMAGE_OCR_NOTICE,
 } from './formats'
-import type { RagDocument } from './rag-types'
+import type { RagDocument, RagBlock } from './rag-types'
 export type { RagBlock, RagDocument } from './rag-types'
 export interface RagOcrOptions {
+  describe?: (image: Uint8Array) => Promise<string>
   pdfPages?: (bytes: Uint8Array, pages: number[]) => Promise<Map<number, string>>
   image?: (bytes: Uint8Array) => Promise<string | null>
 }
@@ -96,7 +97,14 @@ export async function parseFileToRag(path: string, ocr?: RagOcrOptions): Promise
       warnings.push(
         'HTML visual media is not fetched or OCRed; merged table spans may require native inspection.',
       )
-    return { title, format: ext, blocks, warnings, partial }
+    return {
+      title,
+      format: ext,
+      blocks,
+      warnings,
+      partial,
+      ...(!['html', 'htm'].includes(ext) ? { sourceText: text } : {}),
+    }
   }
   if (ext === 'msg') {
     const { messageDocument } = await import('./message')
@@ -145,17 +153,19 @@ export async function parseFileToRag(path: string, ocr?: RagOcrOptions): Promise
     document.format = ext
     if (ocr?.image) {
       const { ocrOfficeMedia } = await import('./rag-media')
-      const recognized = await ocrOfficeMedia(bytes, ocr.image)
+      const recognized = await ocrOfficeMedia(bytes, ocr.image, ocr.describe)
       document.blocks.push(...recognized.blocks)
       document.warnings.push(...recognized.warnings)
       if (recognized.blocks.length) document.partial = true
+      if (recognized.retryExtraction) document.retryExtraction = true
     }
     return document
   }
   if (ext === 'pdf') {
     const { pdfToPages } = await import('./pdf'),
       bytes = await readFile(path),
-      pages = await pdfToPages(bytes)
+      layout = new Map<number, RagBlock[]>(),
+      pages = await pdfToPages(bytes, layout)
     const missing = pages.flatMap((page, i) => (page.trim() ? [] : [i + 1]))
     let recovered = new Map<number, string>(),
       ocrFailure = ''
@@ -169,9 +179,9 @@ export async function parseFileToRag(path: string, ocr?: RagOcrOptions): Promise
     for (const page of missing)
       if (recovered.get(page)?.trim()) pages[page - 1] = recovered.get(page)!.trim()
     const blocks = pages.flatMap((text, i) =>
-      markdownBlocks(text).map((b) => ({
+      (layout.get(i + 1) ?? markdownBlocks(text)).map((b) => ({
         ...b,
-        headings: [],
+        headings: layout.has(i + 1) ? b.headings : [],
         page: i + 1,
         locator: `page ${i + 1}, ${b.locator}`,
       })),
@@ -186,8 +196,14 @@ export async function parseFileToRag(path: string, ocr?: RagOcrOptions): Promise
       format: 'pdf',
       blocks,
       partial: true,
+      ...(unindexed.length || ocrFailure ? { retryExtraction: true } : {}),
       warnings: [
         'PDF indexing uses the text layer and local OCR for pages without extractable text. Complex table layout and visual content may need direct inspection.',
+        ...(layout.size
+          ? [
+              'Column order and aligned rows were inferred from text positions. Verify against the original page.',
+            ]
+          : []),
         ...(recovered.size
           ? [
               `Local OCR recovered text on pages: ${[...recovered.keys()].join(', ')}. Verify recognition against the original image before relying on exact wording.`,
@@ -202,17 +218,49 @@ export async function parseFileToRag(path: string, ocr?: RagOcrOptions): Promise
   }
   if ((RAG_IMAGE_EXTENSIONS as readonly string[]).includes(ext)) {
     if (!ocr?.image) throw new Error('Image OCR is unavailable in this environment.')
-    const text = (await ocr.image(await readFile(path)))?.trim() ?? ''
-    if (!text)
+    const bytes = await readFile(path)
+    const warnings: string[] = []
+    const text =
+      (
+        await ocr.image(bytes).catch((error) => {
+          if (!ocr.describe) throw error
+          warnings.push('Image OCR failed.')
+          return null
+        })
+      )?.trim() ?? ''
+    const blocks = markdownBlocks(text).map((b) => ({ ...b, locator: `image OCR, ${b.locator}` }))
+    let retryExtraction = !text
+    if (text)
+      warnings.push(
+        ocr.describe ? 'Verify OCR text against the original image.' : RAG_IMAGE_OCR_NOTICE,
+      )
+    if (ocr.describe) {
+      try {
+        const caption = await ocr.describe(bytes)
+        blocks.push({
+          kind: 'notes',
+          text: 'AI-generated image description (verify against source): ' + caption,
+          headings: ['Generated description'],
+          locator: 'local vision model',
+        })
+        warnings.push('Check the generated description against the original image.')
+      } catch {
+        retryExtraction = true
+        warnings.push('Local image description failed. Check the vision server and model.')
+      }
+    }
+    if (!blocks.length)
       throw new Error(
-        'Local OCR found no readable text in this image; no file-content vectors were created.',
+        'Local OCR found no readable text in this image; no file-content vectors were created. ' +
+          warnings.join(' '),
       )
     return {
       title,
       format: ext,
-      blocks: markdownBlocks(text).map((b) => ({ ...b, locator: `image OCR, ${b.locator}` })),
+      blocks,
       partial: true,
-      warnings: [RAG_IMAGE_OCR_NOTICE],
+      ...(retryExtraction ? { retryExtraction } : {}),
+      warnings,
     }
   }
   if (ext === 'doc' || ext === 'ppt') {

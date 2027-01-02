@@ -2,6 +2,8 @@
 import type { RagBlock, RagDocument } from '@nawa/file-parse'
 import type { RagSettings } from '../../shared/rag-api'
 import { hashText } from './config'
+import type { EmbeddingProvider } from './embedding'
+import { boundary, suffixLength, topicChange } from './boundaries'
 export interface RagChunk {
   ordinal: number
   text: string
@@ -13,15 +15,20 @@ export interface RagChunk {
     format: string
     charStart?: number
     charEnd?: number
+    parentOrdinal?: number
   }
 }
-const clip = (text: string, length: number): string => Array.from(text).slice(0, length).join('')
+const clip = (text: string, length: number): string =>
+  Array.from(text.slice(0, length * 2))
+    .slice(0, length)
+    .join('')
 function groupKey(block: RagBlock): string {
   return JSON.stringify([
     block.kind,
     block.headings,
     block.page,
     block.sheet,
+    block.table,
     block.slide,
     block.context,
   ])
@@ -37,7 +44,8 @@ export function draftBlocks(doc: RagDocument, targetChars: number): RagBlock[] {
       current &&
       groupKey(current) === groupKey(block) &&
       current.text.length + block.text.length + 2 <= targetChars &&
-      block.kind !== 'outline'
+      !['outline', 'row', 'record'].includes(block.kind) &&
+      !(block.kind === 'paragraph' && topicChange(current.text, block.text))
     ) {
       current.text += '\n\n' + block.text
       current.locator += `; ${block.locator}`
@@ -56,15 +64,69 @@ export async function chunkDocument(
   settings: RagSettings,
   countTokens: (text: string) => Promise<number>,
   signal?: AbortSignal,
+  native?: EmbeddingProvider,
+  previewLimit?: number,
 ): Promise<RagChunk[]> {
   const chunks: RagChunk[] = [],
     blocks = draftBlocks(doc, settings.chunkTokens * 3)
   const title = clip(doc.title, 120)
-  for (const block of blocks) {
+  let overhead: number | undefined
+  for (let index = 0; index < blocks.length; index++) {
+    let block = blocks[index]!
     signal?.throwIfAborted()
-    const header = `File: ${title}\nFormat: ${doc.format}\nLocation: ${clip(block.locator, 160)}\nSection: ${clip(block.headings.join(' > '), 160)}\nType: ${block.kind}${block.context ? `\nContext: ${clip(block.context, 240)}` : ''}\n\n`
-    const prefix = settings.documentPrefix + header
-    const headerTokens = await countTokens(prefix)
+    const prefixFor = (b: RagBlock, limit = 160) =>
+      settings.documentPrefix +
+      `File: ${clip(title, limit)}\nFormat: ${doc.format}\nLocation: ${clip(b.locator, limit)}\nSection: ${clip(b.headings.join(' > '), limit)}\nType: ${b.kind}${b.context ? `\nContext: ${clip(b.context, limit)}` : ''}\n\n`
+    // Only combine consecutive records when the complete batch fits, including its locator.
+    if (block.kind === 'row' && block.rowStart !== undefined) {
+      const first = block
+      let end = index,
+        size = first.text.length
+      while (end + 1 < blocks.length) {
+        const next = blocks[end + 1]!
+        size += next.text.length + 2
+        if (
+          size > settings.chunkTokens * 3 ||
+          next.rowStart !== blocks[end]!.rowEnd! + 1 ||
+          groupKey(first) !== groupKey(next)
+        )
+          break
+        end++
+      }
+      let low = index + 1,
+        high = end,
+        accepted = index
+      while (low <= high) {
+        const mid = Math.floor((low + high) / 2),
+          last = blocks[mid]!
+        const merged = {
+          ...first,
+          text: blocks
+            .slice(index, mid + 1)
+            .map((b) => b.text)
+            .join('\n\n'),
+          rowEnd: last.rowEnd,
+          lineEnd: last.lineEnd,
+          locator: first.locator + ' – ' + last.locator,
+        }
+        if (
+          (await countTokens(prefixFor(merged) + merged.text)) <=
+          Math.min(settings.chunkTokens, settings.maxInputTokens - 8)
+        ) {
+          block = merged
+          accepted = mid
+          low = mid + 1
+        } else high = mid - 1
+      }
+      index = accepted
+    }
+    let prefix = prefixFor(block),
+      headerTokens = await countTokens(prefix)
+    for (const limit of [80, 40, 20, 10]) {
+      if (headerTokens <= Math.min(settings.chunkTokens * 0.65, settings.maxInputTokens - 25)) break
+      prefix = prefixFor(block, limit)
+      headerTokens = await countTokens(prefix)
+    }
     if (headerTokens >= settings.maxInputTokens - 24)
       throw new Error(
         'Structural context/prefix exceeds the embedding input limit. Increase max input tokens or shorten the document prefix.',
@@ -93,14 +155,13 @@ export async function chunkDocument(
       }
       if (!take) throw new Error('Embedding input limit is too small for this document context.')
       if (start + take < chars.length) {
-        const text = textFor(take),
-          minimum = Math.floor(take * 0.6)
-        // Prefer paragraph/line boundaries, then sentence endings. Never split a surrogate pair.
-        const boundaries = [...text.matchAll(/\n\n|\n|[。！？.!?]\s*/g)]
-        const at = boundaries
-          .reverse()
-          .find((m) => Array.from(text.slice(0, m.index! + m[0].length)).length >= minimum)
-        if (at) take = Array.from(text.slice(0, at.index! + at[0].length)).length
+        take = await boundary(
+          chars,
+          start,
+          take,
+          block.kind === 'paragraph' || block.kind === 'notes',
+          native,
+        )
       }
       const text = textFor(take),
         embeddingText = prefix + text
@@ -129,15 +190,52 @@ export async function chunkDocument(
         throw new Error(
           'File exceeds 50,000 chunks. Split it into smaller documents; no partial generation was committed.',
         )
+      if (previewLimit && chunks.length >= previewLimit) return chunks
       if (start + take >= chars.length) break
-      const overlap = Math.min(
-        Math.floor(take / 4),
-        Math.floor((take * settings.overlapTokens) / settings.chunkTokens),
+      overhead ??= await countTokens('')
+      const budget = Math.min(
+        settings.overlapTokens,
+        Math.floor(((await countTokens(text)) - overhead) / 2),
+      )
+      const overlap = await suffixLength(
+        chars.slice(start, start + take),
+        budget,
+        countTokens,
+        overhead,
       )
       start += Math.max(1, take - overlap)
     }
   }
   if (!chunks.length)
     throw new Error('No extractable nonempty text. The file was not marked Embedded.')
+  linkSections(chunks)
   return chunks
+}
+
+/** Parent links reference real cited chunks in the same file generation. */
+function linkSections(chunks: RagChunk[]) {
+  const outlines = new Map<string, number>()
+  const scope = (m: RagChunk['metadata']) =>
+    JSON.stringify([m.sheet, m.slide, m.page, m.format === 'zip' ? m.headings[0] : undefined])
+  for (const c of chunks) {
+    if (c.metadata.kind === 'outline' && !outlines.has(scope(c.metadata)))
+      outlines.set(scope(c.metadata), c.ordinal)
+  }
+  const stack: RagChunk[] = []
+  for (const c of chunks) {
+    const m = c.metadata
+    if (m.kind === 'outline') continue
+    while (stack.length) {
+      const p = stack.at(-1)!.metadata
+      if (scope(p) === scope(m) && p.headings.every((h, i) => h === m.headings[i])) break
+      stack.pop()
+    }
+    const parent = m.kind === 'row' ? outlines.get(scope(m)) : undefined
+    m.parentOrdinal = parent ?? stack.at(-1)?.ordinal
+    if (
+      m.kind === 'paragraph' &&
+      (!stack.length || stack.at(-1)!.metadata.headings.length < m.headings.length)
+    )
+      stack.push(c)
+  }
 }

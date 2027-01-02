@@ -6,8 +6,16 @@ import { PanelDialog } from './PanelDialog'
 import { PanelVisibility, usePanelActivity } from './panel-state'
 import { useSidebarText } from './sidebar-i18n'
 
+export type PreparationMode = 'all' | 'embedding' | 'analysis'
+
+export interface PreparationBatch {
+  folder: string
+  paths: string[]
+  mode: PreparationMode
+  errors: string[]
+}
 export interface SelectedFileActions {
-  prepare(folder: string, paths: readonly string[], mode?: 'all' | 'analysis'): Promise<void>
+  prepare(folder: string, paths: readonly string[], mode?: PreparationMode): Promise<void>
 }
 
 /** The toolbar and context menu share one lock, progress subscription and on-demand details. */
@@ -17,6 +25,7 @@ export function IndexSelectedButton({
   onOpenSettings,
   actionsRef,
   onBusyChange,
+  onBatch,
   onDetailsOpenChange,
   showAction = true,
 }: {
@@ -25,6 +34,7 @@ export function IndexSelectedButton({
   onOpenSettings(): void
   actionsRef?: Ref<SelectedFileActions>
   onBusyChange?(busy: boolean): void
+  onBatch?(batch: PreparationBatch): void
   onDetailsOpenChange?(open: boolean): void
   showAction?: boolean
 }) {
@@ -105,7 +115,7 @@ export function IndexSelectedButton({
   const prepare = async (
     requestedFolder: string,
     requestedPaths: readonly string[],
-    mode: 'all' | 'analysis' = 'all',
+    mode: PreparationMode = 'all',
   ) => {
     const requested = [...new Map(requestedPaths.map((path) => [pathKey(path), path])).values()]
     if (
@@ -121,6 +131,8 @@ export function IndexSelectedButton({
     working.current = true
     setSubmitting(true)
     setErrors([])
+    const batch = { folder: requestedFolder, paths: requested, mode, errors: [] }
+    onBatch?.(batch)
     const embed = async () => {
       const searchable = requested.filter((path) => fileCapabilities(path).search)
       if (!searchable.length) return
@@ -130,8 +142,8 @@ export function IndexSelectedButton({
     const tables = requested.filter((path) => fileCapabilities(path).analysis)
     try {
       const results = await Promise.allSettled([
-        mode === 'all' ? embed() : Promise.resolve(),
-        tables.length
+        mode === 'analysis' ? Promise.resolve() : embed(),
+        mode !== 'embedding' && tables.length
           ? window.nawaAnalytics.prepareSelected(requestedFolder, tables)
           : Promise.resolve(),
       ])
@@ -145,6 +157,9 @@ export function IndexSelectedButton({
           const data = result.value as Awaited<
             ReturnType<typeof window.nawaAnalytics.prepareSelected>
           >
+          for (const issue of data.issues ?? []) {
+            if (issue.kind === 'refresh') problems.push(issue.reason)
+          }
           if (data.failedFiles || data.blockedTables)
             problems.push(
               s(
@@ -155,6 +170,7 @@ export function IndexSelectedButton({
       }
       if (alive.current) {
         setErrors(problems)
+        if (problems.length) onBatch?.({ ...batch, errors: problems })
       }
     } finally {
       working.current = false

@@ -56,7 +56,7 @@ test('Japanese, Arabic and English previews mirror chat placement and fit a narr
       if (win.isMaximized()) win.unmaximize()
       win.setContentSize(960, 680)
     })
-    await page.getByTestId('shell-destination-files').click()
+    await page.getByTestId('shell-destination-recent').click()
     const showChat = page.getByRole('button', { name: 'File chat', exact: true })
     await expect(showChat).toBeVisible()
     await expect(draft).toBeHidden()
@@ -70,7 +70,7 @@ test('Japanese, Arabic and English previews mirror chat placement and fit a narr
     await page.getByRole('button', { name: 'Hide assistant', exact: true }).click()
     await expect(showChat).toBeFocused()
     await showChat.click()
-    await page.getByTestId('shell-destination-files').click()
+    await page.getByTestId('shell-destination-recent').click()
     await expect(draft).toBeVisible()
     await expect(draft).toHaveValue('Keep this draft beside the preview')
     await page.evaluate(() => window.aiOffice.setTheme('dark'))
@@ -98,6 +98,7 @@ test('preview tabs bind email and image chat to the displayed file and retain se
   await writeFile(first, email('FIRST_MESSAGE_1'))
   await writeFile(second, email('SECOND_MESSAGE_2'))
   await copyFile(resolve('test-files/extended-formats/sample.png'), image)
+  const efforts: (string | undefined)[] = []
   let imageInputs = 0
   let ocrReads = 0
   const readPaths: string[] = []
@@ -105,6 +106,7 @@ test('preview tabs bind email and image chat to the displayed file and retain se
     let raw = ''
     for await (const chunk of request) raw += chunk
     const body = JSON.parse(raw)
+    efforts.push(body.reasoning_effort)
     const messages = body.messages as {
       role: string
       content?: string | { type: string; text?: string; image_url?: { url: string } }[]
@@ -138,6 +140,7 @@ test('preview tabs bind email and image chat to the displayed file and retain se
     const delta = call
       ? {
           role: 'assistant',
+          content: '<think>private-preview-tool</think>',
           tool_calls: [
             {
               index: 0,
@@ -147,7 +150,7 @@ test('preview tabs bind email and image chat to the displayed file and retain se
             },
           ],
         }
-      : { role: 'assistant', content: answer }
+      : { role: 'assistant', content: '<think>private-preview-answer</think>' + answer }
     response.writeHead(200, { 'Content-Type': 'text/event-stream' })
     response.write(
       `data: ${JSON.stringify({ id: 'preview-test', choices: [{ index: 0, delta, finish_reason: null }] })}\n\n`,
@@ -172,7 +175,19 @@ test('preview tabs bind email and image chat to the displayed file and retain se
             id: 'preview-test',
             name: 'Preview test',
             provider: 'custom',
-            config: { baseUrl, model: 'preview-test', apiKey: 'test', policy: { vision: true } },
+            config: {
+              baseUrl,
+              model: 'preview-test',
+              apiKey: 'test',
+              policy: {
+                vision: true,
+                reasoning: {
+                  protocol: 'openai-effort',
+                  levels: ['low', 'high'],
+                  defaultLevel: 'default',
+                },
+              },
+            },
           },
           {
             id: 'preview-text',
@@ -192,10 +207,28 @@ test('preview tabs bind email and image chat to the displayed file and retain se
     }
     const ask = async (answer: string, model = 'preview-test') => {
       const assistant = page.locator('.preview-assistant')
-      await assistant.getByRole('combobox', { name: 'Chat model', exact: true }).selectOption(model)
+      const picker = assistant.getByRole('button', { name: 'Chat model', exact: true })
+      await picker.click()
+      await assistant
+        .getByRole('menuitemradio', {
+          name: model === 'preview-test' ? 'Preview test' : 'Text preview test',
+          exact: true,
+        })
+        .click()
+      if (model === 'preview-test') {
+        await expect(assistant.getByText('Reasoning effort', { exact: true })).toBeVisible()
+        await assistant.getByRole('menuitemradio', { name: 'High', exact: true }).click()
+        await expect(picker).toContainText('High')
+      }
+      const start = efforts.length
       await assistant.locator('textarea').fill('What is in this open file?')
       await assistant.getByRole('button', { name: 'Send', exact: true }).click()
       await expect(assistant.getByRole('log')).toContainText(answer, { timeout: 30000 })
+      await expect(assistant.getByRole('log')).not.toContainText('private-preview-')
+      expect(efforts.length).toBeGreaterThan(start)
+      expect(new Set(efforts.slice(start))).toEqual(
+        new Set([model === 'preview-test' ? 'high' : undefined]),
+      )
     }
     await open(first)
     const source = page.locator('.file-preview-message'),
@@ -205,10 +238,14 @@ test('preview tabs bind email and image chat to the displayed file and retain se
     await expect(assistant.locator('.nawa-chat-header .nawa-chat-history')).toBeVisible()
     await expect(assistant.locator('.nawa-chat-header .nawa-chat-conversation')).toHaveCount(0)
     await expect(assistant.locator('.nawa-chat-header .nawa-chat-brand')).toHaveCount(0)
-    await expect(assistant.locator('.ai-input-inline')).toBeVisible()
-    const contextButton = assistant.locator('.chat-source-menu-button')
+    await expect(assistant.locator('.ai-input-box .ai-send-btn')).toBeVisible()
+    await expect(assistant.locator('textarea')).toHaveCSS('min-height', '38px')
+    expect(
+      Math.abs((await assistant.locator('.ai-input-box').boundingBox())!.height - 60),
+    ).toBeLessThanOrEqual(1)
+    const contextButton = assistant.locator('.nawa-composer-toolbar .nawa-composer-add')
     await contextButton.click()
-    const contextMenu = page.getByRole('region', { name: 'Source details', exact: true })
+    const contextMenu = page.getByRole('region', { name: 'Add context', exact: true })
     await expect(contextMenu).toBeVisible()
     await expect(contextMenu.locator('.chat-source-status-file strong')).toHaveAttribute(
       'title',

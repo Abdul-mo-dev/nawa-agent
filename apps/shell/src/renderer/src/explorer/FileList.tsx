@@ -3,6 +3,7 @@ import type { KeyboardEvent, MouseEvent } from 'react'
 import type { Item, Preferences, SortKey } from './model'
 import { isWithin, sizeLabel } from './model'
 import type { FolderRoot } from '../../../shared/home-api'
+import { readiness } from './readiness'
 import { RagBadge, useRagStatuses } from '../rag/RagStatus'
 import { AnalyticsBadge, useAnalyticsStatuses } from '../analytics/AnalyticsStatus'
 import { DocumentIcon, FolderGlyph, Icon } from './Icons'
@@ -13,6 +14,12 @@ interface Props {
   decorate?: boolean
   roots: readonly FolderRoot[]
   selected: Set<string>
+  highlighted?: ReadonlySet<string>
+  onHighlight?: (
+    path: string,
+    options: { toggle?: boolean; range?: boolean; additive?: boolean },
+  ) => void
+  onHighlightAll?: () => void
   mixed?: ReadonlySet<string>
   selecting?: ReadonlySet<string>
   cutPaths: Set<string>
@@ -36,6 +43,9 @@ export function FileList({
   decorate = false,
   roots,
   selected,
+  highlighted = selected,
+  onHighlight,
+  onHighlightAll,
   mixed,
   selecting,
   cutPaths,
@@ -93,6 +103,34 @@ export function FileList({
     error: analyticsStatusError,
     progress: analyticsProgress,
   } = useAnalyticsStatuses(statusFiles)
+  const agentStatus = (item: Item) => {
+    if (!statusPaths.has(item.path)) return null
+    const state =
+      ragStatusError || analyticsStatusError
+        ? 'prepFailed'
+        : readiness(
+            item.path,
+            ragStatuses[item.path],
+            analyticsStatuses[item.path],
+            ragProgress,
+            analyticsProgress,
+          ).state
+    if (state === 'notPrepared') return null
+    return (
+      <span
+        className="ex-ready"
+        data-ready={state}
+        title={t(state) + ' · ' + t('readinessHelp')}
+        aria-label={t(state)}
+      >
+        <Icon
+          name={state === 'agentReady' ? 'check' : state === 'preparing' ? 'refresh' : 'info'}
+          size={13}
+        />
+        <span>{t(state)}</span>
+      </span>
+    )
+  }
   useEffect(() => {
     const el = scroll.current
     if (!el) return
@@ -131,7 +169,7 @@ export function FileList({
       el.scrollTop = y + rowHeight - el.clientHeight
   }
   const keyboard = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.target instanceof HTMLInputElement) return
+    if (e.target instanceof HTMLInputElement || e.altKey) return
     const rtl = getComputedStyle(e.currentTarget).direction === 'rtl'
     const ctrl = e.ctrlKey || e.metaKey
     const index = Math.max(
@@ -158,7 +196,7 @@ export function FileList({
       )
     else if (e.key === 'Enter' && items[index]) onOpen(items[index])
     else if (e.key === ' ' && items[index]) onSelect(items[index].path, { toggle: true })
-    else if (ctrl && e.key.toLowerCase() === 'a') onSelectAll()
+    else if (ctrl && e.key.toLowerCase() === 'a') (onHighlightAll ?? onSelectAll)()
     else if (e.key === 'F2') onRename()
     else if (e.key === 'Delete') onDelete()
     else if (!ctrl && !e.altKey && e.key.length === 1 && e.key !== ' ') {
@@ -175,7 +213,9 @@ export function FileList({
     if (next !== undefined && items[next]) {
       setFocused(items[next].path)
       bringIntoView(next)
-      if (e.shiftKey) onSelect(items[next].path, { range: true, additive: ctrl })
+      if (onHighlight && (e.shiftKey || !ctrl))
+        onHighlight(items[next].path, { range: e.shiftKey, additive: ctrl })
+      else if (e.shiftKey) onSelect(items[next].path, { range: true, additive: ctrl })
     }
   }
   const date = (ms: number) =>
@@ -202,6 +242,7 @@ export function FileList({
       aria-rowcount={items.length + (tile ? 0 : 1)}
       aria-colcount={tile ? 2 : 7}
       aria-multiselectable="true"
+      aria-description={t('fileInteractionHint')}
       tabIndex={0}
       aria-activedescendant={visibleFocused >= 0 ? `ex-item-${first + visibleFocused}` : undefined}
       onKeyDown={keyboard}
@@ -211,6 +252,7 @@ export function FileList({
           <span className="ex-check-cell" role="columnheader">
             <input
               type="checkbox"
+              title={t('selectVisible')}
               aria-label={t('selectVisible')}
               checked={items.length > 0 && items.every((item) => selected.has(item.path))}
               ref={(el) => {
@@ -281,23 +323,31 @@ export function FileList({
               role="row"
               id={`ex-item-${first + offset}`}
               aria-rowindex={first + offset + (tile ? 1 : 2)}
-              aria-selected={selected.has(item.path)}
+              aria-selected={highlighted.has(item.path)}
               key={item.path}
               data-path={item.path}
-              className={`${tile ? 'ex-tile' : 'ex-file-row ex-row-layout'}${selected.has(item.path) ? ' is-selected' : ''}${focused === item.path ? ' is-focused' : ''}${cutPaths.has(item.path) ? ' is-cut' : ''}`}
+              className={`${tile ? 'ex-tile' : 'ex-file-row ex-row-layout'}${highlighted.has(item.path) ? ' is-selected' : ''}${focused === item.path ? ' is-focused' : ''}${cutPaths.has(item.path) ? ' is-cut' : ''}`}
               style={{ height: tile ? 178 : rowHeight }}
               title={`${item.name}\n${item.path}`}
               onClick={(e) => {
                 if (e.detail > 1) return
                 setFocused(item.path)
                 host.current?.focus({ preventScroll: true })
-                if (e.ctrlKey || e.metaKey || e.shiftKey)
-                  onSelect(item.path, {
-                    toggle: e.ctrlKey || e.metaKey,
-                    range: e.shiftKey,
-                    additive: e.ctrlKey || e.metaKey,
-                  })
-                else onOpen(item)
+                const ctrl = e.ctrlKey || e.metaKey
+                ;(onHighlight ?? onSelect)(item.path, {
+                  toggle: ctrl,
+                  range: e.shiftKey,
+                  additive: ctrl,
+                })
+              }}
+              onDoubleClick={(e) => {
+                if (
+                  !(e.target instanceof HTMLInputElement) &&
+                  !e.ctrlKey &&
+                  !e.metaKey &&
+                  !e.shiftKey
+                )
+                  onOpen(item)
               }}
               onContextMenu={(e) => {
                 setFocused(item.path)
@@ -308,6 +358,7 @@ export function FileList({
                 <input
                   type="checkbox"
                   tabIndex={-1}
+                  title={t('checked')}
                   aria-label={`${t('checked')}: ${item.name}`}
                   checked={selected.has(item.path)}
                   aria-busy={selecting?.has(item.path) || undefined}
@@ -316,6 +367,7 @@ export function FileList({
                       element.indeterminate = !!mixed?.has(item.path) || !!selecting?.has(item.path)
                   }}
                   onClick={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => e.stopPropagation()}
                   onChange={() => {
                     setFocused(item.path)
                     onSelect(item.path, { toggle: true })
@@ -333,6 +385,7 @@ export function FileList({
                 <span className="ex-file-label" dir="auto">
                   {item.name}
                 </span>
+                {agentStatus(item)}
                 {tile && statusPaths.has(item.path) && (
                   <RagBadge
                     path={item.path}

@@ -138,7 +138,11 @@ it('lets an action menu hand focus to its destination and closes on Tab', () => 
   expect(document.activeElement).toBe(destination)
   expect(trigger.getAttribute('aria-expanded')).toBe('false')
   act(() => trigger.click())
-  act(() => action.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })))
+  act(() =>
+    host
+      .querySelector<HTMLButtonElement>('[role="menuitem"]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })),
+  )
   expect(trigger.getAttribute('aria-expanded')).toBe('false')
   destination.remove()
 })

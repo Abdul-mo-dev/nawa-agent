@@ -774,9 +774,9 @@ export interface SplitPdfRequest {
 }
 
 export type SplitPdfResult =
-  | { ok: true; savedDir: string; count: number }
+  | { ok: true; savedDir: string; count: number; completed?: string[] }
   | { ok: true; canceled: true }
-  | { ok: false; error: string }
+  | { ok: false; error: string; completed?: string[]; savedDir?: string }
 
 /** Merge the current file with other PDFs into a new file: main shows a multi-file picker then a save dialog */
 export interface MergePdfRequest {

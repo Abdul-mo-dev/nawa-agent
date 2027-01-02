@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -51,14 +52,15 @@ describe('atomicWriteFile', () => {
     expect(readdirSync(dir)).toEqual(['a.docx'])
   })
 
-  it('falls back to an in-place write when the rename stays locked', async () => {
+  it('preserves both versions when the rename stays locked', async () => {
     dir = mkdtempSync(join(tmpdir(), 'aw-'))
     const target = join(dir, 'a.docx')
     writeFileSync(target, 'old')
     for (let i = 0; i < 5; i++) vi.mocked(rename).mockRejectedValueOnce(epermError())
-    await atomicWriteFile(target, Buffer.from('new'))
-    expect(readFileSync(target, 'utf-8')).toBe('new')
-    expect(readdirSync(dir)).toEqual(['a.docx'])
+    await expect(atomicWriteFile(target, Buffer.from('new'))).rejects.toThrow('Recovery copy')
+    expect(readFileSync(target, 'utf-8')).toBe('old')
+    const rescue = readdirSync(dir).find(file => file.endsWith('.tmp'))!
+    expect(readFileSync(join(dir, rescue), 'utf8')).toBe('new')
   })
 })
 

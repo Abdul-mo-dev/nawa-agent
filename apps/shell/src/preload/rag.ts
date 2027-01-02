@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { RAG_CHANNEL, RAG_CHANGED, type RagApi } from '../shared/rag-api'
 const api: RagApi = {
+  preview: (folder, path) => ipcRenderer.invoke(RAG_CHANNEL, 'preview', folder, path),
   settings: () => ipcRenderer.invoke(RAG_CHANNEL, 'settings'),
   save: (settings, key) => ipcRenderer.invoke(RAG_CHANNEL, 'save', settings, key),
   test: (settings, key) => ipcRenderer.invoke(RAG_CHANNEL, 'test', settings, key),

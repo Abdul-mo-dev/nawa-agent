@@ -355,6 +355,8 @@ interface RibbonProps {
   onDeleteComment: () => void
   onDeleteAllComments: (resolvedOnly: boolean) => void
   onGotoComment: (dir: 1 | -1) => void
+  trackAiChanges?: boolean
+  onTrackAiChanges?: (on: boolean) => void
   trackChanges: boolean
   onTrackChanges: (on: boolean) => void
   /** native check-as-you-type spellcheck (red squiggle) */
@@ -801,6 +803,8 @@ function RibbonInner({
   onDeleteComment,
   onDeleteAllComments,
   onGotoComment,
+  trackAiChanges,
+  onTrackAiChanges,
   trackChanges,
   onTrackChanges,
   spellcheck,
@@ -4199,6 +4203,8 @@ function RibbonInner({
             onDeleteComment={onDeleteComment}
             onDeleteAllComments={onDeleteAllComments}
             onGotoComment={onGotoComment}
+            trackAiChanges={trackAiChanges}
+            onTrackAiChanges={onTrackAiChanges}
             trackChanges={trackChanges}
             onTrackChanges={onTrackChanges}
             spellcheck={spellcheck}

@@ -1,6 +1,7 @@
 import type { en } from './en'
 
 export const ja = {
+  debugExport: 'チャット全体を出力（デバッグ用 JSON）',
   workspace: 'ワークスペース',
   workspaceAgent: 'ワークスペースエージェント',
   agent: '汎用エージェント',

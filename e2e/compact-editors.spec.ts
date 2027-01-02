@@ -27,7 +27,7 @@ for (const [kind, appId, lang] of [
         editor.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)
       await expect(draft).toBeVisible({ timeout: 30000 })
       await draft.fill('Keep this draft across resizes')
-      await page.getByTestId('shell-destination-files').click()
+      await page.getByTestId('shell-destination-recent').click()
       await main.evaluate((win) => win.setContentSize(960, 680))
       await expect(rail).toBeVisible()
       await expect.poll(fits).toBe(true)
@@ -67,7 +67,7 @@ for (const [kind, appId, lang] of [
       await rail.click()
       await main.evaluate((win) => win.setContentSize(960, 680))
       await expect(rail).toBeVisible()
-      await page.getByTestId('shell-destination-files').click()
+      await page.getByTestId('shell-destination-recent').click()
       await expect(draft).toBeVisible()
       await expect(draft).toHaveValue('Keep this draft across resizes')
     } finally {

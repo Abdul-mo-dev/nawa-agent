@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseFileToRag, parseFileToText } from '../src/index'
 import { pdfToText } from '../src/pdf'
+import { layoutBlocks } from '../src/pdf-layout'
 import { buildPdfFixture, writeFixture } from './helpers/fixtures'
 
 describe('parseFileToText: pdf', () => {
@@ -53,6 +54,29 @@ describe('parseFileToText: pdf', () => {
 })
 
 describe('pdfToText: item spacing', () => {
+  it('orders stable columns independently and preserves aligned numeric rows', () => {
+    const lines = (right: string[]) =>
+      right
+        .flatMap((value, i) =>
+          ['Left ' + i, value].map((str, j) => ({
+            str,
+            dir: 'ltr',
+            height: 10,
+            width: 50,
+            transform: [10, 0, 0, 10, 20 + j * 120, 100 - i * 14],
+          })),
+        )
+        .reverse()
+    const columns = layoutBlocks(lines(['North', 'South', 'East']))!
+    expect(columns.map((b) => b.text)).toEqual(['Left 0\nLeft 1\nLeft 2', 'North\nSouth\nEast'])
+    const rows = layoutBlocks(lines(['Revenue', '120', '240']))!
+    expect(rows[2]).toMatchObject({
+      kind: 'row',
+      text: 'Left 2 | 240',
+      context: 'Possible headers: Left 0 | Revenue',
+    })
+    expect(layoutBlocks(lines(['a', 'b']))).toBeUndefined()
+  })
   const fixtureWithStream = (stream: string): Uint8Array => {
     const placeholder = 'BT /F1 24 Tf 72 720 Td (PLACEHOLDER) Tj ET'
     const src = new TextDecoder().decode(buildPdfFixture('PLACEHOLDER'))

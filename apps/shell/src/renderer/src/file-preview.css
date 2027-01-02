@@ -204,21 +204,11 @@ html[data-ai-panel-side='right'] .file-preview-ai {
 .preview-assistant .ws-chat-composer {
   flex-shrink: 0;
   min-inline-size: 0;
-  padding: 10px;
+  padding: 8px;
 }
 .preview-assistant-notice {
   padding: 8px 12px;
   font-size: 12px;
   color: var(--text-muted);
   overflow-wrap: anywhere;
-}
-.preview-assistant .nawa-chat-model-control {
-  min-width: 0;
-  max-width: 100%;
-  flex: 1;
-}
-.preview-assistant .nawa-chat-model-control select {
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
 }

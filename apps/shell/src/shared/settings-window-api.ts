@@ -1,10 +1,13 @@
 export const SETTINGS_SECTIONS = [
   'general',
-  'connections',
+  'appearance',
   'aiModel',
   'aiMedia',
+  'chat',
   'knowledge',
+  'connections',
   'integrations',
+  'privacy',
   'about',
 ] as const
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]

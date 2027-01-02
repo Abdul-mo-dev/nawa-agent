@@ -553,6 +553,6 @@ it('shows analytical file failures and unresolved table decisions with recovery 
     'Select a formula policy before analysis.',
   )
   expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(
-    'Review table data in More actions',
+    'Review table data in Sources',
   )
 })

@@ -103,19 +103,28 @@ export async function streamDesktopAi(
   }
   try {
     let stopReason: string | undefined
-    await streamForProvider(provider, config, system, messages, tools, maxTokens, {
-      ...(request.sessionId ? { sessionId: request.sessionId } : {}),
-      signal: signal,
-      onDelta: (text) => send({ requestId, type: 'delta', text }),
-      onReasoningDelta: (text) => send({ requestId, type: 'reasoning', text }),
-      onProviderState: (providerState) =>
-        send({ requestId, type: 'provider-state', providerState }),
-      onToolCall: (toolCall) => send({ requestId, type: 'tool-call', toolCall }),
-      onActivity: ping,
-      onStopReason: (reason) => {
-        stopReason = reason
+    await streamForProvider(
+      provider,
+      config,
+      system,
+      messages,
+      tools,
+      maxTokens,
+      {
+        ...(request.sessionId ? { sessionId: request.sessionId } : {}),
+        signal: signal,
+        onDelta: (text) => send({ requestId, type: 'delta', text }),
+        onReasoningDelta: (text) => send({ requestId, type: 'reasoning', text }),
+        onProviderState: (providerState) =>
+          send({ requestId, type: 'provider-state', providerState }),
+        onToolCall: (toolCall) => send({ requestId, type: 'tool-call', toolCall }),
+        onActivity: ping,
+        onStopReason: (reason) => {
+          stopReason = reason
+        },
       },
-    })
+      trustedSettings ? trustedSettings.selectedReasoning : request.settings?.selectedReasoning,
+    )
     send({ requestId, type: 'done', stopReason })
   } catch (err) {
     if (signal.aborted) {

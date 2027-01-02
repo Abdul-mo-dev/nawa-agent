@@ -104,7 +104,12 @@ describe('AiPanel new chat attachments', () => {
         await flush()
         await flush()
         // Stage a file through the attach button.
-        const attach = container.querySelector<HTMLButtonElement>('.ai-attach-btn')
+        act(() =>
+          container
+            .querySelector<HTMLButtonElement>('.nawa-chat-header-controls .nawa-composer-add')!
+            .click(),
+        )
+        const attach = container.querySelector<HTMLButtonElement>('.nawa-context-actions > button')
         expect(attach).not.toBeNull()
         await act(async () => {
           attach!.click()

@@ -1,3 +1,4 @@
+import type { AiReasoningSelection } from '@nawa/ai-provider/browser'
 import type { Lang } from '@nawa/i18n'
 import type { DirectoryInteractionReply } from '@nawa/agent-core'
 import type { ConversationRecord, HistoryScope } from './conversation-api'
@@ -19,6 +20,7 @@ export interface WorkspaceRunStart {
   draftRevision?: number
   scope: HistoryScope
   language: Lang
+  reasoning?: AiReasoningSelection
   preparation?: PrepareSelection
   options?: PendingSend
 }

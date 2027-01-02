@@ -4,6 +4,8 @@ import {
   copyFile,
   lstat,
   mkdir,
+  mkdtemp,
+  rmdir,
   open,
   readdir,
   realpath,
@@ -130,10 +132,92 @@ export async function publishFile(
           throw new Error('The destination already exists. Choose a different name.', { cause })
         throw cause
       }
-      await unlink(temporary)
+      // The destination is committed. Temporary-link cleanup is retried in finally.
+      await unlink(temporary).catch(() => undefined)
     }
   } finally {
     await rm(temporary, { force: true }).catch(() => undefined)
+  }
+}
+
+/** Stage privately. Never recursively remove a published tree or an unreviewed source child. */
+export async function transferVerified(
+  source: string,
+  target: string,
+  move: boolean,
+  check: (path: string, size: number) => Promise<void> = async () => {},
+  cancelled: () => boolean = () => false,
+): Promise<string | undefined> {
+  const checkActive = () => {
+    if (cancelled()) throw new Error('Transfer cancelled.')
+  }
+  checkActive()
+  if (within(source, target)) throw new Error('Cannot transfer into the source.')
+  const stage = await mkdtemp(join(dirname(target), '.nawa-transfer-'))
+  const payload = join(stage, 'payload')
+  const entries: { from: string; relativePath: string; id: string; hash?: string }[] = []
+  const identity = (s: Awaited<ReturnType<typeof lstat>>) => [s.dev, s.ino, s.birthtimeMs].join('/')
+  const visit = async (from: string, relativePath: string) => {
+    checkActive()
+    const s = await lstat(from)
+    if (s.isSymbolicLink() || (!s.isFile() && !s.isDirectory()))
+      throw new Error('Linked or special entries cannot be transferred.')
+    await check(from, s.isFile() ? s.size : 0)
+    const out = join(payload, relativePath)
+    const id = identity(s)
+    if (s.isDirectory()) {
+      await mkdir(out)
+      entries.push({ from, relativePath, id })
+      for (const name of await readdir(from))
+        await visit(join(from, name), join(relativePath, name))
+    } else {
+      const hash = await hashFile(from)
+      await copyFile(from, out, constants.COPYFILE_EXCL)
+      if ((await hashFile(out)) !== hash) throw new Error('Copy verification failed.')
+      entries.push({ from, relativePath, id, hash })
+    }
+  }
+  const verify = async (entry: (typeof entries)[number]) => {
+    checkActive()
+    const s = await lstat(entry.from)
+    if (
+      s.isSymbolicLink() ||
+      identity(s) !== entry.id ||
+      (entry.hash ? (await hashFile(entry.from)) !== entry.hash : !s.isDirectory())
+    )
+      throw new Error('The source changed during transfer.')
+  }
+  try {
+    await visit(source, '')
+    for (const entry of entries) await verify(entry)
+    if (await exists(target)) throw new Error('Destination already exists.')
+    checkActive()
+    if (entries[0]!.hash) {
+      await link(payload, target)
+    } else {
+      await rename(payload, target)
+    }
+    if (!move) return
+    try {
+      if (entries[0]!.hash) await unlink(payload)
+      for (const entry of entries.reverse()) {
+        await verify(entry)
+        const published = join(target, entry.relativePath)
+        if (entry.hash) {
+          if ((await hashFile(published)) !== entry.hash) throw new Error('Destination changed.')
+          checkActive()
+          await unlink(entry.from)
+        } else {
+          if (!(await lstat(published)).isDirectory()) throw new Error('Destination changed.')
+          checkActive()
+          await rmdir(entry.from)
+        }
+      }
+    } catch (cause) {
+      return `Copy published at ${target}. Source removal incomplete. Review both paths. ${String(cause)}`
+    }
+  } finally {
+    await rm(stage, { recursive: true, force: true }).catch(() => undefined)
   }
 }
 
@@ -167,46 +251,28 @@ export async function copyWorkspacePaths(
         throw new Error('A folder cannot be copied into itself or its descendants.')
       const ext = stat.isDirectory() ? '' : extname(source),
         stem = basename(source, ext)
-      // Reserve atomically, including on case-insensitive Windows filesystems.
+      // Pick a candidate, then check again when publishing the staged copy.
       for (let number = 0; number < 10000; number++) {
         const candidate = join(
           destination,
           number ? `${stem} - Copy${number > 1 ? ` (${number})` : ''}${ext}` : basename(source),
         )
-        try {
-          if (stat.isDirectory()) await mkdir(candidate)
-          else {
-            const reservation = await open(candidate, 'wx')
-            await reservation.close()
-          }
-          target = candidate
-          break
-        } catch (cause) {
-          if ((cause as NodeJS.ErrnoException).code !== 'EEXIST') throw cause
-        }
+        if (await exists(candidate)) continue
+        target = candidate
+        break
       }
       if (!target) throw new Error('Could not reserve a unique copy name.')
-      const visit = async (from: string, to: string, reserved = false): Promise<void> => {
+      await transferVerified(source, target, false, async (from, size) => {
         if (++count > 20000 || Date.now() - started > 120000)
           throw new Error('Copy limit reached. Copy a smaller selection.')
         await authorizePath(roots, from)
-        await authorizePath(roots, dirname(to))
-        const info = await lstat(from)
-        if (info.isDirectory()) {
-          if (!reserved) await mkdir(to)
-          for (const entry of await readdir(from)) await visit(join(from, entry), join(to, entry))
-        } else {
-          bytes += info.size
-          if (bytes > 2 * 1024 * 1024 * 1024)
-            throw new Error('Copy exceeds the 2 GiB per-operation limit.')
-          // A reserved root is owned by this call; nested files must not exist.
-          await copyFile(from, to, reserved ? 0 : constants.COPYFILE_EXCL)
-        }
-      }
-      await visit(source, target, true)
+        await authorizePath(roots, destination)
+        bytes += size
+        if (bytes > 2 * 1024 * 1024 * 1024)
+          throw new Error('Copy exceeds the 2 GiB per-operation limit.')
+      })
       copied.push({ from: source, to: target })
     } catch (cause) {
-      if (target) await rm(target, { recursive: true, force: true }).catch(() => undefined)
       failed.push({
         path: String(source),
         error: cause instanceof Error ? cause.message : String(cause),

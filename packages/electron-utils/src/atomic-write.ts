@@ -64,12 +64,21 @@ function syncFileBestEffortSync(path: string): void {
   }
 }
 
-/**
- * Same-dir temp file, best-effort fsync, then rename. Rename-over-existing fails
- * transiently on Windows (Defender/indexer locks: retry) and permanently on some
- * network mounts (gvfs SMB refuses with EEXIST, upstream issue #1877); either way the
- * save falls back to an in-place write rather than failing.
- */
+/** Preserve the original and the staged rescue copy when a mount refuses replacement. */
+async function publish(tmp: string, target: string): Promise<void> {
+  try {
+    await renameWithRetry(tmp, target)
+  } catch (cause) {
+    throw Object.assign(
+      new Error(
+        `Cannot replace ${target} (${errorCode(cause)}). Retry or use Save As. Recovery copy: ${tmp}`,
+        { cause },
+      ),
+      { code: errorCode(cause), recoveryPath: tmp },
+    )
+  }
+}
+
 export async function atomicWriteFile(filePath: string, data: Buffer): Promise<void> {
   const tmp = tempPathBeside(filePath)
   try {
@@ -79,16 +88,7 @@ export async function atomicWriteFile(filePath: string, data: Buffer): Promise<v
     await unlink(tmp).catch(() => {})
     throw error
   }
-  try {
-    await renameWithRetry(tmp, filePath)
-    return
-  } catch {
-    // fall through to the in-place write
-  }
-  // Keep the completed temp until the fallback lands: if that write fails
-  // or the process dies, the new bytes still exist somewhere on disk.
-  await writeFile(filePath, data)
-  await unlink(tmp).catch(() => {})
+  await publish(tmp, filePath)
 }
 
 async function renameWithRetry(tmp: string, filePath: string): Promise<void> {
@@ -113,20 +113,12 @@ export async function atomicCopyFile(source: string, filePath: string): Promise<
     await unlink(tmp).catch(() => {})
     throw error
   }
-  try {
-    await renameWithRetry(tmp, filePath)
-    return
-  } catch {
-    // fall through to the in-place write
-  }
-  // Keep the completed temp until the fallback lands, as atomicWriteFile does.
-  await copyFile(source, filePath)
-  await unlink(tmp).catch(() => {})
+  await publish(tmp, filePath)
 }
 
 /**
  * Atomic replacement for small userData JSON state files (recents, stars, AI
- * settings). Same retry + in-place fallback as atomicWriteFile; the retry
+ * settings). Rename retries are synchronous. The retry
  * sleeps block the caller, which is acceptable for a few KB under a transient
  * Windows lock.
  */
@@ -154,11 +146,6 @@ export function writeJsonAtomic(filePath: string, value: unknown): void {
       }
     }
   } catch (error) {
-    if (isRetryableRename(error)) {
-      writeFileSync(filePath, json, 'utf8')
-      removeTemp()
-      return
-    }
     removeTemp()
     throw error
   }

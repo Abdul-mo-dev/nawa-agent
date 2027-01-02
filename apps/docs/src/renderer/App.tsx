@@ -1016,6 +1016,9 @@ export function App() {
   const [themeColors, setThemeColors] = useState<ThemeColors | null>(null)
   const [themeColorsDirty, setThemeColorsDirty] = useState(false)
   const [commentComposing, setCommentComposing] = useState(false)
+  const [trackAiChanges, setTrackAiChanges] = useState(
+    () => localStorage.getItem('ai-docs-track-changes') === '1',
+  )
   const [trackChanges, setTrackChanges] = useState(false)
   // only the document toggle (ribbon / status bar / shortcut) maps to w:trackRevisions
   const [trackRevisionsDirty, setTrackRevisionsDirty] = useState(false)
@@ -7282,6 +7285,11 @@ export function App() {
         resolvedCommentCount={comments.filter((c) => !c.parentId && c.done === true).length}
         commentAtCaret={commentThreadAtCaretImpl(reviewCtxRef.current) !== null}
         canComment={!editor.state.selection.empty || wordRangeAtCaret(editor) !== null}
+        trackAiChanges={trackAiChanges}
+        onTrackAiChanges={(next) => {
+          setTrackAiChanges(next)
+          localStorage.setItem('ai-docs-track-changes', next ? '1' : '0')
+        }}
         trackChanges={trackChanges}
         spellcheck={spellcheckActive}
         revisionDisplay={revisionDisplay}
@@ -7306,6 +7314,7 @@ export function App() {
             {/* always mounted: collapse must not drop state or in-flight runs */}
             <AiPanel
               key={aiPanelKey}
+              trackChanges={trackAiChanges}
               editor={editor}
               blocks={doc.parsed.blocks}
               settings={settings}
@@ -7762,7 +7771,11 @@ export function App() {
                   </button>
                 </div>
               )}
-              <button className="zoom-btn" aria-label={t('ribbonZoomOut')} onClick={() => setZoom((z) => stepDocsZoom(z, -1))}>
+              <button
+                className="zoom-btn"
+                aria-label={t('ribbonZoomOut')}
+                onClick={() => setZoom((z) => stepDocsZoom(z, -1))}
+              >
                 −
               </button>
               <input
@@ -7776,7 +7789,11 @@ export function App() {
                 value={Math.round(zoom)}
                 onChange={(e) => setZoom(Number(e.target.value))}
               />
-              <button className="zoom-btn" aria-label={t('ribbonZoomIn')} onClick={() => setZoom((z) => stepDocsZoom(z, 1))}>
+              <button
+                className="zoom-btn"
+                aria-label={t('ribbonZoomIn')}
+                onClick={() => setZoom((z) => stepDocsZoom(z, 1))}
+              >
                 +
               </button>
               <button

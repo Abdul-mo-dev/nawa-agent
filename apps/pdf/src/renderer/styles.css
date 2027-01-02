@@ -21,7 +21,6 @@
   --pdf-statusbar-border: #e1e4e8;
   --pdf-statusbar-hover: rgb(0 0 0 / 8%);
   --pdf-swatch-ring: rgb(0 0 0 / 15%);
-  --pdf-scroll-thumb: rgb(0 0 0 / 25%);
 
   /* content-side constants: pages are paper, page overlays sit on paper —
    * these never follow the theme */
@@ -104,7 +103,6 @@
   --pdf-statusbar-border: #3a3a3a;
   --pdf-statusbar-hover: rgb(255 255 255 / 10%);
   --pdf-swatch-ring: rgb(255 255 255 / 30%);
-  --pdf-scroll-thumb: rgb(255 255 255 / 28%);
   --pdf-shadow-modal-gs: 0 20px 50px rgb(0 0 0 / 65%);
   --pdf-input-focus: #4a9eff;
   --pdf-input-ring: rgb(74 158 255 / 20%);
@@ -130,7 +128,6 @@
     --pdf-statusbar-border: #3a3a3a;
     --pdf-statusbar-hover: rgb(255 255 255 / 10%);
     --pdf-swatch-ring: rgb(255 255 255 / 30%);
-    --pdf-scroll-thumb: rgb(255 255 255 / 28%);
     --pdf-shadow-modal-gs: 0 20px 50px rgb(0 0 0 / 65%);
     --pdf-input-focus: #4a9eff;
     --pdf-input-ring: rgb(74 158 255 / 20%);
@@ -309,19 +306,6 @@ button {
   overflow-y: hidden;
 
   padding-bottom: 1px;
-}
-
-.ribbon-body::-webkit-scrollbar {
-  height: 5px;
-}
-
-.ribbon-body::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.ribbon-body::-webkit-scrollbar-thumb {
-  border-radius: var(--radius-2);
-  background: var(--pdf-scroll-thumb);
 }
 
 .ribbon-group {

@@ -1,3 +1,4 @@
+export { AnswerText, visibleAnswer } from './answer-text'
 export * from './conversation-memory'
 export {
   directoryTools,

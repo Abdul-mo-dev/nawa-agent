@@ -31,9 +31,6 @@ export function AgentOutcomeSummary({
             {label.replace('{count}', String(count))}
           </p>
         ))}
-      {outcome.requests.recovered > 0 && (
-        <p>{t.recoveredRequests.replace('{count}', String(outcome.requests.recovered))}</p>
-      )}
       {Object.values(outcome.tools).some((count) => count > 0) &&
         (['failed', 'cancelled', 'incomplete'].includes(status) ||
           agentOutcomeNeedsAttention(outcome)) && (

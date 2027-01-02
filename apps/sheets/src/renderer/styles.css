@@ -32,7 +32,6 @@
   --sheets-focus-ring: rgb(35 36 37 / 20%);
   --sheets-shimmer-base: #666666;
   --sheets-shimmer-hi: #d9d9d9;
-  --sheets-scroll-thumb: rgb(0 0 0 / 25%);
   --sheets-chip-bg: #f3f7f4;
   --sheets-member-bg: #f6f8f7;
   --sheets-member-ink: #5c6660;
@@ -121,7 +120,6 @@
   --sheets-focus-ring: rgb(228 228 228 / 25%);
   --sheets-shimmer-base: #8a8a8a;
   --sheets-shimmer-hi: #d0d0d0;
-  --sheets-scroll-thumb: rgb(255 255 255 / 28%);
   --sheets-chip-bg: #24312a;
   --sheets-member-bg: #2f2f2f;
   --sheets-member-ink: #a9b2ac;
@@ -153,7 +151,6 @@
     --sheets-focus-ring: rgb(228 228 228 / 25%);
     --sheets-shimmer-base: #8a8a8a;
     --sheets-shimmer-hi: #d0d0d0;
-    --sheets-scroll-thumb: rgb(255 255 255 / 28%);
     --sheets-chip-bg: #24312a;
     --sheets-member-bg: #2f2f2f;
     --sheets-member-ink: #a9b2ac;
@@ -637,19 +634,6 @@ html.nawa-popover-open .ribbon-tabs {
 
   padding: 6px 12px 1px;
   background: var(--surface);
-}
-
-.ribbon::-webkit-scrollbar {
-  height: 5px;
-}
-
-.ribbon::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.ribbon::-webkit-scrollbar-thumb {
-  border-radius: var(--radius-2);
-  background: var(--sheets-scroll-thumb);
 }
 
 .ribbon-group {
@@ -5132,7 +5116,7 @@ textarea:focus {
 }
 
 .ai-attachments.is-scrolling::-webkit-scrollbar-thumb {
-  background: var(--sheets-scroll-thumb);
+  background: var(--nawa-scroll-thumb);
 }
 
 /* Image attachments: square thumbnail with a round dark remove button on its corner */
@@ -6592,7 +6576,6 @@ body > div:has([data-u-comp='find-replace-dialog']) {
 .print-settings {
   align-content: start;
   overflow-y: auto;
-  padding-right: 4px;
 }
 
 .print-pages-row {

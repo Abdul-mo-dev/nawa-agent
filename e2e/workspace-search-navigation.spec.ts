@@ -27,7 +27,7 @@ test('Files uses one selectable document tree and retains editor and chat state'
   const { page } = launched
   try {
     const panel = page.locator('#shell-section-panel')
-    const filesButton = page.getByTestId('shell-destination-files')
+    const filesButton = page.getByTestId('shell-destination-recent')
     const composer = page.locator('.nawa-shell-main .nawa-workspace-panel:not([hidden]) textarea')
     const draft = 'Keep this chat while opening a document from either root.'
     await composer.fill(draft)

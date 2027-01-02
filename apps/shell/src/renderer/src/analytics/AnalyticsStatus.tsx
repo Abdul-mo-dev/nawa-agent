@@ -60,7 +60,7 @@ export function AnalyticsBadge({
     label = 'Needs a decision'
     details.push(
       s(
-        'Review the table headers, included rows, column types and units using Review table data in More actions.',
+        'Review the table headers, included rows, column types and units using Review table data in Sources.',
       ),
     )
   } else if (value?.state === 'changed') {

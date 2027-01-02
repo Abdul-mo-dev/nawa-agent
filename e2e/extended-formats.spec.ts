@@ -276,7 +276,6 @@ test('AI chat completes a source edit through both visible approvals', async () 
       })
       window.dispatchEvent(new Event('nawa:models-changed'))
     }, `http://127.0.0.1:${address.port}/v1`)
-    await page.getByTestId('shell-destination-files').click()
     await page.getByRole('treeitem', { name: 'Documents', exact: true }).click()
     await page
       .locator('.ex-tree-file')

@@ -11,18 +11,11 @@ import {
   type UIEventHandler,
 } from 'react'
 import { createPortal } from 'react-dom'
-import {
-  AiComposer,
-  ChatComposerToolbar,
-  ChatModelPicker,
-  ChatPanelHeader,
-  CHAT_LABELS,
-} from '@nawa/ui'
+import { AiComposer, ChatPanelHeader, CHAT_LABELS } from '@nawa/ui'
 import { useI18n } from '../locale'
 import { useSidebarText } from '../explorer/sidebar-i18n'
 import { ChatHeaderTarget } from '../explorer/chat-header'
 import { Icon } from '../explorer/Icons'
-import { ChatResourceMenu } from './ChatResources'
 import { EmptySpacePattern, PatternBlankSpace } from '../appearance/EmptySpacePattern'
 import './conversation-layout.css'
 
@@ -59,6 +52,7 @@ export function UniversalChatPanel({
   patterns = true,
   headingRef,
   newChat,
+  headerControls,
   versions,
   history,
   options,
@@ -78,6 +72,7 @@ export function UniversalChatPanel({
   patterns?: boolean
   headingRef?: Ref<HTMLHeadingElement>
   newChat?: ReactNode
+  headerControls?: ReactNode
   versions?: ReactNode
   history?: ReactNode
   options?: ReactNode
@@ -117,6 +112,7 @@ export function UniversalChatPanel({
                   </span>,
                   target.title,
                 )}
+              {createPortal(headerControls, target.controls)}
               {createPortal(newChat, target.newChat)}
               {target.versions && createPortal(versions, target.versions)}
               {createPortal(options, target.options)}
@@ -137,6 +133,7 @@ export function UniversalChatPanel({
               {versions}
             </>
           }
+          controls={headerControls}
           newChatControl={newChat}
           onCollapse={onHide}
           collapseLabel={s('Hide chat')}
@@ -219,21 +216,11 @@ export function ChatHistoryControl({
 }
 
 export function UniversalChatComposer({
-  resources,
   composer,
   disabled,
-  onSelectFiles,
-  onAddFolder,
   notice,
-  resourceKey,
   labels,
-  extraControls,
-  attachments,
 }: {
-  resources: Omit<ComponentProps<typeof ChatResourceMenu>, 'onSelectFiles' | 'onAddFolder'> & {
-    model: ComponentProps<typeof ChatModelPicker>
-    sourceOverride?: ReactNode
-  }
   composer: Omit<
     ComponentProps<typeof AiComposer>,
     | 'layout'
@@ -249,45 +236,18 @@ export function UniversalChatComposer({
     | 'stopLabel'
   >
   disabled?: boolean
-  onSelectFiles?: () => void
-  onAddFolder?: () => void
   notice?: ReactNode
-  resourceKey?: string
   labels?: { send: string; stop: string }
-  extraControls?: ReactNode
-  attachments?: ReactNode
 }) {
   const { s } = useSidebarText()
   return (
     <fieldset className="ws-chat-composer" disabled={disabled}>
-      <ChatComposerToolbar
-        trailingControl={
-          <div className="nawa-composer-model">
-            <ChatModelPicker {...resources.model} />
-          </div>
-        }
-      >
-        {resources.sourceOverride}
-        {(!resources.sourceOverride || onSelectFiles || onAddFolder) && (
-          <ChatResourceMenu
-            key={resourceKey}
-            selection={resources.selection}
-            disabled={resources.disabled}
-            contextActions={resources.contextActions}
-            contextNotice={resources.contextNotice}
-            onSelectFiles={onSelectFiles}
-            onAddFolder={onAddFolder}
-          />
-        )}
-        {extraControls}
-      </ChatComposerToolbar>
       {notice}
-      {attachments}
       <AiComposer
-        {...composer}
         layout="inline"
+        {...composer}
         iconOnly
-        sendIconEnabled={<Icon name="up" size={20} />}
+        sendIconEnabled={<Icon name="up" size={16} />}
         placeholder={s('Message Nawa')}
         ariaLabel={s('Message Nawa')}
         hintIdle={s('Enter to send')}

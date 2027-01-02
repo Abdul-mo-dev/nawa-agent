@@ -1,16 +1,22 @@
+import { ChatFailureNotice } from '@nawa/ui'
+
 import {
   FluentIcon,
   ChatToolActivity,
   ChatScrollArea,
-  ChatComposerToolbar,
+  ChatContextMenu,
   useChatScroll,
 } from '@nawa/ui'
-import { ChatSkillsMenu, ChatSkillChips, type ChatSkillsDraft } from '@nawa/ui'
+import { type ChatSkillsDraft } from '@nawa/ui'
 // Modified for Nawa: product branding and upgrade compatibility.
 import { CHAT_LABELS, ChatPanelHeader, ChatNewButton } from '@nawa/ui'
 import { loadChatModelSettings } from './transport'
 import { ChatModelPicker } from '@nawa/ui'
-import { setRendererChatModel, getRendererChatModel } from '@nawa/ai-provider/browser'
+import {
+  setRendererChatModel,
+  getRendererChatModel,
+  getRendererReasoning,
+} from '@nawa/ai-provider/browser'
 import '@nawa/ui/chat-model-picker.css'
 import { useAiPanelWidth, AiPanelResizer, AiPanelSideButton } from '@nawa/ui'
 import React, { useEffect, useRef, useState } from 'react'
@@ -23,7 +29,6 @@ import { ATTACHMENT_IMAGE_EXTS, type AttachmentMeta } from '../../shared/desktop
 import { useI18n, type TFunc } from '../i18n/locale'
 import { createFileNav, Markdown } from '@nawa/ui'
 import { SHEET_NAV_SCHEME } from './sheet-nav'
-import attachIcon from '../assets/attach-icon.png'
 import filePdfIcon from '../assets/file-pdf.png'
 import fileWordIcon from '../assets/file-word.png'
 import fileExcelIcon from '../assets/file-excel.png'
@@ -191,6 +196,7 @@ export interface AiChatMessage {
   readonly text: string
   readonly tools: readonly AiToolChip[]
   readonly streaming?: boolean | undefined
+  readonly partialAnswer?: string | undefined
   readonly isError?: boolean | undefined
   /** the run failed and this user message was rolled back out of the model context */
   readonly undelivered?: boolean | undefined
@@ -489,6 +495,31 @@ export function AiChatPanel({
       <ChatPanelHeader
         lang={lang}
         leadingControl={<span className="nawa-chat-title">{CHAT_LABELS[lang].fileChat}</span>}
+        controls={
+          <>
+            <ChatContextMenu
+              lang={lang}
+              placement="below"
+              sources={chatSources}
+              onAttach={onPickAttachments}
+              disabled={aiBusy}
+            />
+            <ChatModelPicker
+              lang={lang}
+              onOpenSettings={window.desktopApi?.openAiModelSettings}
+              loadSettings={loadChatModelSettings}
+              onChange={(id, effort) => {
+                setRendererChatModel(id, effort)
+                onDraftContextChanged()
+              }}
+              initialId={getRendererChatModel()}
+              reasoning={getRendererReasoning()}
+              disabled={aiBusy}
+              compact
+              placement="below"
+            />
+          </>
+        }
         newChatControl={
           <ChatNewButton
             lang={lang}
@@ -536,7 +567,15 @@ export function AiChatPanel({
                   {editor ??
                     (entry.text && (
                       <div dir="auto">
-                        <Markdown text={entry.text} navs={[citationNav, fileNav]} />
+                        {entry.isError ? (
+                          <ChatFailureNotice
+                            lang={lang}
+                            reason={entry.text}
+                            partial={entry.partialAnswer}
+                          />
+                        ) : (
+                          <Markdown text={entry.text} navs={[citationNav, fileNav]} />
+                        )}
                       </div>
                     ))}
                   {entry.role !== 'user' && chatActions?.(i)}
@@ -581,7 +620,15 @@ export function AiChatPanel({
                   {entry.tools.length > 0 && <ToolChipList tools={entry.tools} />}
                   {entry.text ? (
                     <div dir="auto">
-                      <Markdown text={entry.text} navs={[citationNav, fileNav]} />
+                      {entry.isError ? (
+                        <ChatFailureNotice
+                          lang={lang}
+                          reason={entry.text}
+                          partial={entry.partialAnswer}
+                        />
+                      ) : (
+                        <Markdown text={entry.text} navs={[citationNav, fileNav]} />
+                      )}
                     </div>
                   ) : (
                     entry.streaming && (
@@ -672,28 +719,7 @@ export function AiChatPanel({
 
       <div className="ai-composer" style={chatArchived ? { display: 'none' } : undefined}>
         {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
-        <ChatComposerToolbar
-          trailingControl={
-            <ChatModelPicker
-              lang={lang}
-              onOpenSettings={window.desktopApi?.openAiModelSettings}
-              loadSettings={loadChatModelSettings}
-              onChange={(id) => {
-                setRendererChatModel(id)
-                onDraftContextChange()
-              }}
-              initialId={getRendererChatModel()}
-              disabled={aiBusy}
-              compact
-            />
-          }
-        >
-          {chatSources}
-          {chatSkills.available && <ChatSkillsMenu draft={chatSkills} lang={lang} />}
-        </ChatComposerToolbar>
-        {chatSkills.available && (
-          <ChatSkillChips ids={chatSkills.selected} lang={lang} onRemove={chatSkills.toggle} />
-        )}
+
         <AiComposer
           layout="inline"
           queueStrip={
@@ -804,19 +830,6 @@ export function AiChatPanel({
           stopLabel={t('aiStop')}
           ariaLabel={t('aiInstructionAria')}
           iconOnly
-
-          footerStart={
-            <>
-              <button
-                className="ai-attach-btn"
-                onClick={onPickAttachments}
-                data-tip={t('aiAttachTitle')}
-                aria-label={t('aiAttachTitle')}
-              >
-                <img src={attachIcon} alt="" aria-hidden />
-              </button>
-            </>
-          }
           textareaRef={inputRef}
           onChange={onPromptChange}
           onSend={send}
@@ -843,9 +856,10 @@ function formatCell(
 }
 
 function ToolChipList({ tools }: { tools: readonly AiToolChip[] }) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   return (
     <ChatToolActivity
+      lang={lang}
       tools={tools}
       workingLabel={t('aiGroupWorking')}
       completedLabel={t('aiWorkedSteps', { n: tools.length })}

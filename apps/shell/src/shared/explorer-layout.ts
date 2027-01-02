@@ -35,10 +35,13 @@ export function validExplorerLayout(value: unknown): value is ExplorerLayout {
   )
 }
 /** Fullscreen/Present bypass this helper in TabManager. Sizes are Electron DIPs. */
-export function explorerBounds(width: number, height: number, layout: ExplorerLayout) {
+export function explorerBounds(width: number, height: number, layout: ExplorerLayout, zoom = 1) {
   const left = Math.min(Math.round(layout.left), Math.max(0, width))
   const right = Math.min(Math.round(layout.right), Math.max(0, width - left))
-  const top = Math.min(Math.max(40, Math.round(layout.top)), Math.max(0, height - 120))
+  const top = Math.min(
+    Math.max(Math.round(40 * zoom), Math.round(layout.top)),
+    Math.max(0, height - 120),
+  )
   const bottom = Math.min(Math.round(layout.bottom), Math.max(0, height - top - 120))
   return {
     x: left,

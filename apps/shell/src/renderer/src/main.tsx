@@ -24,7 +24,7 @@ installScreenTips()
 const IS_MAC = navigator.platform.toLowerCase().includes('mac')
 const isSettings = isSettingsWindowLocation(location.hash)
 if (IS_MAC && !isSettings) document.body.classList.add('vib')
-// non-mac: the tab strip doubles as the title bar (caption buttons overlay it)
+// non-mac: the tab strip doubles as the title bar and renders the window controls
 document.body.classList.add(IS_MAC ? 'mac' : 'overlay-title-bar')
 
 // resolve the persisted language, first-run flag, and theme before first paint

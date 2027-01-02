@@ -4,6 +4,7 @@ import { createContext, type ReactNode, type RefObject } from 'react'
 export const ChatHeaderTarget = createContext<{
   title?: HTMLElement | null
   versions?: HTMLElement | null
+  controls: HTMLElement
   newChat: HTMLElement
   history: HTMLElement
   options: HTMLElement
